@@ -1,0 +1,1 @@
+Package { name: "robots", deps: [Dep { name: "nucleo" }], ffi: Ffi { symbols: ["build", "pose", "travel", "shin", "foot", "terrain", "ground", "scatter", "grass", "prop", "hero", "hero_pose", "start", "step", "path", "solids", "walkable", "wall", "roof", "spot", "spots", "level", "world_*", "noche_huella", "gl_*", "page_*"], common: Link { ld_flags: ["--allow-undefined"] } } }

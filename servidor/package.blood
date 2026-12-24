@@ -1,0 +1,8 @@
+Package {
+    name: "servidor"
+    entry: "servidor.main"
+    deps: [
+        Dep { name: "nucleo" }
+        Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+    ]
+}

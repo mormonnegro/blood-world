@@ -1,0 +1,228 @@
+// Estilo caricatura: formas infladas y rasgos del animal de cada nombre.
+namespace robots.caricatura
+
+pub fn build(mut m: robots.malla.Mesh, model: u32) {
+    if model < 3 {
+        if model == 0 { galgo(mut m) } else if model == 1 { mastin(mut m) } else { mula(mut m) }
+        legs(mut m, model)
+    } else {
+        if model == 3 { colibri(mut m) } else if model == 4 { avispa(mut m) } else { condor(mut m) }
+        rotors(mut m, model)
+    }
+}
+fn p(x: f32, y: f32, z: f32) -> robots.malla.V { robots.malla.v(x, y, z) }
+
+fn legs(mut m: robots.malla.Mesh, model: u32) {
+    let s = robots.perros.spec(model, 1)
+    let k = s.thick
+    for i in 0..4 {
+        m.part = 3.0 + i.to_f32()
+        m.mat = robots.malla.PAINT
+        m.blob(p(0.0, -s.l1 * 0.3, 0.0), p(k * 1.25, s.l1 * 0.62, k * 1.6), 0.2)
+        m.mat = robots.malla.DARK
+        m.ball(p(0.0, -s.l1, 0.0), k * 0.85, 14)
+        m.part = 7.0 + i.to_f32()
+        m.tube(p(0.0, 0.0, 0.0), p(0.0, -s.l2, 0.0), k * 0.62, k * 0.62, 14)
+        m.mat = robots.malla.TEAM
+        m.blob(p(0.0, -s.l2 + s.foot * 0.25, k * 0.2), p(k * 1.35, s.foot * 1.15, k * 1.65), 0.35)
+    }
+}
+// Antifaz oscuro con dos ojos que brillan.
+fn face(mut m: robots.malla.Mesh, y: f32, z: f32, w: f32, gap: f32, eye: f32) {
+    m.mat = robots.malla.GLASS
+    m.blob(p(0.0, y, z), p(w, w * 0.56, w * 0.8), 0.4)
+    m.mat = robots.malla.GLOW
+    for x in [-1.0f32, 1.0f32] { m.blob(p(gap * x, y, z + w * 0.8), p(eye * 0.7, eye, eye * 0.55), 0.1) }
+}
+fn galgo(mut m: robots.malla.Mesh) {
+    m.mat = robots.malla.PAINT
+    m.blob(p(0.0, 0.02, 0.0), p(0.14, 0.13, 0.31), 0.25)
+    m.mat = robots.malla.TEAM
+    m.blob(p(0.0, 0.06, -0.04), p(0.12, 0.115, 0.19), 0.35)
+    m.cable(p(0.0, 0.06, -0.28), p(0.0, 0.1, -0.5), p(0.0, 0.32, -0.46), 0.024)
+    m.ball(p(0.0, 0.34, -0.46), 0.05, 14)
+    m.part = 1.0
+    m.mat = robots.malla.PAINT
+    m.blob(p(0.0, 0.12, 0.08), p(0.16, 0.14, 0.16), 0.25)
+    m.blob(p(0.0, 0.055, 0.24), p(0.07, 0.055, 0.1), 0.2)
+    m.mat = robots.malla.DARK
+    m.ball(p(0.0, 0.085, 0.33), 0.028, 12)
+    face(mut m, 0.155, 0.155, 0.125, 0.055, 0.04)
+    m.mat = robots.malla.TEAM
+    for x in [-1.0f32, 1.0f32] { m.tube(p(0.09 * x, 0.21, 0.04), p(0.17 * x, 0.42, -0.06), 0.05, 0.012, 12) }
+    m.part = 2.0
+    m.mat = robots.malla.DARK
+    m.cyl(1, p(0.0, 0.04, 0.0), 0.035, 0.05, 0.07, 14)
+}
+fn mastin(mut m: robots.malla.Mesh) {
+    m.mat = robots.malla.PAINT
+    m.blob(p(0.0, 0.03, 0.0), p(0.24, 0.18, 0.36), 0.45)
+    m.mat = robots.malla.TEAM
+    m.blob(p(0.0, 0.07, 0.2), p(0.265, 0.165, 0.12), 0.4)
+    m.ball(p(0.0, 0.1, -0.38), 0.05, 14)
+    m.part = 1.0
+    m.mat = robots.malla.PAINT
+    m.blob(p(0.0, 0.08, 0.1), p(0.2, 0.16, 0.17), 0.4)
+    m.mat = robots.malla.DARK
+    m.blob(p(0.0, -0.03, 0.17), p(0.16, 0.07, 0.15), 0.5)
+    face(mut m, 0.11, 0.17, 0.155, 0.07, 0.042)
+    // Colmillos, ceño y orejas caídas
+    for x in [-1.0f32, 1.0f32] {
+        m.mat = robots.malla.PAINT
+        m.tube(p(0.09 * x, 0.0, 0.3), p(0.095 * x, 0.075, 0.325), 0.022, 0.006, 10)
+        m.mat = robots.malla.TEAM
+        m.tube(p(0.03 * x, 0.145, 0.31), p(0.13 * x, 0.2, 0.26), 0.02, 0.026, 10)
+        m.blob(p(0.2 * x, 0.14, 0.05), p(0.035, 0.09, 0.06), 0.2)
+    }
+    m.part = 2.0
+    m.mat = robots.malla.PAINT
+    m.blob(p(0.0, 0.09, 0.0), p(0.13, 0.12, 0.14), 0.2)
+    m.mat = robots.malla.DARK
+    m.tube(p(0.0, 0.11, 0.05), p(0.0, 0.14, 0.32), 0.055, 0.07, 18)
+    m.mat = robots.malla.TEAM
+    m.tube(p(0.0, 0.138, 0.3), p(0.0, 0.144, 0.36), 0.09, 0.09, 18)
+}
+fn mula(mut m: robots.malla.Mesh) {
+    m.mat = robots.malla.PAINT
+    m.blob(p(0.0, 0.0, 0.0), p(0.2, 0.15, 0.4), 0.4)
+    m.mat = robots.malla.DARK
+    m.cable(p(0.0, 0.04, -0.38), p(0.0, 0.02, -0.54), p(0.0, -0.16, -0.5), 0.02)
+    m.ball(p(0.0, -0.18, -0.5), 0.045, 12)
+    // Cabeza de mula con orejas largas
+    m.part = 1.0
+    m.mat = robots.malla.PAINT
+    m.tube(p(0.0, -0.06, -0.06), p(0.0, 0.24, 0.05), 0.09, 0.07, 16)
+    m.blob(p(0.0, 0.3, 0.1), p(0.12, 0.115, 0.14), 0.25)
+    m.mat = robots.malla.DARK
+    m.blob(p(0.0, 0.245, 0.25), p(0.085, 0.07, 0.1), 0.35)
+    face(mut m, 0.345, 0.172, 0.105, 0.048, 0.036)
+    for x in [-1.0f32, 1.0f32] {
+        m.mat = robots.malla.TEAM
+        m.blob(p(0.075 * x, 0.52, 0.04), p(0.034, 0.15, 0.022), 0.1)
+        m.mat = robots.malla.STEEL
+        m.ball(p(0.03 * x, 0.265, 0.345), 0.012, 8)
+    }
+    // Bolsa y cajón
+    m.part = 2.0
+    m.mat = robots.malla.AMBER
+    m.blob(p(0.0, 0.14, 0.08), p(0.2, 0.17, 0.16), 0.75)
+    m.mat = robots.malla.TEAM
+    m.blob(p(0.0, 0.11, -0.19), p(0.18, 0.15, 0.14), 0.3)
+    m.mat = robots.malla.DARK
+    m.blob(p(0.0, 0.14, 0.08), p(0.206, 0.176, 0.025), 0.75)
+    m.ball(p(0.0, 0.27, -0.19), 0.04, 12)
+}
+fn rotors(mut m: robots.malla.Mesh, model: u32) {
+    for i in 0..robots.drones.rotors(model) {
+        let r = robots.drones.radius(model, i)
+        m.part = 2.0 + i.to_f32()
+        m.mat = robots.malla.DARK
+        m.blob(p(r * 0.48, 0.02, 0.0), p(r * 0.46, 0.012, r * 0.15), 0.2)
+        m.blob(p(-r * 0.48, 0.02, 0.0), p(r * 0.46, 0.012, r * 0.15), 0.2)
+        m.mat = robots.malla.AMBER
+        m.ball(p(0.0, 0.025, 0.0), r * 0.17, 14)
+    }
+}
+fn pods(mut m: robots.malla.Mesh, model: u32, r: f32) {
+    for i in 0..4 {
+        let h = robots.drones.hub(model, i)
+        m.mat = robots.malla.DARK
+        m.tube(p(h.x * 0.15, 0.0, h.z * 0.2), p(h.x, h.y - 0.03, h.z), r * 0.85, r * 0.7, 12)
+        m.mat = robots.malla.TEAM
+        m.blob(p(h.x, h.y - 0.035, h.z), p(r * 1.25, r * 1.2, r * 1.25), 0.2)
+    }
+}
+fn colibri(mut m: robots.malla.Mesh) {
+    pods(mut m, 3, 0.036)
+    m.mat = robots.malla.PAINT
+    m.blob(p(0.0, 0.01, 0.0), p(0.14, 0.12, 0.17), 0.15)
+    m.mat = robots.malla.TEAM
+    m.blob(p(0.0, 0.06, -0.03), p(0.11, 0.085, 0.13), 0.2)
+    // Colita de plumas
+    for x in [-1.0f32, 0.0f32, 1.0f32] { m.tube(p(0.02 * x, 0.02, -0.14), p(0.08 * x, 0.06, -0.31), 0.018, 0.028, 10) }
+    m.mat = robots.malla.PAINT
+    m.ring(p(0.0, -0.13, 0.0), 0.075, 0.095, 0.02, 24)
+    m.mat = robots.malla.DARK
+    for x in [-0.085f32, 0.085f32] { m.tube(p(x * 0.8, -0.06, 0.0), p(x, -0.13, 0.0), 0.012, 0.012, 8) }
+    // Un solo ojo grande y pico
+    m.part = 1.0
+    m.mat = robots.malla.GLASS
+    m.ball(p(0.0, 0.06, 0.0), 0.09, 20)
+    m.mat = robots.malla.GLOW
+    m.blob(p(0.0, 0.075, 0.075), p(0.034, 0.038, 0.022), 0.0)
+    m.mat = robots.malla.AMBER
+    m.tube(p(0.0, 0.015, 0.06), p(0.0, 0.0, 0.25), 0.024, 0.004, 12)
+}
+fn avispa(mut m: robots.malla.Mesh) {
+    pods(mut m, 4, 0.055)
+    m.mat = robots.malla.PAINT
+    m.blob(p(0.0, 0.03, 0.02), p(0.15, 0.13, 0.17), 0.15)
+    // Abdomen a rayas con aguijón
+    for i in 0..5 {
+        let f = i.to_f32()
+        let r = 0.13 - (f - 1.2) * (f - 1.2) * 0.009
+        m.mat = if i % 2 == 0 { robots.malla.AMBER } else { robots.malla.DARK }
+        m.blob(p(0.0, 0.03 - f * 0.012, -0.17 - f * 0.085), p(r, r * 0.95, 0.075), 0.25)
+    }
+    m.mat = robots.malla.STEEL
+    m.tube(p(0.0, -0.02, -0.56), p(0.0, -0.05, -0.72), 0.025, 0.003, 12)
+    m.mat = robots.malla.TEAM
+    m.blob(p(0.0, 0.1, 0.0), p(0.12, 0.085, 0.12), 0.2)
+    // Cabeza con antenas
+    m.mat = robots.malla.PAINT
+    m.blob(p(0.0, 0.03, 0.27), p(0.13, 0.115, 0.12), 0.2)
+    face(mut m, 0.055, 0.31, 0.105, 0.05, 0.044)
+    m.mat = robots.malla.TEAM
+    for x in [-1.0f32, 1.0f32] {
+        m.cable(p(0.05 * x, 0.12, 0.29), p(0.08 * x, 0.27, 0.3), p(0.13 * x, 0.25, 0.41), 0.012)
+        m.ball(p(0.13 * x, 0.25, 0.41), 0.026, 12)
+        m.mat = robots.malla.STEEL
+        m.tube(p(0.2 * x, -0.07, -0.12), p(0.2 * x, -0.07, 0.1), 0.04, 0.04, 14)
+        m.mat = robots.malla.AMBER
+        m.ball(p(0.2 * x, -0.07, 0.11), 0.042, 14)
+        m.mat = robots.malla.DARK
+        m.tube(p(0.08 * x, 0.0, 0.0), p(0.2 * x, -0.06, 0.0), 0.02, 0.02, 8)
+        m.mat = robots.malla.TEAM
+    }
+    m.part = 1.0
+    m.mat = robots.malla.DARK
+    m.tube(p(0.0, 0.0, -0.05), p(0.0, -0.02, 0.17), 0.035, 0.045, 14)
+}
+fn condor(mut m: robots.malla.Mesh) {
+    m.mat = robots.malla.PAINT
+    m.blob(p(0.0, 0.0, -0.05), p(0.25, 0.21, 0.48), 0.25)
+    m.mat = robots.malla.AMBER
+    m.blob(p(0.0, -0.18, -0.05), p(0.11, 0.1, 0.22), 0.3)
+    // Collar de plumas, cabeza y pico ganchudo
+    m.mat = robots.malla.TEAM
+    m.blob(p(0.0, 0.05, 0.36), p(0.23, 0.2, 0.1), 0.2)
+    m.mat = robots.malla.PAINT
+    m.blob(p(0.0, 0.09, 0.52), p(0.16, 0.15, 0.17), 0.2)
+    face(mut m, 0.135, 0.615, 0.128, 0.06, 0.044)
+    m.mat = robots.malla.AMBER
+    m.cable(p(0.0, 0.05, 0.64), p(0.0, 0.07, 0.84), p(0.0, -0.05, 0.82), 0.032)
+    for x in [-1.0f32, 1.0f32] {
+        let h = p(0.62 * x, 0.0, 0.04)
+        m.mat = robots.malla.TEAM
+        m.ring(h, 0.38, 0.5, 0.2, 40)
+        m.mat = robots.malla.DARK
+        m.tube(p(h.x - 0.4, -0.04, h.z), p(h.x + 0.4, -0.04, h.z), 0.025, 0.025, 10)
+        // Plumas del ala
+        for i in 0..3 {
+            let f = i.to_f32()
+            m.mat = if i == 1 { robots.malla.TEAM } else { robots.malla.PAINT }
+            m.tube(p(1.05 * x, 0.0, 0.12 - f * 0.16), p((1.55 - f * 0.1) * x, 0.06, -0.02 - f * 0.22), 0.07, 0.05, 14)
+        }
+        m.mat = robots.malla.DARK
+        m.tube(p(0.1 * x, 0.02, -0.4), p(0.17 * x, 0.03, -0.92), 0.035, 0.03, 10)
+        // Garras
+        m.mat = robots.malla.AMBER
+        m.tube(p(0.14 * x, -0.16, 0.1), p(0.17 * x, -0.32, 0.14), 0.025, 0.025, 10)
+        m.blob(p(0.17 * x, -0.33, 0.18), p(0.05, 0.03, 0.09), 0.3)
+    }
+    m.mat = robots.malla.TEAM
+    m.ring(p(0.0, 0.05, -0.92), 0.18, 0.24, 0.11, 28)
+    m.part = 1.0
+    m.mat = robots.malla.DARK
+    m.ball(p(0.0, 0.03, -0.12), 0.06, 14)
+}

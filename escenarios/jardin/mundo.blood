@@ -1,0 +1,308 @@
+// Los jardines del emperador: camino de sur a norte entre un estanque, un jardín de arena, una pagoda y el palacio.
+namespace robots.mundo
+
+pub const WATER: f32 = -0.75
+pub const CAMP: f32 = 41.0
+pub const FIRST: u64 = 56
+// El perro derribado quedó en la arena, y alguien siguió rastrillando alrededor
+pub const WRECK_X: f32 = 24.4
+pub const WRECK_Z: f32 = -7.6
+const DECK: f32 = 3.0 // alto de la terraza del palacio
+const FRONT: f32 = -34.5 // borde sur de la terraza
+const BRIDGE: f32 = 10.8
+
+pub fn path_x(z: f32) -> f32 { 4.0 * bump(z, -8.0, 6.5) - 5.0 * bump(z, 45.0, 13.0) }
+// Senda de los arcos rojos, del camino a la pagoda
+fn lane_z(x: f32) -> f32 { -7.0 - 2.6 * sm(0.0, -26.0, x) }
+fn oval(x: f32, z: f32, a: f32, b: f32) -> f32 { (((x / a) * (x / a) + (z / b) * (z / b)).sqrt() - 1.0) * b }
+fn dist(x: f32, z: f32) -> f32 { (x * x + z * z).sqrt() }
+fn rect(x: f32, z: f32, cx: f32, cz: f32, w: f32, d: f32) -> f32 { high(abs(x - cx) - w, abs(z - cz) - d) }
+// Metros hasta la orilla: negativo en el agua
+fn pond(x: f32, z: f32) -> f32 {
+    if z > 26.0 || z < -4.0 || x > 32.0 || x < -40.0 { return 9.0 }
+    let e = low(oval(x + 14.0, z - 11.0, 18.0, 8.5), oval(x - 10.0, z - 10.0, 14.0, 7.0))
+    let rough = e + (noise(x * 0.24, z * 0.24) - 0.5) * 3.0 * sm(2.5, 6.0, abs(x))
+    high(rough, 3.3 - dist(x + 19.0, z - 12.6))
+}
+// Metros hasta lo que tiene que quedar despejado: caminos, patios y edificios
+fn clear(x: f32, z: f32) -> f32 {
+    let best = abs(x - path_x(z)) - 1.7
+    if x < 3.0 && x > -34.0 { best = low(best, abs(z - lane_z(x)) - 1.5) }
+    best = low(best, dist(x - path_x(CAMP), z - CAMP) - 5.5)
+    best = low(best, rect(x, z, 0.0, -28.0, 17.0, 7.0))
+    best = low(best, rect(x, z, 0.0, -45.0, 17.6, 11.0))
+    best = low(best, rect(x, z, 24.0, -11.0, 11.6, 8.0))
+    best = low(best, rect(x, z, -12.0, 1.5, 3.4, 5.0))
+    best = low(best, rect(x, z, -31.0, -16.0, 5.0, 6.4))
+    best = low(best, low(dist(x + 23.0, z - 37.0) - 6.0, dist(x - 24.0, z - 35.0) - 5.0))
+    low(best, low(rect(x, z, -22.0, -28.5, 4.0, 8.0), rect(x, z, 22.0, -28.5, 4.0, 8.0)))
+}
+pub fn relief(x: f32, z: f32) -> f32 {
+    // Terraza de mármol
+    if z < FRONT && z > -55.0 && x < 16.7 && x > -16.7 { return DECK }
+    let west = sm(37.0, 54.0, -x + (noise(z * 0.1, 3.0) - 0.5) * 8.0) * 10.0
+    let north = sm(43.0, 62.0, -z) * (if x > 0.0 { 6.5 } else { 9.0 })
+    let low_side = sm(39.0, 56.0, x) * 2.2 + sm(52.0, 62.0, z) * 1.8
+    let soft = sm(0.0, 5.0, clear(x, z)) * (fbm(x * 0.11, z * 0.11) - 0.38) * 2.0
+    let e = pond(x, z)
+    let land = high(west, north) + low_side + high(soft, -0.25) * sm(0.0, 5.0, e)
+    land + (-2.5 - land) * sm(0.7, -2.0, e)
+}
+pub fn ground(x: f32, z: f32) -> f32 {
+    let y = relief(x, z)
+    if x < 1.45 && x > -1.45 {
+        let r = (z - BRIDGE) / 8.0
+        if r > -1.0 && r < 1.0 { return high(y, 0.06 + 2.3 * (1.0 - r * r)) }
+    }
+    // Escalinata
+    if z < -29.2 && z >= FRONT && x < 4.0 && x > -4.0 { return high(y, DECK * (-29.3 - z) / (-29.3 - FRONT)) }
+    // Pabellón sobre el agua: piso y rampa de entrada por el norte
+    let a = abs(x + 12.0)
+    if a < 2.45 && z > 0.6 && z < 5.55 { return 0.45 }
+    if a < 1.2 && z > -0.4 && z <= 0.6 { return high(y, 0.45 * (z + 0.4)) }
+    y
+}
+pub fn trail(x: f32, z: f32) -> f32 {
+    let n = (noise(x * 0.9, z * 0.9) - 0.5) * 1.0
+    let a = 1.0 - sm(1.0, 2.2, abs(x - path_x(z)) + n)
+    if x < 3.0 && x > -32.0 { a = high(a, 1.0 - sm(0.9, 1.9, abs(z - lane_z(x)) + n)) }
+    a = high(a, 1.0 - sm(2.6, 5.4, dist(x - path_x(CAMP), z - CAMP) + n * 2.0))
+    a = high(a, 1.0 - sm(-0.2, 0.6, rect(x, z, 0.0, -28.0, 16.5, 6.7)))
+    a = high(a, 1.0 - sm(-0.1, 0.4, rect(x, z, 24.0, -11.0, 10.2, 7.2)))
+    a = high(a, 1.0 - sm(-0.2, 1.0, rect(x, z, -31.0, -13.5, 3.0, 5.0) + n))
+    a = high(a, 1.0 - sm(-0.2, 0.9, rect(x, z, -12.0, -3.8, 1.0, 4.2) + n))
+    a = high(a, 1.0 - sm(-0.2, 0.9, rect(x, z, 9.4, -11.0, 4.2, 1.2) + n))
+    high(a, if z < FRONT && x < 17.0 && x > -17.0 { 1.0 } else { 0.0 })
+}
+pub fn slope(x: f32, z: f32) -> f32 {
+    let a = relief(x + 0.4, z) - relief(x - 0.4, z)
+    let b = relief(x, z + 0.4) - relief(x, z - 0.4)
+    (a * a + b * b).sqrt() / 0.8
+}
+// ---------- Edificios ----------
+// 0 palacio, 1 pagoda, 2 galería. Los demás tipos desde el 56 son piezas bajas que nunca se cortan (medidas negativas).
+@derive(Copy)
+pub struct Size { w: f32, d: f32, h: f32 }
+pub fn size(kind: u64) -> Size {
+    if kind == 0 { Size { w: 13.6, d: 6.2, h: 18.0 } }
+    else if kind == 1 { Size { w: 4.1, d: 4.1, h: 25.0 } }
+    else if kind == 2 { Size { w: 7.0, d: 3.0, h: 7.5 } }
+    else { Size { w: -9.0, d: -9.0, h: 40.0 } }
+}
+const HOUSES: u64 = 4
+fn houses() -> [f32; 16] { [0.0f32, 0.0, -47.6, 0.0, 1.0, -31.0, -16.0, 0.0, 2.0, -22.0, -28.5, 1.0, 2.0, 22.0, -28.5, 3.0] }
+fn house(i: u64, x: f32, z: f32) -> f32 {
+    let a = houses()
+    let s = size(a[i * 4].to_u64())
+    let side = a[i * 4 + 3] == 1.0 || a[i * 4 + 3] == 3.0
+    high(abs(x - a[i * 4 + 1]) - (if side { s.d } else { s.w }), abs(z - a[i * 4 + 2]) - (if side { s.w } else { s.d }))
+}
+pub fn wall(x: f32, z: f32) -> f32 {
+    let best: f32 = 99.0
+    for i in 0..HOUSES { best = low(best, house(i, x, z)) }
+    best
+}
+pub fn roof(x: f32, z: f32) -> f32 {
+    let a = houses()
+    for i in 0..HOUSES { if house(i, x, z) < 0.15 { return relief(a[i * 4 + 1], a[i * 4 + 2]) + size(a[i * 4].to_u64()).h } }
+    ground(x, z)
+}
+pub fn walkable(x: f32, z: f32, r: f32) -> bool {
+    if z > 49.5 || z < -41.0 || x > 36.6 || x < -38.0 { return false }
+    // A los costados de la terraza es puro monte
+    if z < -34.0 && (x > 16.0 || x < -16.0) { return false }
+    if ground(x, z) < WATER - 0.1 { return false }
+    // Barandas del puente, del pabellón y de la escalinata
+    let a = abs(x)
+    if a > 1.25 && a < 1.9 && abs(z - BRIDGE) < 7.7 { return false }
+    if a > 3.8 && a < 4.45 && z < -28.6 && z > -34.6 { return false }
+    let b = abs(x + 12.0)
+    if b > 2.15 && b < 2.75 && z > 0.2 && z < 5.8 { return false }
+    if b > 0.95 && b < 2.75 && z > -0.7 && z < 0.8 { return false }
+    wall(x, z) > r
+}
+pub fn span(kind: u64) -> Row {
+    if kind == 44 { Row { n: 2, gap: 6.6, across: true } }
+    else if kind == 45 { Row { n: 2, gap: 2.9, across: true } }
+    else if kind == 49 { Row { n: 7, gap: 0.6, across: true } }
+    else if kind == 50 { Row { n: 2, gap: 3.8, across: true } }
+    else if kind == 60 { Row { n: 7, gap: 0.62, across: true } }
+    else { Row { n: 1, gap: 0.0, across: true } }
+}
+
+// ---------- Objetos ----------
+// Color de otoño de cada zona: 0 rojo, 0,45 naranja, 0,65 amarillo; de 0,8 en más, cerezo. El sombreado repite esta cuenta.
+fn hue(x: f32, z: f32) -> f32 { std.f32.clamp(0.33 + 0.2 * (x * 0.13 + 1.0).sin() + 0.2 * (z * 0.11 + x * 0.06 + 2.0).sin(), 0.02, 0.72) }
+fn tone(mut o: Vec<f32>, t: f32) { let n = o.len(); o[n - 2] = t }
+// Árbol con su alfombra de hojas del mismo color
+fn tree(mut o: Vec<f32>, kind: f32, x: f32, z: f32, s: f32, t: f32) {
+    let e = hash(lattice(x * 3.0), lattice(z * 5.0))
+    put(mut o, kind, x, z, 0.1, e * 50.0, s, (e - 0.5) * 0.1, 0.36 * s)
+    tone(mut o, t)
+    for k in 0..2 {
+        let g = e * 40.0 + k.to_f32() * 2.6
+        let lx = x + g.sin() * 1.3 * s
+        let lz = z + g.cos() * 1.3 * s
+        if relief(lx, lz) > WATER + 0.3 && slope(lx, lz) < 0.4 { put(mut o, 51.0, lx, lz, -0.03, g, s * 1.15, 0.0, 0.0); tone(mut o, t) }
+    }
+}
+// Luz cálida sin llama: el foco de un farol de calle reducido a un punto invisible (el motor lo prende de noche)
+fn glow(mut o: Vec<f32>, x: f32, y: f32, z: f32) {
+    put_at(mut o, 11.0, x, y - 5.15, z - 1.7, 0.0, 0.002, 0.0, 0.0)
+    tone(mut o, 0.95)
+}
+fn lantern(mut o: Vec<f32>, x: f32, z: f32, s: f32, on: bool) {
+    put(mut o, 43.0, x, z, 0.04, hash(lattice(x), lattice(z)) * 6.0, s, (hash(lattice(z), 3) - 0.5) * 0.05, 0.36 * s)
+    if on { glow(mut o, x, relief(x, z) + 2.9, z) }
+}
+pub fn scatter(mut o: Vec<f32>) {
+    let a = houses()
+    for i in 0..HOUSES { put(mut o, FIRST.to_f32() + a[i * 4], a[i * 4 + 1], a[i * 4 + 2], 0.0, a[i * 4 + 3] * std.f32.HALF_PI, 1.0, 0.0, 0.0) }
+    // Campamento
+    let c = path_x(CAMP)
+    put(mut o, 20.0, c + 0.4, CAMP - 0.2, 0.0, 0.0, 1.0, 0.0, 0.55)
+    put(mut o, 19.0, c - 3.4, CAMP - 0.6, 0.04, 1.1, 1.0, 0.0, 1.35)
+    put(mut o, 21.0, c - 1.9, CAMP + 2.6, 0.02, 0.4, 1.0, 0.0, 0.8)
+    put(mut o, 21.0, c + 3.6, CAMP + 1.6, 0.02, 2.2, 0.85, 0.0, 0.7)
+    tree(mut o, 42.0, c - 6.6, CAMP - 4.4, 1.25, 0.68)
+    lantern(mut o, c + 4.4, CAMP - 4.6, 1.0, true)
+    // Puerta
+    let g = path_x(27.0)
+    put(mut o, 44.0, g, 27.0, 0.05, 0.0, 1.0, 0.0, 0.55)
+    for s in [-1.0f32, 1.0f32] {
+        lantern(mut o, g + s * 5.4, 29.4, 1.25, true)
+        put(mut o, 52.0, g + s * 6.8, 27.4, 0.1, s, 1.3, 0.0, 0.9)
+    }
+    tree(mut o, 40.0, g - 7.6, 24.0, 1.25, 0.08)
+    // Puente
+    put_at(mut o, 48.0, 0.0, 0.0, BRIDGE, 0.0, 1.0, 0.0, 0.0)
+    for q in [[2.9f32, 20.0], [-2.9, 1.6]] { lantern(mut o, q[0], q[1], 1.1, true) }
+    // Pabellón con sus columnas
+    put_at(mut o, 47.0, -12.0, 0.45, 3.1, 0.0, 1.0, 0.0, 0.0)
+    for x in [-1.0f32, 1.0f32] { for z in [-1.0f32, 1.0f32] { put_at(mut o, 62.0, -12.0 + x * 2.2, 0.45, 3.1 + z * 2.2, 0.0, 1.0, 0.0, 0.2) } }
+    glow(mut o, -12.0, 4.6, 3.1)
+    // Isla con pino y farol de nieve
+    put(mut o, 54.0, -20.0, 12.2, 0.1, 0.6, 0.95, 0.08, 0.3)
+    lantern(mut o, -17.6, 13.4, 0.95, true)
+    // Cerezos del estanque
+    for q in [[-19.6f32, 0.4, 1.05], [-5.6, 0.2, 0.95], [6.6, 21.0, 1.1], [22.5, 19.5, 1.0]] { tree(mut o, 41.0, q[0], q[1], q[2], 0.9) }
+    tree(mut o, 40.0, -8.4, 22.2, 1.2, 0.04)
+    tree(mut o, 41.0, -24.0, 22.6, 1.25, 0.4)
+    // Arcos rojos hacia la pagoda
+    for i in 0..10 {
+        let x = -4.6 - i.to_f32() * 1.95
+        put(mut o, 45.0, x, lane_z(x), 0.03, 1.5708 - 0.08, 1.0, (hash(i, 8) - 0.5) * 0.03, 0.2)
+    }
+    lantern(mut o, -3.2, -10.0, 1.0, true)
+    lantern(mut o, -26.0, -7.6, 1.0, true)
+    lantern(mut o, -34.4, -10.6, 1.0, true)
+    put(mut o, 15.0, -27.6, -11.9, 0.05, 0.35, 1.0, 0.0, 1.0)
+    // Jardín de arena
+    for q in [[18.4f32, -14.0, 0.85, 4.0], [20.2, -14.9, 0.42, 6.0], [30.0, -9.4, 1.0, 6.0], [31.6, -8.0, 0.45, 4.0], [26.0, -15.2, 0.55, 4.0]] {
+        put(mut o, q[3], q[0], q[1], 0.42 * q[2], q[0] * 2.0, q[2], 0.08, q[2] * 1.15)
+    }
+    put(mut o, 50.0, 12.7, -11.0, 0.05, 1.5708, 1.0, 0.0, 0.55)
+    for s in [-1.0f32, 1.0f32] { put(mut o, 49.0, 12.7, -11.0 + s * 4.55, 0.05, 1.5708, 1.0, 0.0, 0.26) }
+    for i in 0..6 { put(mut o, 49.0, 14.7 + i.to_f32() * 4.02, -19.2, 0.05, 0.0, 1.0, 0.0, 0.26) }
+    lantern(mut o, 15.0, -5.0, 1.1, true)
+    lantern(mut o, 33.0, -16.4, 1.15, true)
+    for q in [[17.0f32, -2.6, 0.9], [19.4, -2.2, 1.2], [22.2, -2.5, 0.8], [28.4, -2.4, 1.1], [31.0, -2.3, 0.9], [33.6, -2.6, 1.2]] { put(mut o, 52.0, q[0], q[1], 0.1, q[0], q[2], 0.0, q[2] * 0.65) }
+    put(mut o, 16.0, 25.4, -2.7, 0.0, std.f32.PI, 1.0, 0.0, 0.36)
+    tree(mut o, 41.0, 34.6, -20.6, 1.25, 0.05)
+    tree(mut o, 40.0, 14.6, -21.6, 0.95, 0.12)
+    // Desvíos del sur: el ginkgo viejo con su banco, y un altar de piedras detrás de un arco
+    tree(mut o, 42.0, -23.6, 36.2, 2.1, 0.7)
+    for k in 0..9 { let g = k.to_f32() * 0.698; let d = 2.2 + hash(k, 41) * 3.0; put(mut o, 51.0, -23.6 + g.sin() * d, 36.2 + g.cos() * d, -0.03, g, 1.4, 0.0, 0.0); tone(mut o, 0.7) }
+    put(mut o, 16.0, -20.4, 38.4, 0.0, -2.4, 1.0, 0.0, 0.36)
+    lantern(mut o, -20.0, 34.0, 1.2, true)
+    lantern(mut o, -27.6, 38.6, 1.0, true)
+    put(mut o, 45.0, 21.6, 36.6, 0.05, 1.05, 1.15, 0.02, 0.23)
+    for q in [[25.6f32, 33.8, 1.0, 6.0], [27.0, 35.4, 0.6, 4.0], [24.6, 32.4, 0.55, 6.0]] { put(mut o, q[3], q[0], q[1], 0.35 * q[2], q[0], q[2], 0.1, q[2] * 1.15) }
+    lantern(mut o, 23.4, 33.6, 0.95, true)
+    lantern(mut o, 25.0, 36.6, 0.95, true)
+    put(mut o, 53.0, 28.4, 32.6, 0.1, 1.0, 1.0, 0.0, 0.5)
+    // Patio del palacio
+    put(mut o, 61.0, 0.0, -24.4, 0.03, 0.0, 1.0, 0.0, 0.85)
+    put(mut o, 59.0, 0.0, FRONT + 0.05, 0.0, 0.0, 1.0, 0.0, 0.0)
+    for s in [-1.0f32, 1.0f32] {
+        put(mut o, 15.0, s * 6.4, -29.6, 0.03, 0.0, 1.0, 0.0, 1.1)
+        for k in 0..3 { put_at(mut o, 60.0, s * (6.4 + k.to_f32() * 4.2), 0.0, FRONT, 0.0, 1.0, 0.0, 0.42) }
+        for k in 0..4 { put_at(mut o, 60.0, s * 17.0, 0.0, FRONT - 2.1 - k.to_f32() * 4.2, s * 1.5708, 1.0, 0.0, 0.42) }
+        lantern(mut o, s * 5.6, -21.8, 1.3, true)
+        lantern(mut o, s * 13.6, -32.2, 1.3, true)
+        put_at(mut o, 34.0, s * 6.6, DECK, -37.0, 0.0, 1.15, 0.0, 0.5)
+        tree(mut o, 42.0, s * 12.4, -25.4, 1.05, 0.68)
+        glow(mut o, s * 3.4, DECK + 3.6, -40.6)
+    }
+    // Pinos y arces que asoman detrás del palacio
+    for i in 0..13 { tree(mut o, if i % 3 == 0 { 54.0 } else { 42.0 - (i % 3).to_f32() }, -27.0 + i.to_f32() * 4.4, -57.0 - hash(i, 5) * 4.0, 1.4 + hash(i, 6) * 0.4, hue(i.to_f32() * 9.0, 0.0)) }
+    // Muralla del jardín al este y al sur
+    for i in 0..15 { put(mut o, 49.0, 37.6, -18.0 + i.to_f32() * 4.6, 0.12, 1.5708, 1.15, 0.0, 0.3) }
+    for i in 0..17 { put(mut o, 49.0, -34.0 + i.to_f32() * 4.6, 51.0, 0.12, 0.0, 1.15, 0.0, 0.3) }
+
+    // Orilla: rocas, helechos y nenúfares
+    for i in 0..60 {
+        for j in 0..28 {
+            let x = -38.0 + (i.to_f32() + hash(i, j + 300)) * 1.15
+            let z = -3.0 + (j.to_f32() + hash(i + 300, j)) * 1.0
+            let e = pond(x, z)
+            if e > 1.6 || abs(x) < 2.6 || rect(x, z, -12.0, 1.6, 3.3, 4.6) < 0.0 { continue }
+            let c = hash(i + 310, j)
+            let q = hash(i, j + 310)
+            if e > -0.9 {
+                if c < 0.34 { let s = 0.24 + q * q * 0.62; put(mut o, 4.0 + (q * 1.99).floor() * 2.0, x, z, 0.3 * s, q * 80.0, s, (c - 0.2), if e > 0.0 { s * 0.9 } else { 0.0 }) }
+                else if c < 0.62 && e > -0.1 { put(mut o, 7.0, x, z, 0.03, q * 60.0, 0.8 + q * 0.6, 0.0, 0.0) }
+            } else if e < -1.5 && c < 0.42 && noise(x * 0.23 + 9.0, z * 0.23) > 0.56 {
+                put_at(mut o, 46.0, x, WATER + 0.03, z, q * 60.0, 0.8 + q * 0.5, 0.0, 0.0)
+            }
+        }
+    }
+    // Bosque
+    for i in 0..42 {
+        for j in 0..42 {
+            let x = -62.0 + (i.to_f32() + hash(i, j)) * 2.95
+            let z = -65.0 + (j.to_f32() + hash(i, j + 50)) * 3.0
+            let e = hash(i + 7, j + 11)
+            let q = hash(i + 50, j)
+            let out = clear(x, z)
+            if out < 0.5 || pond(x, z) < 2.0 || abs(x - 37.6) < 1.6 && z > -21.0 || abs(z - 51.0) < 1.6 { continue }
+            let far = x > 39.0 || x < -37.0 || z > 52.0 || z < -36.0
+            // Bambú al oeste, a los dos lados de los arcos
+            let cane = x < -5.0 && x > -40.0 && z < -2.0 && z > -23.0 || x < -29.0 && z > -2.0 && z < 28.0
+            if cane && out > 0.7 && e < 0.62 { put(mut o, 53.0, x, z, 0.1, q * 60.0, 0.85 + q * 0.4, (q - 0.5) * 0.12, 0.5); continue }
+            // Pocos árboles donde taparían el camino desde la cámara
+            let close = x > path_x(z) && x < path_x(z) + 9.0
+            let many: f32 = if far { 0.36 } else if close { 0.1 } else { 0.27 }
+            if e < many && out > 1.9 {
+                let k = hash(i + 91, j + 17)
+                let kind: f32 = if far && k > 0.8 { 0.0 } else if k < 0.36 { 40.0 } else if k < 0.68 { 41.0 } else if k < 0.84 { 54.0 } else { 42.0 }
+                let t = std.f32.clamp(hue(x, z) + (q - 0.5) * 0.22, 0.0, 0.74)
+                if far { put(mut o, kind, x, z, 0.15, q * 50.0, 1.05 + q * 0.5, 0.0, 0.4); tone(mut o, if kind == 42.0 { 0.62 + q * 0.1 } else { t }) }
+                else { tree(mut o, kind, x, z, 0.9 + q * 0.4, if kind == 42.0 { 0.62 + q * 0.1 } else { t }) }
+            } else if e < many + 0.1 { let s = 0.35 + q * 0.6; put(mut o, 4.0 + (hash(i, j + 9) * 1.99).floor() * 2.0, x, z, 0.3 * s, e * 90.0, s, 0.1, if out > 0.9 { s * 0.9 } else { 0.0 }) }
+            else if e < many + 0.27 { put(mut o, 52.0, x, z, 0.1, e * 70.0, 0.75 + q * 0.6, 0.0, 0.0) }
+            else if e < many + 0.38 { put(mut o, 7.0, x, z, 0.03, e * 70.0, 0.9 + q * 0.4, 0.0, 0.0) }
+        }
+    }
+}
+pub fn grass(mut o: Vec<f32>) {
+    for i in 0..245 {
+        for j in 0..262 {
+            let x = -48.0 + (i.to_f32() + hash(i, j + 500)) * 0.38
+            let z = -48.0 + (j.to_f32() + hash(i + 500, j)) * 0.4
+            let k = hash(i + 900, j + 900)
+            let clump = fbm(x * 0.3 + 40.0, z * 0.3)
+            if k > clump * 1.5 - 0.22 || trail(x, z) > 0.35 + k * 0.4 { continue }
+            let y = relief(x, z)
+            if y < WATER + 0.3 || y == DECK || wall(x, z) < 0.6 || slope(x, z) > 0.8 { continue }
+            for q in [x, y - 0.03, z, hash(i + 31, j) * std.f32.TAU, 0.45 + clump * 0.55 + hash(i, j + 77) * 0.25, clump * 0.5 + hash(i + 5, j + 7) * 0.5] { o.push(q) }
+        }
+    }
+}
+// 0 campamento, 1 puerta, 2 puente, 3 pabellón, 4 jardín de arena, 5 pagoda, 6 patio, 7 terraza
+pub const SPOTS: u64 = 8
+pub fn spot(i: u64) -> [f32; 2] {
+    if i == 0 { [path_x(38.0) + 0.6, 38.0] } else if i == 1 { [path_x(30.0), 30.0] } else if i == 2 { [0.0, 11.6] } else if i == 3 { [-12.0, 3.2] }
+    else if i == 4 { [21.4, -10.6] } else if i == 5 { [-26.0, -10.4] } else if i == 6 { [2.4, -26.4] } else { [0.0, -36.8] }
+}
+pub fn ray(i: u64) -> [f32; 2] { [(hash(i, 71) - 0.5) * 60.0, (hash(i, 72) - 0.5) * 84.0] }

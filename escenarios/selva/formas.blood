@@ -1,0 +1,143 @@
+// Ayudas para esculpir: mantos con normales suaves, tubos torcidos, mampostería y hojas.
+namespace robots.formas
+
+pub fn p(x: f32, y: f32, z: f32) -> robots.malla.V { robots.malla.v(x, y, z) }
+pub fn h(a: u64, b: u64) -> f32 { robots.mundo.hash(a, b) }
+pub fn add(a: robots.malla.V, b: robots.malla.V) -> robots.malla.V { robots.malla.add(a, b) }
+pub fn sub(a: robots.malla.V, b: robots.malla.V) -> robots.malla.V { robots.malla.sub(a, b) }
+pub fn mul(a: robots.malla.V, k: f32) -> robots.malla.V { robots.malla.mul(a, k) }
+pub fn cross(a: robots.malla.V, b: robots.malla.V) -> robots.malla.V { robots.malla.cross(a, b) }
+pub fn unit(a: robots.malla.V) -> robots.malla.V { robots.malla.unit(a) }
+pub fn mix(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
+pub fn gauss(x: f32, at: f32, w: f32) -> f32 { (-((x - at) / w) * ((x - at) / w)).exp() }
+
+pub fn dot3(mut m: robots.malla.Mesh, a: robots.malla.V, n: robots.malla.V) {
+    let q = robots.malla.apply(m.xf, a)
+    let u = robots.malla.turn(m.xf, n)
+    for v in [q.x, q.y, q.z, u.x, u.y, u.z, m.mat, m.part] { m.data.push(v) }
+}
+// Manto: puntos en filas de w; la cara mira hacia (columna siguiente) x (fila siguiente)
+pub fn sheet(mut m: robots.malla.Mesh, q: Vec<robots.malla.V>, w: u64, wrap: bool) {
+    let rows = q.len() / w
+    let ns = Vec.with_capacity<robots.malla.V>(q.len())
+    for j in 0..rows {
+        for i in 0..w {
+            let l = if i > 0 { i - 1 } else if wrap { w - 1 } else { 0 }
+            let r = if i + 1 < w { i + 1 } else if wrap { 0 } else { i }
+            let d = if j > 0 { j - 1 } else { 0 }
+            let u = if j + 1 < rows { j + 1 } else { j }
+            ns.push(unit(cross(sub(q[j * w + r], q[j * w + l]), sub(q[u * w + i], q[d * w + i]))))
+        }
+    }
+    let cols = if wrap { w } else { w - 1 }
+    for j in 0..rows - 1 {
+        for i in 0..cols {
+            let a = j * w + i
+            let b = j * w + (i + 1) % w
+            let c = b + w
+            let d = a + w
+            for k in [a, b, c, a, c, d] { dot3(mut m, q[k], ns[k]) }
+        }
+    }
+}
+// Tubo por una lista de puntos; r por punto
+pub fn snake(mut m: robots.malla.Mesh, path: Vec<robots.malla.V>, rad: Vec<f32>, sides: u64) {
+    let n = path.len()
+    let q = Vec.with_capacity<robots.malla.V>(n * sides)
+    let ref_ = p(0.31, 0.2, 0.93)
+    for j in 0..n {
+        let t = unit(sub(path[if j + 1 < n { j + 1 } else { j }], path[if j > 0 { j - 1 } else { 0 }]))
+        let x = unit(cross(ref_, t))
+        let y = cross(t, x)
+        for i in 0..sides {
+            let a = i.to_f32() / sides.to_f32() * std.f32.TAU
+            q.push(add(path[j], add(mul(x, a.cos() * rad[j]), mul(y, a.sin() * rad[j]))))
+        }
+    }
+    sheet(mut m, q, sides, true)
+}
+// Rama, raíz o liana: curva de a hasta b que pasa cerca de c, con vueltas
+pub fn vine(mut m: robots.malla.Mesh, a: robots.malla.V, c: robots.malla.V, b: robots.malla.V, r0: f32, r1: f32, seg: u64, sides: u64, wob: f32, seed: u64) {
+    let path = Vec.new<robots.malla.V>()
+    let rad = Vec.new<f32>()
+    for i in 0..=seg {
+        let t = i.to_f32() / seg.to_f32()
+        let e = add(add(mul(a, (1.0 - t) * (1.0 - t)), mul(c, 2.0 * t * (1.0 - t))), mul(b, t * t))
+        let k = wob * (4.0 * t * (1.0 - t)).sqrt()
+        path.push(p(e.x + (h(i, seed) - 0.5) * k, e.y + (h(i, seed + 1) - 0.5) * k * 0.5, e.z + (h(i, seed + 2) - 0.5) * k))
+        rad.push(mix(r0, r1, t) * (0.85 + h(i, seed + 3) * 0.3))
+    }
+    snake(mut m, path, rad, sides)
+}
+// Tronco de pirámide sin tapa de abajo
+pub fn frustum(mut m: robots.malla.Mesh, w0: f32, d0: f32, y0: f32, w1: f32, d1: f32, y1: f32) {
+    let a = [p(-w0, y0, d0), p(w0, y0, d0), p(w0, y0, -d0), p(-w0, y0, -d0)]
+    let b = [p(-w1, y1, d1), p(w1, y1, d1), p(w1, y1, -d1), p(-w1, y1, -d1)]
+    for i in 0..4 { m.quad(a[i], a[(i + 1) % 4], b[(i + 1) % 4], b[i]) }
+    m.quad(b[0], b[1], b[2], b[3])
+}
+// Piedra suelta apenas corrida y girada
+pub fn stone(mut m: robots.malla.Mesh, x: f32, y: f32, z: f32, w: f32, t: f32, d: f32, loose: f32, seed: u64) {
+    let old = m.xf
+    m.xf = robots.malla.compose(old, robots.malla.compose(robots.malla.at(x + (h(seed, 1) - 0.5) * loose, y + (h(seed, 2) - 0.5) * loose * 0.6, z + (h(seed, 3) - 0.5) * loose), robots.malla.compose(robots.malla.rot_y((h(seed, 4) - 0.5) * loose), robots.malla.rot_z((h(seed, 5) - 0.5) * loose * 0.6))))
+    m.cube(0.0, 0.0, 0.0, w, t, d)
+    m.xf = old
+}
+// Hilera de piedras de a a b (a una altura), con faltantes
+pub fn course(mut m: robots.malla.Mesh, a: robots.malla.V, b: robots.malla.V, t: f32, d: f32, len: f32, gone: f32, loose: f32, seed: u64) {
+    let v = sub(b, a)
+    let l = (v.x * v.x + v.z * v.z).sqrt()
+    let n = (l / len + 0.5).to_u64()
+    let old = m.xf
+    m.xf = robots.malla.compose(old, robots.malla.compose(robots.malla.at(a.x, a.y, a.z), robots.malla.rot_y((-v.z).atan2(v.x))))
+    let step = l / n.to_f32()
+    for i in 0..n {
+        if h(i, seed) < gone { continue }
+        stone(mut m, (i.to_f32() + 0.5) * step, 0.0, 0.0, step - 0.02, t, d, loose, seed * 31 + i)
+    }
+    m.xf = old
+}
+// Mechón de hojas en un elipsoide
+pub fn crown(mut m: robots.malla.Mesh, c: robots.malla.V, r: robots.malla.V, n: u64, size: f32, seed: u64) {
+    for i in 0..n {
+        let y = 1.0 - (i.to_f32() + 0.5) / n.to_f32() * 1.6
+        let q = (1.0 - y * y).sqrt()
+        let g = i.to_f32() * 2.39996 + h(i, seed)
+        let k = 0.72 + h(i, seed + 1) * 0.36
+        let u = p(q * g.cos(), y, q * g.sin())
+        let at = p(c.x + u.x * r.x * k, c.y + u.y * r.y * k, c.z + u.z * r.z * k)
+        let roll = h(i, seed + 2) * 6.28
+        let side = unit(cross(p(h(i, seed + 3) - 0.5, 1.0, h(i, seed + 4) - 0.5), u))
+        let top = unit(cross(add(u, p(0.0, 0.7, 0.0)), side))
+        let s = size * (0.75 + h(i, seed + 5) * 0.5)
+        m.card(at, add(mul(side, roll.cos() * s), mul(top, roll.sin() * s)), add(mul(top, roll.cos() * s), mul(side, -roll.sin() * s)), unit(p(u.x, u.y + 0.45, u.z)))
+    }
+}
+// Hoja maciza: nace en a, apunta a g, sube up, cae drop; con nervadura en el medio. wave la hace rasgada como la del banano
+pub fn blade(mut m: robots.malla.Mesh, a: robots.malla.V, g: f32, len: f32, wide: f32, up: f32, drop: f32, rows: u64, heart: bool, seed: u64) {
+    let dir = p(g.cos(), 0.0, g.sin())
+    let side = p(-g.sin(), 0.0, g.cos())
+    let q = Vec.new<robots.malla.V>()
+    for j in 0..=rows {
+        let t = j.to_f32() / rows.to_f32()
+        let w = if heart { wide * ((1.0 - t) * 5.0).min(1.0) * (0.55 + 0.62 * (t * 2.6 + 0.5).sin()) } else { wide * (t * std.f32.PI * 0.94 + 0.12).sin().max(0.0).sqrt() * (0.8 + 0.35 * h(j, seed)) }
+        let y = up * t - drop * t * t
+        let c = p(a.x + dir.x * len * t, a.y + y, a.z + dir.z * len * t)
+        let lift = w * (0.3 + 0.12 * h(j, seed + 1))
+        q.push(add(c, p(-side.x * w, lift, -side.z * w)))
+        q.push(c)
+        q.push(add(c, p(side.x * w, lift, side.z * w)))
+    }
+    // De costado hacia la punta: la cara queda para arriba
+    let n = q.len() / 3
+    for j in 0..n - 1 {
+        for s in 0..2 {
+            let i = j * 3 + s
+            let v = [q[i], q[i + 1], q[i + 4], q[i + 3]]
+            let f = unit(cross(sub(v[2], v[0]), sub(v[1], v[3])))
+            let f2 = if f.y < 0.0 { mul(f, -1.0) } else { f }
+            let e = unit(add(f2, p(0.0, 0.35, 0.0)))
+            for k in [0u64, 1u64, 2u64, 0u64, 2u64, 3u64] { dot3(mut m, v[k], e) }
+        }
+    }
+}

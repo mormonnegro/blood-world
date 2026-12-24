@@ -1,0 +1,52 @@
+# Último enjambre
+
+Un juego 3D de supervivencia que corre en el navegador, escrito en [Blood](https://github.com/anomalyco/blood). Se ve desde arriba y también se puede jugar en primera persona. Un mecánico y su dron recorren once lugares en ruinas.
+
+**Jugar: https://enjambre.mormon.garden** (con `?mapa=selva` se abre un lugar directo)
+
+| | | |
+|---|---|---|
+| ![](web/mapas/valle.jpg) El valle de los templos | ![](web/mapas/acropolis.jpg) La acrópolis sobre el mar | ![](web/mapas/desierto.jpg) Las tumbas de arena |
+| ![](web/mapas/selva.jpg) La ciudad bajo la selva | ![](web/mapas/jardin.jpg) Los jardines del emperador | ![](web/mapas/nieve.jpg) El monasterio helado |
+| ![](web/mapas/volcan.jpg) La forja del volcán | ![](web/mapas/pantano.jpg) La necrópolis hundida | ![](web/mapas/caverna.jpg) El templo bajo tierra |
+| ![](web/mapas/puerto.jpg) El puerto inundado | ![](web/mapas/centro.jpg) El centro de la ciudad | |
+
+Es un prototipo: se puede recorrer todo, pero todavía no hay enemigos ni objetivos.
+
+## Cómo está hecho
+
+Los modelos, las texturas, las animaciones y el sonido se generan con código: no hay archivos 3D ni grabaciones. Blood se compila a WebAssembly y dibuja con WebGL2. Los shaders son GLSL, guardados dentro de los archivos de Blood. `web/puente.js` conecta Blood con el navegador.
+
+- `motor/`: dibujo, cámara, personaje, dron, controles y menú
+- `nucleo/`: reglas y cálculos compartidos, con sus pruebas
+- `escenarios/`: un programa aparte por lugar. [Cómo se hace uno](escenarios/LEEME.md)
+- `sonido/`: la música y los efectos de la portada (el juego todavía no tiene sonido)
+- `servidor/`: arma la portada
+- `web/`: lo que se abre en el navegador, ya compilado. `index.html` es la página de los primeros prototipos y es lo único que usa Three.js
+
+## Correrlo
+
+Con Python 3 alcanza, porque los mapas ya vienen compilados:
+
+```
+cd web && python3 -m http.server 8123
+```
+
+Y abrir http://localhost:8123/juego.html. En Mac también sirve el doble clic en `jugar.command`.
+
+## Compilarlo
+
+Hace falta Blood 0.0.21, LLVM (`clang` y `wasm-ld`) y Node. Las rutas se cambian con `BLOOD_CC` y `BLOOD_WASM_LD`.
+
+```
+./construir.sh                compila todo y corre las pruebas
+./escenarios/armar.sh selva   compila un solo lugar
+```
+
+## Controles
+
+WASD o mantener apretado para caminar, Shift para correr, clic derecho o E para mandar el dron, F para el faro, V para primera persona, M para cambiar de lugar. En el teléfono, con los dedos y los botones.
+
+## De otros
+
+Three.js (MIT, `web/vendor/LICENSE`). Barlow y Big Shoulders Stencil (SIL Open Font License, en `web/fuentes/`).

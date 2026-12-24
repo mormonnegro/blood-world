@@ -1,0 +1,163 @@
+// Estilo mínimo: solo cubos.
+namespace robots.bloques
+
+pub fn build(mut m: robots.malla.Mesh, model: u32) {
+    if model < 3 {
+        if model == 0 { galgo(mut m) } else if model == 1 { mastin(mut m) } else { mula(mut m) }
+        legs(mut m, model)
+    } else {
+        if model == 3 { colibri(mut m) } else if model == 4 { avispa(mut m) } else { condor(mut m) }
+        rotors(mut m, model)
+    }
+}
+fn legs(mut m: robots.malla.Mesh, model: u32) {
+    let s = robots.perros.spec(model, 0)
+    let k = s.thick * 1.25
+    for i in 0..4 {
+        let x: f32 = if i % 2 == 0 { 1.0 } else { -1.0 }
+        m.part = 3.0 + i.to_f32()
+        m.mat = robots.malla.PAINT
+        m.cube(0.0, -s.l1 * 0.45, 0.0, k * 1.5, s.l1 * 1.15, k * 2.2)
+        m.mat = robots.malla.TEAM
+        m.cube(k * 0.85 * x, 0.0, 0.0, k * 0.7, k * 2.4, k * 2.4)
+        m.part = 7.0 + i.to_f32()
+        m.mat = robots.malla.DARK
+        m.cube(0.0, -s.l2 * 0.48, 0.0, k * 1.1, s.l2 * 0.98, k * 1.2)
+        m.cube(0.0, -s.l2, 0.0, k * 1.5, s.foot * 1.7, k * 1.7)
+    }
+}
+fn eyes(mut m: robots.malla.Mesh, x: f32, y: f32, z: f32, size: f32) {
+    m.mat = robots.malla.GLOW
+    m.cube(x, y, z, size, size, 0.02)
+    m.cube(-x, y, z, size, size, 0.02)
+}
+fn galgo(mut m: robots.malla.Mesh) {
+    m.mat = robots.malla.PAINT
+    m.cube(0.0, 0.02, 0.2, 0.2, 0.2, 0.44)
+    m.cube(0.0, 0.04, -0.22, 0.16, 0.14, 0.42)
+    m.mat = robots.malla.TEAM
+    m.cube(0.0, 0.13, 0.0, 0.1, 0.04, 0.7)
+    m.mat = robots.malla.DARK
+    m.cube(0.0, 0.17, -0.45, 0.04, 0.26, 0.04)
+    m.part = 1.0
+    m.cube(0.0, 0.02, -0.02, 0.09, 0.2, 0.09)
+    m.mat = robots.malla.PAINT
+    m.cube(0.0, 0.16, 0.05, 0.15, 0.13, 0.17)
+    m.cube(0.0, 0.13, 0.19, 0.09, 0.07, 0.12)
+    m.mat = robots.malla.TEAM
+    m.cube(0.05, 0.26, 0.0, 0.035, 0.1, 0.05)
+    m.cube(-0.05, 0.26, 0.0, 0.035, 0.1, 0.05)
+    eyes(mut m, 0.055, 0.19, 0.137, 0.032)
+    m.part = 2.0
+    m.mat = robots.malla.DARK
+    m.cube(0.0, 0.1, 0.0, 0.07, 0.06, 0.07)
+}
+fn mastin(mut m: robots.malla.Mesh) {
+    m.mat = robots.malla.PAINT
+    m.cube(0.0, 0.03, 0.0, 0.4, 0.26, 0.98)
+    m.mat = robots.malla.DARK
+    m.cube(0.0, -0.12, 0.0, 0.3, 0.06, 0.8)
+    m.mat = robots.malla.TEAM
+    m.cube(0.0, 0.17, 0.37, 0.44, 0.05, 0.2)
+    m.cube(0.0, 0.17, -0.37, 0.44, 0.05, 0.2)
+    m.part = 1.0
+    m.mat = robots.malla.PAINT
+    m.cube(0.0, 0.03, 0.1, 0.25, 0.19, 0.24)
+    m.mat = robots.malla.DARK
+    m.cube(0.0, -0.05, 0.16, 0.2, 0.07, 0.22)
+    m.cube(0.0, 0.06, 0.225, 0.22, 0.06, 0.02)
+    eyes(mut m, 0.06, 0.06, 0.238, 0.035)
+    m.part = 2.0
+    m.mat = robots.malla.PAINT
+    m.cube(0.0, 0.09, 0.0, 0.2, 0.15, 0.26)
+    m.mat = robots.malla.DARK
+    m.cube(0.14, 0.1, 0.16, 0.06, 0.06, 0.5)
+    m.cube(-0.14, 0.1, 0.16, 0.06, 0.06, 0.5)
+}
+fn mula(mut m: robots.malla.Mesh) {
+    m.mat = robots.malla.PAINT
+    m.cube(0.0, 0.0, 0.0, 0.32, 0.17, 1.16)
+    m.mat = robots.malla.TEAM
+    m.cube(0.0, 0.0, 0.0, 0.34, 0.08, 0.7)
+    eyes(mut m, 0.08, 0.0, 0.585, 0.05)
+    m.part = 1.0
+    m.mat = robots.malla.PAINT
+    m.cube(0.0, 0.18, -0.06, 0.08, 0.42, 0.08)
+    m.cube(0.0, 0.37, 0.1, 0.08, 0.08, 0.36)
+    m.mat = robots.malla.DARK
+    m.cube(0.05, 0.31, 0.32, 0.03, 0.14, 0.1)
+    m.cube(-0.05, 0.31, 0.32, 0.03, 0.14, 0.1)
+    m.part = 2.0
+    m.mat = robots.malla.AMBER
+    m.cube(0.0, 0.13, 0.16, 0.36, 0.26, 0.32)
+    m.mat = robots.malla.TEAM
+    m.cube(0.0, 0.1, -0.19, 0.34, 0.2, 0.32)
+}
+fn rotors(mut m: robots.malla.Mesh, model: u32) {
+    for i in 0..robots.drones.rotors(model) {
+        let r = robots.drones.radius(model, i) * 1.9
+        let h = robots.drones.hub(model, i)
+        m.part = 0.0
+        m.mat = robots.malla.DARK
+        if model < 5 {
+            m.cube(h.x / 2.0, h.y - 0.05, h.z, if h.x > 0.0 { h.x } else { -h.x }, 0.045, 0.05)
+            m.cube(h.x, h.y - 0.03, h.z, 0.07, 0.08, 0.07)
+        }
+        m.part = 2.0 + i.to_f32()
+        m.cube(0.0, 0.02, 0.0, r, 0.014, r * 0.14)
+        m.cube(0.0, 0.021, 0.0, r * 0.14, 0.013, r)
+    }
+}
+fn colibri(mut m: robots.malla.Mesh) {
+    m.mat = robots.malla.PAINT
+    m.cube(0.0, 0.01, -0.01, 0.17, 0.1, 0.34)
+    m.mat = robots.malla.TEAM
+    m.cube(0.0, 0.07, -0.03, 0.1, 0.03, 0.26)
+    m.part = 1.0
+    m.mat = robots.malla.DARK
+    m.cube(0.0, 0.0, 0.0, 0.09, 0.09, 0.09)
+    m.mat = robots.malla.GLOW
+    m.cube(0.0, 0.0, 0.05, 0.04, 0.04, 0.02)
+}
+fn avispa(mut m: robots.malla.Mesh) {
+    m.mat = robots.malla.PAINT
+    m.cube(0.0, 0.03, 0.02, 0.24, 0.18, 0.42)
+    m.cube(0.0, 0.0, 0.31, 0.15, 0.11, 0.2)
+    m.cube(0.0, 0.06, -0.4, 0.1, 0.09, 0.46)
+    m.mat = robots.malla.GLASS
+    m.cube(0.0, 0.1, 0.2, 0.15, 0.1, 0.16)
+    m.mat = robots.malla.TEAM
+    m.cube(0.0, 0.13, -0.1, 0.12, 0.05, 0.26)
+    m.cube(0.0, 0.17, -0.57, 0.03, 0.2, 0.12)
+    m.cube(0.0, 0.0, -0.05, 0.72, 0.03, 0.18)
+    m.mat = robots.malla.AMBER
+    for x in [-0.27f32, 0.27f32] { m.cube(x, -0.07, 0.0, 0.08, 0.08, 0.3) }
+    m.part = 1.0
+    m.mat = robots.malla.DARK
+    m.cube(0.0, 0.0, 0.06, 0.06, 0.06, 0.28)
+}
+fn condor(mut m: robots.malla.Mesh) {
+    m.mat = robots.malla.PAINT
+    m.cube(0.0, 0.02, 0.0, 0.36, 0.26, 0.96)
+    m.cube(0.0, -0.02, 0.56, 0.22, 0.16, 0.2)
+    m.cube(0.0, 0.05, -0.62, 0.14, 0.1, 0.4)
+    m.mat = robots.malla.GLASS
+    m.cube(0.0, 0.1, 0.4, 0.26, 0.13, 0.18)
+    m.mat = robots.malla.AMBER
+    m.cube(0.0, -0.15, 0.0, 0.18, 0.1, 0.4)
+    for x in [-1.0f32, 1.0f32] {
+        // Marco cuadrado de la turbina
+        m.mat = robots.malla.TEAM
+        m.cube(0.62 * x, 0.0, 0.46, 0.92, 0.14, 0.08)
+        m.cube(0.62 * x, 0.0, -0.38, 0.92, 0.14, 0.08)
+        m.mat = robots.malla.PAINT
+        m.cube(0.22 * x, 0.0, 0.04, 0.08, 0.14, 0.76)
+        m.cube(1.04 * x, 0.0, 0.04, 0.08, 0.14, 0.76)
+        m.cube(1.3 * x, 0.02, -0.06, 0.46, 0.05, 0.36)
+        m.mat = robots.malla.TEAM
+        m.cube(1.54 * x, 0.08, -0.1, 0.04, 0.17, 0.26)
+        m.cube(0.2 * x, 0.14, -0.98, 0.03, 0.24, 0.16)
+        m.mat = robots.malla.DARK
+        m.cube(0.2 * x, 0.04, -0.7, 0.05, 0.05, 0.6)
+    }
+}

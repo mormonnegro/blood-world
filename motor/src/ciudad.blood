@@ -1,0 +1,737 @@
+// Geometría de la ciudad: edificios, autos y lo que hay en la calle.
+// Materiales: 11 revoque, 12 ladrillo, 13 ventana, 14 chapa pintada, 15 goma, 16 cartel, 17 hormigón, 18 pizarra,
+// 19 toldo, 20 pintura blanca, 21 piso interior, 22 cobre verde, 23 vidrio de auto, 24 luz ámbar
+namespace robots.ciudad
+
+fn p(x: f32, y: f32, z: f32) -> robots.malla.V { robots.malla.v(x, y, z) }
+fn h(a: u64, b: u64) -> f32 { robots.mundo.hash(a, b) }
+
+// Caja por límites
+fn box(mut m: robots.malla.Mesh, x0: f32, x1: f32, y0: f32, y1: f32, z0: f32, z1: f32) {
+    m.cube((x0 + x1) * 0.5, (y0 + y1) * 0.5, (z0 + z1) * 0.5, x1 - x0, y1 - y0, z1 - z0)
+}
+// Pone el frente de la cara s (0 sur, 1 este, 2 norte, 3 oeste) mirando a +z, a off metros del centro
+fn face(mut m: robots.malla.Mesh, s: u64, off: f32) {
+    m.xf = robots.malla.compose(robots.malla.rot_y(s.to_f32() * std.f32.HALF_PI), robots.malla.at(0.0, 0.0, off))
+}
+struct Front { len: f32, y: f32, floors: u64, high: f32, bays: u64, wide: f32, sill: f32, head: f32, wall: f32, seed: u64, rail: f32, frame: f32 }
+// Una pared con ventanas: machones, antepechos, marcos y vidrio hundido
+fn front(mut m: robots.malla.Mesh, f: Front) {
+    let bw = f.len / f.bays.to_f32()
+    let half = f.wide * 0.5
+    let top = f.y + f.floors.to_f32() * f.high
+    m.mat = f.wall
+    for i in 0..=f.bays {
+        let x = -f.len * 0.5 + i.to_f32() * bw
+        let a = if i == 0 { x } else { x - bw * 0.5 + half }
+        let b = if i == f.bays { x } else { x + bw * 0.5 - half }
+        box(mut m, a, b, f.y, top, -0.3, 0.0)
+    }
+    for i in 0..f.bays {
+        let x = -f.len * 0.5 + (i.to_f32() + 0.5) * bw
+        for k in 0..=f.floors {
+            let y = f.y + k.to_f32() * f.high
+            let a = if k == 0 { y } else { y - f.high + f.head }
+            let b = if k == f.floors { top } else { y + f.sill }
+            m.mat = f.wall
+            if b > a + 0.01 { box(mut m, x - half, x + half, a, b, -0.3, 0.0) }
+            if k == f.floors { continue }
+            let y0 = y + f.sill
+            let y1 = y + f.head
+            let r = h(i * 7 + k, f.seed)
+            m.mat = 13.0
+            m.part = r
+            m.quad(p(x - half, y0, -0.2), p(x + half, y0, -0.2), p(x + half, y1, -0.2), p(x - half, y1, -0.2))
+            m.part = 0.0
+            m.mat = f.frame
+            box(mut m, x - 0.03, x + 0.03, y0, y1, -0.2, -0.13)
+            box(mut m, x - half, x + half, y0 + (y1 - y0) * 0.68, y0 + (y1 - y0) * 0.68 + 0.06, -0.2, -0.13)
+            m.mat = 17.0
+            box(mut m, x - half - 0.1, x + half + 0.1, y0 - 0.12, y0, -0.05, 0.12)
+            if f.wall == 11.0 { box(mut m, x - half - 0.12, x + half + 0.12, y1, y1 + 0.18, -0.02, 0.09) }
+            // Tablones en algunas ventanas
+            if r > 0.3 && r < 0.4 {
+                m.mat = 6.0
+                for j in 0..3 { box(mut m, x - half - 0.08, x + half + 0.08, y0 + 0.2 + j.to_f32() * 0.45, y0 + 0.42 + j.to_f32() * 0.45, -0.03, 0.03) }
+            }
+            if h(i + 60, f.seed + k) < f.rail { balcony(mut m, x, y + 0.02, half + 0.3) }
+        }
+    }
+}
+fn balcony(mut m: robots.malla.Mesh, x: f32, y: f32, w: f32) {
+    m.mat = 17.0
+    box(mut m, x - w, x + w, y - 0.16, y, 0.0, 0.75)
+    m.mat = 7.0
+    box(mut m, x - w, x + w, y + 0.92, y + 0.98, 0.68, 0.74)
+    for s in [-1.0f32, 1.0f32] { box(mut m, x + s * w - 0.03, x + s * w + 0.03, y + 0.92, y + 0.98, 0.0, 0.7) }
+    for i in 0..8 {
+        let a = x - w + 0.03 + i.to_f32() * (w * 2.0 - 0.06) / 7.0
+        box(mut m, a - 0.015, a + 0.015, y, y + 0.92, 0.7, 0.73)
+    }
+}
+// Planta baja con vidrieras, puerta, cartel y toldo
+fn shops(mut m: robots.malla.Mesh, len: f32, bays: u64, tall: f32, seed: u64) {
+    let bw = len / bays.to_f32()
+    m.mat = 17.0
+    for i in 0..=bays {
+        let x = -len * 0.5 + i.to_f32() * bw
+        let a = if i == 0 { x } else { x - 0.25 }
+        let b = if i == bays { x } else { x + 0.25 }
+        box(mut m, a, b, 0.0, tall, -0.34, 0.06)
+    }
+    for i in 0..bays {
+        let x = -len * 0.5 + (i.to_f32() + 0.5) * bw
+        let w = bw * 0.5 - 0.25
+        let door = i % 2 == 1
+        let r = h(i, seed + 200)
+        m.mat = 17.0
+        box(mut m, x - w, x + w, tall - 0.95, tall, -0.34, 0.0)
+        if !door { box(mut m, x - w, x + w, 0.0, 0.5, -0.34, 0.0) }
+        m.mat = 13.0
+        m.part = r
+        m.quad(p(x - w, if door { 0.0 } else { 0.5 }, -0.24), p(x + w, if door { 0.0 } else { 0.5 }, -0.24), p(x + w, tall - 0.95, -0.24), p(x - w, tall - 0.95, -0.24))
+        m.part = 0.0
+        m.mat = 7.0
+        for s in [-0.33f32, 0.33f32] { box(mut m, x + s * w * 2.0 * 0.5 - 0.03, x + s * w * 2.0 * 0.5 + 0.03, 0.0, tall - 0.95, -0.24, -0.15) }
+        box(mut m, x - w, x + w, 2.2, 2.28, -0.24, -0.15)
+        m.mat = 16.0
+        m.part = r
+        box(mut m, x - w + 0.1, x + w - 0.1, tall - 0.85, tall - 0.2, 0.0, 0.12)
+        m.part = 0.0
+        if r > 0.35 {
+            m.mat = 19.0
+            m.part = r
+            let y = tall - 1.0
+            let sag = h(i, seed + 210) * 0.35
+            m.quad(p(x - w, y - 0.6, 1.25), p(x + w, y - 0.6 - sag, 1.25), p(x + w, y, 0.02), p(x - w, y, 0.02))
+            m.quad(p(x - w, y - 0.03, 0.02), p(x + w, y - 0.03, 0.02), p(x + w, y - 0.63 - sag, 1.25), p(x - w, y - 0.63, 1.25))
+            m.quad(p(x - w, y - 0.85, 1.25), p(x + w, y - 0.85 - sag, 1.25), p(x + w, y - 0.6 - sag, 1.25), p(x - w, y - 0.6, 1.25))
+            m.part = 0.0
+        }
+    }
+}
+fn band(mut m: robots.malla.Mesh, w: f32, d: f32, y: f32, t: f32, out: f32) { box(mut m, -w - out, w + out, y, y + t, -d - out, d + out) }
+// Lo que se ve cuando el edificio está cortado: piso, tabiques y muebles volcados
+fn inside(mut m: robots.malla.Mesh, w: f32, d: f32, seed: u64) {
+    m.xf = robots.malla.ident()
+    m.mat = 21.0
+    box(mut m, -w + 0.3, w - 0.3, 0.02, 0.12, -d + 0.3, d - 0.3)
+    m.mat = 11.0
+    let c = (h(seed, 220) - 0.5) * w * 0.6
+    box(mut m, c - 0.08, c + 0.08, 0.1, 3.0, -d + 0.3, -d * 0.1)
+    box(mut m, c - 0.08, w - 0.3, 0.1, 3.0, -d * 0.1 - 0.16, -d * 0.1)
+    box(mut m, -w + 0.3, c - 1.3, 0.1, 3.0, 0.7, 0.86)
+    for i in 0..7 {
+        m.mat = if i % 3 == 0 { 17.0 } else { 6.0 }
+        let s = 0.35 + h(i, seed + 221) * 0.7
+        m.xf = robots.malla.compose(robots.malla.at((h(i, seed + 222) - 0.5) * (w * 2.0 - 2.2), 0.12 + s * 0.3, (h(i, seed + 223) - 0.5) * (d * 2.0 - 2.2)), robots.malla.rot_y(h(i, seed + 224) * 6.28))
+        box(mut m, -s, s, -s * 0.3, s * 0.35, -0.3, 0.3)
+    }
+    m.xf = robots.malla.ident()
+}
+// Enredadera sobre una cara
+fn ivy(mut m: robots.malla.Mesh, x: f32, y: f32, w: f32, tall: f32, n: u64, seed: u64) {
+    m.mat = 2.0
+    for i in 0..n {
+        let t = h(i, seed)
+        let k = (1.0 - t) * (0.6 + 0.4 * (t * 9.0 + seed.to_f32()).sin())
+        let q = p(x + (h(i, seed + 1) - 0.5) * 2.0 * w * k, y + t * tall, 0.12 + h(i, seed + 2) * 0.16)
+        let g = h(i, seed + 3) * 6.28
+        let s = 0.3 + h(i, seed + 4) * 0.22
+        m.card(q, p(g.cos() * s, g.sin() * s, 0.05), p(-g.sin() * s, g.cos() * s, 0.08), robots.malla.unit(p(0.0, 0.4, 1.0)))
+    }
+}
+fn rail_roof(mut m: robots.malla.Mesh, w: f32, d: f32, y: f32, t: f32) {
+    // Techo plano con pretil
+    box(mut m, -w + 0.1, w - 0.1, y - 0.2, y, -d + 0.1, d - 0.1)
+    for s in [-1.0f32, 1.0f32] {
+        box(mut m, s * (w - 0.12) - 0.12, s * (w - 0.12) + 0.12, y, y + t, -d, d)
+        box(mut m, -w + 0.24, w - 0.24, y, y + t, s * (d - 0.12) - 0.12, s * (d - 0.12) + 0.12)
+    }
+}
+
+pub fn build(mut m: robots.malla.Mesh, kind: u32) {
+    if kind == 9 { car(mut m) }
+    else if kind == 10 { bus(mut m) }
+    else if kind == 11 { lamp(mut m) }
+    else if kind == 12 { signal(mut m) }
+    else if kind == 13 { litter(mut m) }
+    else if kind == 14 { barrel(mut m) }
+    else if kind == 16 { bench(mut m) }
+    else if kind == 18 { jersey(mut m) }
+    else if kind == 23 { rubble(mut m, 26, 1.6, 7) }
+    else if kind == 24 { dumpster(mut m) }
+    else if kind == 25 { stop(mut m) }
+    else if kind == 26 { kiosk(mut m) }
+    else if kind == 27 { fountain(mut m) }
+    else if kind == 28 { hydrant(mut m) }
+    else if kind == 56 { french(mut m) }
+    else if kind == 57 { brick(mut m) }
+    else if kind == 58 { modern(mut m) }
+    else if kind == 59 { ruin(mut m) }
+    else if kind == 60 { palace(mut m) }
+    else { corner(mut m) }
+}
+
+// ---------- Edificios ----------
+fn french(mut m: robots.malla.Mesh) {
+    let w: f32 = 6.0
+    let d: f32 = 4.5
+    inside(mut m, w, d, 1)
+    for s in 0..4 {
+        let long = s % 2 == 0
+        let len = if long { w * 2.0 } else { d * 2.0 }
+        face(mut m, s, if long { d } else { w })
+        if s == 0 { shops(mut m, len, 4, 4.0, 3) }
+        else { front(mut m, Front { len: len, y: 0.0, floors: 1, high: 4.0, bays: if long { 4 } else { 3 }, wide: 1.2, sill: 1.1, head: 3.1, wall: 17.0, seed: s + 10, rail: 0.0, frame: 7.0 }) }
+        front(mut m, Front { len: len, y: 4.25, floors: 4, high: 3.2, bays: if long { 5 } else { 3 }, wide: 1.15, sill: 0.35, head: 2.55, wall: 11.0, seed: s * 5 + 21, rail: if s == 0 { 0.6 } else { 0.15 }, frame: 20.0 })
+        if s == 1 || s == 0 { ivy(mut m, if s == 0 { 3.6 } else { -1.5 }, 0.3, 2.2, if s == 0 { 7.0 } else { 11.0 }, 110, 31 + s * 7) }
+    }
+    m.xf = robots.malla.ident()
+    m.mat = 17.0
+    band(mut m, w, d, 4.0, 0.25, 0.22)
+    band(mut m, w, d, 17.05, 0.35, 0.4)
+    // Mansarda con buhardillas
+    m.mat = 18.0
+    let y0: f32 = 17.4
+    let y1: f32 = 19.7
+    let k: f32 = 1.1
+    let a = [p(-w, y0, d), p(w, y0, d), p(w, y0, -d), p(-w, y0, -d)]
+    let b = [p(-w + k, y1, d - k), p(w - k, y1, d - k), p(w - k, y1, -d + k), p(-w + k, y1, -d + k)]
+    for i in 0..4 { m.quad(a[i], a[(i + 1) % 4], b[(i + 1) % 4], b[i]) }
+    m.quad(b[0], b[1], b[2], b[3])
+    for s in 0..4 {
+        let long = s % 2 == 0
+        face(mut m, s, if long { d } else { w })
+        let n: u64 = if long { 3 } else { 2 }
+        for i in 0..n {
+            let x = (i.to_f32() - (n.to_f32() - 1.0) * 0.5) * 3.3
+            m.mat = 11.0
+            box(mut m, x - 0.65, x + 0.65, y0, y0 + 1.75, -1.0, -0.1)
+            m.mat = 13.0
+            m.part = h(i, s + 90)
+            m.quad(p(x - 0.42, y0 + 0.25, -0.08), p(x + 0.42, y0 + 0.25, -0.08), p(x + 0.42, y0 + 1.5, -0.08), p(x - 0.42, y0 + 1.5, -0.08))
+            m.part = 0.0
+            m.mat = 18.0
+            box(mut m, x - 0.78, x + 0.78, y0 + 1.75, y0 + 1.9, -1.1, 0.05)
+        }
+    }
+    m.xf = robots.malla.ident()
+    for s in [-1.0f32, 1.0f32] {
+        m.mat = 12.0
+        box(mut m, s * 3.6 - 0.45, s * 3.6 + 0.45, y1 - 0.4, y1 + 1.5, -0.4, 0.4)
+        m.mat = 15.0
+        for q in [-0.2f32, 0.2f32] { m.cyl(1, p(s * 3.6 + q, y1 + 1.7, 0.0), 0.11, 0.09, 0.5, 8) }
+    }
+}
+fn brick(mut m: robots.malla.Mesh) {
+    let w: f32 = 4.5
+    inside(mut m, w, w, 2)
+    for s in 0..4 {
+        face(mut m, s, w)
+        if s == 0 { shops(mut m, 9.0, 3, 3.7, 17) }
+        else { front(mut m, Front { len: 9.0, y: 0.0, floors: 1, high: 3.7, bays: 3, wide: 1.1, sill: 1.2, head: 2.7, wall: 12.0, seed: s + 44, rail: 0.0, frame: 7.0 }) }
+        front(mut m, Front { len: 9.0, y: 3.9, floors: 3, high: 3.4, bays: if s == 0 { 4 } else { 3 }, wide: 1.2, sill: 0.8, head: 2.6, wall: 12.0, seed: s * 5 + 51, rail: 0.0, frame: 20.0 })
+        if s == 3 { ivy(mut m, 1.0, 0.2, 2.6, 10.0, 130, 77) }
+    }
+    // Escalera de incendio al frente
+    face(mut m, 0, w)
+    for k in 0..3 {
+        let y = 4.55 + k.to_f32() * 3.4
+        m.mat = 7.0
+        box(mut m, -2.4, 2.4, y, y + 0.06, 0.05, 1.15)
+        for q in [0.5f32, 0.95f32] { box(mut m, -2.4, 2.4, y + q, y + q + 0.04, 1.11, 1.15) }
+        for i in 0..9 { box(mut m, -2.4 + i.to_f32() * 0.594, -2.36 + i.to_f32() * 0.594, y, y + 0.98, 1.11, 1.15) }
+        for s in [-2.4f32, 2.36f32] { box(mut m, s, s + 0.04, y + 0.95, y + 0.99, 0.05, 1.15) }
+        if k < 2 {
+            let f: f32 = if k == 0 { 1.0 } else { -1.0 }
+            for z in [0.35f32, 0.95f32] { m.tube(p(-1.9 * f, y, z), p(1.5 * f, y + 3.4, z), 0.035, 0.035, 5) }
+            for i in 0..11 {
+                let t = (i.to_f32() + 0.5) / 11.0
+                box(mut m, (-1.9 + 3.4 * t) * f - 0.12, (-1.9 + 3.4 * t) * f + 0.12, y + 3.4 * t - 0.02, y + 3.4 * t + 0.02, 0.35, 0.95)
+            }
+        }
+    }
+    m.xf = robots.malla.ident()
+    m.mat = 17.0
+    band(mut m, w, w, 3.7, 0.2, 0.15)
+    band(mut m, w, w, 14.1, 0.3, 0.25)
+    m.mat = 12.0
+    rail_roof(mut m, w, w, 14.6, 0.7)
+    // Tanque de agua
+    m.mat = 7.0
+    for x in [-1.0f32, 1.0f32] { for z in [-1.0f32, 1.0f32] { m.tube(p(-1.6 + x, 14.5, -1.4 + z), p(-1.6 + x * 0.85, 16.0, -1.4 + z * 0.85), 0.07, 0.07, 6) } }
+    m.mat = 6.0
+    m.cyl(1, p(-1.6, 17.1, -1.4), 1.25, 1.2, 2.2, 18)
+    m.mat = 18.0
+    m.cyl(1, p(-1.6, 18.5, -1.4), 1.35, 0.1, 0.7, 18)
+    m.mat = 12.0
+    box(mut m, 1.2, 3.4, 14.6, 16.9, -3.4, -1.2)
+}
+fn modern(mut m: robots.malla.Mesh) {
+    let w: f32 = 6.0
+    let d: f32 = 4.5
+    inside(mut m, w, d, 3)
+    for s in 0..4 {
+        let long = s % 2 == 0
+        let len = if long { w * 2.0 } else { d * 2.0 }
+        face(mut m, s, if long { d } else { w })
+        front(mut m, Front { len: len, y: 0.0, floors: 1, high: 4.2, bays: if long { 4 } else { 3 }, wide: 2.4, sill: 0.15, head: 3.5, wall: 17.0, seed: s + 100, rail: 0.0, frame: 7.0 })
+        front(mut m, Front { len: len, y: 4.2, floors: 6, high: 3.1, bays: if long { 6 } else { 4 }, wide: if long { 1.8 } else { 2.0 }, sill: 0.75, head: 2.75, wall: 17.0, seed: s * 9 + 111, rail: 0.0, frame: 7.0 })
+        // Aletas verticales y equipos de aire
+        m.mat = 11.0
+        let n: u64 = if long { 7 } else { 5 }
+        for i in 0..n {
+            let x = -len * 0.5 + i.to_f32() * len / (n - 1).to_f32()
+            box(mut m, x - 0.12, x + 0.12, 4.0, 23.2, 0.0, 0.42)
+        }
+        m.mat = 20.0
+        for i in 0..5 {
+            let x = -len * 0.5 + 1.0 + (h(i, s + 130) * (len / 2.0 - 1.0)).floor() * 2.0
+            let y = 4.2 + (h(i, s + 140) * 5.99).floor() * 3.1 + 0.2
+            box(mut m, x - 0.35, x + 0.35, y, y + 0.5, 0.0, 0.34)
+        }
+    }
+    m.xf = robots.malla.ident()
+    m.mat = 17.0
+    band(mut m, w, d, 3.85, 0.35, 0.9)
+    rail_roof(mut m, w, d, 22.9, 0.9)
+    m.mat = 20.0
+    box(mut m, -3.6, -0.6, 22.9, 24.3, -2.2, 0.8)
+    box(mut m, 1.4, 3.0, 22.9, 23.9, -2.6, -1.0)
+    m.mat = 7.0
+    m.tube(p(4.2, 22.9, 2.6), p(4.2, 29.0, 2.6), 0.07, 0.03, 6)
+    for y in [25.0f32, 26.6f32, 27.8f32] { box(mut m, 3.6, 4.8, y, y + 0.05, 2.57, 2.63) }
+    m.mat = 16.0
+    m.part = 0.93
+    face(mut m, 0, d)
+    box(mut m, -2.6, 2.6, 4.3, 5.1, 0.92, 1.05)
+    m.part = 0.0
+    m.xf = robots.malla.ident()
+}
+// Medio edificio: paredes rotas a distinta altura, losas colgando y hierros a la vista
+fn ruin(mut m: robots.malla.Mesh) {
+    let w: f32 = 6.0
+    let d: f32 = 4.5
+    m.mat = 21.0
+    box(mut m, -w + 0.3, w - 0.3, 0.02, 0.12, -d + 0.3, d - 0.3)
+    for s in 0..4 {
+        let long = s % 2 == 0
+        let len = if long { w * 2.0 } else { d * 2.0 }
+        face(mut m, s, if long { d } else { w })
+        let n: u64 = if long { 8 } else { 6 }
+        let bw = len / n.to_f32()
+        for i in 0..n {
+            let x = -len * 0.5 + (i.to_f32() + 0.5) * bw
+            let near = std.f32.max(x, -x) / (len * 0.5)
+            let base: f32 = if s == 2 { 5.2 } else if s == 0 { 0.6 } else { 2.6 }
+            let y = std.f32.min(base + near * near * 3.6 + h(i, s + 150) * 2.4, 8.9)
+            m.mat = if y > 5.0 { 12.0 } else { 11.0 }
+            // Hiladas escalonadas arriba
+            if i % 2 == 0 || y < 3.0 { box(mut m, x - bw * 0.5, x + bw * 0.5, 0.0, y, -0.32, 0.0) } else {
+                box(mut m, x - bw * 0.5, x + bw * 0.5, 0.0, 1.0, -0.32, 0.0)
+                box(mut m, x - bw * 0.5, x + bw * 0.5, 2.7, std.f32.max(y, 3.4), -0.32, 0.0)
+            }
+            m.mat = 12.0
+            for j in 0..3 {
+                let t = h(i * 3 + j, s + 160)
+                box(mut m, x + (j.to_f32() - 1.5) * bw * 0.33, x + (j.to_f32() - 0.5) * bw * 0.33, std.f32.max(y - 0.05, 0.6), std.f32.max(y - 0.05, 0.6) + 0.12 + t * 0.5, -0.3, -0.02)
+            }
+        }
+        if s == 1 || s == 2 { ivy(mut m, 0.5, 0.1, 3.0, 5.0, 120, 170 + s) }
+    }
+    m.xf = robots.malla.ident()
+    m.mat = 17.0
+    box(mut m, -w + 0.2, 0.8, 3.7, 3.95, -d + 0.2, -0.6)
+    box(mut m, -w + 0.2, -2.4, 6.9, 7.15, -d + 0.2, -1.6)
+    m.xf = robots.malla.compose(robots.malla.at(2.6, 2.0, -1.4), robots.malla.compose(robots.malla.rot_z(-0.62), robots.malla.rot_x(0.12)))
+    box(mut m, -2.2, 2.2, -0.13, 0.13, -1.7, 1.7)
+    m.xf = robots.malla.ident()
+    m.mat = 7.0
+    for i in 0..9 {
+        let z = -4.0 + i.to_f32() * 0.4
+        m.tube(p(0.7, 3.82, z), p(1.4 + h(i, 181) * 0.7, 3.5 + h(i, 182) * 0.7, z + (h(i, 183) - 0.5) * 0.4), 0.02, 0.015, 4)
+    }
+    m.xf = robots.malla.at(1.2, 0.05, 1.2)
+    rubble(mut m, 34, 2.9, 40)
+}
+fn corner(mut m: robots.malla.Mesh) {
+    let w: f32 = 4.5
+    inside(mut m, w, w, 5)
+    for s in 0..4 {
+        face(mut m, s, w)
+        if s < 2 { shops(mut m, 9.0, 3, 3.6, 27 + s) }
+        else { front(mut m, Front { len: 9.0, y: 0.0, floors: 1, high: 3.6, bays: 2, wide: 1.1, sill: 1.4, head: 2.6, wall: 11.0, seed: s + 190, rail: 0.0, frame: 7.0 }) }
+        front(mut m, Front { len: 9.0, y: 3.6, floors: 1, high: 3.4, bays: 3, wide: 1.6, sill: 0.8, head: 2.6, wall: 11.0, seed: s + 201, rail: 0.0, frame: 20.0 })
+    }
+    m.xf = robots.malla.ident()
+    m.mat = 17.0
+    band(mut m, w, w, 6.9, 0.3, 0.3)
+    m.mat = 11.0
+    rail_roof(mut m, w, w, 7.4, 0.5)
+    // Cartel publicitario sobre el techo
+    m.mat = 7.0
+    for x in [-3.4f32, -1.1f32, 1.1f32, 3.4f32] {
+        m.tube(p(x, 7.4, 2.6), p(x, 11.2, 2.6), 0.06, 0.06, 6)
+        m.tube(p(x, 7.4, 0.9), p(x, 10.0, 2.55), 0.045, 0.045, 5)
+    }
+    box(mut m, -4.0, 4.0, 8.3, 11.4, 2.66, 2.74)
+    m.mat = 16.0
+    m.part = 0.97
+    box(mut m, -3.88, 3.88, 8.42, 11.28, 2.74, 2.8)
+    m.part = 0.0
+    m.mat = 20.0
+    box(mut m, -3.0, -1.6, 7.4, 8.2, -3.0, -1.8)
+}
+fn pillar(mut m: robots.malla.Mesh, x: f32, y: f32, z: f32, tall: f32) {
+    m.mat = 17.0
+    box(mut m, x - 0.62, x + 0.62, y, y + 0.3, z - 0.62, z + 0.62)
+    m.cyl(1, p(x, y + 0.3 + tall * 0.5, z), 0.47, 0.39, tall, 18)
+    m.cyl(1, p(x, y + 0.42 + tall, z), 0.4, 0.62, 0.3, 18)
+    box(mut m, x - 0.64, x + 0.64, y + tall + 0.55, y + tall + 0.75, z - 0.64, z + 0.64)
+}
+fn palace(mut m: robots.malla.Mesh) {
+    let w: f32 = 12.0
+    let d: f32 = 6.0
+    inside(mut m, w, d, 6)
+    for s in 0..4 {
+        let long = s % 2 == 0
+        let len = if long { w * 2.0 } else { d * 2.0 }
+        face(mut m, s, if long { d } else { w })
+        front(mut m, Front { len: len, y: 0.0, floors: 1, high: 1.1, bays: 1, wide: 0.1, sill: 1.1, head: 1.1, wall: 17.0, seed: 1, rail: 0.0, frame: 17.0 })
+        front(mut m, Front { len: len, y: 1.1, floors: 2, high: 4.3, bays: if long { 9 } else { 4 }, wide: 1.3, sill: 0.9, head: 3.5, wall: 11.0, seed: s * 11 + 230, rail: 0.0, frame: 20.0 })
+        if s == 3 || s == 1 { ivy(mut m, 1.0, 0.2, 4.0, 8.0, 170, 240 + s) }
+    }
+    m.xf = robots.malla.ident()
+    m.mat = 17.0
+    band(mut m, w, d, 1.0, 0.22, 0.2)
+    band(mut m, w, d, 9.7, 0.5, 0.45)
+    m.mat = 11.0
+    rail_roof(mut m, w, d, 10.4, 0.8)
+    // Pórtico: escalinata, seis columnas y frontón
+    m.mat = 17.0
+    for i in 0..6 {
+        let k = i.to_f32()
+        box(mut m, -8.8, 8.8, 0.0, 1.1 - k * 0.18, d, d + 1.35 + k * 0.32)
+    }
+    for i in 0..6 { pillar(mut m, -7.2 + i.to_f32() * 2.88, 1.1, d + 0.68, 6.6) }
+    m.mat = 17.0
+    box(mut m, -8.3, 8.3, 8.95, 9.9, d - 0.2, d + 1.35)
+    let a = p(-8.7, 9.9, d + 1.5)
+    let b = p(8.7, 9.9, d + 1.5)
+    let c = p(0.0, 12.7, d + 1.5)
+    m.mat = 11.0
+    m.tri(a, b, c)
+    m.mat = 18.0
+    m.quad(b, p(8.7, 9.9, d - 3.0), p(0.0, 12.7, d - 3.0), c)
+    m.quad(c, p(0.0, 12.7, d - 3.0), p(-8.7, 9.9, d - 3.0), a)
+    m.mat = 17.0
+    for s in [-1.0f32, 1.0f32] {
+        m.xf = robots.malla.compose(robots.malla.at(s * 4.35, 11.35, d + 1.5), robots.malla.rot_z(-s * 0.3114))
+        box(mut m, -4.65, 4.65, -0.13, 0.15, -0.3, 0.16)
+    }
+    m.xf = robots.malla.ident()
+    // Reloj parado en el frontón
+    m.mat = 20.0
+    m.cyl(2, p(0.0, 11.0, d + 1.55), 0.72, 0.72, 0.12, 24)
+    m.mat = 15.0
+    box(mut m, -0.04, 0.04, 11.0, 11.55, d + 1.61, d + 1.65)
+    m.xf = robots.malla.compose(robots.malla.at(0.0, 11.0, d + 1.63), robots.malla.rot_z(-2.0))
+    box(mut m, -0.04, 0.04, 0.0, 0.4, -0.02, 0.02)
+    m.xf = robots.malla.ident()
+    // Tambor y cúpula de cobre
+    m.mat = 11.0
+    m.cyl(1, p(0.0, 12.0, -0.8), 3.7, 3.6, 3.2, 28)
+    m.mat = 17.0
+    m.ring(p(0.0, 13.6, -0.8), 3.2, 4.0, 0.3, 28)
+    for i in 0..14 {
+        let g = i.to_f32() * 0.4488
+        m.xf = robots.malla.compose(robots.malla.at(0.0, 0.0, -0.8), robots.malla.rot_y(g))
+        m.mat = 13.0
+        m.part = h(i, 260)
+        m.quad(p(-0.32, 11.0, 3.69), p(0.32, 11.0, 3.69), p(0.32, 13.0, 3.69), p(-0.32, 13.0, 3.69))
+        m.part = 0.0
+        m.mat = 22.0
+        for j in 0..7 {
+            let q0 = j.to_f32() / 7.0 * 1.45
+            let q1 = (j.to_f32() + 1.0) / 7.0 * 1.45
+            // Un gajo roto deja ver el esqueleto
+            if (i == 1 || i == 2) && j > 1 && j < 5 {
+                m.mat = 7.0
+                m.tube(p(0.0, 13.7 + q0.sin() * 3.9, q0.cos() * 3.55), p(0.0, 13.7 + q1.sin() * 3.9, q1.cos() * 3.55), 0.06, 0.06, 5)
+                m.mat = 22.0
+                continue
+            }
+            let t = 0.2244f32.tan()
+            let r0 = q0.cos() * 3.55
+            let r1 = q1.cos() * 3.55
+            m.quad(p(-r0 * t, 13.7 + q0.sin() * 3.9, r0), p(r0 * t, 13.7 + q0.sin() * 3.9, r0), p(r1 * t, 13.7 + q1.sin() * 3.9, r1), p(-r1 * t, 13.7 + q1.sin() * 3.9, r1))
+        }
+        for j in 0..7 {
+            let q0 = j.to_f32() / 7.0 * 1.45
+            let q1 = (j.to_f32() + 1.0) / 7.0 * 1.45
+            let e = 0.2244f32.sin()
+            let f = 0.2244f32.cos()
+            m.tube(p(q0.cos() * 3.64 * e / f, 13.72 + q0.sin() * 3.9, q0.cos() * 3.6), p(q1.cos() * 3.64 * e / f, 13.72 + q1.sin() * 3.9, q1.cos() * 3.6), 0.07, 0.07, 4)
+        }
+    }
+    m.xf = robots.malla.ident()
+    m.mat = 17.0
+    m.cyl(1, p(0.0, 17.9, -0.8), 0.55, 0.45, 1.0, 14)
+    m.mat = 22.0
+    m.cyl(1, p(0.0, 18.7, -0.8), 0.6, 0.06, 0.7, 14)
+}
+
+// ---------- Calle ----------
+fn wheel(mut m: robots.malla.Mesh, x: f32, z: f32, r: f32) {
+    m.mat = 15.0
+    m.cyl(0, p(x, r, z), r, r, 0.24, 18)
+    m.mat = 7.0
+    m.cyl(0, p(x, r, z), r * 0.6, r * 0.6, 0.27, 12)
+}
+fn car(mut m: robots.malla.Mesh) {
+    m.fine = true
+    m.mat = 14.0
+    m.loft([
+        robots.malla.st(-2.12, 0.0, 0.62, 0.7, 0.15, 0.1), robots.malla.st(-2.04, 0.0, 0.62, 0.84, 0.27, 0.14), robots.malla.st(-1.4, 0.0, 0.64, 0.89, 0.31, 0.16),
+        robots.malla.st(0.0, 0.0, 0.63, 0.91, 0.31, 0.15), robots.malla.st(0.95, 0.0, 0.62, 0.9, 0.3, 0.15), robots.malla.st(1.75, 0.0, 0.57, 0.86, 0.25, 0.14), robots.malla.st(2.06, 0.0, 0.53, 0.78, 0.18, 0.12), robots.malla.st(2.14, 0.0, 0.52, 0.62, 0.1, 0.08),
+    ])
+    // Cabina: vidrio, y encima el techo con sus parantes
+    m.mat = 23.0
+    m.loft([robots.malla.st(-1.62, 0.0, 0.92, 0.74, 0.05, 0.04), robots.malla.st(-1.0, 0.0, 1.1, 0.7, 0.26, 0.1), robots.malla.st(0.12, 0.0, 1.12, 0.7, 0.28, 0.1), robots.malla.st(0.98, 0.0, 0.92, 0.76, 0.05, 0.04)])
+    m.mat = 14.0
+    m.loft([robots.malla.st(-1.1, 0.0, 1.37, 0.6, 0.025, 0.02), robots.malla.st(-0.8, 0.0, 1.39, 0.66, 0.04, 0.03), robots.malla.st(0.0, 0.0, 1.4, 0.66, 0.04, 0.03), robots.malla.st(0.22, 0.0, 1.37, 0.6, 0.025, 0.02)])
+    m.fine = false
+    for s in [-1.0f32, 1.0f32] {
+        m.tube(p(s * 0.62, 1.38, 0.15), p(s * 0.75, 0.9, 0.98), 0.035, 0.04, 6)
+        m.tube(p(s * 0.62, 1.38, -1.0), p(s * 0.74, 0.9, -1.62), 0.045, 0.06, 6)
+        m.tube(p(s * 0.67, 1.38, -0.42), p(s * 0.76, 0.88, -0.45), 0.035, 0.035, 6)
+        m.block(s * 0.97, 0.98, 0.72, 0.16, 0.12, 0.08, 0.03)
+    }
+    for x in [-0.8f32, 0.8f32] { for z in [-1.35f32, 1.32f32] { wheel(mut m, x, z, 0.33) } }
+    m.mat = 15.0
+    m.block(0.0, 0.42, 2.1, 1.5, 0.16, 0.12, 0.04)
+    m.block(0.0, 0.42, -2.08, 1.5, 0.16, 0.12, 0.04)
+    m.block(0.0, 0.32, 0.0, 1.5, 0.14, 3.6, 0.03)
+    m.mat = 20.0
+    for x in [-0.58f32, 0.58f32] { m.block(x, 0.62, 2.05, 0.32, 0.14, 0.12, 0.04) }
+    m.mat = 16.0
+    m.part = 0.05
+    for x in [-0.62f32, 0.62f32] { m.block(x, 0.7, -2.07, 0.28, 0.13, 0.08, 0.03) }
+    m.part = 0.0
+}
+fn bus(mut m: robots.malla.Mesh) {
+    m.fine = true
+    m.mat = 14.0
+    m.loft([robots.malla.st(-5.2, 0.0, 0.95, 1.16, 0.52, 0.12), robots.malla.st(-5.1, 0.0, 0.95, 1.25, 0.58, 0.14), robots.malla.st(5.1, 0.0, 0.95, 1.25, 0.58, 0.14), robots.malla.st(5.22, 0.0, 0.95, 1.14, 0.5, 0.12)])
+    m.loft([robots.malla.st(-5.15, 0.0, 2.75, 1.14, 0.12, 0.08), robots.malla.st(-4.95, 0.0, 2.78, 1.24, 0.17, 0.12), robots.malla.st(4.9, 0.0, 2.78, 1.24, 0.17, 0.12), robots.malla.st(5.08, 0.0, 2.75, 1.14, 0.12, 0.08)])
+    m.fine = false
+    m.mat = 23.0
+    box(mut m, -1.17, 1.17, 1.45, 2.68, -5.04, 5.04)
+    m.mat = 14.0
+    for i in 0..8 {
+        let z = -5.0 + i.to_f32() * 1.4286
+        for s in [-1.0f32, 1.0f32] { box(mut m, s * 1.19 - 0.03, s * 1.19 + 0.03, 1.4, 2.7, z - 0.07, z + 0.07) }
+    }
+    for x in [-1.12f32, 1.12f32] { for z in [-3.3f32, 3.4f32] { wheel(mut m, x, z, 0.48) } }
+    m.mat = 15.0
+    box(mut m, -1.1, 1.1, 0.3, 0.45, -4.9, 4.9)
+    box(mut m, 1.2, 1.275, 0.5, 2.5, 3.95, 4.75)
+    m.mat = 20.0
+    box(mut m, -0.6, 0.6, 2.9, 3.12, -2.8, -0.8)
+    for x in [-0.85f32, 0.85f32] { m.block(x, 0.85, 5.2, 0.4, 0.2, 0.1, 0.03) }
+    m.mat = 16.0
+    m.part = 0.96
+    box(mut m, -0.85, 0.85, 2.45, 2.72, 5.04, 5.1)
+    m.part = 0.0
+}
+fn lamp(mut m: robots.malla.Mesh) {
+    m.mat = 7.0
+    m.cyl(1, p(0.0, 0.25, 0.0), 0.2, 0.14, 0.5, 12)
+    m.tube(p(0.0, 0.4, 0.0), p(0.0, 5.0, 0.0), 0.085, 0.055, 10)
+    m.cable(p(0.0, 4.9, 0.0), p(0.0, 5.9, 0.2), p(0.0, 5.7, 1.3), 0.045)
+    m.block(0.0, 5.68, 1.55, 0.3, 0.14, 0.72, 0.05)
+    m.ring(p(0.0, 3.4, 0.0), 0.07, 0.12, 0.1, 10)
+    m.mat = 24.0
+    m.part = 0.4
+    m.block(0.0, 5.6, 1.58, 0.22, 0.05, 0.55, 0.01)
+    m.part = 0.0
+}
+fn signal(mut m: robots.malla.Mesh) {
+    m.mat = 7.0
+    m.cyl(1, p(0.0, 0.15, 0.0), 0.17, 0.13, 0.3, 10)
+    m.tube(p(0.0, 0.2, 0.0), p(0.0, 3.6, 0.0), 0.07, 0.06, 8)
+    m.mat = 15.0
+    m.block(0.0, 3.1, 0.2, 0.34, 0.95, 0.24, 0.04)
+    for i in 0..3 {
+        let y = 3.4 - i.to_f32() * 0.3
+        m.mat = 15.0
+        m.cyl(2, p(0.0, y + 0.03, 0.4), 0.13, 0.13, 0.16, 12)
+        m.mat = if i == 1 { 24.0 } else { 23.0 }
+        m.part = 0.9
+        m.cyl(2, p(0.0, y, 0.45), 0.1, 0.1, 0.1, 12)
+        m.part = 0.0
+    }
+}
+fn litter(mut m: robots.malla.Mesh) {
+    for i in 0..9 {
+        m.mat = if i % 4 == 3 { 19.0 } else { 20.0 }
+        m.part = h(i, 270)
+        let g = h(i, 271) * 6.28
+        let s = 0.045 + h(i, 272) * 0.055
+        let c = p((h(i, 273) - 0.5) * 1.9, 0.025 + h(i, 274) * 0.04, (h(i, 275) - 0.5) * 1.9)
+        let a = p(g.cos() * s, 0.01, g.sin() * s)
+        let b = p(-g.sin() * s * 1.4, 0.02, g.cos() * s * 1.4)
+        m.quad(robots.malla.sub(robots.malla.sub(c, a), b), robots.malla.add(robots.malla.sub(c, a), b), robots.malla.add(robots.malla.add(c, a), b), robots.malla.sub(robots.malla.add(c, a), b))
+    }
+    m.part = 0.0
+}
+fn barrel(mut m: robots.malla.Mesh) {
+    m.mat = 7.0
+    m.cyl(1, p(0.0, 0.45, 0.0), 0.3, 0.3, 0.88, 18)
+    for y in [0.06f32, 0.32f32, 0.6f32, 0.88f32] { m.ring(p(0.0, y, 0.0), 0.27, 0.33, 0.05, 18) }
+    m.mat = 6.0
+    for i in 0..5 {
+        let g = i.to_f32() * 1.2566 + 0.4
+        m.tube(p(g.cos() * 0.1, 0.8, g.sin() * 0.1), p(g.cos() * 0.26, 1.12 + h(i, 280) * 0.15, g.sin() * 0.26), 0.035, 0.03, 6)
+    }
+    m.mat = 8.0
+    for i in 0..8 { m.ball(p((h(i, 60) - 0.5) * 0.36, 0.92, (h(i, 61) - 0.5) * 0.36), 0.07, 6) }
+}
+fn bench(mut m: robots.malla.Mesh) {
+    m.mat = 7.0
+    for x in [-0.8f32, 0.8f32] {
+        m.block(x, 0.22, 0.0, 0.07, 0.44, 0.5, 0.015)
+        m.xf = robots.malla.compose(robots.malla.at(x, 0.66, -0.27), robots.malla.rot_x(-0.2))
+        m.block(0.0, 0.0, 0.0, 0.07, 0.55, 0.06, 0.015)
+        m.xf = robots.malla.ident()
+    }
+    m.mat = 6.0
+    for i in 0..4 { m.block(0.0, 0.46, -0.18 + i.to_f32() * 0.13, 1.95, 0.045, 0.11, 0.012) }
+    for i in 0..3 { m.block(0.0, 0.6 + i.to_f32() * 0.14, -0.23 - i.to_f32() * 0.028, 1.95, 0.11, 0.04, 0.012) }
+}
+fn jersey(mut m: robots.malla.Mesh) {
+    m.mat = 17.0
+    let a = [p(0.0, 0.0, 0.31), p(0.0, 0.1, 0.31), p(0.0, 0.32, 0.15), p(0.0, 0.85, 0.09), p(0.0, 0.85, -0.09), p(0.0, 0.32, -0.15), p(0.0, 0.1, -0.31), p(0.0, 0.0, -0.31)]
+    for i in 0..7 { m.quad(p(-1.25, a[i].y, a[i].z), p(1.25, a[i].y, a[i].z), p(1.25, a[i + 1].y, a[i + 1].z), p(-1.25, a[i + 1].y, a[i + 1].z)) }
+    for s in [-1.0f32, 1.0f32] {
+        for i in 1..7 {
+            let b = p(1.25 * s, a[i].y, a[i].z)
+            let c = p(1.25 * s, a[i + 1].y, a[i + 1].z)
+            let o = p(1.25 * s, 0.0, 0.31)
+            if i < 6 || true { if s > 0.0 { m.tri(o, c, b) } else { m.tri(o, b, c) } }
+        }
+    }
+    m.mat = 19.0
+    m.part = 0.99
+    for z in [-1.0f32, 1.0f32] { box(mut m, -1.1, 1.1, 0.55, 0.72, if z > 0.0 { 0.1 } else { -0.14 }, if z > 0.0 { 0.14 } else { -0.1 }) }
+    m.part = 0.0
+}
+fn rubble(mut m: robots.malla.Mesh, n: u64, r: f32, seed: u64) {
+    let base = m.xf
+    for i in 0..n {
+        let t = (i.to_f32() + 0.5) / n.to_f32()
+        let g = i.to_f32() * 2.39996
+        let q = t.sqrt() * r
+        let s = 0.22 + h(i, seed) * 0.42
+        m.mat = if h(i, seed + 1) < 0.45 { 17.0 } else if h(i, seed + 1) < 0.8 { 12.0 } else { 11.0 }
+        m.xf = robots.malla.compose(base, robots.malla.compose(robots.malla.at(g.cos() * q, (1.0 - t) * r * 0.42 + 0.05, g.sin() * q), robots.malla.compose(robots.malla.rot_y(h(i, seed + 2) * 6.28), robots.malla.rot_x((h(i, seed + 3) - 0.5) * 1.5))))
+        m.block(0.0, 0.0, 0.0, s * 1.7, s * 0.55, s, 0.03)
+    }
+    m.xf = base
+    m.mat = 7.0
+    for i in 0..6 {
+        let g = h(i, seed + 5) * 6.28
+        m.tube(p(g.cos() * r * 0.3, 0.2, g.sin() * r * 0.3), p(g.cos() * r * (0.5 + h(i, seed + 6) * 0.4), r * (0.4 + h(i, seed + 7) * 0.4), g.sin() * r * 0.7), 0.022, 0.018, 4)
+    }
+    m.mat = 6.0
+    for i in 0..3 {
+        let g = h(i, seed + 8) * 6.28
+        m.xf = robots.malla.compose(base, robots.malla.compose(robots.malla.at(g.cos() * r * 0.5, r * 0.3, g.sin() * r * 0.5), robots.malla.compose(robots.malla.rot_y(g), robots.malla.rot_z(0.5))))
+        m.block(0.0, 0.0, 0.0, r * 0.9, 0.05, 0.14, 0.01)
+    }
+    m.xf = base
+}
+fn dumpster(mut m: robots.malla.Mesh) {
+    m.mat = 14.0
+    m.loft([robots.malla.st(-0.55, 0.0, 0.7, 0.88, 0.48, 0.02), robots.malla.st(0.55, 0.0, 0.66, 0.92, 0.52, 0.02)])
+    for x in [-0.6f32, 0.0f32, 0.6f32] { box(mut m, x - 0.04, x + 0.04, 0.2, 1.12, 0.5, 0.62) }
+    m.mat = 15.0
+    m.xf = robots.malla.compose(robots.malla.at(-0.45, 1.2, -0.5), robots.malla.rot_x(-0.14))
+    box(mut m, -0.45, 0.43, 0.0, 0.05, 0.0, 1.1)
+    m.xf = robots.malla.compose(robots.malla.at(0.45, 1.2, -0.5), robots.malla.rot_x(-1.9))
+    box(mut m, -0.43, 0.45, 0.0, 0.05, 0.0, 1.1)
+    m.xf = robots.malla.ident()
+    for x in [-0.75f32, 0.75f32] { for z in [-0.42f32, 0.42f32] { m.cyl(0, p(x, 0.1, z), 0.1, 0.1, 0.08, 10) } }
+    m.mat = 20.0
+    m.part = 0.3
+    for i in 0..5 { m.blob(p(0.1 + h(i, 290) * 0.6, 1.12 + h(i, 291) * 0.12, (h(i, 292) - 0.5) * 0.6), p(0.2, 0.15, 0.2), 0.2) }
+    m.part = 0.0
+}
+fn stop(mut m: robots.malla.Mesh) {
+    m.mat = 7.0
+    for x in [-1.9f32, 0.0f32, 1.9f32] { box(mut m, x - 0.04, x + 0.04, 0.0, 2.4, -0.64, -0.56) }
+    for x in [-1.9f32, 1.9f32] { box(mut m, x - 0.04, x + 0.04, 0.0, 2.4, 0.5, 0.58) }
+    m.block(0.0, 2.45, 0.0, 4.1, 0.12, 1.6, 0.04)
+    m.mat = 23.0
+    box(mut m, -1.86, -0.04, 0.35, 2.2, -0.615, -0.595)
+    box(mut m, 0.04, 1.2, 0.35, 1.3, -0.615, -0.595)
+    m.mat = 16.0
+    m.part = 0.95
+    box(mut m, 1.86, 1.96, 0.4, 2.2, -0.5, 0.45)
+    m.part = 0.0
+    m.mat = 6.0
+    m.block(-0.4, 0.48, -0.32, 2.4, 0.06, 0.4, 0.015)
+    m.mat = 7.0
+    for x in [-1.3f32, 0.5f32] { box(mut m, x - 0.03, x + 0.03, 0.0, 0.46, -0.45, -0.2) }
+}
+fn kiosk(mut m: robots.malla.Mesh) {
+    m.mat = 22.0
+    m.cyl(1, p(0.0, 0.5, 0.0), 1.25, 1.25, 1.0, 8)
+    m.cyl(1, p(0.0, 2.55, 0.0), 1.75, 1.7, 0.18, 8)
+    m.cyl(1, p(0.0, 3.0, 0.0), 1.6, 0.35, 0.8, 8)
+    m.cyl(1, p(0.0, 3.6, 0.0), 0.2, 0.05, 0.5, 8)
+    m.mat = 23.0
+    m.cyl(1, p(0.0, 1.7, 0.0), 1.05, 1.05, 1.5, 8)
+    m.mat = 7.0
+    for i in 0..8 {
+        let g = i.to_f32() * 0.7854
+        m.tube(p(g.sin() * 1.18, 0.9, g.cos() * 1.18), p(g.sin() * 1.18, 2.5, g.cos() * 1.18), 0.04, 0.04, 6)
+    }
+    m.mat = 6.0
+    m.block(0.0, 1.05, 1.3, 1.3, 0.05, 0.5, 0.01)
+    m.mat = 20.0
+    for i in 0..6 {
+        m.part = h(i, 300)
+        box(mut m, -0.55 + i.to_f32() * 0.19, -0.4 + i.to_f32() * 0.19, 1.08, 1.13 + h(i, 301) * 0.08, 1.15, 1.42)
+    }
+    m.part = 0.0
+}
+fn fountain(mut m: robots.malla.Mesh) {
+    m.mat = 17.0
+    m.ring(p(0.0, 0.12, 0.0), 2.6, 3.6, 0.24, 40)
+    m.ring(p(0.0, 0.42, 0.0), 2.75, 3.3, 0.62, 40)
+    m.ring(p(0.0, 0.76, 0.0), 2.65, 3.42, 0.12, 40)
+    m.cyl(1, p(0.0, 0.4, 0.0), 1.5, 1.35, 0.8, 24)
+    for i in 0..8 {
+        let g = i.to_f32() * 0.7854 + 0.39
+        m.xf = robots.malla.compose(robots.malla.rot_y(g), robots.malla.at(0.0, 0.45, 3.36))
+        m.block(0.0, 0.0, 0.0, 0.36, 0.72, 0.2, 0.03)
+    }
+    m.xf = robots.malla.ident()
+    // Agua estancada
+    m.mat = 23.0
+    m.part = 0.5
+    m.cyl(1, p(0.0, 0.3, 0.0), 2.85, 2.85, 0.12, 40)
+    m.part = 0.0
+}
+fn hydrant(mut m: robots.malla.Mesh) {
+    m.mat = 16.0
+    m.part = 0.02
+    m.cyl(1, p(0.0, 0.05, 0.0), 0.17, 0.17, 0.1, 12)
+    m.cyl(1, p(0.0, 0.35, 0.0), 0.12, 0.12, 0.55, 12)
+    m.cyl(1, p(0.0, 0.68, 0.0), 0.15, 0.06, 0.16, 12)
+    m.cyl(0, p(0.0, 0.45, 0.0), 0.06, 0.06, 0.4, 10)
+    m.cyl(2, p(0.0, 0.42, 0.13), 0.075, 0.075, 0.16, 10)
+    m.part = 0.0
+}

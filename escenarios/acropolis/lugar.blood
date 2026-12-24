@@ -1,0 +1,152 @@
+// Lo propio de la acrópolis: materiales, luz y agua. Las piezas están en casas.blood, templo.blood y playa.blood
+namespace robots.lugar
+
+pub fn p(x: f32, y: f32, z: f32) -> robots.malla.V { robots.malla.v(x, y, z) }
+pub fn h(a: u64, b: u64) -> f32 { robots.mundo.hash(a, b) }
+
+pub fn build(mut m: robots.malla.Mesh, kind: u32) {
+    if kind == 40 { small_house(mut m) }
+    else if kind == 41 { corner_house(mut m) }
+    else if kind == 42 { tall_house(mut m) }
+    else if kind == 43 { olive(mut m) }
+    else if kind == 44 { terrace_wall(mut m) }
+    else if kind == 45 { stairs(mut m, 2.4, false) }
+    else if kind == 46 { stairs(mut m, 4.6, true) }
+    else if kind == 47 { shaft(mut m) }
+    else if kind == 48 { parthenon(mut m) }
+    else if kind == 49 { gallery(mut m) }
+    else if kind == 50 { colossus(mut m) }
+    else if kind == 51 { amphoras(mut m) }
+    else if kind == 52 { well(mut m) }
+    else if kind == 53 { rotunda(mut m) }
+    else if kind == 54 { ship(mut m) }
+    else if kind == 55 { stall(mut m) }
+    else if kind == 56 { open_sea(mut m) }
+    else if kind == 57 { blooms(mut m) }
+    else if kind == 58 { plinth(mut m) }
+    else if kind == 59 { railing(mut m) }
+    else if kind == 60 { big_jar(mut m) }
+    else if kind == 61 { torch(mut m) }
+    else if kind == 62 { altar(mut m) }
+    else { boat(mut m) }
+}
+// Altura de la llama
+pub fn flame(kind: u64) -> f32 { if kind == 61 { 1.78 } else if kind == 62 { 1.12 } else { 0.0 } }
+
+// Mediodía blanco, tarde dorada y rosada, noche azul
+pub fn hour(i: u64) -> robots.luz.Hour {
+    if i == 0 { return robots.luz.Hour { h: 0.0, dir: p(-0.5, 0.8, 0.46), sun: 0xfff6e8, power: 4.4, sky: 0x9cc6f0, low: 0xb9a98c, fill: 1.35, fog: 0xa9cfe6, fogsun: 0xe6efee, dense: 0.0062, top: -9.0, thick: 0.05, env: 0.3, exp: 0.95, lamp: 0.0, shaft: 0.005, fly: 0.0 } }
+    if i == 1 { return robots.luz.Hour { h: 0.5, dir: p(-0.84, 0.44, 0.42), sun: 0xffa95e, power: 4.8, sky: 0x8c97d2, low: 0xa07a62, fill: 1.2, fog: 0xd9b0b4, fogsun: 0xffc78c, dense: 0.0075, top: -8.0, thick: 0.15, env: 0.25, exp: 1.05, lamp: 0.3, shaft: 0.012, fly: 0.15 } }
+    if i == 2 { return robots.luz.Hour { h: 0.72, dir: p(-0.96, 0.2, 0.3), sun: 0xff7a4a, power: 0.0, sky: 0x6668aa, low: 0x443a56, fill: 0.8, fog: 0x55588a, fogsun: 0xa06f86, dense: 0.009, top: -8.0, thick: 0.3, env: 0.12, exp: 1.05, lamp: 0.85, shaft: 0.0, fly: 0.7 } }
+    if i == 3 { return robots.luz.Hour { h: 0.73, dir: p(0.42, 0.85, 0.46), sun: 0x8fb2ff, power: 0.0, sky: 0x6668aa, low: 0x443a56, fill: 0.8, fog: 0x55588a, fogsun: 0xa06f86, dense: 0.009, top: -8.0, thick: 0.3, env: 0.12, exp: 1.05, lamp: 0.85, shaft: 0.0, fly: 0.7 } }
+    robots.luz.Hour { h: 1.0, dir: p(0.42, 0.85, 0.46), sun: 0x8db0ff, power: 1.35, sky: 0x4468b4, low: 0x1e2a44, fill: 0.85, fog: 0x10203e, fogsun: 0x28446c, dense: 0.01, top: -7.0, thick: 0.4, env: 0.06, exp: 1.08, lamp: 1.0, shaft: 0.0, fly: 1.0 }
+}
+
+pub const PALETTE: str = "
+#define STONE 0xe9e1cf
+#define STONE_STAIN 0xb59f7c
+#define ROCK 0xe4dac6
+#define MOSS .22
+#define MOSS_COL 0x7a7a42
+#define MOTE_SIZE .8
+#define MAR (-8.2)
+// Color del Egeo según la profundidad: turquesa sobre la arena, manchas de posidonia, azul hondo
+vec3 egeo(vec2 p, float d) {
+  float n = texture(uNoise, p * .017 + .3).r * .65 + texture(uNoise, p * .06).r * .35;
+  vec3 c = mix(hex(0x8ff0de), hex(0x27c0c4), smoothstep(.1, 1.3, d)); c = mix(c, hex(0x12a3c8), smoothstep(1.1, 3.2, d + (n - .5) * 2.)); c = mix(c, hex(0x0f74b4), smoothstep(2.8, 6., d + (n - .5) * 5.));
+  return mix(c, c * vec3(.35, .55, .72), smoothstep(.54, .64, n) * smoothstep(.8, 2., d) * .7);
+}
+vec3 olas(vec2 p) { float t = uTime; vec2 a = texture(uNoise, p * .03 + t * vec2(.007, .003)).rg, b = texture(uNoise, p * .1 + t * vec2(-.012, .01)).rg, c = texture(uNoise, p * .34 + t * vec2(.02, -.017)).rg;
+  return normalize(vec3((a.x + b.x + c.x - 1.5) * .5, 1., (a.y + b.y + c.y - 1.5) * .5)); }
+vec3 mar(vec2 p, float d, float s, vec3 n, vec3 v) {
+  float fr = .03 + .97 * pow(1. - max(dot(n, v), 0.), 5.); vec3 l = uSky * .62 + uSunCol * max(uSun.y, 0.) * .3 * (.35 + .65 * s), r = normalize(v + uSun);
+  vec3 c = egeo(p, d) * l * (.5 + .16 * dot(n.xz, vec2(-2., 2.))) + mix(uFogCol, uSky * .4, .35) * fr * .75;
+  float k = max(dot(n, r), 0.); return c + uSunCol * (pow(k, 420.) * 2.4 + pow(k, 60.) * .05) * s;
+}
+"
+// Baldosas de mármol, tierra clara, arena y acantilado de caliza. Las cotas son las de las terrazas de mundo.blood
+pub const GROUND: str = "
+float lajas(vec2 p, vec2 size, out float id) { float r = floor(p.y / size.y); p.x += size.x * (.5 * mod(r, 2.) + .3 * rnd(vec2(r, 7.))); vec2 q = vec2(p.x / size.x, p.y / size.y); id = rnd(floor(q) + 11.); vec2 f = abs(fract(q) - .5) * size, w = fwidth(p) * 1.2; vec2 l = smoothstep(size * .5 - .035 - w, size * .5 - .008, f); return max(l.x, l.y) * smoothstep(.5, .12, max(w.x, w.y)); }
+void suelo(vec2 p, vec3 n1, vec3 n2, vec3 n3, vec3 n4, inout vec3 n, inout vec3 col, inout float h, inout float rough, inout float metal, inout vec3 glow) {
+  float steep = smoothstep(.84, .66, n.y + (n3.g - .5) * .12), y = vP.y;
+  vec3 dirt = mix(hex(0xb79c74), hex(0xd8c6a0), n2.r * .55 + n1.g * .45) * (.74 + .42 * n3.g), dry = mix(hex(0x8f8a4c), hex(0xb9a765), n2.g) * (.6 + .6 * n4.g);
+  col = mix(dirt, dry, smoothstep(.42, .62, n1.r * .6 + n2.r * .4) * .75); h = n3.g * .03 + n2.r * .04;
+  float peb = smoothstep(.62, .72, n4.b * .5 + n4.g * .5); col = mix(col, hex(0xe2d8c4) * (.7 + .4 * n4.r), peb * .5); h += peb * .012;
+  // Empedrado: grande en el ágora y el templo, irregular en las calles
+  float id, id2, big = step(1., y) * step(y, 3.4) + step(9.9, y), gap = big > .5 ? lajas(p, vec2(1.5, 1.), id) : lajas(p + n1.rg * .9, vec2(.95, .62), id);
+  vec3 slabs = mix(hex(0xdfd9cc), hex(0xf6f2ea), id) * (.76 + .3 * n3.g); slabs = mix(slabs, mix(hex(0xd8c6a6), hex(0xb9c0c6), step(.5, rnd(vec2(id * 91., 3.)))), step(.76, id) * .5);
+  if (y > 1. && y < 3.4) {
+    // Rueda de mosaico alrededor del pozo, con guarda de olas
+    vec2 q = p - vec2(1.6, 4.6); float r = length(q), a = atan(q.x, q.y);
+    if (r < 5.6) { float ring = floor(r / .7), k = floor(a / 6.28318 * (ring + 1.) * 8. + .5 * mod(ring, 2.)); float fr = fract(r / .7), fa = fract(a / 6.28318 * (ring + 1.) * 8. + .5 * mod(ring, 2.)), wide = r * 6.28318 / ((ring + 1.) * 8.);
+      gap = max(smoothstep(.045, .0, min(fr, 1. - fr)), smoothstep(.03, .0, min(fa, 1. - fa) * wide)); id = rnd(vec2(ring, k)); slabs = mix(hex(0xe0d6c1), hex(0xf4eee0), id) * (.76 + .3 * n3.g);
+      if (r > 4.2 && r < 4.9) { float w = (r - 4.2) / .7, s = sin(a * 24.); slabs = mix(hex(0x2f6f97), hex(0xf0e8d6), smoothstep(-.12, .12, w - .5 - s * .28)) * (.8 + .3 * n3.g); gap *= .4; }
+      else if (r > 4.9) slabs = mix(slabs, hex(0xb8603f), .75) * (.85 + .2 * id); else if (r > 2.8 && r < 3.5) slabs = mix(slabs, hex(0x6b93a8), step(.5, fract(k * .5 + .25))); }
+  }
+  float worn = smoothstep(.3, .62, vI.x + (n3.g - .5) * .55 + (n2.r - .5) * .7); worn *= 1. - steep;
+  slabs *= 1. - .16 * smoothstep(.45, .7, n1.g * .5 + n2.b * .5); slabs = mix(slabs, dirt * .8, gap * .8);
+  col = mix(col, slabs, worn); h = mix(h, (1. - gap) * .014 + n4.g * .004 + id * .004, worn); rough = mix(rough, .55 + .3 * n3.g, worn);
+  // Arena
+  float sand = smoothstep(-5.6, -6.2, y + (n2.r - .5) * .8) * (1. - steep) * (1. - worn); vec3 beach = mix(hex(0xe8d3a4), hex(0xf6e9c8), n2.r) * (.82 + .24 * n4.g);
+  beach = mix(beach, hex(0xb9a88a), smoothstep(.66, .74, n4.b) * .12); float rip = sin(p.y * 7. + n2.r * 9. + p.x * 1.2) * .5 + .5; beach *= .96 + .06 * rip;
+  float weed = smoothstep(.02, .0, abs(y + 7.93 + (n2.r - .5) * .22)) * smoothstep(.45, .6, n3.g); beach = mix(beach, hex(0x5d5334), weed * .7);
+  col = mix(col, beach, sand); h = mix(h, rip * .012 + n4.g * .006, sand); float wet = smoothstep(MAR + .42, MAR + .05, y); col *= 1. - .42 * wet * sand; rough = mix(rough, .28, wet * sand * step(MAR, y));
+  // Caliza en capas, con vetas ocres; más oscura donde pega el mar
+  vec3 r1 = tri(vP, n, .11), r2 = tri(vP * vec3(1., 2.2, 1.), n, .45), r3 = tri(vP, n, 1.3); float lay = texture(uNoise, vec2(y * .32 + r1.r * .5, .37)).r;
+  vec3 rock = mix(hex(0xa38c6b), hex(0xe9dfc9), smoothstep(.25, .7, lay * .5 + r1.r * .5)) * (.66 + .34 * r2.r + .12 * r3.r); rock = mix(rock, hex(0xb77f4c), smoothstep(.56, .7, r1.g * .5 + r2.r * .5) * .4); rock *= 1. - .4 * smoothstep(.72, .9, r1.b);
+  rock = mix(rock, hex(0x5a5540), smoothstep(MAR + 1.1, MAR + .1, y + (r2.r - .5)) * .7);
+  col = mix(col, rock, steep); h = mix(h, r2.r * .16 + r1.b * .16 + lay * .1, steep); rough = mix(rough, .92, steep);
+  // El sol al ras de la pared deja rayas en la sombra: ahí la pared se queda sin sol directo
+  float ras = dot(n, uSun); n = normalize(n - uSun * max(ras, 0.) * steep * smoothstep(.5, .3, ras));
+  // Bajo el agua: luz que baila sobre la arena
+  float under = smoothstep(MAR, MAR - .3, y); if (under > 0.) { float t = uTime * .05; float c = 1. - abs(texture(uNoise, p * .11 + t * .3).r - texture(uNoise, p * .13 - t * .25 + .4).r) * 7.; col = mix(col, mix(hex(0xf0e6c4), hex(0xb9c49a), smoothstep(.56, .66, n1.r)) * (.7 + .4 * n3.g), .7) * (1. + .7 * pow(max(c, 0.), 5.) * smoothstep(MAR - 3.5, MAR - .4, y) * (1. - uNight)); }
+}"
+// 30 mármol, 31 cal, 32 teja, 33 madera pintada, 34 bronce, 35 sillares, 36 friso, 37 cerámica, 38 mar abierto, 39 tela a rayas, 40 madera de barco
+pub const SOLID: str = "
+float greca(vec2 q) { const int R[7] = int[](0, 63, 1, 29, 17, 31, 0); ivec2 c = ivec2(int(floor(fract(q.x) * 6.)), int(clamp(q.y, 0., .999) * 7.)); return float((R[c.y] >> c.x) & 1); }
+void material(int m, vec3 a, vec3 b, vec2 uv, float soot, vec3 n, inout vec3 col, inout float h, inout float rough, inout float metal, inout vec3 glow) {
+  float shadeOf = .9 + .16 * vT;
+  if (m == 30) { float vein = smoothstep(.035, .0, abs(a.r - .5 + (b.r - .5) * .16)); col = hex(0xefe8da) * (.8 + .16 * b.g + .12 * a.g); col = mix(col, hex(0xb9b6b4), vein * .4); col = mix(col, hex(0xc6a878), smoothstep(.42, .85, soot * .6 + a.g * .5) * .45); col *= 1. - .25 * smoothstep(.84, .95, b.b); rough = .5; h = b.g * .006; if (vR > .5) col *= hex(0xeee4d2); }
+  else if (m == 31) { col = mix(hex(0xf3eee2), hex(0xf6e6cc), step(.7, vT)) * (.86 + .14 * b.g + .06 * a.r); col = mix(col, hex(0xc9ab7d), smoothstep(.5, .95, soot * .8 + b.r * .35) * .5);
+    float bare = smoothstep(.705, .725, a.r * .6 + b.r * .4 + .07 * smoothstep(1.6, 0., vO.y)); vec2 q = uv / vec2(.42, .24); q.x += .5 * mod(floor(q.y), 2.); vec2 f = abs(fract(q) - .5); float j = smoothstep(.4, .48, max(f.x, f.y)); col = mix(col, mix(hex(0xcdb68e), hex(0xa58c68), rnd(q)) * (.7 + .4 * b.g) * (1. - .5 * j), bare); rough = .95; h = a.g * .02 + b.g * .01 - bare * .03; }
+  else if (m == 32) { vec2 q = vR > 1.5 ? vec2(atan(vO.x, vO.z) * 4.2, length(vO.xz)) : vR > .5 ? uv.yx : uv; q /= vec2(.3, .44); float col1 = floor(q.x), row = floor(q.y), far = smoothstep(.35, 1., max(fwidth(q.x), fwidth(q.y)));
+    float r = rnd(vec2(col1 + 31., row + 57.)), c = abs(fract(q.x) - .5) * 2., arc = sqrt(max(1. - c * c, 0.)), lip = smoothstep(.0, .16, fract(q.y)) * smoothstep(1., .94, fract(q.y));
+    col = mix(mix(hex(0xb04f2f), hex(0xcf7a4c), r), hex(0xe0a176), step(.86, rnd(vec2(col1, row * 3.)))) * (.72 + .34 * b.g) * shadeOf; col = mix(col, hex(0x8d6a4c), smoothstep(.55, .75, a.r) * .55); col = mix(col * (.42 + .62 * arc) * (.72 + .28 * lip), col * .82, far); h = (arc * .05 + lip * .012) * (1. - far); rough = .85; }
+  else if (m == 33) { if (vR > .4) { col = hex(0x14171c); rough = .6; glow = hex(0xffa24a) * step(.7, vR) * step(.72, vT) * uNight * .9 * (.6 + .6 * b.r); }
+    else { vec3 c = vT < .55 ? hex(0x2a6fa6) : vT < .8 ? hex(0x4c94a8) : hex(0x7a3f2c); float pl = abs(fract(uv.x / .16) - .5); col = c * (.72 + .4 * b.g) * (1. - .55 * smoothstep(.43, .49, pl)); col = mix(col, hex(0xb9a888) * (.6 + .5 * b.g), smoothstep(.56, .68, a.r * .5 + b.r * .5) * .75); rough = .7; h = b.g * .006; } }
+  else if (m == 34) { if (vR > .5) { col = hex(0xc08c3a) * (.6 + .4 * b.g + .15 * a.r); metal = .5; rough = .34; } else { float v = smoothstep(.36, .6, a.r * .5 + b.g * .22 + .16 * soot + .12 * n.y); col = mix(hex(0xa0703f) * (.62 + .5 * b.g), hex(0x62a795) * (.6 + .5 * b.g), v); metal = mix(.5, .08, v); rough = mix(.38, .8, v); } h = b.g * .006; }
+  else if (m == 35) { vec2 s = vec2(.95, .47), q = uv / s; float row = floor(q.y); q.x += .5 * mod(row, 2.) + .22 * rnd(vec2(row, 3.)); float id = rnd(floor(q) + 5.); vec2 f = abs(fract(q) - .5) * s, w = fwidth(uv) + .004; float j = max(smoothstep(s.x * .5 - .022 - w.x, s.x * .5 - .004, f.x), smoothstep(s.y * .5 - .022 - w.y, s.y * .5 - .004, f.y)) * smoothstep(.3, .08, max(w.x, w.y));
+    col = mix(hex(0xdccba8), hex(0xf4ecd9), id) * (.74 + .24 * b.g + .12 * a.g); col = mix(col, hex(0xb98f5c), smoothstep(.6, .72, a.r) * .35); col *= 1. - .4 * j; col = mix(col, hex(0x8c8350), smoothstep(.62, .78, a.r * .5 + b.g * .2 + .3 * smoothstep(-3.4, -4.6, vO.y)) * .5); rough = .92; h = (1. - j) * .03 + b.g * .014 + id * .012; }
+  else if (m == 36) { vec3 base = hex(0xefe8da) * (.8 + .2 * b.g), c; float worn = smoothstep(.42, .62, a.r * .5 + b.r * .5); if (vR > .01) { float g = greca(vec2(uv.x / .46, (vO.y - vR) / .4)); c = mix(hex(0xf0e6d0), hex(0x24608f), g); }
+    else { float f = (fract(uv.x / 1.17) - .5) * 1.17, t = abs(f); c = t < .27 ? hex(0x2a6796) * (1. - .55 * smoothstep(.04, .015, abs(abs(t - .09) - .0))) : mix(hex(0xa8452e), hex(0xe2b04e), smoothstep(.05, .0, abs(length(vec2(t - .585, fract(vO.y) - .5)) - .16)) ); }
+    col = mix(c * (.75 + .35 * b.g), base, worn * .75); rough = .75; }
+  else if (m == 37) { float y = vO.y, k = fract(y * 2.6); col = mix(hex(0xc46a3a), hex(0xd98c56), a.r) * (.7 + .4 * b.g) * shadeOf; if (vT > .35 && vR < .5) col = mix(col, hex(0x241a16) * (.8 + .6 * b.g), step(.55, k) * step(k, .92) + step(abs(k - .28), .035)); col = mix(col, hex(0xd9c8a4), smoothstep(.58, .74, b.r) * .4); rough = .55; }
+  else if (m == 38) { vec2 q = vP.xz; vec3 w = olas(q), v = normalize(uCam - vP); w = normalize(mix(w, vec3(0., 1., 0.), smoothstep(20., 160., length(uCam - vP)) * .85)); col = vec3(0.); rough = 1.; glow = mar(q, 5., 1., w, v) * .97; }
+  else if (m == 39) { col = mix(hex(0xf0e8d8), vT < .5 ? hex(0x2f77ab) : hex(0xc0563a), step(.5, fract(uv.x / .62))) * (.68 + .3 * b.g + .14 * a.r); col = mix(col, hex(0xb8a27c), smoothstep(.55, .72, a.r) * .4); rough = .95; h = a.g * .02; if (dot(n, uSun) < 0.) glow = col * uSunCol * .05; }
+  else if (m == 40) { float pl = vR > .5 ? 0. : abs(fract(vO.y / .21) - .5); col = mix(hex(0x7d5a38), hex(0xa98658), b.r) * (.6 + .5 * a.g) * (1. - .6 * smoothstep(.42, .49, pl)); if (vR > .1 && vR < .4) col = hex(0x9e3a28) * (.65 + .5 * b.g); if (vR > .4 && vR < .6) col = hex(0xf0ead8); if (vR > .8) col = hex(0x15202a); col = mix(col, hex(0xb7ab92) * (.7 + .4 * b.g), smoothstep(.6, .74, a.r) * .5); rough = .85; h = a.g * .015; }
+}
+void capa(int m, vec3 a, vec3 b, vec3 n, inout vec3 col, inout float h, inout float rough, inout float metal) {
+  // La caliza de las rocas tiene la base oscura de algas donde pega el mar
+  if (m == 4) { h = a.r * .12 + a.b * .06 + b.r * .03; col *= .8 + .4 * b.r; col = mix(col, hex(0xb77f4c) * (.6 + .5 * b.g), smoothstep(.6, .72, a.g) * .35); float w = smoothstep(MAR + .75, MAR + .1, vP.y + (a.r - .5) * .6); col = mix(col, hex(0x3d3f2c) * (.6 + .6 * b.g), w * .85); rough = mix(rough, .35, w); }
+}"
+// 26 hoja de olivo, 29 santa rita
+pub const LEAF: str = "void hojas(int m, vec3 n, inout vec3 col) { float l = clamp(dot(col, vec3(.3, .6, .1)) * 7., .25, 1.6);
+  if (m == 26) col = mix(hex(0x5c6b45), hex(0xa3ad88), clamp(vT * .5 + (l - .5) * .7, 0., 1.)) * (.45 + .6 * l);
+  else if (m == 29) col = mix(hex(0xc81e72), hex(0xf060a8), fract(vP.x * 3. + vP.y * 5.)) * (.45 + .5 * l);
+  else if (m == 3) col = col * vec3(1.35, 1.3, 1.05); else if (m == 2) col = mix(col, hex(0x6f7a3e) * l * .8, .45); }"
+pub const GRASS: str = "void pasto(float tono, float alto, vec2 p, inout vec3 col) { col = mix(hex(0x6d6a34), mix(hex(0xb39b52), hex(0xdcc88a), tono), alto) * mix(.45, 1.05, alto); }"
+pub const WATER: str = "void agua(vec2 p, float d, vec3 n, float sol, vec3 luz, float fr, float foam, inout vec3 col, inout float alpha) {
+  vec3 w = olas(p), v = normalize(uCam - vP); col = mar(p, d, sol, w, v);
+  // Olas que llegan a la orilla
+  float k = texture(uNoise, p * .07).r, line = sin(d * 5.5 + uTime * .9 + k * 9.), lace = texture(uNoise, p * .33 + vec2(uTime * .01, 0.)).b, shore = smoothstep(1.5, .1, d);
+  float f = clamp(smoothstep(.72, 1., line) * shore * smoothstep(.4, .6, lace + .1) + smoothstep(.2, .02, d) * smoothstep(.35, .55, lace) * .9, 0., 1.);
+  col = mix(col, luz * .42, f * .85); col += uNight * hex(0x22c8ff) * (f * .5 + smoothstep(.9, .0, d) * .1);
+  alpha = clamp(smoothstep(-.02, .25, d) * .5 + smoothstep(.15, 1.6, d) * .44 + f * .6, 0., .97); }"
+pub const MOTE_MOVE: str = "vec3 vuelo(vec3 q) { return vec3(uTime * .25, 0., uTime * .1); }"
+pub const MOTE_LOOK: str = "void mota(float a, float brillo, inout vec3 col) { col = mix(col * .6, vec3(1.5, .8, .3) * (a * a * a * 1.6) * brillo, uFly); }"
+// Mar con islas al este y al sur, sierra al oeste
+pub const FAR: str = "void lejos(inout vec3 c, vec3 haze, float a, float y, vec3 d) {
+  // Azul profundo del Egeo de día; las nubes quedan apenas
+  float up = max(d.y, 0.), day = 1. - uNight; vec3 deep = uSky * mix(vec3(.55, .62, .72), vec3(.1, .27, .62), smoothstep(.0, .5, up)); c = mix(c, mix(haze, deep, smoothstep(-.02, .28, up)), .72 * day);
+  float west = smoothstep(1.25, .35, abs(a + 1.45)), isles = smoothstep(.35, .9, sin(a * 2. + .7) * .6 + sin(a * 5. + 2.) * .5);
+  sierra(c, haze, hex(0x8c9cb4), a, y, 5., .2 * isles, .55, .74); sierra(c, haze, hex(0x9aa0a8), a, y, 3., .36 * west, .6, .6); sierra(c, haze, hex(0xa0987a), a, y, 9., .2 * west, .2, .35); }"

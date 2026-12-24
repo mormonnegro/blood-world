@@ -1,0 +1,93 @@
+// Lo que usan las pruebas para revisar el mapa.
+namespace robots.escena
+
+fn copy(v: Vec<f32>, mut out: [f32]) -> u32 {
+    let n = v.len()
+    if n <= out.len() { for i in 0..n { out[i] = v[i] } }
+    n.to_u32()
+}
+// Por punto de la grilla: altura, sendero, pendiente, humedad.
+@export("terrain")
+pub fn terrain(nx: u32, nz: u32, x0: f32, z0: f32, cell: f32, mut out: [f32]) -> u32 {
+    let i: u64 = 0
+    for a in 0..nz.to_u64() {
+        for b in 0..nx.to_u64() {
+            let x = x0 + b.to_f32() * cell
+            let z = z0 + a.to_f32() * cell
+            let y = robots.mundo.relief(x, z)
+            out[i] = y
+            out[i + 1] = robots.mundo.trail(x, z)
+            out[i + 2] = robots.mundo.slope(x, z)
+            out[i + 3] = std.f32.clamp((robots.mundo.WATER + 1.6 - y) / 1.4, 0.0, 1.0)
+            i = i + 4
+        }
+    }
+    i.to_u32()
+}
+@export("ground")
+pub fn ground(x: f32, z: f32) -> f32 { robots.mundo.ground(x, z) }
+@export("scatter")
+pub fn scatter(mut out: [f32]) -> u32 {
+    let v = Vec.new<f32>()
+    robots.mundo.scatter(mut v)
+    copy(v, mut out)
+}
+@export("grass")
+pub fn grass(mut out: [f32]) -> u32 {
+    let v = Vec.new<f32>()
+    robots.mundo.grass(mut v)
+    copy(v, mut out)
+}
+// Círculos de choque de los objetos: x, z, radio
+@export("solids")
+pub fn solids(mut out: [f32]) -> u32 {
+    let list = Vec.new<f32>()
+    robots.mundo.scatter(mut list)
+    let v = Vec.new<f32>()
+    robots.mundo.solids(list, mut v)
+    copy(v, mut out)
+}
+@export("walkable")
+pub fn walkable(x: f32, z: f32, r: f32) -> u32 { if robots.mundo.walkable(x, z, r) { 1 } else { 0 } }
+@export("wall")
+pub fn wall(x: f32, z: f32) -> f32 { robots.mundo.wall(x, z) }
+@export("roof")
+pub fn roof(x: f32, z: f32) -> f32 { robots.mundo.roof(x, z) }
+@export("prop")
+pub fn prop(kind: u32, mut out: [f32]) -> u32 {
+    let m = robots.malla.Mesh.new()
+    robots.piezas.build(mut m, kind)
+    copy(m.data, mut out)
+}
+@export("hero")
+pub fn hero(mut out: [f32]) -> u32 {
+    let m = robots.malla.Mesh.new()
+    robots.mecanico.build(mut m)
+    copy(m.data, mut out)
+}
+@export("hero_pose")
+pub fn hero_pose(t: f32, phase: f32, amt: f32, run: f32, mut out: [f32]) -> u32 {
+    let parts = Vec.new<robots.malla.Xf>()
+    robots.mecanico.pose(mut parts, t, phase, amt, run)
+    robots.write(parts, mut out)
+}
+@export("start")
+pub fn start(mut s: [f32]) { robots.juego.start(mut s) }
+@export("step")
+pub fn step(mut s: [f32], solid: [f32], dt: f32, t: f32, mx: f32, mz: f32, run: f32, scout: f32, tx: f32, tz: f32) {
+    robots.juego.step(mut s, solid, dt, t, mx, mz, run, scout, tx, tz)
+}
+@export("path")
+pub fn path(z: f32) -> f32 { robots.mundo.path_x(z) }
+@export("noche_huella")
+pub fn night_print(seed: u32, steps: u32) -> u32 { robots.noche.huella(seed, steps) }
+@export("spots")
+pub fn spots() -> u32 { robots.mundo.SPOTS.to_u32() }
+@export("spot")
+pub fn spot(i: u32, axis: u32) -> f32 {
+    let q = robots.mundo.spot(i.to_u64())
+    q[axis.to_u64()]
+}
+// 0 altura del agua, 1-2 robot derribado
+@export("level")
+pub fn level(i: u32) -> f32 { match i { 0 => robots.mundo.WATER, 1 => robots.mundo.WRECK_X, _ => robots.mundo.WRECK_Z } }

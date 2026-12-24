@@ -1,0 +1,152 @@
+// Tela simulada: el faldón del abrigo y dos puntas de bufanda. Cada punto recuerda dónde estaba.
+namespace robots.tela
+
+pub const COLS: u64 = 30
+pub const ROWS: u64 = 10
+pub const TAIL: u64 = 12
+pub const POINTS: u64 = 372 // 30x10 + 2 x 3x12
+const SKIRT: u64 = 300
+
+fn p(x: f32, y: f32, z: f32) -> robots.malla.V { robots.malla.v(x, y, z) }
+fn len(a: robots.malla.V) -> f32 { robots.escultor.len(a) }
+fn get(s: [f32], i: u64) -> robots.malla.V { p(s[i * 3], s[i * 3 + 1], s[i * 3 + 2]) }
+fn set(mut s: [f32], i: u64, q: robots.malla.V) {
+    s[i * 3] = q.x
+    s[i * 3 + 1] = q.y
+    s[i * 3 + 2] = q.z
+}
+// Lugar de cada punto en reposo, en coordenadas del hueso que lo sostiene
+fn rest(i: u64) -> robots.malla.V {
+    if i < SKIRT {
+        let c = (i % COLS).to_f32() / (COLS - 1).to_f32()
+        let r = (i / COLS).to_f32() / (ROWS - 1).to_f32()
+        let a = 0.2 + c * (std.f32.TAU - 0.4)
+        let flare = 1.0 + r * 0.42
+        // Más largo atrás que adelante
+        let drop = 0.4 + 0.13 * (1.0 - a.cos()) * 0.5
+        return p(a.sin() * 0.172 * flare, 0.035 - r * drop, a.cos() * 0.13 * flare - r * 0.02)
+    }
+    let k = i - SKIRT
+    let side: f32 = if k < TAIL * 3 { 1.0 } else { -1.0 }
+    let q = k % (TAIL * 3)
+    let r = (q / 3).to_f32()
+    let w = (q % 3).to_f32() - 1.0
+    // Cuelga desde la nuca, por detrás del hombro
+    p(side * 0.075 + w * 0.034 + side * r * 0.012, 0.37 - r * 0.006, -0.13 - r * (0.044 + 0.004 * side))
+}
+fn pinned(i: u64) -> bool { i < COLS || i >= SKIRT && (i - SKIRT) % (TAIL * 3) < 3 }
+fn home(i: u64, bones: Vec<robots.malla.Xf>) -> robots.malla.V { robots.malla.apply(bones[if i < SKIRT { 0u64 } else { 1u64 }], rest(i)) }
+pub fn reset(mut now: [f32], mut old: [f32], bones: Vec<robots.malla.Xf>) {
+    for i in 0..POINTS {
+        set(mut now, i, home(i, bones))
+        set(mut old, i, home(i, bones))
+    }
+}
+fn link(mut s: [f32], a: u64, b: u64, want: f32, stiff: f32) {
+    let u = get(s, a)
+    let v = get(s, b)
+    let d = robots.malla.sub(v, u)
+    let l = std.f32.max(len(d), 0.0001)
+    let fa: f32 = if pinned(a) { 0.0 } else { 1.0 }
+    let fb: f32 = if pinned(b) { 0.0 } else { 1.0 }
+    if fa + fb == 0.0 { return }
+    let e = robots.malla.mul(d, (l - want) / l * stiff / (fa + fb))
+    set(mut s, a, robots.malla.add(u, robots.malla.mul(e, fa)))
+    set(mut s, b, robots.malla.sub(v, robots.malla.mul(e, fb)))
+}
+fn span(a: u64, b: u64) -> f32 { len(robots.malla.sub(rest(a), rest(b))) }
+fn links(mut s: [f32]) {
+    for i in 0..SKIRT {
+        if i + COLS < SKIRT { link(mut s, i, i + COLS, span(i, i + COLS), 1.0) }
+        if i % COLS + 1 < COLS { link(mut s, i, i + 1, span(i, i + 1), 0.8) }
+        if i % COLS + 1 < COLS && i + COLS < SKIRT { link(mut s, i, i + COLS + 1, span(i, i + COLS + 1), 0.35) }
+        if i % COLS + 2 < COLS { link(mut s, i, i + 2, span(i, i + 2), 0.12) }
+        if i + COLS * 2 < SKIRT { link(mut s, i, i + COLS * 2, span(i, i + COLS * 2), 0.12) }
+    }
+    for t in 0..2 {
+        let o = SKIRT + t * TAIL * 3
+        for i in 0..TAIL * 3 {
+            if i + 3 < TAIL * 3 { link(mut s, o + i, o + i + 3, span(o + i, o + i + 3), 1.0) }
+            if i % 3 < 2 { link(mut s, o + i, o + i + 1, 0.034, 1.0) }
+            if i % 3 < 2 && i + 4 < TAIL * 3 { link(mut s, o + i, o + i + 4, span(o + i, o + i + 4), 0.4) }
+        }
+    }
+}
+// Empuja un punto fuera de una cápsula
+fn keep_out(q: robots.malla.V, a: robots.malla.V, b: robots.malla.V, r: f32) -> robots.malla.V {
+    let d = robots.malla.sub(b, a)
+    let e = robots.malla.sub(q, a)
+    let t = std.f32.clamp((e.x * d.x + e.y * d.y + e.z * d.z) / (d.x * d.x + d.y * d.y + d.z * d.z), 0.0, 1.0)
+    let c = robots.malla.add(a, robots.malla.mul(d, t))
+    let n = robots.malla.sub(q, c)
+    let l = len(n)
+    if l < r && l > 0.0001 { robots.malla.add(c, robots.malla.mul(n, r / l)) } else { q }
+}
+pub fn step(mut now: [f32], mut old: [f32], bones: Vec<robots.malla.Xf>, dt: f32, t: f32, floor: f32) {
+    let caps = Vec.new<robots.malla.V>()
+    for i in 0..2 {
+        caps.push(robots.malla.apply(bones[9 + i], p(0.0, 0.02, 0.0)))
+        caps.push(bones[11 + i].o)
+        caps.push(bones[13 + i].o)
+    }
+    let back0 = robots.malla.apply(bones[1], p(0.0, 0.0, -0.17))
+    let back1 = robots.malla.apply(bones[1], p(0.0, 0.31, -0.19))
+    let neck = robots.malla.apply(bones[1], p(0.0, 0.36, -0.02))
+    for i in 0..POINTS {
+        let a = get(now, i)
+        if pinned(i) {
+            set(mut old, i, a)
+            set(mut now, i, home(i, bones))
+            continue
+        }
+        let v = robots.malla.mul(robots.malla.sub(a, get(old, i)), if i < SKIRT { 0.975 } else { 0.965 })
+        // Viento a ráfagas
+        let g = (t * 1.3 + a.x * 0.8).sin() * 0.5 + (t * 3.7 + a.z * 2.0).sin() * 0.3 + 0.5
+        let k: f32 = if i < SKIRT { 0.5 } else { 2.6 }
+        let f = p(g * k, -9.8 + (t * 5.0 + i.to_f32() * 0.4).sin() * k * 0.5, g * k * 0.5)
+        set(mut old, i, a)
+        set(mut now, i, robots.malla.add(robots.malla.add(a, v), robots.malla.mul(f, dt * dt)))
+    }
+    for r in 0..5 {
+        links(mut now)
+        for i in COLS..POINTS {
+            if pinned(i) { continue }
+            let q = get(now, i)
+            if i < SKIRT {
+                q = keep_out(q, caps[0], caps[1], 0.112)
+                q = keep_out(q, caps[1], caps[2], 0.095)
+                q = keep_out(q, caps[3], caps[4], 0.112)
+                q = keep_out(q, caps[4], caps[5], 0.095)
+            } else {
+                q = keep_out(q, back0, back1, 0.15)
+                q = keep_out(q, neck, robots.malla.add(neck, p(0.0, 0.12, 0.0)), 0.13)
+            }
+            if q.y < floor + 0.02 { q.y = floor + 0.02 }
+            set(mut now, i, q)
+        }
+    }
+}
+pub fn indices() -> Vec<u32> {
+    let out = Vec.new<u32>()
+    for r in 0..ROWS - 1 { for c in 0..COLS - 1 { grid(mut out, (r * COLS + c).to_u32(), COLS.to_u32()) } }
+    for t in 0..2 { for r in 0..TAIL - 1 { for c in 0..2 { grid(mut out, (SKIRT + t * TAIL * 3 + r * 3 + c).to_u32(), 3u32) } } }
+    out
+}
+fn grid(mut out: Vec<u32>, a: u32, w: u32) { for q in [a, a + 1, a + w, a + 1, a + w + 1, a + w] { out.push(q) } }
+// Vértices para dibujar, con el mismo formato que el cuerpo
+pub fn skin(s: [f32], mut out: Vec<f32>) {
+    for i in 0..POINTS {
+        let w = if i < SKIRT { COLS } else { 3 }
+        let k = if i < SKIRT { i } else { (i - SKIRT) % (TAIL * 3) }
+        let high = if i < SKIRT { ROWS } else { TAIL }
+        let l = if k % w > 0 { i - 1 } else { i }
+        let r = if k % w + 1 < w { i + 1 } else { i }
+        let u = if k >= w { i - w } else { i }
+        let d = if k / w + 1 < high { i + w } else { i }
+        let n = robots.malla.unit(robots.malla.cross(robots.malla.sub(get(s, d), get(s, u)), robots.malla.sub(get(s, r), get(s, l))))
+        let q = get(s, i)
+        let o = rest(i)
+        let row = (k / w).to_f32() / (high - 1).to_f32()
+        for x in [q.x, q.y, q.z, n.x, n.y, n.z, if i < SKIRT { 43.0 } else { 44.0 }, 15.0, 0.0, 0.0, (1.0 - row) * 0.25, 1.0 + (if row > 0.95 { 0.5 } else { 0.0 }), o.x * 1.3 + 0.01, o.y + 1.0, o.z * 1.3] { out.push(x) }
+    }
+}

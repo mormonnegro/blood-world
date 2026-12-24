@@ -1,0 +1,244 @@
+// Las estatuas grandes: cada una es una fórmula de distancia que acá se vuelve malla, más el torno y las caras inclinadas de los edificios.
+namespace robots.talla
+
+fn p(x: f32, y: f32, z: f32) -> robots.malla.V { robots.malla.v(x, y, z) }
+fn join(a: f32, b: f32, k: f32) -> f32 { robots.escultor.join(a, b, k) }
+fn cut(a: f32, b: f32, k: f32) -> f32 { robots.escultor.cut(a, b, k) }
+fn cone(q: robots.malla.V, a: robots.malla.V, b: robots.malla.V, r0: f32, r1: f32) -> f32 { robots.escultor.cone(q, a, b, r0, r1) }
+fn egg(q: robots.malla.V, c: robots.malla.V, r: robots.malla.V) -> f32 { robots.escultor.egg(q, c, r) }
+fn box(q: robots.malla.V, c: robots.malla.V, h: robots.malla.V, r: f32) -> f32 { robots.escultor.box(q, c, h, r) }
+fn mirror(q: robots.malla.V) -> robots.malla.V { p(std.f32.max(q.x, -q.x), q.y, q.z) }
+// Paño que se abre hacia abajo: el tocado de rayas
+fn flare(q: robots.malla.V, y0: f32, y1: f32, w0: f32, w1: f32, z: f32, d: f32, r: f32) -> f32 {
+    let t = std.f32.clamp((q.y - y0) / (y1 - y0), 0.0, 1.0)
+    box(q, p(0.0, (y0 + y1) / 2.0, z), p(w0 + (w1 - w0) * t, (y1 - y0) / 2.0, d), r) * 0.85
+}
+pub fn field(shape: u64, o: robots.malla.V) -> f32 {
+    let q = mirror(o)
+    if shape == 0 { sphinx(q, o) } else if shape == 1 { giant(q) } else if shape == 2 { face(q, o) } else {
+        let k = 4.5 + 0.5 * (o.x * 1.9 + 0.6).sin() + 0.35 * (o.z * 2.3).sin() + 0.2 * (o.x * 5.1 + o.z * 3.0).sin()
+        std.f32.max(giant(q), (o.y - k) * 0.7)
+    }
+}
+// Perro robot recostado, con tocado. Mide 2,7 m de alto y 4,6 de largo; mira hacia +z
+fn sphinx(q: robots.malla.V, o: robots.malla.V) -> f32 {
+    let d = box(q, p(0.0, 0.62, -0.55), p(0.46, 0.42, 1.35), 0.24)
+    d = join(d, egg(q, p(0.0, 0.8, 0.72), p(0.52, 0.72, 0.5)), 0.25)
+    d = join(d, egg(q, p(0.5, 0.5, -1.35), p(0.27, 0.52, 0.62)), 0.12)
+    d = join(d, box(q, p(0.62, 0.14, -0.75), p(0.15, 0.14, 0.62), 0.07), 0.06)
+    d = join(d, box(q, p(0.35, 0.2, 1.4), p(0.17, 0.19, 0.95), 0.08), 0.1)
+    d = join(d, box(q, p(0.35, 0.16, 2.3), p(0.21, 0.16, 0.24), 0.09), 0.05)
+    // Juntas de la máquina en las patas y el lomo
+    d = cut(d, box(q, p(0.35, 0.2, 1.62), p(0.4, 0.4, 0.025), 0.01), 0.03)
+    d = cut(d, box(q, p(0.0, 1.0, -0.1), p(0.7, 0.35, 0.03), 0.01), 0.03)
+    d = cut(d, box(q, p(0.0, 1.0, -0.8), p(0.7, 0.35, 0.03), 0.01), 0.03)
+    d = join(d, cone(o, p(0.55, 0.12, -1.9), p(0.85, 0.12, -0.9), 0.1, 0.09), 0.05)
+    d = join(d, cone(q, p(0.0, 1.0, 0.72), p(0.0, 1.7, 0.85), 0.36, 0.3), 0.15)
+    d = join(d, flare(q, 1.02, 2.12, 0.66, 0.36, 0.66, 0.2, 0.12), 0.06)
+    d = join(d, box(q, p(0.42, 1.12, 1.02), p(0.13, 0.42, 0.08), 0.05), 0.06)
+    d = join(d, box(q, p(0.0, 1.86, 0.98), p(0.3, 0.27, 0.36), 0.12), 0.05)
+    d = join(d, box(q, p(0.0, 1.76, 1.44), p(0.17, 0.14, 0.34), 0.08), 0.12)
+    d = cut(d, box(q, p(0.0, 1.95, 1.32), p(0.27, 0.06, 0.06), 0.03), 0.04)
+    d = cut(d, box(q, p(0.0, 1.69, 1.7), p(0.25, 0.012, 0.3), 0.005), 0.02)
+    join(d, cone(q, p(0.21, 2.08, 0.82), p(0.29, 2.66, 0.7), 0.13, 0.03), 0.04)
+}
+// Coloso sentado con cabeza de perro robot. 9,8 m; el trono va aparte
+fn giant(q: robots.malla.V) -> f32 {
+    let d = box(q, p(0.78, 0.36, 2.95), p(0.42, 0.34, 0.95), 0.2)
+    d = join(d, cone(q, p(0.78, 0.6, 2.35), p(0.78, 3.1, 2.25), 0.46, 0.6), 0.2)
+    d = join(d, box(q, p(0.0, 3.35, 0.9), p(1.42, 0.6, 1.65), 0.4), 0.25)
+    d = cut(d, cone(q, p(0.0, 0.5, 3.1), p(0.0, 4.1, 3.0), 0.22, 0.12), 0.12)
+    d = join(d, egg(q, p(0.0, 4.5, -0.25), p(1.1, 1.3, 0.8)), 0.3)
+    d = join(d, egg(q, p(0.0, 5.85, -0.2), p(1.6, 1.05, 0.95)), 0.4)
+    d = join(d, cone(q, p(1.2, 6.35, -0.25), p(1.75, 6.15, -0.25), 0.5, 0.5), 0.25)
+    d = join(d, cone(q, p(1.85, 6.1, -0.25), p(1.95, 4.5, -0.15), 0.42, 0.38), 0.12)
+    d = join(d, cone(q, p(1.95, 4.5, -0.15), p(1.0, 4.2, 2.0), 0.38, 0.28), 0.1)
+    d = join(d, box(q, p(0.92, 4.08, 2.35), p(0.32, 0.15, 0.45), 0.12), 0.08)
+    d = join(d, cone(q, p(0.0, 6.4, -0.15), p(0.0, 7.5, 0.0), 0.55, 0.5), 0.2)
+    d = join(d, flare(q, 6.35, 8.75, 1.5, 0.75, -0.25, 0.5, 0.25), 0.12)
+    d = join(d, box(q, p(0.95, 6.1, 0.72), p(0.32, 0.95, 0.16), 0.1), 0.12)
+    d = join(d, box(q, p(0.0, 8.15, 0.3), p(0.62, 0.58, 0.72), 0.24), 0.08)
+    d = join(d, box(q, p(0.0, 7.92, 1.3), p(0.36, 0.3, 0.72), 0.16), 0.22)
+    d = cut(d, box(q, p(0.0, 8.36, 1.03), p(0.58, 0.13, 0.12), 0.05), 0.08)
+    d = cut(d, box(q, p(0.0, 7.78, 1.8), p(0.6, 0.025, 0.7), 0.01), 0.05)
+    join(d, cone(q, p(0.46, 8.6, 0.0), p(0.62, 9.75, -0.25), 0.27, 0.06), 0.08)
+}
+// La cabeza del faraón, humana, partida. Centro en la cara; de -2,4 a 2,3 m
+fn face(q: robots.malla.V, o: robots.malla.V) -> f32 {
+    let d = egg(q, p(0.0, 0.1, 0.2), p(1.15, 1.5, 1.12))
+    d = join(d, egg(q, p(0.0, -0.78, 0.42), p(0.86, 0.72, 0.8)), 0.35)
+    d = join(d, egg(q, p(0.55, -0.22, 0.88), p(0.42, 0.42, 0.34)), 0.3)
+    d = cut(d, egg(q, p(0.5, 0.26, 1.34), p(0.4, 0.17, 0.3)), 0.14)
+    d = join(d, egg(q, p(0.5, 0.24, 1.0), p(0.32, 0.13, 0.2)), 0.03)
+    d = join(d, cone(q, p(0.2, 0.5, 1.26), p(0.82, 0.46, 0.96), 0.08, 0.05), 0.06)
+    d = join(d, cone(q, p(0.0, 0.42, 1.25), p(0.0, -0.18, 1.5), 0.12, 0.17), 0.12)
+    d = join(d, egg(q, p(0.13, -0.24, 1.36), p(0.13, 0.1, 0.14)), 0.06)
+    d = cut(d, egg(o, p(0.22, -0.2, 1.75), p(0.25, 0.3, 0.26)), 0.03)
+    d = join(d, egg(q, p(0.0, -0.6, 1.2), p(0.42, 0.1, 0.16)), 0.06)
+    d = join(d, egg(q, p(0.0, -0.79, 1.17), p(0.34, 0.11, 0.17)), 0.06)
+    d = cut(d, egg(q, p(0.0, -0.69, 1.4), p(0.46, 0.022, 0.2)), 0.04)
+    d = join(d, egg(q, p(1.16, 0.05, 0.2), p(0.13, 0.42, 0.27)), 0.05)
+    // Tocado: casquete, alas y tiras
+    let cap = std.f32.max(egg(q, p(0.0, 0.65, -0.1), p(1.5, 1.45, 1.5)), 0.78 - q.y + 0.25 * (q.z - 1.0))
+    d = join(d, cap, 0.05)
+    d = join(d, flare(q, -1.9, 1.2, 2.05, 1.38, -0.35, 0.5, 0.25), 0.1)
+    d = join(d, box(q, p(1.42, -1.8, 0.35), p(0.42, 0.7, 0.2), 0.12), 0.1)
+    d = join(d, cone(q, p(0.0, 1.0, 1.36), p(0.0, 1.5, 1.5), 0.15, 0.09), 0.06)
+    d = join(d, cone(q, p(0.0, -1.4, 0.95), p(0.0, -2.2, 1.05), 0.22, 0.26), 0.05)
+    d = join(d, cone(q, p(0.0, -1.0, 0.0), p(0.0, -2.4, -0.1), 0.72, 0.85), 0.2)
+    // La rajadura y el pedazo que le falta arriba
+    d = cut(d, box(robots.malla.apply(robots.malla.rot_z(0.5), o), p(1.05, 0.0, 0.0), p(0.035, 5.0, 3.0), 0.01), 0.08)
+    std.f32.max(d, (o.x * 0.75 + o.y * 0.66 - 1.75 - 0.12 * (o.z * 4.0).sin() - 0.1 * (o.y * 7.0).sin()) * 0.8)
+}
+// Un vértice con la normal que se le pida
+pub fn point(mut m: robots.malla.Mesh, q: robots.malla.V, n: robots.malla.V) {
+    let a = robots.malla.apply(m.xf, q)
+    let b = robots.malla.turn(m.xf, n)
+    for x in [a.x, a.y, a.z, b.x, b.y, b.z, m.mat, m.part] { m.data.push(x) }
+}
+const NONE: u64 = 4294967295
+// Malla de la superficie donde la fórmula vale cero, con celdas de lado h
+pub fn carve(mut m: robots.malla.Mesh, shape: u64, lo: robots.malla.V, hi: robots.malla.V, h: f32) {
+    let nx = ((hi.x - lo.x) / h).to_u64() / 4 * 4 + 4
+    let ny = ((hi.y - lo.y) / h).to_u64() / 4 * 4 + 4
+    let nz = ((hi.z - lo.z) / h).to_u64() / 4 * 4 + 4
+    let f = Vec.with_capacity<f32>(nx * ny * nz)
+    let at = Vec.with_capacity<u64>(nx * ny * nz)
+    for i in 0..nx * ny * nz { f.push(1.0f32) }
+    for i in 0..nx * ny * nz { at.push(NONE) }
+    for bz in 0..nz / 4 {
+        for by in 0..ny / 4 {
+            for bx in 0..nx / 4 {
+                let mid = field(shape, p(lo.x + (bx.to_f32() * 4.0 + 1.5) * h, lo.y + (by.to_f32() * 4.0 + 1.5) * h, lo.z + (bz.to_f32() * 4.0 + 1.5) * h))
+                let near = mid < h * 7.0 && mid > -h * 7.0
+                for k in 0..4 {
+                    for j in 0..4 {
+                        for i in 0..4 {
+                            let x = bx * 4 + i
+                            let y = by * 4 + j
+                            let z = bz * 4 + k
+                            f[(z * ny + y) * nx + x] = if near { field(shape, p(lo.x + x.to_f32() * h, lo.y + y.to_f32() * h, lo.z + z.to_f32() * h)) } else { mid }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let spots = Vec.new<robots.malla.V>()
+    let dirs = Vec.new<robots.malla.V>()
+    for z in 0..nz - 1 {
+        for y in 0..ny - 1 {
+            for x in 0..nx - 1 {
+                let o = (z * ny + y) * nx + x
+                let v = [f[o], f[o + 1], f[o + nx], f[o + nx + 1], f[o + nx * ny], f[o + nx * ny + 1], f[o + nx * ny + nx], f[o + nx * ny + nx + 1]]
+                let inside: u64 = 0
+                for i in 0..8 { if v[i] < 0.0 { inside = inside + 1 } }
+                if inside == 0 || inside == 8 { continue }
+                let sum = p(0.0, 0.0, 0.0)
+                let n: f32 = 0.0
+                for i in 0..8 {
+                    for axis in [1u64, 2u64, 4u64] {
+                        let j = i + axis
+                        if (i / axis) % 2 == 0 && (v[i] < 0.0) != (v[j] < 0.0) {
+                            let t = v[i] / (v[i] - v[j])
+                            let bx = (i % 2).to_f32() + (if axis == 1 { t } else { 0.0 })
+                            let by = (i / 2 % 2).to_f32() + (if axis == 2 { t } else { 0.0 })
+                            let bz = (i / 4).to_f32() + (if axis == 4 { t } else { 0.0 })
+                            sum = robots.malla.add(sum, p(bx, by, bz))
+                            n = n + 1.0
+                        }
+                    }
+                }
+                let q = p(lo.x + (x.to_f32() + sum.x / n) * h, lo.y + (y.to_f32() + sum.y / n) * h, lo.z + (z.to_f32() + sum.z / n) * h)
+                let e = h * 0.3
+                let g = robots.malla.unit(p(
+                    field(shape, p(q.x + e, q.y, q.z)) - field(shape, p(q.x - e, q.y, q.z)),
+                    field(shape, p(q.x, q.y + e, q.z)) - field(shape, p(q.x, q.y - e, q.z)),
+                    field(shape, p(q.x, q.y, q.z + e)) - field(shape, p(q.x, q.y, q.z - e)),
+                ))
+                at[o] = spots.len()
+                spots.push(q)
+                dirs.push(g)
+            }
+        }
+    }
+    for z in 1..nz - 1 {
+        for y in 1..ny - 1 {
+            for x in 1..nx - 1 {
+                let o = (z * ny + y) * nx + x
+                let a = f[o] < 0.0
+                let sy = nx
+                let sz = nx * ny
+                if a != (f[o + 1] < 0.0) { face4(mut m, spots, dirs, at[o - sy - sz], at[o - sz], at[o], at[o - sy], !a) }
+                if a != (f[o + sy] < 0.0) { face4(mut m, spots, dirs, at[o - 1 - sz], at[o - 1], at[o], at[o - sz], !a) }
+                if a != (f[o + sz] < 0.0) { face4(mut m, spots, dirs, at[o - 1 - sy], at[o - sy], at[o], at[o - 1], !a) }
+            }
+        }
+    }
+}
+fn face4(mut m: robots.malla.Mesh, s: Vec<robots.malla.V>, d: Vec<robots.malla.V>, a: u64, b: u64, c: u64, e: u64, flip: bool) {
+    if a == NONE || b == NONE || c == NONE || e == NONE { return }
+    if flip { for i in [a, c, b, a, e, c] { point(mut m, s[i], d[i]) } } else { for i in [a, b, c, a, c, e] { point(mut m, s[i], d[i]) } }
+}
+// Torno: perfil de pares (altura, radio) de abajo hacia arriba. lobes y deep marcan gajos como un atado de tallos
+fn rim(y: f32, r: f32, k: u64, n: u64, lobes: f32, deep: f32) -> robots.malla.V {
+    let a = (k % n).to_f32() / n.to_f32() * std.f32.TAU
+    let s = (a * lobes * 0.5).sin()
+    let q = r * (1.0 - deep * (1.0 - std.f32.max(s, -s)))
+    p(q * a.sin(), y, q * a.cos())
+}
+pub fn lathe(mut m: robots.malla.Mesh, s: [f32], n: u64, lobes: f32, deep: f32) {
+    let rows = s.len() / 2
+    for j in 0..rows - 1 {
+        for k in 0..n {
+            let a = rim(s[j * 2], s[j * 2 + 1], k, n, lobes, deep)
+            let b = rim(s[j * 2], s[j * 2 + 1], k + 1, n, lobes, deep)
+            let c = rim(s[j * 2 + 2], s[j * 2 + 3], k + 1, n, lobes, deep)
+            let d = rim(s[j * 2 + 2], s[j * 2 + 3], k, n, lobes, deep)
+            let na = around(s, j, j, k, n)
+            let nb = around(s, j, j, k + 1, n)
+            let nc = around(s, j, j + 1, k + 1, n)
+            let nd = around(s, j, j + 1, k, n)
+            point(mut m, a, na)
+            point(mut m, b, nb)
+            point(mut m, c, nc)
+            point(mut m, a, na)
+            point(mut m, c, nc)
+            point(mut m, d, nd)
+        }
+    }
+}
+fn tilt(s: [f32], j: u64) -> robots.malla.V { robots.malla.unit(p(s[j * 2 + 2] - s[j * 2], s[j * 2 + 3] - s[j * 2 + 1], 0.0)) }
+// Normal en la fila v del tramo j: se suaviza con el tramo vecino si el quiebre es chico
+fn around(s: [f32], j: u64, v: u64, k: u64, n: u64) -> robots.malla.V {
+    let t = tilt(s, j)
+    if v == j && j > 0 {
+        let o = tilt(s, j - 1)
+        if o.x * t.x + o.y * t.y > 0.75 { t = robots.malla.unit(robots.malla.add(t, o)) }
+    }
+    if v > j && v * 2 + 3 < s.len() {
+        let o = tilt(s, v)
+        if o.x * t.x + o.y * t.y > 0.75 { t = robots.malla.unit(robots.malla.add(t, o)) }
+    }
+    let a = (k % n).to_f32() / n.to_f32() * std.f32.TAU
+    p(t.x * a.sin(), -t.y, t.x * a.cos())
+}
+// Muro en talud: medio ancho y medio fondo abajo y arriba. La cara de adelante lleva su propio dibujo (part)
+pub fn slab(mut m: robots.malla.Mesh, x: f32, z: f32, y0: f32, y1: f32, w0: f32, d0: f32, w1: f32, d1: f32, front: f32, rest: f32) {
+    let a = p(x - w0, y0, z + d0)
+    let b = p(x + w0, y0, z + d0)
+    let c = p(x + w0, y0, z - d0)
+    let d = p(x - w0, y0, z - d0)
+    let e = p(x - w1, y1, z + d1)
+    let f = p(x + w1, y1, z + d1)
+    let g = p(x + w1, y1, z - d1)
+    let h = p(x - w1, y1, z - d1)
+    m.part = front
+    m.quad(a, b, f, e)
+    m.part = rest
+    m.quad(b, c, g, f)
+    m.quad(c, d, h, g)
+    m.quad(d, a, e, h)
+    m.quad(e, f, g, h)
+    m.quad(d, c, b, a)
+}

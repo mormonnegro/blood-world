@@ -1,0 +1,166 @@
+// Una noche con un perro que patrulla. Avanza siempre de a 1/60 de segundo y no toca nada de afuera:
+// con el mismo comienzo y las mismas órdenes da el mismo resultado, en el navegador o en el servidor.
+// 0-16 mecánico y dron (ver juego), 17 perro x, 18 z, 19 giro, 20 velocidad, 21 fase del paso, 22 qué hace, 23 a qué esquina va,
+// 24 cuánto hace que no te ve, 25 marcha, 26 cuánto tarda en destrabarse, 27-28 adónde camina el mecánico, 29 si camina, 30 trabado, 31 paso
+namespace robots.noche
+
+pub const SIZE: u64 = 32
+pub const DT: f32 = 0.016666668
+pub const PATROL: f32 = 0.0
+pub const CHASE: f32 = 1.0
+pub const CAUGHT: f32 = 2.0
+pub const SIGHT: f32 = 11.0
+pub const SCALE: f32 = 1.35
+const CORNERS: u64 = 6
+
+fn corner(i: u64) -> [f32; 2] {
+    if i == 0 { [-13.0f32, 4.6] } else if i == 1 { [-3.0f32, 0.8] } else if i == 2 { [0.4f32, -6.6] } else if i == 3 { [3.4f32, 0.6] } else if i == 4 { [13.0f32, 3.4] } else { [0.0f32, 7.4] }
+}
+pub fn start(mut a: [f32]) {
+    for i in 0..SIZE { a[i] = 0.0 }
+    robots.juego.start(mut a[0..17])
+    a[0] = -2.4
+    a[2] = 11.5
+    a[1] = robots.mundo.ground(a[0], a[2])
+    a[8] = a[0] + 1.2
+    a[9] = a[1] + 2.4
+    a[10] = a[2] - 1.0
+    a[17] = -13.0
+    a[18] = 4.6
+    a[19] = 1.9
+    a[23] = 1.0
+}
+pub fn order(mut a: [f32], x: f32, z: f32) {
+    a[27] = x
+    a[28] = z
+    a[29] = 1.0
+    a[30] = 0.0
+}
+// ¿Hay un edificio en el medio?
+fn clear(x: f32, z: f32, dx: f32, dz: f32) -> bool {
+    for i in 1..8 {
+        let k = i.to_f32() / 8.0
+        if robots.mundo.wall(x + dx * k, z + dz * k) < 0.0 { return false }
+    }
+    true
+}
+pub fn sees(a: [f32]) -> bool {
+    let dx = a[0] - a[17]
+    let dz = a[2] - a[18]
+    let d = (dx * dx + dz * dz).sqrt()
+    if d > SIGHT { return false }
+    // De cerca te oye aunque estés atrás
+    if d > 2.6 && (dx * a[19].sin() + dz * a[19].cos()) / d < 0.62 { return false }
+    clear(a[17], a[18], dx, dz)
+}
+pub fn step(mut a: [f32], solid: [f32]) {
+    let t = a[31] * DT
+    a[31] = a[31] + 1.0
+    if a[22] == CAUGHT {
+        a[4] = 0.0
+        a[6] = a[6] * 0.86
+        a[25] = a[25] * 0.86
+        return
+    }
+    // El mecánico va hacia donde le dijeron; corre si lo persiguen
+    let mx: f32 = 0.0
+    let mz: f32 = 0.0
+    if a[29] > 0.5 {
+        let dx = a[27] - a[0]
+        let dz = a[28] - a[2]
+        let d = (dx * dx + dz * dz).sqrt()
+        if d < 0.25 || a[30] > 0.7 { a[29] = 0.0 } else {
+            let k = std.f32.min(1.0, d / 0.8) / d
+            mx = dx * k
+            mz = dz * k
+        }
+    }
+    let run: f32 = if a[22] == CHASE { 0.55 } else { 0.0 }
+    let x = a[0]
+    let z = a[2]
+    robots.juego.step(mut a[0..17], solid, DT, t, mx, mz, run, 0.0, 0.0, 0.0)
+    let went = (a[0] - x) * (a[0] - x) + (a[2] - z) * (a[2] - z)
+    a[30] = if a[29] > 0.5 && went < 0.0004 { a[30] + DT } else { 0.0 }
+
+    // El perro: si te ve, te sigue; si te pierde tres segundos, vuelve a su ronda
+    if sees(a) {
+        a[22] = CHASE
+        a[24] = 0.0
+    } else if a[22] == CHASE {
+        a[24] = a[24] + DT
+        if a[24] > 3.0 { a[22] = PATROL }
+    }
+    let c = corner(a[23].to_u64())
+    let gx = if a[22] == CHASE { a[0] } else { c[0] }
+    let gz = if a[22] == CHASE { a[2] } else { c[1] }
+    let dx = gx - a[17]
+    let dz = gz - a[18]
+    let d = (dx * dx + dz * dz).sqrt()
+    if a[22] == CHASE {
+        if d < 1.25 {
+            a[22] = CAUGHT
+            return
+        }
+    } else if d < 1.0 { a[23] = ((a[23].to_u64() + 1) % CORNERS).to_f32() }
+    let want: f32 = if a[22] == CHASE { 5.0 } else { 2.3 }
+    a[20] = a[20] + (want - a[20]) * 0.06
+    let turn = std.f32.rem_euclid(dx.atan2(dz) - a[19] + std.f32.PI, std.f32.TAU) - std.f32.PI
+    a[19] = a[19] + std.f32.clamp(turn, -0.075, 0.075)
+    // Rodea lo que tiene adelante igual que el mecánico
+    let q = a[20] * DT
+    let moved: f32 = 0.0
+    let here = robots.mundo.ground(a[17], a[18])
+    for k in [0.0f32, 0.45f32, -0.45f32, 0.9f32, -0.9f32, 1.4f32, -1.4f32] {
+        let nx = a[17] + (a[19] + k).sin() * q
+        let nz = a[18] + (a[19] + k).cos() * q
+        if robots.juego.free(solid, nx, nz, here, q) {
+            a[17] = nx
+            a[18] = nz
+            moved = q
+            break
+        }
+    }
+    // Encerrado: gira en el lugar y prueba con la esquina que sigue
+    a[26] = if moved == 0.0 { a[26] + DT } else { 0.0 }
+    if a[26] > 0.8 {
+        a[26] = 0.0
+        a[23] = ((a[23].to_u64() + 1) % CORNERS).to_f32()
+    }
+    a[25] = a[25] + (std.f32.min(moved / DT / 1.6, 1.0) - a[25]) * 0.12
+    a[21] = std.f32.rem_euclid(a[21] + moved / (robots.perros.travel(1, 3) * SCALE), 1.0)
+}
+// Órdenes al azar pero siempre las mismas para cada semilla. Sirve para medir y para comparar.
+pub fn drill(mut a: [f32], solid: [f32], seed: u64, from: u64, count: u64) {
+    for i in from..(from + count) {
+        if i % 240 == 0 {
+            if a[22] == CAUGHT { start(mut a) }
+            let k = i / 240
+            order(mut a, robots.mundo.hash(k, seed) * 30.0 - 15.0, robots.mundo.hash(k, seed + 91) * 30.0 - 14.0)
+        }
+        step(mut a, solid)
+    }
+}
+// Huella de un estado: cambia si cambia un solo bit
+pub fn print(a: [f32]) -> u32 {
+    let h: u32 = 2166136261
+    for i in 0..SIZE {
+        let b = a[i].to_bits()
+        for k in 0..4 { h = (h ^ ((b >> (k * 8).to_u32()) & 255)).wrapping_mul(16777619) }
+    }
+    h
+}
+pub fn obstacles() -> Vec<f32> {
+    let list = Vec.new<f32>()
+    robots.mundo.scatter(mut list)
+    let out = Vec.new<f32>()
+    robots.mundo.solids(list, mut out)
+    for v in [robots.mundo.WRECK_X, robots.mundo.WRECK_Z, 1.0f32] { out.push(v) }
+    out
+}
+pub fn huella(seed: u32, steps: u32) -> u32 {
+    let solid = obstacles()
+    let a = [0.0f32; 32]
+    start(mut a)
+    drill(mut a, solid, seed.to_u64(), 0, steps.to_u64())
+    print(a)
+}

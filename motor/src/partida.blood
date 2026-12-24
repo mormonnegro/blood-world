@@ -1,0 +1,1558 @@
+// La partida: arma el mundo, atiende los controles y dibuja cada cuadro.
+namespace robots.partida
+
+const KINDS: u64 = 64
+const HALF_FOV: f32 = 0.3316 // 38 grados en total
+const NX: u64 = 256
+const NZ: u64 = 264
+const YAW: f32 = 0.6
+const MAP: u32 = 2048
+const SHADOW: f32 = 27.0
+const EYES: f32 = 1.6
+
+@repr(C)
+pub struct World {
+    s: [f32; 17],
+    solid: [f32; 6000],
+    solid_n: u32,
+    // Objetos ordenados por tipo: x y z giro, escala inclinación tono radio
+    items: [f32; 16000],
+    kind_from: [u32; 65],
+    solid_first: [u32; 64],
+    solid_count: [u32; 64],
+    leaf_first: [u32; 64],
+    leaf_count: [u32; 64],
+    reach: [f32; 64],
+    // Lo que se ve en cada pasada: cámara, sol, faro
+    vis: [f32; 48000],
+    vis_n: u32,
+    vis_from: [u32; 192],
+    vis_count: [u32; 192],
+    // Pasto por parcelas: desde, cuántas, centro x y z
+    chunk: [f32; 500],
+    fires: [f32; 128], // primero los fuegos, después los faroles que andan
+    fires_n: u32,
+    lights_n: u32,
+    statue: [f32; 12],
+    statues: u64,
+    frame: [f32; 120],
+    prog: [u32; 32],
+    ground: u32,
+    ground_n: u32,
+    items_layout: u32,
+    items_buf: u32,
+    grass: u32,
+    grass_buf: u32,
+    bodies: [u32; 4],
+    body_n: [u32; 4],
+    blur_n: u32,
+    pose: [u32; 16],
+    hero: u32,
+    hero_n: u32,
+    cloth: u32,
+    cloth_buf: u32,
+    cloth_n: u32,
+    now: [f32; 1116],
+    old: [f32; 1116],
+    cloth_on: u32,
+    owed: f32,
+    busy: f32,
+    bank: f32,
+    yaw: f32,
+    zbuf: [u32; 2], // profundidad a media resolución, para la sombra de contacto
+    hush: [u32; 2],
+    frame_buf: u32,
+    fire_layout: u32,
+    shaft_layout: u32,
+    empty: u32,
+    noise: u32,
+    leaves: u32,
+    depth: u32,
+    maps: [u32; 4], // textura y destino, sol y faro
+    // Destinos de dibujo, se rearman al cambiar de tamaño
+    msaa: [u32; 3],
+    tex: [u32; 6],
+    fbo: [u32; 6],
+    w: u32,
+    h: u32,
+    css_w: f32,
+    css_h: f32,
+    ratio: f32,
+    // Controles
+    keys: [u32; 6],
+    mx: f32,
+    my: f32,
+    held: u32,
+    has_goal: u32,
+    gx: f32,
+    gz: f32,
+    scout: u32,
+    sx: f32,
+    sz: f32,
+    lamp: u32,
+    zoom: f32,
+    zoom_goal: f32,
+    hour: f32,
+    hour_goal: f32,
+    walked: f32,
+    stuck: f32,
+    tries: u32,
+    dodge: f32,
+    focus: [f32; 3],
+    aim: [f32; 3],
+    eye: [f32; 3],
+    last: f64,
+    t: f32,
+    slow: f32,
+    frames: u32,
+    draws: u32,
+    tris: u32,
+    ready: u32,
+    cut: [f32; 128], // a qué altura está cortado cada edificio
+    // Primera persona: hacia dónde mira, dedos en la pantalla y rumbo de los pasos
+    first: u32,
+    locked: u32,
+    snap: u32, // recién cambió la vista: nada de transiciones
+    look: f32,
+    nod: f32,
+    front: [f32; 3],
+    path: f32,
+    turn_id: u32,
+    turn_x: f32,
+    turn_y: f32,
+    stick_id: u32,
+    stick_x: f32,
+    stick_y: f32,
+    push_x: f32,
+    push_y: f32,
+    film: robots.portada.Film,
+    ghost: u32,
+    ghost_n: u32,
+    mark_layout: u32,
+    mark_buf: u32,
+    menu: u32, // si está abierta la lista de lugares
+    tally: f64, // cuándo toca actualizar el cartel de memoria
+}
+fn p(x: f32, y: f32, z: f32) -> robots.malla.V { robots.malla.v(x, y, z) }
+fn low(a: f32, b: f32) -> f32 { std.f32.min(a, b) }
+fn high(a: f32, b: f32) -> f32 { std.f32.max(a, b) }
+fn off(a: u64) -> u32 { a.to_u32() }
+
+// ---------- Armado ----------
+fn attrs(b: u32, loc: u32, size: u32, stride: u32, at: u32, each: u32) needs { robots.navegador.Gl } { robots.navegador.Gl.attr(loc, size, b, stride * 4, at * 4, each) }
+fn buffer(d: [f32]) -> u32 needs { robots.navegador.Gl } {
+    let b = robots.navegador.Gl.buffer()
+    robots.navegador.Gl.upload(robots.navegador.ARRAY, b, d, robots.navegador.STATIC)
+    b
+}
+fn mesh_layout(d: [f32]) -> u32 needs { robots.navegador.Gl } {
+    let v = robots.navegador.Gl.layout()
+    robots.navegador.Gl.bind_layout(v)
+    let b = buffer(d)
+    attrs(b, 0, 3, 8, 0, 0)
+    attrs(b, 1, 3, 8, 3, 0)
+    attrs(b, 2, 2, 8, 6, 0)
+    v
+}
+fn programs(mut w: World) needs { robots.navegador.Gl } {
+    for k in 0..robots.sombreado.COUNT {
+        let vs = robots.sombreado.vertex(k)
+        let fs = robots.sombreado.fragment(k)
+        w.prog[k] = robots.navegador.Gl.program(vs, fs)
+    }
+}
+fn wire(w: World) needs { robots.navegador.Gl } {
+    for k in 0..robots.sombreado.COUNT {
+        let q = w.prog[k]
+        robots.navegador.Gl.check(q)
+        robots.navegador.Gl.slot(q, "Frame", 0)
+        robots.navegador.Gl.slot(q, "Pose", 1)
+        robots.navegador.Gl.use_program(q)
+        robots.navegador.Gl.set_int(q, "uNoise", 0)
+        robots.navegador.Gl.set_int(q, "uSunMap", 1)
+        robots.navegador.Gl.set_int(q, "uLampMap", 2)
+        robots.navegador.Gl.set_int(q, "uLeaf", 3)
+        robots.navegador.Gl.set_int(q, "uDepth", 4)
+        robots.navegador.Gl.set_int(q, "uFrom", 5)
+        robots.navegador.Gl.set_int(q, "uBloom", 6)
+        robots.navegador.Gl.set_int(q, "uHush", 7)
+    }
+}
+fn build_ground(mut w: World) needs { robots.navegador.Gl } {
+    let hs = Vec.with_capacity<f32>(NX * NZ)
+    let wet = Vec.with_capacity<f32>(NX * NZ)
+    for j in 0..NZ {
+        for i in 0..NX {
+            let y = robots.mundo.relief(-64.0 + i.to_f32() * 0.5, -68.0 + j.to_f32() * 0.5)
+            hs.push(y)
+            wet.push(robots.mundo.WATER - y)
+        }
+    }
+    let d = Vec.with_capacity<f32>(NX * NZ * 9)
+    for j in 0..NZ {
+        for i in 0..NX {
+            let k = j * NX + i
+            let x = -64.0 + i.to_f32() * 0.5
+            let z = -68.0 + j.to_f32() * 0.5
+            let a = if i > 0 { hs[k - 1] } else { hs[k] }
+            let b = if i + 1 < NX { hs[k + 1] } else { hs[k] }
+            let c = if j > 0 { hs[k - NX] } else { hs[k] }
+            let e = if j + 1 < NZ { hs[k + NX] } else { hs[k] }
+            let n = robots.malla.unit(p(a - b, 1.0, c - e))
+            for q in [x, hs[k], z, n.x, n.y, n.z, robots.mundo.trail(x, z), robots.mundo.slope(x, z), std.f32.clamp((robots.mundo.WATER + 0.75 - hs[k]) / 0.6, 0.0, 1.0)] { d.push(q) }
+        }
+    }
+    let idx = Vec.with_capacity<u32>(NX * NZ * 6)
+    for j in 0..(NZ - 1) {
+        for i in 0..(NX - 1) {
+            let a = off(j * NX + i)
+            let c = a + off(NX)
+            for q in [a, c, a + 1, a + 1, c, c + 1] { idx.push(q) }
+        }
+    }
+    w.ground = robots.navegador.Gl.layout()
+    robots.navegador.Gl.bind_layout(w.ground)
+    let b = buffer(d)
+    attrs(b, 0, 3, 9, 0, 0)
+    attrs(b, 1, 3, 9, 3, 0)
+    attrs(b, 2, 3, 9, 6, 0)
+    robots.navegador.Gl.upload_index(robots.navegador.INDEX, robots.navegador.Gl.buffer(), idx, robots.navegador.STATIC)
+    w.ground_n = off(idx.len())
+    w.depth = image_f(off(NX), off(NZ), wet)
+}
+fn image_f(x: u32, y: u32, d: [f32]) -> u32 needs { robots.navegador.Gl } {
+    // Los floats viajan como bytes
+    let raw = Vec.with_capacity<u8>(d.len() * 4)
+    for v in d {
+        let b = v.to_bits()
+        for k in 0..4 { raw.push(((b >> (k * 8).to_u32()) & 255).to_u8()) }
+    }
+    let t = robots.navegador.Gl.texture(x, y, 0, robots.navegador.R16F, robots.navegador.RED, robots.navegador.FLOAT, raw)
+    filter(t, robots.navegador.LINEAR, robots.navegador.CLAMP)
+    t
+}
+fn filter(t: u32, min: u32, wrap: u32) needs { robots.navegador.Gl } {
+    robots.navegador.Gl.tune(t, robots.navegador.MIN, min)
+    robots.navegador.Gl.tune(t, robots.navegador.MAG, robots.navegador.LINEAR)
+    robots.navegador.Gl.tune(t, robots.navegador.WRAP_X, wrap)
+    robots.navegador.Gl.tune(t, robots.navegador.WRAP_Y, wrap)
+}
+fn build_textures(mut w: World) needs { robots.navegador.Gl } {
+    let n = robots.texturas.noise(512)
+    w.noise = robots.navegador.Gl.texture(512, 512, 0, robots.navegador.RGBA8, robots.navegador.RGBA, robots.navegador.BYTE, n)
+    robots.navegador.Gl.mips(w.noise)
+    filter(w.noise, robots.navegador.TRILINEAR, robots.navegador.REPEAT)
+    robots.navegador.Gl.tune(w.noise, robots.navegador.ANISO, 8)
+    let l = robots.texturas.leaves()
+    w.leaves = robots.navegador.Gl.texture(256, 256, 4, robots.navegador.SRGB8, robots.navegador.RGBA, robots.navegador.BYTE, l)
+    robots.navegador.Gl.mips(w.leaves)
+    filter(w.leaves, robots.navegador.TRILINEAR, robots.navegador.CLAMP)
+    robots.navegador.Gl.tune(w.leaves, robots.navegador.ANISO, 4)
+    let none = Vec.new<u8>()
+    for k in 0..2 {
+        let size = if k == 0 { MAP } else { MAP / 2 }
+        let t = robots.navegador.Gl.texture(size, size, 0, robots.navegador.DEPTH24, robots.navegador.DEPTH_ONLY, robots.navegador.UINT, none)
+        filter(t, robots.navegador.LINEAR, robots.navegador.CLAMP)
+        robots.navegador.Gl.tune(t, robots.navegador.COMPARE, robots.navegador.COMPARE_REF)
+        w.maps[k * 2] = t
+        w.maps[k * 2 + 1] = robots.navegador.Gl.target()
+        robots.navegador.Gl.bind_target(w.maps[k * 2 + 1])
+        robots.navegador.Gl.attach_texture(robots.navegador.DEPTH_POINT, t)
+    }
+}
+fn build_items(mut w: World) needs { robots.navegador.Gl } {
+    let leaf = Vec.new<f32>()
+    let hard = Vec.new<f32>()
+    let list = Vec.new<f32>()
+    robots.mundo.scatter(mut list)
+    let used = Vec.new<bool>()
+    for k in 0..KINDS { used.push(false) }
+    let at: u64 = 0
+    while at < list.len() {
+        used[list[at].to_u64()] = true
+        at = at + 9
+    }
+    for k in 0..KINDS {
+        let m = robots.malla.Mesh.new()
+        // Solo se arman las piezas que este mapa usa
+        if used[k] { robots.piezas.build(mut m, off(k)) }
+        w.leaf_first[k] = off(leaf.len() / 8)
+        w.solid_first[k] = off(hard.len() / 8)
+        let far: f32 = 0.0
+        let i: u64 = 0
+        while i < m.data.len() {
+            let mat = m.data[i + 6]
+            let soft = mat == 2.0 || mat == 3.0 || mat == 9.0 || mat == 10.0 || (mat > 25.5 && mat < 29.5)
+            for q in 0..8 { if soft { leaf.push(m.data[i + q]) } else { hard.push(m.data[i + q]) } }
+            far = high(far, m.data[i] * m.data[i] + m.data[i + 1] * m.data[i + 1] + m.data[i + 2] * m.data[i + 2])
+            i = i + 8
+        }
+        w.leaf_count[k] = off(leaf.len() / 8) - w.leaf_first[k]
+        w.solid_count[k] = off(hard.len() / 8) - w.solid_first[k]
+        w.reach[k] = far.sqrt() + 0.4
+    }
+    // Primero las hojas, así cada tarjeta empieza en un múltiplo de 6
+    let shift = off(leaf.len() / 8)
+    for v in hard { leaf.push(v) }
+    for k in 0..KINDS { w.solid_first[k] = w.solid_first[k] + shift }
+    w.items_layout = mesh_layout(leaf)
+    w.items_buf = robots.navegador.Gl.buffer()
+
+    let hard_at = Vec.new<f32>()
+    robots.mundo.solids(list, mut hard_at)
+    for v in [robots.mundo.WRECK_X, robots.mundo.WRECK_Z, 1.0] { hard_at.push(v) }
+    w.solid_n = off(hard_at.len())
+    for q in 0..hard_at.len() { w.solid[q] = hard_at[q] }
+    for q in 0..128 { w.cut[q] = 60.0 }
+    let n: u64 = 0
+    for k in 0..KINDS {
+        w.kind_from[k] = off(n)
+        let i: u64 = 0
+        while i < list.len() {
+            if list[i] == k.to_f32() {
+                let o = [list[i + 1], list[i + 2], list[i + 3], list[i + 4], list[i + 5], list[i + 6], list[i + 7], w.reach[k] * list[i + 5]]
+                for q in 0..8 { w.items[n * 8 + q] = o[q] }
+                n = n + 1
+                let flame = if k == 14 { 0.92 } else if k == 20 { 0.12 } else if k == 34 { 1.15 } else if k >= 40 { robots.lugar.flame(k) } else { 0.0 }
+                if flame > 0.0 && w.fires_n < 32 {
+                    let f = w.fires_n.to_u64() * 4
+                    w.fires[f] = o[0]
+                    w.fires[f + 1] = o[1] + flame * o[5 - 1]
+                    w.fires[f + 2] = o[2]
+                    w.fires_n = w.fires_n + 1
+                }
+            }
+            i = i + 9
+        }
+    }
+    w.kind_from[KINDS] = off(n)
+    w.lights_n = w.fires_n
+    for i in w.kind_from[11].to_u64()..w.kind_from[12].to_u64() {
+        // El mismo umbral que usa el sombreado para prender el foco
+        if w.items[i * 8 + 6] > 0.66 && w.lights_n < 32 {
+            let f = w.lights_n.to_u64() * 4
+            w.fires[f] = w.items[i * 8] + w.items[i * 8 + 3].sin() * 1.7
+            w.fires[f + 1] = w.items[i * 8 + 1] + 4.6
+            w.fires[f + 2] = w.items[i * 8 + 2] + w.items[i * 8 + 3].cos() * 1.7
+            w.lights_n = w.lights_n + 1
+        }
+    }
+    let flames = Vec.new<f32>()
+    for i in 0..(w.fires_n.to_u64() * 4) { flames.push(w.fires[i]) }
+    w.fire_layout = robots.navegador.Gl.layout()
+    robots.navegador.Gl.bind_layout(w.fire_layout)
+    attrs(buffer(flames), 3, 4, 4, 0, 1)
+    let rays = Vec.new<f32>()
+    for i in 0..26 {
+        let at = robots.mundo.ray(i)
+        let x = at[0]
+        let z = at[1]
+        for q in [x, robots.mundo.ground(x, z) + 3.4, z, 0.7 + robots.mundo.hash(i, 73) * 1.5] { rays.push(q) }
+    }
+    w.shaft_layout = robots.navegador.Gl.layout()
+    robots.navegador.Gl.bind_layout(w.shaft_layout)
+    attrs(buffer(rays), 3, 4, 4, 0, 1)
+    w.empty = robots.navegador.Gl.layout()
+}
+fn bare(w: World, x: f32, z: f32) -> bool {
+    // Sin pasto dentro de la carpa, el fogón ni las cajas
+    for i in w.kind_from[19].to_u64()..w.kind_from[22].to_u64() {
+        let dx = x - w.items[i * 8]
+        let dz = z - w.items[i * 8 + 2]
+        let r = (if i < w.kind_from[20].to_u64() { 1.7f32 } else { 1.1f32 }) * w.items[i * 8 + 4]
+        if dx * dx + dz * dz < r * r { return true }
+    }
+    false
+}
+fn plot(x: f32, z: f32) -> u64 { ((x + 64.0) / 14.0).to_u64() + ((z + 68.0) / 14.0).to_u64() * 10 }
+fn build_grass(mut w: World) needs { robots.navegador.Gl } {
+    let d = Vec.new<f32>()
+    for b in 0..7 {
+        let a = b.to_f32() / 7.0 * 6.283 + robots.mundo.hash(b, 5)
+        let r = 0.05 + robots.mundo.hash(b, 6) * 0.13
+        let x = a.cos() * r
+        let z = a.sin() * r
+        let h = 0.32 + robots.mundo.hash(b, 7) * 0.3
+        let wide = 0.014 + robots.mundo.hash(b, 8) * 0.009
+        let f = robots.mundo.hash(b, 9) * 6.283
+        let cx = f.cos() * wide
+        let cz = f.sin() * wide
+        let lx = a.cos() * h * 0.38
+        let lz = a.sin() * h * 0.38
+        let v = [
+            p(x - cx, 0.0, z - cz), p(x + cx, 0.0, z + cz), p(x - cx * 0.7 + lx * 0.3, h * 0.55, z - cz * 0.7 + lz * 0.3),
+            p(x + cx * 0.7 + lx * 0.3, h * 0.55, z + cz * 0.7 + lz * 0.3), p(x + lx, h, z + lz),
+        ]
+        for k in [0u64, 1u64, 3u64, 0u64, 3u64, 2u64, 2u64, 3u64, 4u64] { for q in [v[k].x, v[k].y, v[k].z, lx * 0.8, 1.0, lz * 0.8] { d.push(q) } }
+    }
+    let g = Vec.new<f32>()
+    robots.mundo.grass(mut g)
+    let count = Vec.new<u64>()
+    for i in 0..101 { count.push(0u64) }
+    let i: u64 = 0
+    while i < g.len() {
+        if bare(w, g[i], g[i + 2]) { g[i + 4] = 0.0 }
+        let k = plot(g[i], g[i + 2])
+        count[k] = count[k] + 1
+        i = i + 6
+    }
+    let from: u64 = 0
+    for k in 0..100 {
+        w.chunk[k * 5] = from.to_f32()
+        w.chunk[k * 5 + 1] = count[k].to_f32()
+        let x = -57.0 + (k % 10).to_f32() * 14.0
+        let z = -61.0 + (k / 10).to_f32() * 14.0
+        w.chunk[k * 5 + 2] = x
+        w.chunk[k * 5 + 3] = robots.mundo.relief(x, z)
+        w.chunk[k * 5 + 4] = z
+        let n = count[k]
+        count[k] = from
+        from = from + n
+    }
+    let sorted = Vec.with_capacity<f32>(g.len())
+    for k in 0..g.len() { sorted.push(0.0f32) }
+    i = 0
+    while i < g.len() {
+        let k = plot(g[i], g[i + 2])
+        for q in 0..6 { sorted[count[k] * 6 + q] = g[i + q] }
+        count[k] = count[k] + 1
+        i = i + 6
+    }
+    w.grass = robots.navegador.Gl.layout()
+    robots.navegador.Gl.bind_layout(w.grass)
+    let b = buffer(d)
+    attrs(b, 0, 3, 6, 0, 0)
+    attrs(b, 1, 3, 6, 3, 0)
+    w.grass_buf = buffer(sorted)
+}
+// Cada vértice pasa a usar la paleta de su figura
+fn paint(m: robots.malla.Mesh, base: f32, all: bool, mut out: Vec<f32>, blur: bool) {
+    let i: u64 = 0
+    while i < m.data.len() {
+        let mat = m.data[i + 6]
+        if (mat == robots.malla.BLUR) == blur {
+            for q in 0..6 { out.push(m.data[i + q]) }
+            out.push(if all { base } else { base + mat })
+            out.push(m.data[i + 7])
+        }
+        i = i + 8
+    }
+}
+// El mecánico y su ropa: una malla con índices y dos huesos por vértice
+fn skinned(b: u32) needs { robots.navegador.Gl } {
+    attrs(b, 0, 3, 15, 0, 0)
+    attrs(b, 1, 3, 15, 3, 0)
+    attrs(b, 2, 2, 15, 6, 0)
+    attrs(b, 3, 4, 15, 8, 0)
+    attrs(b, 4, 3, 15, 12, 0)
+}
+fn build_hero(mut w: World) needs { robots.navegador.Gl } {
+    let b = robots.escultor.Body.new()
+    robots.heroe.build(mut b)
+    let i: u64 = 6
+    while i < b.v.len() {
+        b.v[i] = b.v[i] + 31.0
+        i = i + 15
+    }
+    w.hero = robots.navegador.Gl.layout()
+    robots.navegador.Gl.bind_layout(w.hero)
+    skinned(buffer(b.v))
+    robots.navegador.Gl.upload_index(robots.navegador.INDEX, robots.navegador.Gl.buffer(), b.idx, robots.navegador.STATIC)
+    w.hero_n = off(b.idx.len())
+    w.cloth = robots.navegador.Gl.layout()
+    robots.navegador.Gl.bind_layout(w.cloth)
+    w.cloth_buf = robots.navegador.Gl.buffer()
+    skinned(w.cloth_buf)
+    let idx = robots.tela.indices()
+    robots.navegador.Gl.upload_index(robots.navegador.INDEX, robots.navegador.Gl.buffer(), idx, robots.navegador.STATIC)
+    w.cloth_n = off(idx.len())
+    let still = Vec.new<robots.malla.Xf>()
+    for k in 0..16 { still.push(robots.malla.ident()) }
+    upload_pose(w.pose[6], robots.malla.ident(), still)
+}
+fn dress(mut w: World, dt: f32) needs { robots.navegador.Gl } {
+    let turn = std.f32.rem_euclid(w.s[3] - w.yaw + std.f32.PI, std.f32.TAU) - std.f32.PI
+    w.yaw = w.s[3]
+    let lean = if dt > 0.0 { std.f32.clamp(turn / dt * w.s[4] * 0.012, -0.32, 0.32) } else { 0.0 }
+    w.bank = w.bank + (lean - w.bank) * low(1.0, dt * 7.0)
+    w.busy = w.busy + (w.scout.to_f32() - w.busy) * low(1.0, dt * 6.0)
+    let bones = Vec.new<robots.malla.Xf>()
+    robots.heroe.pose(mut bones, w.t, w.s[5], w.s[6], w.s[7], w.busy, w.bank)
+    let root = robots.malla.moved(robots.malla.rot_y(w.s[3]), w.s[0], w.s[1], w.s[2])
+    let fit = Vec.new<robots.malla.Xf>()
+    let world = Vec.new<robots.malla.Xf>()
+    for i in 0..robots.heroe.BONES {
+        fit.push(robots.malla.compose(bones[i], robots.heroe.inverse(robots.heroe.bind(i))))
+        world.push(robots.malla.compose(root, bones[i]))
+    }
+    upload_pose(w.pose[0], root, fit)
+    let now = w.now
+    let old = w.old
+    if w.cloth_on == 0 {
+        robots.tela.reset(mut now, mut old, world)
+        w.cloth_on = 1
+    }
+    // La tela avanza siempre a pasos iguales
+    w.owed = low(w.owed + dt, 0.04)
+    while w.owed >= 0.00833 {
+        robots.tela.step(mut now, mut old, world, 0.00833, w.t, w.s[1])
+        w.owed = w.owed - 0.00833
+    }
+    w.now = now
+    w.old = old
+    let d = Vec.with_capacity<f32>(5580)
+    robots.tela.skin(now, mut d)
+    robots.navegador.Gl.upload(robots.navegador.ARRAY, w.cloth_buf, d, robots.navegador.DYNAMIC)
+}
+fn upload_pose(b: u32, root: robots.malla.Xf, parts: Vec<robots.malla.Xf>) needs { robots.navegador.Gl } {
+    let all = Vec.new<robots.malla.Xf>()
+    for q in parts { all.push(robots.malla.compose(root, q)) }
+    let d = Vec.new<f32>()
+    for i in 0..256 { d.push(0.0f32) }
+    robots.write(all, mut d)
+    robots.navegador.Gl.upload(robots.navegador.UNIFORM, b, d, robots.navegador.DYNAMIC)
+}
+fn scaled(m: robots.malla.Xf, k: f32) -> robots.malla.Xf { robots.malla.Xf { x: robots.malla.mul(m.x, k), y: robots.malla.mul(m.y, k), z: robots.malla.mul(m.z, k), o: m.o } }
+fn build_bodies(mut w: World) needs { robots.navegador.Gl } {
+    // 1 dron, 2 estatua, 3 robot derribado
+    for k in 1..4 {
+        let m = robots.malla.Mesh.new()
+        robots.model_into(mut m, if k == 1 { 3 } else { 1 }, if k == 2 { 2 } else { 3 })
+        let d = Vec.new<f32>()
+        let base: f32 = if k == 1 { 0.0 } else if k == 2 { 30.0 } else { 10.0 }
+        paint(m, base, k == 2, mut d, false)
+        w.body_n[k] = off(d.len() / 8)
+        if k == 1 {
+            paint(m, base, false, mut d, true)
+            w.blur_n = off(d.len() / 8) - w.body_n[k]
+        }
+        w.bodies[k] = mesh_layout(d)
+    }
+    for k in 0..16 { w.pose[k] = robots.navegador.Gl.buffer() }
+    build_hero(mut w)
+    let from = w.kind_from[15].to_u64()
+    w.statues = std.num.min(w.kind_from[16].to_u64() - from, 3u64)
+    for k in 0..w.statues {
+        let at = (from + k) * 8
+        let root = robots.malla.moved(scaled(robots.malla.rot_y(w.items[at + 3]), 1.35), w.items[at], w.items[at + 1] + 1.2, w.items[at + 2])
+        w.statue[k * 3] = root.o.x
+        w.statue[k * 3 + 1] = root.o.y
+        w.statue[k * 3 + 2] = root.o.z
+        let parts = Vec.new<robots.malla.Xf>()
+        robots.perros.pose(mut parts, 1, 2, 0.4, 0.0, 0.0)
+        upload_pose(w.pose[k + 2], root, parts)
+    }
+    let parts = Vec.new<robots.malla.Xf>()
+    robots.perros.pose(mut parts, 1, 3, 2.2, 0.2, 1.0)
+    let lying = robots.malla.compose(robots.malla.rot_x(0.12), robots.malla.compose(robots.malla.rot_y(0.9), robots.malla.rot_z(1.28)))
+    upload_pose(w.pose[5], robots.malla.moved(scaled(lying, 1.7), robots.mundo.WRECK_X, robots.mundo.ground(robots.mundo.WRECK_X, robots.mundo.WRECK_Z) + 0.5, robots.mundo.WRECK_Z), parts)
+}
+// Lee "clave=número" de la dirección de la página
+fn param(d: [u8], key: str, other: f32) -> f32 {
+    let n = key.len()
+    let i: u64 = 0
+    while i + n < d.len() {
+        let same = i == 0 || d[i - 1] == 38u8
+        for k in 0..n { if d[i + k] != key.byte(k) { same = false } }
+        if same && d[i + n] == 61u8 {
+            let j = i + n + 1
+            let sign: f32 = 1.0
+            let v: f32 = 0.0
+            let unit: f32 = 0.0
+            while j < d.len() && d[j] != 38u8 {
+                if d[j] == 45u8 { sign = -1.0 } else if d[j] == 46u8 { unit = 1.0 } else if d[j] >= 48u8 && d[j] <= 57u8 {
+                    v = v * 10.0 + (d[j] - 48u8).to_f32()
+                    unit = unit * 10.0
+                }
+                j = j + 1
+            }
+            return sign * v / high(unit, 1.0)
+        }
+        i = i + 1
+    }
+    other
+}
+// Dónde, a qué hora y con qué cámara: sale de la dirección de la página
+fn place(mut w: World, hash: [u8]) {
+    robots.juego.start(mut w.s)
+    w.hour = param(hash, "hora", 0.12)
+    w.hour_goal = w.hour
+    w.zoom_goal = param(hash, "zoom", 19.0)
+    w.zoom = w.zoom_goal
+    w.lamp = 1
+    let place = param(hash, "lugar", 0.0)
+    let spot = robots.mundo.spot(std.num.min(place.to_u64(), robots.mundo.SPOTS - 1))
+    let z = param(hash, "z", if place > 0.5 { spot[1] } else { 999.0 })
+    if z < 900.0 {
+        w.s[0] = param(hash, "x", if place > 0.5 { spot[0] } else { robots.mundo.path_x(z) }) + param(hash, "dx", 0.0)
+        w.s[1] = robots.mundo.ground(w.s[0], z)
+        w.s[2] = z
+        w.s[8] = w.s[0] + 1.2
+        w.s[9] = w.s[1] + 2.5
+        w.s[10] = z - 1.2
+    }
+    for k in 0..3 {
+        w.focus[k] = w.s[k]
+        w.aim[k] = w.s[k]
+    }
+}
+@export("world_go")
+pub fn world_go(mut ws: [World], hash: [u8]) needs { robots.navegador.Gl, robots.navegador.Page } { visit(mut ws[0], hash) }
+fn visit(mut w: World, hash: [u8]) needs { robots.navegador.Gl, robots.navegador.Page } {
+    place(mut w, hash)
+    w.scout = 0
+    w.cloth_on = 0
+    enter(mut w, param(hash, "primera", 0.0) > 0.5)
+    w.look = param(hash, "mira", w.look)
+    w.nod = param(hash, "alto", w.nod)
+}
+@export("world_size")
+pub fn world_size() -> u32 { std.mem.size_of<World>().to_u32() }
+@export("world_start")
+pub fn world_start(mut ws: [World], hash: [u8]) needs { robots.navegador.Gl, robots.navegador.Page } { begin(mut ws[0], hash) }
+fn begin(mut w: World, hash: [u8]) needs { robots.navegador.Gl, robots.navegador.Page } {
+    programs(mut w)
+    build_textures(mut w)
+    build_ground(mut w)
+    build_items(mut w)
+    build_grass(mut w)
+    build_bodies(mut w)
+    wire(w)
+    w.frame_buf = robots.navegador.Gl.buffer()
+    robots.navegador.Gl.bind_texture(0, w.noise)
+    robots.navegador.Gl.bind_texture(3, w.leaves)
+    robots.navegador.Gl.bind_texture(4, w.depth)
+
+    place(mut w, hash)
+    if param(hash, "portada", 0.0) > 0.5 {
+        open_film(mut w)
+        return
+    }
+    robots.interfaz.show()
+    robots.interfaz.labels(false, true)
+    robots.navegador.Page.value("hour", w.hour)
+    if param(hash, "primera", 0.0) > 0.5 {
+        enter(mut w, true)
+        w.look = param(hash, "mira", w.look)
+        w.nod = param(hash, "alto", w.nod)
+    }
+}
+
+// ---------- Portada ----------
+fn open_film(mut w: World) needs { robots.navegador.Gl, robots.navegador.Page } {
+    let n = w.solid_n.to_u64()
+    robots.portada.open(mut w.film, w.solid[0..n])
+    w.film.calm = robots.navegador.Page.calm()
+    w.first = 1
+    let m = robots.malla.Mesh.new()
+    robots.model_into(mut m, 1, 2)
+    let d = Vec.new<f32>()
+    paint(m, 10.0, false, mut d, false)
+    w.ghost_n = off(d.len() / 8)
+    w.ghost = mesh_layout(d)
+    w.mark_layout = robots.navegador.Gl.layout()
+    robots.navegador.Gl.bind_layout(w.mark_layout)
+    w.mark_buf = robots.navegador.Gl.buffer()
+    attrs(w.mark_buf, 3, 4, 4, 0, 1)
+}
+fn shot(w: World) -> robots.portada.Shot { robots.portada.view(w.film, w.t, w.css_w / w.css_h < 0.8) }
+fn film_event(mut w: World, kind: u32, x: f32, y: f32, text: [u8]) needs { robots.navegador.Page } {
+    let n = w.solid_n.to_u64()
+    if kind == 12 { w.film.goal = x } else if kind == 13 { robots.portada.answer(mut w.film, x > 0.5, text) } else if kind == 1 {
+        w.film.down_x = x
+        w.film.down_y = y
+    } else if kind == 3 {
+        // Un toque sin arrastrar: si arrastró, estaba moviendo la página
+        let dx = x - w.film.down_x
+        let dy = y - w.film.down_y
+        w.mx = x
+        w.my = y
+        if dx * dx + dy * dy < 120.0 && robots.portada.playing(w.film) {
+            let at = pick(w)
+            if at.hit {
+                robots.portada.walk_to(mut w.film, at.x, at.z, w.solid[0..n])
+                robots.navegador.Page.value("tiempo", 0.0)
+            }
+        }
+    } else if kind == 8 { robots.portada.button(mut w.film, text, w.solid[0..n]) } else if kind == 9 && is(text, "tiempo") {
+        // No se puede volver más atrás de lo que ya pasó
+        let c = high(x, -(w.film.past_n.to_f32() / 60.0))
+        w.film.cursor = if c < 0.15 && c > -0.15 { 0.0 } else { c }
+        if w.film.cursor != x { robots.navegador.Page.value("tiempo", w.film.cursor) }
+    }
+}
+// El perro, sus siluetas y las marcas del camino
+fn dog_pose(mut w: World, slot: u64, a: [f32; 32], style: u32) needs { robots.navegador.Gl } {
+    let parts = Vec.new<robots.malla.Xf>()
+    robots.perros.pose(mut parts, 1, style, a[31] * robots.noche.DT, a[21], a[25])
+    let root = robots.malla.moved(scaled(robots.malla.rot_y(a[19]), robots.noche.SCALE), a[17], robots.mundo.ground(a[17], a[18]), a[18])
+    upload_pose(w.pose[slot], root, parts)
+}
+fn omens(mut w: World) needs { robots.navegador.Gl } {
+    let on = robots.portada.night(w.film)
+    if on <= 0.0 { return }
+    let a = w.film.show
+    let cone = w.prog[29]
+    robots.navegador.Gl.bind_layout(w.empty)
+    robots.navegador.Gl.use_program(cone)
+    robots.navegador.Gl.set(cone, "uStep", a[17], a[18], a[19], if a[22] == robots.noche.PATROL { on } else { -on * 1.6 })
+    draw(mut w, robots.navegador.TRIANGLES, 0, 84, 1)
+    // Las siluetas marcan momentos fijos de la noche: quedan quietas hasta que el perro llega
+    let tick = w.film.now[31].to_i64()
+    let marks = Vec.new<f32>()
+    // Un aro alrededor del mecánico, para encontrarlo de un vistazo
+    for i in 0..30 {
+        let q = i.to_f32() / 30.0 * std.f32.TAU
+        let x = a[0] + q.cos() * 0.95
+        let z = a[2] + q.sin() * 0.95
+        for v in [x, robots.mundo.ground(x, z) + 0.07, z, -on * 0.6] { marks.push(v) }
+    }
+    for i in 1..51 {
+        let q = robots.portada.state(w.film, i.to_i64() * 12)
+        let fade = on * (1.0 - i.to_f32() / 62.0)
+        for v in [q[17], robots.mundo.ground(q[17], q[18]) + 0.06, q[18], fade] { marks.push(v) }
+        if w.film.now[29] > 0.5 { for v in [q[0], robots.mundo.ground(q[0], q[2]) + 0.06, q[2], -fade] { marks.push(v) } }
+    }
+    robots.navegador.Gl.upload(robots.navegador.ARRAY, w.mark_buf, marks, robots.navegador.DYNAMIC)
+    robots.navegador.Gl.bind_layout(w.mark_layout)
+    robots.navegador.Gl.use_program(w.prog[28])
+    draw(mut w, 5, 0, 4, off(marks.len() / 4))
+    let ghost = w.prog[27]
+    robots.navegador.Gl.use_program(ghost)
+    let i = 100 - tick % 100
+    let slot: u64 = 8
+    while i <= 600 {
+        let q = robots.portada.state(w.film, i)
+        dog_pose(mut w, slot, q, 2)
+        robots.navegador.Gl.block(1, w.pose[slot])
+        robots.navegador.Gl.bind_layout(w.ghost)
+        // Aparece y se va de a poco en las puntas
+        let k = low(i.to_f32() / 25.0, 1.0) * low((600.0 - i.to_f32()) / 60.0, 1.0)
+        robots.navegador.Gl.set(ghost, "uStep", on * k * (1.0 - i.to_f32() / 900.0), 0.0, 0.0, 0.0)
+        let n = w.ghost_n
+        draw(mut w, robots.navegador.TRIANGLES, 0, n, 1)
+        i = i + 100
+        slot = slot + 1
+    }
+}
+
+// ---------- Controles ----------
+pub fn is(d: [u8], k: str) -> bool {
+    if d.len() != k.len() { return false }
+    for i in 0..d.len() { if d[i] != k.byte(i) { return false } }
+    true
+}
+@derive(Copy)
+struct Spot { hit: bool, x: f32, z: f32 }
+fn pick(w: World) -> Spot {
+    let eye = p(w.eye[0], w.eye[1], w.eye[2])
+    let front = p(w.front[0], w.front[1], w.front[2])
+    let right = robots.malla.unit(robots.malla.cross(front, p(0.0, 1.0, 0.0)))
+    let up = robots.malla.cross(right, front)
+    let s = fov(w).tan()
+    // En primera persona siempre apunta el centro de la pantalla
+    let nx = if w.first == 1 && w.film.on == 0 { 0.0 } else { w.mx / w.css_w * 2.0 - 1.0 }
+    let ny = if w.first == 1 && w.film.on == 0 { 0.0 } else { 1.0 - w.my / w.css_h * 2.0 }
+    let d = robots.malla.unit(robots.malla.add(front, robots.malla.add(robots.malla.mul(right, nx * s * w.css_w / w.css_h), robots.malla.mul(up, ny * s))))
+    let k: f32 = if w.first == 1 { 1.0 } else { 5.0 }
+    while k < 90.0 {
+        let q = robots.malla.add(eye, robots.malla.mul(d, k))
+        if q.y <= high(robots.mundo.ground(q.x, q.z), robots.mundo.WATER) { return Spot { hit: true, x: q.x, z: q.z } }
+        // A la altura de los ojos, las paredes frenan la mirada
+        if w.first == 1 && robots.mundo.wall(q.x, q.z) < 0.1 && q.y < robots.mundo.roof(q.x, q.z) { return Spot { hit: true, x: q.x - d.x * 1.5, z: q.z - d.z * 1.5 } }
+        k = k + 0.35
+    }
+    Spot { hit: false, x: 0.0, z: 0.0 }
+}
+fn fov(w: World) -> f32 { if w.film.on == 1 { shot(w).half } else if w.first == 1 { if w.css_w / w.css_h < 0.8 { 0.68 } else { 0.58 } } else if w.css_w / w.css_h < 0.8 { 0.4538 } else { HALF_FOV } }
+fn send(mut w: World, x: f32, z: f32) {
+    // El dron no se aleja más de 24 metros
+    let dx = x - w.s[0]
+    let dz = z - w.s[2]
+    let k = low(1.0, 24.0 / high((dx * dx + dz * dz).sqrt(), 0.01))
+    w.scout = 1
+    w.sx = w.s[0] + dx * k
+    w.sz = w.s[2] + dz * k
+}
+fn enter(mut w: World, on: bool) needs { robots.navegador.Page } {
+    w.first = if on { 1 } else { 0 }
+    w.snap = 1
+    w.has_goal = 0
+    w.held = 0
+    w.turn_id = 0
+    w.stick_id = 0
+    w.push_x = 0.0
+    w.push_y = 0.0
+    w.walked = 0.0
+    if on {
+        w.look = w.s[3]
+        w.path = w.s[3]
+        w.nod = -0.04
+    } else { for k in 0..3 { w.focus[k] = w.s[k] } }
+    robots.interfaz.view(on)
+    robots.interfaz.tip(on)
+    robots.navegador.Page.lock(if on { robots.navegador.Page.fine_pointer() } else { 0u32 })
+}
+fn gaze(mut w: World, x: f32, y: f32, k: f32) {
+    // Algunos navegadores mandan cada tanto un salto enorme: se recorta
+    w.look = std.f32.rem_euclid(w.look - std.f32.clamp(x, -250.0, 250.0) * k + std.f32.PI, std.f32.TAU) - std.f32.PI
+    w.nod = std.f32.clamp(w.nod - std.f32.clamp(y, -250.0, 250.0) * k, -1.3, 1.3)
+}
+// Mouse y dedos en primera persona. id: 1 el mouse, desde 2 los dedos
+fn fingers(mut w: World, kind: u32, x: f32, y: f32, n: u32) needs { robots.navegador.Page } {
+    let touch = (n & 8) != 0
+    let id = if touch { (n >> 4) + 2 } else { 1 }
+    if kind == 1 {
+        if (n & 7) == 2 {
+            let at = pick(w)
+            if at.hit { send(mut w, at.x, at.z) } else { send(mut w, w.s[0] + w.look.sin() * 18.0, w.s[2] + w.look.cos() * 18.0) }
+        } else if touch && x < w.css_w * 0.5 && w.stick_id == 0 {
+            w.stick_id = id
+            w.stick_x = x
+            w.stick_y = y
+        } else {
+            w.turn_id = id
+            w.turn_x = x
+            w.turn_y = y
+            if !touch { robots.navegador.Page.lock(1) }
+        }
+    } else if kind == 2 {
+        if id == w.stick_id {
+            w.push_x = (x - w.stick_x) / 60.0
+            w.push_y = (w.stick_y - y) / 60.0
+        } else if id == w.turn_id {
+            gaze(mut w, x - w.turn_x, y - w.turn_y, 0.005)
+            w.turn_x = x
+            w.turn_y = y
+        }
+    } else if id == w.stick_id {
+        w.stick_id = 0
+        w.push_x = 0.0
+        w.push_y = 0.0
+    } else if id == w.turn_id { w.turn_id = 0 }
+}
+fn toggle(mut w: World, pointer: bool) {
+    if w.scout == 1 {
+        w.scout = 0
+        return
+    }
+    let at = pick(w)
+    if pointer && at.hit { send(mut w, at.x, at.z) } else { send(mut w, w.s[0] + w.s[3].sin() * 11.0, w.s[2] + w.s[3].cos() * 11.0) }
+}
+fn key_slot(d: [u8]) -> u64 {
+    if is(d, "KeyW") || is(d, "ArrowUp") { return 0 }
+    if is(d, "KeyS") || is(d, "ArrowDown") { return 1 }
+    if is(d, "KeyA") || is(d, "ArrowLeft") { return 2 }
+    if is(d, "KeyD") || is(d, "ArrowRight") { return 3 }
+    if is(d, "ShiftLeft") { return 4 }
+    if is(d, "ShiftRight") { return 5 }
+    9
+}
+@export("world_event")
+pub fn world_event(mut ws: [World], kind: u32, x: f32, y: f32, n: u32, text: [u8]) needs { robots.navegador.Page } { event(mut ws[0], kind, x, y, n, text) }
+fn event(mut w: World, kind: u32, x: f32, y: f32, n: u32, text: [u8]) needs { robots.navegador.Page } {
+    if w.film.on == 1 {
+        film_event(mut w, kind, x, y, text)
+        return
+    }
+    if kind == 1 || kind == 2 {
+        w.mx = x
+        w.my = y
+    }
+    if w.first == 1 && kind < 4 { fingers(mut w, kind, x, y, n) } else if kind == 10 {
+        if w.first == 1 { gaze(mut w, x, y, 0.0022) }
+    } else if kind == 11 {
+        w.locked = x.to_u32()
+        robots.interfaz.tip(w.first == 1 && w.locked == 0)
+    } else if kind == 1 {
+        let at = pick(w)
+        if (n & 7) == 2 {
+            if at.hit { send(mut w, at.x, at.z) }
+        } else if (n & 7) == 0 {
+            w.held = 1
+            goal(mut w, at)
+        }
+    } else if kind == 3 { w.held = 0 } else if kind == 4 { w.zoom_goal = std.f32.clamp(w.zoom_goal * (y * 0.001).exp(), 9.0, 30.0) } else if kind == 5 {
+        let k = key_slot(text)
+        // Con la barra enfocada, las flechas mueven la barra
+        if k < 6 && (n == 0 || k > 3) {
+            w.keys[k] = 1
+            if k < 4 { w.has_goal = 0 }
+        }
+        if is(text, "KeyE") { toggle(mut w, robots.navegador.Page.fine_pointer() == 1) }
+        if is(text, "KeyF") { w.lamp = 1 - w.lamp }
+        if is(text, "KeyV") { enter(mut w, w.first == 0) }
+        if is(text, "KeyM") { travel(mut w, w.menu == 0) }
+        if is(text, "Escape") { travel(mut w, false) }
+    } else if kind == 6 {
+        let k = key_slot(text)
+        if k < 6 { w.keys[k] = 0 }
+    } else if kind == 7 {
+        for k in 0..6 { w.keys[k] = 0 }
+        w.held = 0
+        w.stick_id = 0
+        w.turn_id = 0
+        w.push_x = 0.0
+        w.push_y = 0.0
+    } else if kind == 8 {
+        if is(text, "first") { enter(mut w, w.first == 0) }
+        if is(text, "scout") { toggle(mut w, false) }
+        if is(text, "lamp") { w.lamp = 1 - w.lamp }
+        if is(text, "travel") { travel(mut w, true) }
+        if is(text, "stay") { travel(mut w, false) }
+        robots.navegador.Page.blur()
+    } else if kind == 9 { w.hour_goal = x }
+    if kind != 2 && kind != 10 { robots.interfaz.labels(w.scout == 1, w.lamp == 1) }
+}
+fn travel(mut w: World, on: bool) needs { robots.navegador.Page } {
+    w.menu = if on { 1 } else { 0 }
+    if on {
+        for k in 0..6 { w.keys[k] = 0 }
+        robots.navegador.Page.lock(0)
+    }
+    robots.interfaz.travel(on)
+}
+fn goal(mut w: World, at: Spot) {
+    if at.hit {
+        w.has_goal = 1
+        w.gx = at.x
+        w.gz = at.z
+    }
+}
+fn walk(mut w: World, dt: f32) needs { robots.navegador.Page } {
+    let bx = YAW.sin()
+    let bz = YAW.cos()
+    let f = w.keys[0].to_f32() - w.keys[1].to_f32()
+    let r = w.keys[3].to_f32() - w.keys[2].to_f32()
+    let mx: f32 = 0.0
+    let mz: f32 = 0.0
+    if w.first == 1 {
+        // Adelante es hacia donde mira
+        let a = f + w.push_y
+        let b = r + w.push_x
+        let n = high((a * a + b * b).sqrt(), 1.0)
+        mx = (w.look.sin() * a - w.look.cos() * b) / n
+        mz = (w.look.cos() * a + w.look.sin() * b) / n
+    } else if f != 0.0 || r != 0.0 {
+        let n = (f * f + r * r).sqrt()
+        mx = (-bx * f + bz * r) / n
+        mz = (-bz * f - bx * r) / n
+    } else {
+        if w.held == 1 {
+            let at = pick(w)
+            goal(mut w, at)
+        }
+        if w.has_goal == 1 {
+            let dx = w.gx - w.s[0]
+            let dz = w.gz - w.s[2]
+            let d = (dx * dx + dz * dz).sqrt()
+            if d < 0.25 { w.has_goal = 0 } else {
+                // Si está rodeando un obstáculo, se desvía a un lado
+                let tries = w.tries.to_f32()
+                let a = if w.t < w.dodge { (if w.tries % 2 == 1 { 1.0f32 } else { -1.0f32 }) * (1.2 + tries * 0.3) } else { 0.0 }
+                let k = low(1.0, d / 0.8) / d
+                mx = (dx * a.cos() + dz * a.sin()) * k
+                mz = (dz * a.cos() - dx * a.sin()) * k
+            }
+        }
+    }
+    let run: f32 = if w.keys[4] + w.keys[5] > 0 || w.push_x * w.push_x + w.push_y * w.push_y > 2.2 { 1.0 } else { 0.0 }
+    let n = w.solid_n.to_u64()
+    let s = w.s
+    if w.first == 1 {
+        // El cuerpo mira con la cámara, pero los pasos siguen su propio rumbo
+        if mx * mx + mz * mz > 0.0025 { w.path = mx.atan2(mz) }
+        s[3] = w.path
+        let tx = w.sx
+        let tz = w.sz
+        if w.scout == 0 {
+            // El dron acompaña adelante, a la derecha, donde se lo ve
+            tx = s[0] + (w.look - 0.4).sin() * 6.5
+            tz = s[2] + (w.look - 0.4).cos() * 6.5
+            if robots.mundo.wall(tx, tz) < 1.0 {
+                tx = s[0]
+                tz = s[2]
+            }
+        }
+        let was = s[5]
+        robots.juego.step(mut s, w.solid[0..n], dt, w.t, mx, mz, run, 1.0, tx, tz)
+        // Caminando para atrás, los pies también van para atrás
+        if (w.path - w.look).cos() < -0.3 { s[5] = std.f32.rem_euclid(was * 2.0 - s[5], 1.0) }
+        s[3] = w.look
+    } else { robots.juego.step(mut s, w.solid[0..n], dt, w.t, mx, mz, run, w.scout.to_f32(), w.sx, w.sz) }
+    w.s = s
+    if w.has_goal == 0 {
+        w.stuck = 0.0
+        w.tries = 0
+        w.dodge = 0.0
+    } else if w.s[6] < 0.12 && w.s[4] > 2.0 {
+        w.stuck = w.stuck + dt
+        if w.stuck > 0.15 {
+            w.stuck = 0.0
+            w.tries = w.tries + 1
+            w.dodge = w.t + 0.35 + w.tries.to_f32() * 0.15
+            if w.tries > 6 {
+                w.tries = 0
+                if w.held == 0 { w.has_goal = 0 }
+            }
+        }
+    } else if w.t > w.dodge + 1.0 { w.tries = 0 }
+    let before = w.walked
+    w.walked = w.walked + w.s[4] * dt
+    if before <= 14.0 && w.walked > 14.0 { robots.navegador.Page.class("help", "off") }
+}
+
+// ---------- Hora del día ----------
+fn lin(c: u32, k: u32) -> f32 {
+    let v = ((c >> (16 - k * 8)) & 255).to_f32() / 255.0
+    v * (v * (v * 0.305306 + 0.682171) + 0.012523)
+}
+fn mix(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
+fn tint(mut w: World, at: u64, a: u32, b: u32, t: f32, k: f32) { for i in 0..3 { w.frame[at + i] = mix(lin(a, off(i)), lin(b, off(i)), t) * k } }
+fn put(mut w: World, at: u64, x: f32, y: f32, z: f32, q: f32) {
+    w.frame[at] = x
+    w.frame[at + 1] = y
+    w.frame[at + 2] = z
+    w.frame[at + 3] = q
+}
+// Llena los datos del cuadro; devuelve cuánto alumbra el faro
+fn light(mut w: World) -> f32 {
+    let i: u64 = 0
+    while i < 3 && w.hour > robots.lugar.hour(i + 1).h { i = i + 1 }
+    let a = robots.lugar.hour(i)
+    let b = robots.lugar.hour(i + 1)
+    let t = std.f32.clamp((w.hour - a.h) / (b.h - a.h), 0.0, 1.0)
+    let d = robots.malla.unit(p(mix(a.dir.x, b.dir.x, t), mix(a.dir.y, b.dir.y, t), mix(a.dir.z, b.dir.z, t)))
+    let fill = mix(a.fill, b.fill, t) * 1.5
+    tint(mut w, 60, a.fog, b.fog, t, 1.0)
+    w.frame[63] = mix(a.dense, b.dense, t)
+    tint(mut w, 64, a.fogsun, b.fogsun, t, 1.0)
+    w.frame[67] = mix(a.top, b.top, t)
+    put(mut w, 68, d.x, d.y, d.z, mix(a.thick, b.thick, t))
+    tint(mut w, 72, a.sun, b.sun, t, mix(a.power, b.power, t))
+    w.frame[75] = mix(a.shaft, b.shaft, t)
+    tint(mut w, 76, a.sky, b.sky, t, fill)
+    w.frame[79] = mix(a.env, b.env, t)
+    tint(mut w, 80, a.low, b.low, t, fill)
+    w.frame[83] = mix(a.fly, b.fly, t)
+    w.frame[91] = mix(a.exp, b.exp, t)
+    if w.lamp == 1 { mix(a.lamp, b.lamp, t) } else { 0.0 }
+}
+
+// ---------- Cámara y luces del cuadro ----------
+fn store(mut w: World, at: u64, m: [f32]) { for i in 0..16 { w.frame[at + i] = m[i] } }
+fn setup(mut w: World, dt: f32) {
+    let lamp = light(mut w)
+    let night = high(0.0, (w.hour - 0.5) * 2.0)
+    let s = w.s
+    let hero = p(s[0], s[1], s[2])
+    let drone = p(s[8], s[9], s[10])
+    let k: f32 = if w.scout == 1 { 0.35 } else { 0.0 }
+    let ease = low(1.0, dt * 5.0)
+    w.focus[0] = w.focus[0] + (hero.x + (drone.x - hero.x) * k - w.focus[0]) * ease
+    w.focus[1] = w.focus[1] + (hero.y - w.focus[1]) * ease
+    w.focus[2] = w.focus[2] + (hero.z + (drone.z - hero.z) * k - w.focus[2]) * ease
+    w.zoom = w.zoom + (w.zoom_goal - w.zoom) * low(1.0, dt * 8.0)
+    let tilt = 0.72 - (19.0 - low(19.0, w.zoom)) * 0.02
+    let flat = tilt.cos() * w.zoom
+    open_view(mut w, dt, flat)
+    let eye = p(w.focus[0] + YAW.sin() * flat, w.focus[1] + 1.0 + tilt.sin() * w.zoom, w.focus[2] + YAW.cos() * flat)
+    w.eye[0] = eye.x
+    w.eye[1] = eye.y
+    w.eye[2] = eye.z
+    let front = robots.malla.unit(robots.malla.sub(p(w.focus[0], w.focus[1] + 1.0, w.focus[2]), eye))
+    let near: f32 = 0.5
+    let reach = SHADOW
+    let at = p(w.focus[0] - 3.0, 0.0, w.focus[2] - 4.0)
+    if w.first == 1 {
+        near = 0.1
+        reach = 36.0
+        front = p(w.look.sin() * w.nod.cos(), w.nod.sin(), w.look.cos() * w.nod.cos())
+        // La cabeza sube con cada paso y se balancea apenas
+        let step = s[5] * std.f32.TAU
+        let sway = step.sin() * 0.018 * s[6]
+        let rise = (step * 2.0).cos() * (0.018 + 0.02 * s[7]) * s[6]
+        eye = p(hero.x + w.look.sin() * 0.12 - w.look.cos() * sway, hero.y + EYES + rise, hero.z + w.look.cos() * 0.12 + w.look.sin() * sway)
+        at = p(hero.x + w.look.sin() * 20.0, 0.0, hero.z + w.look.cos() * 20.0)
+        w.eye[0] = eye.x
+        w.eye[1] = eye.y
+        w.eye[2] = eye.z
+    }
+    if w.film.on == 1 {
+        let v = shot(w)
+        eye = v.eye
+        let to = robots.malla.sub(v.at, eye)
+        front = robots.malla.unit(to)
+        let far = low(robots.camara.dot(to, front), 60.0)
+        at = p(eye.x + front.x * far * 0.8, 0.0, eye.z + front.z * far * 0.8)
+        // De noche y desde tan arriba, el ojo se acostumbra
+        w.frame[91] = w.frame[91] * (1.0 + 0.9 * robots.portada.night(w.film))
+        reach = 32.0 + high(eye.y - 8.0, 0.0) * 0.7
+        w.eye[0] = eye.x
+        w.eye[1] = eye.y
+        w.eye[2] = eye.z
+    }
+    w.front[0] = front.x
+    w.front[1] = front.y
+    w.front[2] = front.z
+    w.snap = 0
+    let m = [0.0f32; 16]
+    robots.camara.perspective(eye, front, fov(w), w.css_w / w.css_h, near, 220.0, mut m)
+    store(mut w, 0, m)
+
+    // La sombra del sol sigue a la cámara a saltos de un texel, para que no tiemble
+    let sun = p(w.frame[68], w.frame[69], w.frame[70])
+    let sr = robots.malla.unit(robots.malla.cross(p(0.0, 1.0, 0.0), sun))
+    let su = robots.malla.cross(sun, sr)
+    let grid = reach * 2.0 / MAP.to_f32()
+    let a = (robots.camara.dot(at, sr) / grid).round() * grid
+    let b = (robots.camara.dot(at, su) / grid).round() * grid
+    let from = robots.malla.add(robots.malla.add(robots.malla.mul(sr, a), robots.malla.mul(su, b)), robots.malla.mul(sun, robots.camara.dot(at, sun) + 55.0))
+    robots.camara.view(from, sr, su, robots.malla.mul(sun, -1.0), 1.0 / reach, 1.0 / reach, 2.0 / 109.0, -111.0 / 109.0, false, mut m)
+    store(mut w, 16, m)
+
+    // Faro: alumbra delante del mecánico, o debajo del dron cuando explora
+    let ahead: f32 = if w.first == 1 && w.film.on == 0 { 9.0 } else { 3.4 }
+    let ax = if w.scout == 1 { drone.x + s[11].sin() * 2.2 } else { hero.x + s[3].sin() * ahead }
+    let az = if w.scout == 1 { drone.z + s[11].cos() * 2.2 } else { hero.z + s[3].cos() * ahead }
+    let go = [ax, high(robots.mundo.ground(ax, az), robots.mundo.WATER), az]
+    for i in 0..3 { w.aim[i] = w.aim[i] + (go[i] - w.aim[i]) * low(1.0, dt * 6.0) }
+    let bulb = p(drone.x, drone.y - 0.25, drone.z)
+    let aim = p(w.aim[0], w.aim[1], w.aim[2])
+    let to = robots.malla.unit(robots.malla.sub(aim, bulb))
+    robots.camara.perspective(bulb, to, 0.69, 1.0, 0.7, 26.0, mut m)
+    store(mut w, 32, m)
+
+    put(mut w, 48, eye.x, eye.y, eye.z, w.t)
+    put(mut w, 52, hero.x, hero.y, hero.z, night)
+    put(mut w, 56, drone.x, drone.y, drone.z, 0.1 * lamp)
+    put(mut w, 84, bulb.x, bulb.y, bulb.z, 62.0 * lamp)
+    w.frame[88] = to.x
+    w.frame[89] = to.y
+    w.frame[90] = to.z
+    put(mut w, 92, hero.x + YAW.sin() * 1.5 + (drone.x - hero.x) * 0.3, hero.y + 2.7, hero.z + YAW.cos() * 1.5 + (drone.z - hero.z) * 0.3, 7.0 * lamp)
+    // Los cuatro fuegos o faroles más cercanos alumbran; el quinto marca dónde se apagan, para que ninguno salte
+    let used: u32 = 0
+    let which = [0u64, 0u64, 0u64, 0u64, 0u64]
+    let far = [1000000.0f32, 1000000.0f32, 1000000.0f32, 1000000.0f32, 1000000.0f32]
+    for i in 0..5 {
+        for f in 0..w.lights_n.to_u64() {
+            let dx = w.fires[f * 4] - hero.x
+            let dz = w.fires[f * 4 + 2] - hero.z
+            let d = (dx * dx + dz * dz).sqrt()
+            if ((used >> f.to_u32()) & 1) == 0 && d < far[i] {
+                far[i] = d
+                which[i] = f
+            }
+        }
+        used = used | (1u32 << which[i].to_u32())
+    }
+    for i in 0..4 {
+        let f = which[i]
+        let n = f.to_f32()
+        let flicker = 0.85 + 0.15 * (w.t * 11.0 + n * 2.0).sin() * (w.t * 7.3 + n).sin()
+        let power = if f < w.fires_n.to_u64() { (10.0 + 26.0 * night) * flicker } else { 58.0 * night }
+        put(mut w, 96 + i * 4, w.fires[f * 4], w.fires[f * 4 + 1] + 0.55, w.fires[f * 4 + 2], power * std.f32.clamp((low(far[4], 30.0) - far[i]) / 4.0, 0.0, 1.0))
+    }
+    let right = robots.malla.unit(robots.malla.cross(front, p(0.0, 1.0, 0.0)))
+    put(mut w, 112, right.x, right.y, right.z, w.h.to_f32() / 800.0)
+    put(mut w, 116, aim.x, aim.y, aim.z, near)
+}
+// Los edificios entre la cámara y el mecánico bajan hasta dejar ver la calle
+fn open_view(mut w: World, dt: f32, flat: f32) {
+    let from = w.kind_from[robots.mundo.FIRST].to_u64()
+    let wide = w.zoom * fov(w).tan() * w.css_w / w.css_h
+    for k in robots.mundo.FIRST..KINDS {
+        let s = robots.mundo.size(k - robots.mundo.FIRST)
+        for i in w.kind_from[k].to_u64()..w.kind_from[k + 1].to_u64() {
+            let side = w.items[i * 8 + 3].sin() > 0.5 || w.items[i * 8 + 3].sin() < -0.5
+            let c = w.cut[i - from]
+            // Al que ya está cortado le cuesta más volver, para que no titile
+            let more: f32 = if c < s.h * 0.5 { 1.2 } else { 0.3 }
+            let hx = (if side { s.d } else { s.w }) + more
+            let hz = (if side { s.w } else { s.d }) + more
+            let hides = false
+            let t: f32 = 1.0
+            while t < flat + 1.5 && !hides && w.first == 0 {
+                let half = low(wide * 0.4, 3.6) * high(1.0 - t / flat, 0.0) + 0.8
+                let l = -half
+                while l <= half {
+                    let dx = w.focus[0] + YAW.sin() * t + YAW.cos() * l - w.items[i * 8]
+                    let dz = w.focus[2] + YAW.cos() * t - YAW.sin() * l - w.items[i * 8 + 2]
+                    if dx < hx && dx > -hx && dz < hz && dz > -hz { hides = true }
+                    l = l + 1.0
+                }
+                t = t + 1.0
+            }
+            let want = if hides { 1.15 } else { s.h + 11.0 }
+            let now = low(c, s.h + 11.0)
+            w.cut[i - from] = if w.t < 0.2 || w.snap == 1 { want } else { now + (want - now) * low(1.0, dt * 7.0) }
+        }
+    }
+}
+// Elige qué copias entran en cada pasada
+fn sift(mut w: World, pass: u64) {
+    let m = [0.0f32; 16]
+    for i in 0..16 { m[i] = w.frame[pass * 16 + i] }
+    for k in 0..KINDS {
+        let n = w.vis_n.to_u64()
+        let from = n
+        // Las losas y las flores no hacen sombra
+        if pass == 0 || !(k == 13 || k == 22 || k == 33) {
+            for i in w.kind_from[k].to_u64()..w.kind_from[k + 1].to_u64() {
+                if n < 6000 && robots.camara.sees(m, w.items[i * 8], w.items[i * 8 + 1], w.items[i * 8 + 2], w.items[i * 8 + 7]) {
+                    for q in 0..7 { w.vis[n * 8 + q] = w.items[i * 8 + q] }
+                    // A la cámara le llega cortado; la sombra siempre es la del edificio entero
+                    w.vis[n * 8 + 7] = if pass == 0 && k >= robots.mundo.FIRST && i - w.kind_from[robots.mundo.FIRST].to_u64() < 128 { w.items[i * 8 + 1] + w.cut[i - w.kind_from[robots.mundo.FIRST].to_u64()] } else { 1000.0 }
+                    n = n + 1
+                }
+            }
+        }
+        w.vis_from[pass * KINDS + k] = off(from)
+        w.vis_count[pass * KINDS + k] = off(n - from)
+        w.vis_n = off(n)
+    }
+}
+
+// ---------- Dibujo ----------
+fn draw(mut w: World, mode: u32, first: u32, count: u32, times: u32) needs { robots.navegador.Gl } {
+    robots.navegador.Gl.draw(mode, first, count, times)
+    w.draws = w.draws + 1
+    w.tris = w.tris + count / 3 * times
+}
+fn items(mut w: World, pass: u64, leaf: bool) needs { robots.navegador.Gl } {
+    robots.navegador.Gl.bind_layout(w.items_layout)
+    for k in 0..KINDS {
+        let n = w.vis_count[pass * KINDS + k]
+        let count = if leaf { w.leaf_count[k] } else { w.solid_count[k] }
+        if n > 0 && count > 0 {
+            let at = w.vis_from[pass * KINDS + k] * 8
+            attrs(w.items_buf, 3, 4, 8, at, 1)
+            attrs(w.items_buf, 4, 4, 8, at + 4, 1)
+            draw(mut w, robots.navegador.TRIANGLES, if leaf { w.leaf_first[k] } else { w.solid_first[k] }, count, n)
+        }
+    }
+}
+fn body(mut w: World, k: u64, pose: u64) needs { robots.navegador.Gl } {
+    robots.navegador.Gl.block(1, w.pose[pose])
+    robots.navegador.Gl.bind_layout(w.bodies[k])
+    let n = w.body_n[k]
+    draw(mut w, robots.navegador.TRIANGLES, 0, n, 1)
+}
+fn bodies(mut w: World, pass: u64) needs { robots.navegador.Gl } {
+    let m = [0.0f32; 16]
+    for i in 0..16 { m[i] = w.frame[pass * 16 + i] }
+    // En primera persona el mecánico no se ve a sí mismo, solo su sombra
+    if pass > 0 || w.first == 0 || w.film.on == 1 {
+        robots.navegador.Gl.block(1, w.pose[0])
+        robots.navegador.Gl.bind_layout(w.hero)
+        robots.navegador.Gl.draw_index(robots.navegador.TRIANGLES, w.hero_n)
+        robots.navegador.Gl.block(1, w.pose[6])
+        robots.navegador.Gl.bind_layout(w.cloth)
+        robots.navegador.Gl.draw_index(robots.navegador.TRIANGLES, w.cloth_n)
+        w.tris = w.tris + (w.hero_n + w.cloth_n) / 3
+        w.draws = w.draws + 2
+    }
+    if pass < 2 { body(mut w, 1, 1) }
+    for k in 0..w.statues {
+        if robots.camara.sees(m, w.statue[k * 3], w.statue[k * 3 + 1], w.statue[k * 3 + 2], 3.0) { body(mut w, 2, k + 2) }
+    }
+    if w.film.on == 1 && robots.camara.sees(m, w.film.show[17], 0.8, w.film.show[18], 2.0) { body(mut w, 3, 7) }
+    if robots.camara.sees(m, robots.mundo.WRECK_X, 1.0, robots.mundo.WRECK_Z, 4.0) { body(mut w, 3, 5) }
+}
+fn shadow(mut w: World, k: u64, on: bool) needs { robots.navegador.Gl } {
+    let size = if k == 0 { MAP } else { MAP / 2 }
+    robots.navegador.Gl.bind_target(w.maps[k * 2 + 1])
+    robots.navegador.Gl.viewport(size, size)
+    robots.navegador.Gl.clear(0.0, 0.0, 0.0, 256)
+    if !on { return }
+    if k == 0 {
+        robots.navegador.Gl.use_program(w.prog[14])
+        robots.navegador.Gl.bind_layout(w.ground)
+        robots.navegador.Gl.draw_index(robots.navegador.TRIANGLES, w.ground_n)
+        w.tris = w.tris + w.ground_n / 3
+    }
+    let base: u64 = if k == 0 { 15 } else { 18 }
+    robots.navegador.Gl.use_program(w.prog[base])
+    items(mut w, k + 1, false)
+    robots.navegador.Gl.use_program(w.prog[base + 1])
+    items(mut w, k + 1, true)
+    robots.navegador.Gl.use_program(w.prog[base + 2])
+    bodies(mut w, k + 1)
+}
+fn meadow(mut w: World) needs { robots.navegador.Gl } {
+    let m = [0.0f32; 16]
+    for i in 0..16 { m[i] = w.frame[i] }
+    robots.navegador.Gl.use_program(w.prog[3])
+    robots.navegador.Gl.bind_layout(w.grass)
+    for k in 0..100 {
+        let n = w.chunk[k * 5 + 1]
+        if n > 0.0 && robots.camara.sees(m, w.chunk[k * 5 + 2], w.chunk[k * 5 + 3], w.chunk[k * 5 + 4], 12.5) {
+            let at = w.chunk[k * 5].to_u32() * 6
+            attrs(w.grass_buf, 3, 4, 6, at, 1)
+            attrs(w.grass_buf, 4, 2, 6, at + 4, 1)
+            draw(mut w, robots.navegador.TRIANGLES, 0, 63, n.to_u32())
+        }
+    }
+}
+fn resize(mut w: World, cw: f32, ch: f32) needs { robots.navegador.Gl, robots.navegador.Page } {
+    let x = high(cw * w.ratio, 16.0).to_u32()
+    let y = high(ch * w.ratio, 16.0).to_u32()
+    w.css_w = cw
+    w.css_h = ch
+    if x == w.w && y == w.h { return }
+    if w.w > 0 {
+        for i in 0..6 {
+            robots.navegador.Gl.drop_texture(w.tex[i])
+            robots.navegador.Gl.drop_target(w.fbo[i])
+        }
+        robots.navegador.Gl.drop_memory(w.msaa[0])
+        robots.navegador.Gl.drop_memory(w.msaa[1])
+        robots.navegador.Gl.drop_target(w.msaa[2])
+        robots.navegador.Gl.drop_texture(w.zbuf[0])
+        robots.navegador.Gl.drop_target(w.zbuf[1])
+        robots.navegador.Gl.drop_texture(w.hush[0])
+        robots.navegador.Gl.drop_target(w.hush[1])
+    }
+    w.w = x
+    w.h = y
+    robots.navegador.Page.canvas(x, y)
+    w.msaa[0] = robots.navegador.Gl.canvas_memory(x, y, robots.navegador.RGBA16F, 4)
+    w.msaa[1] = robots.navegador.Gl.canvas_memory(x, y, robots.navegador.DEPTH24, 4)
+    w.msaa[2] = robots.navegador.Gl.target()
+    robots.navegador.Gl.bind_target(w.msaa[2])
+    robots.navegador.Gl.attach_memory(robots.navegador.COLOR0, w.msaa[0])
+    robots.navegador.Gl.attach_memory(robots.navegador.DEPTH_POINT, w.msaa[1])
+    let none = Vec.new<u8>()
+    for i in 0..6 {
+        w.tex[i] = robots.navegador.Gl.texture(level(x, i), level(y, i), 0, robots.navegador.RGBA16F, robots.navegador.RGBA, robots.navegador.HALF, none)
+        filter(w.tex[i], robots.navegador.LINEAR, robots.navegador.CLAMP)
+        w.fbo[i] = robots.navegador.Gl.target()
+        robots.navegador.Gl.bind_target(w.fbo[i])
+        robots.navegador.Gl.attach_texture(robots.navegador.COLOR0, w.tex[i])
+    }
+    w.zbuf[0] = robots.navegador.Gl.texture(level(x, 1), level(y, 1), 0, robots.navegador.DEPTH24, robots.navegador.DEPTH_ONLY, robots.navegador.UINT, none)
+    robots.navegador.Gl.tune(w.zbuf[0], robots.navegador.MIN, robots.navegador.NEAREST)
+    robots.navegador.Gl.tune(w.zbuf[0], robots.navegador.MAG, robots.navegador.NEAREST)
+    w.zbuf[1] = robots.navegador.Gl.target()
+    robots.navegador.Gl.bind_target(w.zbuf[1])
+    robots.navegador.Gl.attach_texture(robots.navegador.DEPTH_POINT, w.zbuf[0])
+    w.hush[0] = robots.navegador.Gl.texture(level(x, 1), level(y, 1), 0, robots.navegador.RGBA8, robots.navegador.RGBA, robots.navegador.BYTE, none)
+    filter(w.hush[0], robots.navegador.LINEAR, robots.navegador.CLAMP)
+    w.hush[1] = robots.navegador.Gl.target()
+    robots.navegador.Gl.bind_target(w.hush[1])
+    robots.navegador.Gl.attach_texture(robots.navegador.COLOR0, w.hush[0])
+}
+fn level(n: u32, i: u64) -> u32 { std.num.max(n >> i.to_u32(), 1u32) }
+fn full(mut w: World, prog: u64, from: u64, a: f32, b: f32, c: f32, d: f32) needs { robots.navegador.Gl } {
+    robots.navegador.Gl.use_program(w.prog[prog])
+    robots.navegador.Gl.bind_texture(5, w.tex[from])
+    robots.navegador.Gl.set(w.prog[prog], "uStep", a, b, c, d)
+    draw(mut w, robots.navegador.TRIANGLES, 0, 3, 1)
+}
+fn finish(mut w: World) needs { robots.navegador.Gl } {
+    robots.navegador.Gl.resolve(w.msaa[2], w.fbo[0], w.w, w.h, 16384)
+    robots.navegador.Gl.bind_layout(w.empty)
+    robots.navegador.Gl.enable(robots.navegador.DEPTH, 0)
+    robots.navegador.Gl.enable(robots.navegador.BLEND, 0)
+    robots.navegador.Gl.bind_target(w.hush[1])
+    robots.navegador.Gl.viewport(level(w.w, 1), level(w.h, 1))
+    robots.navegador.Gl.use_program(w.prog[21])
+    robots.navegador.Gl.bind_texture(5, w.zbuf[0])
+    let s = fov(w).tan()
+    robots.navegador.Gl.set(w.prog[21], "uStep", s * w.css_w / w.css_h, s, 1.0 / level(w.w, 1).to_f32(), 1.0 / level(w.h, 1).to_f32())
+    draw(mut w, robots.navegador.TRIANGLES, 0, 3, 1)
+    for i in 1..6 {
+        robots.navegador.Gl.bind_target(w.fbo[i])
+        robots.navegador.Gl.viewport(level(w.w, i), level(w.h, i))
+        let x = level(w.w, i - 1).to_f32()
+        let y = level(w.h, i - 1).to_f32()
+        let first: f32 = if i == 1 { 1.0 } else { 0.0 }
+        full(mut w, 11, i - 1, 1.0 / x, 1.0 / y, first * 1.15, first)
+    }
+    robots.navegador.Gl.enable(robots.navegador.BLEND, 1)
+    robots.navegador.Gl.blend(robots.navegador.ONE, robots.navegador.ONE)
+    for k in 0..4 {
+        let i = 4 - k
+        robots.navegador.Gl.bind_target(w.fbo[i])
+        robots.navegador.Gl.viewport(level(w.w, i), level(w.h, i))
+        full(mut w, 12, i + 1, 1.0 / level(w.w, i + 1).to_f32(), 1.0 / level(w.h, i + 1).to_f32(), 0.0, 0.0)
+    }
+    robots.navegador.Gl.enable(robots.navegador.BLEND, 0)
+    robots.navegador.Gl.bind_target(0)
+    robots.navegador.Gl.viewport(w.w, w.h)
+    robots.navegador.Gl.bind_texture(6, w.tex[1])
+    let glow = 0.16 + 0.12 * w.frame[55]
+    robots.navegador.Gl.bind_texture(7, w.hush[0])
+    full(mut w, 13, 0, glow, 0.0, 1.0 / w.w.to_f32(), 1.0 / w.h.to_f32())
+}
+fn render(mut w: World, dt: f32) needs { robots.navegador.Gl } {
+    w.draws = 0
+    w.tris = 0
+    w.vis_n = 0
+    for k in 0..3 { sift(mut w, k) }
+    robots.navegador.Gl.upload(robots.navegador.ARRAY, w.items_buf, w.vis[0..(w.vis_n.to_u64() * 8)], robots.navegador.DYNAMIC)
+    robots.navegador.Gl.upload(robots.navegador.UNIFORM, w.frame_buf, w.frame, robots.navegador.DYNAMIC)
+    robots.navegador.Gl.block(0, w.frame_buf)
+    dress(mut w, dt)
+    if w.film.on == 1 {
+        let a = w.film.show
+        dog_pose(mut w, 7, a, 3)
+    }
+    let wings = Vec.new<robots.malla.Xf>()
+    robots.drones.pose(mut wings, 3, w.t, 0.0)
+    let lean = robots.malla.compose(robots.malla.rot_y(w.s[11]), robots.malla.compose(robots.malla.rot_x(w.s[15]), robots.malla.rot_z(w.s[16])))
+    let rig = robots.malla.moved(scaled(lean, 1.45), w.s[8], w.s[9], w.s[10])
+    upload_pose(w.pose[1], robots.malla.compose(rig, robots.malla.at(0.0, -1.15, 0.0)), wings)
+
+    // Las sombras se dibujan sin tener sus propias texturas enchufadas
+    robots.navegador.Gl.bind_texture(1, w.noise)
+    robots.navegador.Gl.bind_texture(2, w.noise)
+    robots.navegador.Gl.enable(robots.navegador.DEPTH, 1)
+    robots.navegador.Gl.enable(robots.navegador.BLEND, 0)
+    robots.navegador.Gl.write(1, 1)
+    robots.navegador.Gl.enable(robots.navegador.OFFSET, 1)
+    robots.navegador.Gl.offset(1.5, 3.0)
+    let sun = w.frame[72] > 0.001
+    let beam = w.frame[87] > 0.01
+    shadow(mut w, 0, sun)
+    shadow(mut w, 1, beam)
+    robots.navegador.Gl.enable(robots.navegador.OFFSET, 0)
+    // Pasada chica solo de profundidad: con ella se calcula la sombra de contacto
+    robots.navegador.Gl.bind_target(w.zbuf[1])
+    robots.navegador.Gl.viewport(level(w.w, 1), level(w.h, 1))
+    robots.navegador.Gl.clear(0.0, 0.0, 0.0, 256)
+    robots.navegador.Gl.use_program(w.prog[24])
+    bodies(mut w, 0)
+    robots.navegador.Gl.use_program(w.prog[23])
+    items(mut w, 0, false)
+    robots.navegador.Gl.use_program(w.prog[22])
+    robots.navegador.Gl.bind_layout(w.ground)
+    robots.navegador.Gl.draw_index(robots.navegador.TRIANGLES, w.ground_n)
+    robots.navegador.Gl.use_program(w.prog[25])
+    robots.navegador.Gl.bind_layout(w.empty)
+    draw(mut w, robots.navegador.TRIANGLES, 0, 6, 1)
+    robots.navegador.Gl.bind_texture(1, w.maps[0])
+    robots.navegador.Gl.bind_texture(2, w.maps[2])
+
+    robots.navegador.Gl.bind_target(w.msaa[2])
+    robots.navegador.Gl.viewport(w.w, w.h)
+    robots.navegador.Gl.clear(w.frame[60], w.frame[61], w.frame[62], 16640)
+    robots.navegador.Gl.use_program(w.prog[4])
+    bodies(mut w, 0)
+    robots.navegador.Gl.use_program(w.prog[1])
+    items(mut w, 0, false)
+    robots.navegador.Gl.enable(robots.navegador.COVERAGE, 1)
+    robots.navegador.Gl.use_program(w.prog[2])
+    items(mut w, 0, true)
+    robots.navegador.Gl.enable(robots.navegador.COVERAGE, 0)
+    meadow(mut w)
+    robots.navegador.Gl.use_program(w.prog[0])
+    robots.navegador.Gl.bind_layout(w.ground)
+    robots.navegador.Gl.draw_index(robots.navegador.TRIANGLES, w.ground_n)
+    w.tris = w.tris + w.ground_n / 3
+    if w.first == 1 {
+        let s = fov(w).tan()
+        robots.navegador.Gl.bind_layout(w.empty)
+        robots.navegador.Gl.use_program(w.prog[26])
+        robots.navegador.Gl.set(w.prog[26], "uStep", s * w.css_w / w.css_h, s, 0.0, 0.0)
+        robots.navegador.Gl.set(w.prog[26], "uGaze", w.front[0], w.front[1], w.front[2], 0.0)
+        draw(mut w, robots.navegador.TRIANGLES, 0, 3, 1)
+    }
+
+    // Lo transparente: agua, hélices y luces que se suman
+    robots.navegador.Gl.enable(robots.navegador.BLEND, 1)
+    robots.navegador.Gl.write(1, 0)
+    robots.navegador.Gl.blend(robots.navegador.ALPHA, robots.navegador.ONE_MINUS_ALPHA)
+    robots.navegador.Gl.bind_layout(w.empty)
+    robots.navegador.Gl.use_program(w.prog[6])
+    draw(mut w, robots.navegador.TRIANGLES, 0, 6, 1)
+    robots.navegador.Gl.block(1, w.pose[1])
+    robots.navegador.Gl.bind_layout(w.bodies[1])
+    robots.navegador.Gl.use_program(w.prog[5])
+    let first = w.body_n[1]
+    let blades = w.blur_n
+    draw(mut w, robots.navegador.TRIANGLES, first, blades, 1)
+    robots.navegador.Gl.blend(robots.navegador.ONE, robots.navegador.ONE)
+    robots.navegador.Gl.bind_layout(w.fire_layout)
+    robots.navegador.Gl.use_program(w.prog[7])
+    let flames = w.fires_n
+    draw(mut w, 5, 0, 4, flames)
+    if w.frame[75] > 0.0001 {
+        robots.navegador.Gl.bind_layout(w.shaft_layout)
+        robots.navegador.Gl.use_program(w.prog[8])
+        draw(mut w, 5, 0, 4, 26)
+    }
+    if w.film.on == 1 { omens(mut w) }
+    robots.navegador.Gl.bind_layout(w.empty)
+    robots.navegador.Gl.use_program(w.prog[9])
+    draw(mut w, robots.navegador.POINTS, 0, 350, 1)
+    if beam {
+        robots.navegador.Gl.use_program(w.prog[10])
+        draw(mut w, robots.navegador.TRIANGLES, 0, 240, 1)
+    }
+    robots.navegador.Gl.write(1, 1)
+    finish(mut w)
+}
+@export("world_frame")
+pub fn world_frame(mut ws: [World], now: f64, cw: f32, ch: f32, dpr: f32, seen: u32) needs { robots.navegador.Gl, robots.navegador.Page } { tick(mut ws[0], now, cw, ch, dpr, seen) }
+fn tick(mut w: World, now: f64, cw: f32, ch: f32, dpr: f32, seen: u32) needs { robots.navegador.Gl, robots.navegador.Page } {
+    if w.last == 0.0 {
+        w.last = now
+        w.ratio = low(dpr, 1.6)
+        w.slow = 0.0165
+    }
+    // Con la lista de lugares abierta no hace falta dibujar
+    if w.menu == 1 {
+        w.last = now
+        return
+    }
+    let real = ((now - w.last) / 1000.0).to_f32()
+    let dt = std.f32.clamp(real, 0.0, 0.05)
+    w.last = now
+    w.t = w.t + dt
+    w.frames = w.frames + 1
+    // Si va lento, baja la resolución de a poco
+    if w.frames > 90 && seen == 1 {
+        w.slow = w.slow * 0.97 + real * 0.03
+        if w.slow > 0.0215 && w.ratio > 0.7 {
+            w.ratio = w.ratio * 0.87
+            w.slow = 0.0165
+            w.frames = 30
+        }
+    }
+    resize(mut w, cw, ch)
+    w.hour = w.hour + (w.hour_goal - w.hour) * low(1.0, dt * 4.0)
+    if w.film.on == 1 {
+        let n = w.solid_n.to_u64()
+        // Si la página abre por la mitad, la cámara ya arranca ahí
+        if w.ready == 0 { w.film.shot = w.film.goal }
+        // Si saltó en el tiempo, la ropa se acomoda de nuevo en vez de estirarse
+        if robots.portada.tick(mut w.film, dt, w.solid[0..n]) { w.cloth_on = 0 }
+        for i in 0..17 { w.s[i] = w.film.show[i] }
+        w.hour_goal = shot(w).hour
+        if w.ready == 0 { w.hour = w.hour_goal }
+    } else { walk(mut w, dt) }
+    setup(mut w, dt)
+    render(mut w, dt)
+    if w.film.on == 1 {
+        if w.ready == 0 { robots.navegador.Page.class("load", "off") }
+    } else if now >= w.tally {
+        robots.interfaz.memory()
+        w.tally = now + 500.0
+    }
+    w.ready = 1
+}
+// Para las pruebas: huesos del mecánico en un momento del paso, como matrices
+@export("world_bones")
+pub fn world_bones(phase: f32, amt: f32, run: f32, mut out: [f32]) -> u32 {
+    let bones = Vec.new<robots.malla.Xf>()
+    robots.heroe.pose(mut bones, 1.0, phase, amt, run, 0.0, 0.0)
+    robots.write(bones, mut out)
+}
+// Para las pruebas: 0-16 mecánico y dron, después el resto
+@export("world_peek")
+pub fn world_peek(ws: [World], i: u32) -> f32 {
+    if i < 17 { return ws[0].s[i.to_u64()] }
+    match i { 17 => ws[0].scout.to_f32(), 18 => ws[0].lamp.to_f32(), 19 => ws[0].ratio, 20 => ws[0].draws.to_f32(), 21 => ws[0].tris.to_f32(), 22 => ws[0].hour, 23 => ws[0].has_goal.to_f32(), 24 => ws[0].ready.to_f32(), 25 => ws[0].first.to_f32(), 26 => ws[0].look, 27 => ws[0].nod, 28 => ws[0].locked.to_f32(), _ => 0.0 }
+}

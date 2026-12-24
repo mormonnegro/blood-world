@@ -1,0 +1,4 @@
+// Qué escenario es este programa. armar.sh escribe el suyo.
+namespace robots.lugar
+
+pub const NAME: str = "centro"

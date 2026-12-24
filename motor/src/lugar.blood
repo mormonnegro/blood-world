@@ -1,0 +1,60 @@
+// El centro de la ciudad: lo propio de este lugar. Los edificios y la calle están en ciudad.blood.
+namespace robots.lugar
+
+fn p(x: f32, y: f32, z: f32) -> robots.malla.V { robots.malla.v(x, y, z) }
+pub fn build(mut m: robots.malla.Mesh, kind: u32) { robots.ciudad.build(mut m, kind) }
+// Altura de la llama en las piezas propias que tienen fuego; 0 si no tienen
+pub fn flame(_kind: u64) -> f32 { 0.0 }
+
+pub fn hour(i: u64) -> robots.luz.Hour {
+    if i == 0 { return robots.luz.Hour { h: 0.0, dir: p(-0.66, 0.8, 0.42), sun: 0xffe3b4, power: 4.2, sky: 0xa9c6de, low: 0x6f6a40, fill: 1.85, fog: 0xa9bcbd, fogsun: 0xf3d9a4, dense: 0.0115, top: -2.5, thick: 0.38, env: 0.35, exp: 1.12, lamp: 0.0, shaft: 0.024, fly: 0.0 } }
+    if i == 1 { return robots.luz.Hour { h: 0.5, dir: p(-0.88, 0.52, 0.42), sun: 0xff9a4d, power: 4.6, sky: 0x8c8fb0, low: 0x6b4b38, fill: 1.45, fog: 0x8d7f8c, fogsun: 0xffab66, dense: 0.013, top: -2.0, thick: 0.5, env: 0.22, exp: 1.15, lamp: 0.35, shaft: 0.016, fly: 0.2 } }
+    if i == 2 { return robots.luz.Hour { h: 0.72, dir: p(-0.96, 0.2, 0.3), sun: 0xff7a3a, power: 0.0, sky: 0x4b5a8c, low: 0x2b2a3a, fill: 0.6, fog: 0x3a4260, fogsun: 0x6a5568, dense: 0.017, top: 0.0, thick: 0.8, env: 0.1, exp: 1.05, lamp: 0.85, shaft: 0.0, fly: 0.8 } }
+    if i == 3 { return robots.luz.Hour { h: 0.73, dir: p(0.45, 0.85, 0.4), sun: 0x8fb2ff, power: 0.0, sky: 0x4b5a8c, low: 0x2b2a3a, fill: 0.6, fog: 0x3a4260, fogsun: 0x6a5568, dense: 0.017, top: 0.0, thick: 0.8, env: 0.1, exp: 1.05, lamp: 0.85, shaft: 0.0, fly: 0.8 } }
+    robots.luz.Hour { h: 1.0, dir: p(0.45, 0.85, 0.4), sun: 0x86aaff, power: 1.15, sky: 0x4a66a0, low: 0x1b2430, fill: 0.85, fog: 0x0e1a2c, fogsun: 0x1f3350, dense: 0.02, top: 0.5, thick: 0.75, env: 0.05, exp: 1.1, lamp: 1.0, shaft: 0.0, fly: 1.0 }
+}
+
+pub const PALETTE: str = "
+#define STONE 0xc9bca0
+#define STONE_STAIN 0x6b5a41
+#define ROCK 0x9a948a
+#define MOSS 1.
+#define MOSS_COL 0x4c5a24
+#define MOTE_SIZE 1.
+"
+pub const GROUND: str = "void suelo(vec2 p, vec3 n1, vec3 n2, vec3 n3, vec3 n4, inout vec3 n, inout vec3 col, inout float h, inout float rough, inout float metal, inout vec3 glow) {
+  float steep = smoothstep(.9, .62, n.y);
+  vec3 grass = mix(hex(0x3c4a1f), hex(0x77743a), smoothstep(.3, .72, n1.r * .7 + n2.r * .3)) * (.6 + .75 * n3.g), dirt = mix(hex(0x5f4d36), hex(0x8f7a58), n2.r * .6 + n1.g * .4) * (.72 + .5 * n3.g);
+  // La misma cuenta que mundo.road: calzada en negativo
+  float ave = max(abs(p.x) - 5., -p.y), crossing = min(min(abs(p.y - 4.), abs(p.y + 36.)), abs(p.y - 34.)) - 4., sides = abs(abs(p.x) - 22.) - 3.5, road = min(ave, min(crossing, sides));
+  // Asfalto: remiendos, grietas, pintura gastada y charcos
+  float crack = smoothstep(.86, .93, texture(uNoise, p * .085 + n3.rg * .012).b) + .7 * smoothstep(.88, .95, texture(uNoise, p * .23).b), patchy = step(.86, rnd(p / vec2(1.7, 2.3) + n2.r * .02)) * smoothstep(.4, .5, n1.r);
+  vec3 tar = mix(hex(0x3b3c3e), hex(0x5d5b57), n2.r * .55 + n1.g * .45) * (.62 + .7 * n4.g); tar = mix(tar, hex(0x2b2c2f) * (.7 + .5 * n4.g), patchy * .5);
+  float worn = smoothstep(.34, .56, n3.r * .55 + n4.g * .45), paint = 0.; float inX = step(crossing, 0.), inZ = step(sides, 0.), alone = 1. - inX;
+  if (ave < 0. && alone > .5) { paint = step(abs(abs(p.x) - .16), .06); float d = min(min(abs(p.y - 10.2), abs(p.y - 28.)), abs(p.y - 40.)); if (d < 1.4) paint = step(.45, fract(p.x / 1.1 + .22)); else if (d < 1.75 && d > 1.5) paint = 1.; }
+  else if (sides < 0. && alone > .5) { paint = step(abs(abs(p.x) - 22.), .07) * step(.45, fract(p.y / 3.6)); float d = abs(crossing - 2.); if (d < 1.2) paint = step(.45, fract(p.x / 1.)); }
+  else if (crossing < 0. && inZ < .5 && ave > 0.) { float m = min(min(abs(p.y - 4.), abs(p.y + 36.)), abs(p.y - 34.)); paint = step(m, .07) * step(.45, fract(p.x / 3.6)); float d = min(abs(sides - 2.), abs(abs(p.x) - 7.) + (p.y < 0. ? 9. : 0.)); if (d < 1.2) paint = step(.45, fract(p.y / 1.)); }
+  tar = mix(tar, hex(0xc9c0a8) * (.7 + .4 * n3.g), paint * worn * .82); tar *= 1. - .6 * min(crack, 1.); tar = mix(tar, hex(0x23211f), smoothstep(.62, .8, texture(uNoise, p * .19 + .37).r) * .45);
+  float puddle = smoothstep(.6, .66, n1.r * .55 + texture(uNoise, p * .07 + .5).r * .45) * smoothstep(-.1, -.5, road) * (1. - steep);
+  // Vereda de baldosas con cordón de granito; plaza de adoquines en damero
+  vec2 tile = p / .75; float id = rnd(tile), gap = slab(p, vec2(.75), .025); vec3 walk = mix(hex(0x8d8779), hex(0xaaa292), id * .6 + n2.g * .4) * (.62 + .5 * n3.g); walk = mix(walk, hex(0x6f6a5e) * (.6 + .5 * n3.g), step(.88, rnd(tile + 40.)));
+  float inPlaza = step(max(abs(p.x) - 18.5, abs(p.y + 16.) - 16.), 0.), r = length(p - vec2(0., -16.));
+  if (inPlaza > .5) { vec2 q = r < 7.4 ? vec2(atan(p.x, p.y + 16.) * 9.55, r) / vec2(.75, .5) : p / .5; float k = r < 7.4 ? mod(floor(r / .5), 3.) < 1. ? 1. : 0. : mod(floor(p.x / 1.5) + floor(p.y / 1.5), 2.); gap = r < 7.4 ? smoothstep(.42, .48, max(abs(fract(q.x) - .5), abs(fract(q.y) - .5))) : slab(p, vec2(.5), .025); walk = mix(hex(0xa99c84), hex(0x73604e), k) * (.6 + .3 * rnd(q) + .35 * n3.g); }
+  walk *= 1. - .55 * gap; walk *= 1. - .4 * smoothstep(.88, .95, texture(uNoise, p * .11).b);
+  float curb = smoothstep(.42, .36, road) * step(0., road); vec3 stone = hex(0x9d988c) * (.6 + .5 * n3.g) * (1. - .5 * smoothstep(.05, .0, abs(fract((abs(road - abs(abs(p.x) - 5.)) < .01 || abs(road - sides) < .01 ? p.y : p.x) / 1.1) - .5) - .47));
+  col = mix(walk, stone, curb); h = (1. - gap) * .012 + n3.g * .008; float onRoad = smoothstep(.03, -.03, road);
+  col = mix(col, tar, onRoad); h = mix(h, n4.g * .008 - min(crack, 1.) * .012 + paint * .002, onRoad); col *= 1. - .45 * smoothstep(.3, 0., abs(road + .12)); if (road > 0. && road < .45) n = normalize(mix(n, vec3(0., 1., 0.), .75));
+  // El cráter muestra las capas de abajo; el agua oscurece la orilla
+  vec3 rock = mix(hex(0x4a3f33), hex(0x7d7260), texture(uNoise, vec2(vP.y * .6 + n2.r * .3, .3)).r) * (.5 + .7 * n3.g); float deep = max(smoothstep(-.12, -.5, vP.y), steep * step(vP.y, -.1)); col = mix(col, rock, deep); h = mix(h, n3.g * .05 + n4.b * .02, deep);
+  float green = smoothstep(.3, .7, vI.x + (n3.g - .5) * .7) * (1. - deep); col = mix(col, mix(dirt, grass, smoothstep(.45, .85, vI.x + n2.g * .3)), green); h = mix(h, n3.g * .028 + n2.r * .05, green);
+  col = mix(col, dirt * .9, smoothstep(.55, .8, n2.g * .6 + n1.b * .3) * .35 * (1. - onRoad * .5)); col *= 1. - .5 * smoothstep(.3, 1., vI.z);
+  puddle *= (1. - green) * (1. - deep); col *= 1. - .62 * puddle; rough = mix(rough, .07, puddle); h *= 1. - puddle; n = normalize(mix(n, vec3(0., 1., 0.), puddle));
+}"
+pub const SOLID: str = "void material(int m, vec3 a, vec3 b, vec2 uv, float soot, vec3 n, inout vec3 col, inout float h, inout float rough, inout float metal, inout vec3 glow) {}
+void capa(int m, vec3 a, vec3 b, vec3 n, inout vec3 col, inout float h, inout float rough, inout float metal) {}"
+pub const LEAF: str = "void hojas(int m, vec3 n, inout vec3 col) {}"
+pub const GRASS: str = "void pasto(float tono, float alto, vec2 p, inout vec3 col) {}"
+pub const WATER: str = "void agua(vec2 p, float d, vec3 n, float sol, vec3 luz, float fr, float foam, inout vec3 col, inout float alpha) {}"
+pub const MOTE_MOVE: str = "vec3 vuelo(vec3 q) { return vec3(0.); }"
+pub const MOTE_LOOK: str = "void mota(float a, float brillo, inout vec3 col) {}"
+pub const FAR: str = "void lejos(inout vec3 c, vec3 haze, float a, float y, vec3 d) { town(c, haze, a, y, 90., 5., .2, .72); town(c, haze, a, y, 52., 11., .26, .45); }"

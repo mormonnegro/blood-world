@@ -1,0 +1,107 @@
+// Movimiento del mecánico y de su dron. El estado vive en un buffer de JavaScript.
+// 0 x, 1 y, 2 z, 3 giro, 4 velocidad, 5 fase, 6 marcha, 7 carrera,
+// 8-10 dron x y z, 11 giro, 12-14 velocidad, 15 inclinación, 16 ladeo
+namespace robots.juego
+
+fn turn(from: f32, to: f32, k: f32) -> f32 {
+    let d = std.f32.rem_euclid(to - from + std.f32.PI, std.f32.TAU) - std.f32.PI
+    from + d * k
+}
+pub fn free(solid: [f32], x: f32, z: f32, y: f32, step: f32) -> bool {
+    if !robots.mundo.walkable(x, z, 0.28) { return false }
+    let g = robots.mundo.ground(x, z) - y
+    if g > step * 1.15 + 0.02 || g < -(step * 1.4 + 0.02) { return false }
+    // Pendiente del lugar, para no bajar al cráter
+    let ahead = robots.mundo.ground(x + 0.3, z) - robots.mundo.ground(x - 0.3, z)
+    let side = robots.mundo.ground(x, z + 0.3) - robots.mundo.ground(x, z - 0.3)
+    if ahead * ahead + side * side > 0.42 { return false }
+    let i: u64 = 0
+    while i + 2 < solid.len() {
+        let dx = x - solid[i]
+        let dz = z - solid[i + 1]
+        let r = solid[i + 2] + 0.28
+        if dx * dx + dz * dz < r * r { return false }
+        i = i + 3
+    }
+    true
+}
+pub fn start(mut s: [f32]) {
+    for i in 0..s.len() { s[i] = 0.0 }
+    let from = robots.mundo.spot(0)
+    let z = from[1]
+    s[0] = from[0]
+    s[2] = z
+    s[1] = robots.mundo.ground(s[0], z)
+    s[3] = std.f32.PI
+    s[8] = s[0] + 1.2
+    s[9] = s[1] + 2.4
+    s[10] = z + 1.0
+    s[11] = std.f32.PI
+}
+// mx, mz: hacia dónde quiere ir. scout: 1 si el dron vuela a (tx, tz), 0 si acompaña.
+pub fn step(mut s: [f32], solid: [f32], dt: f32, t: f32, mx: f32, mz: f32, run: f32, scout: f32, tx: f32, tz: f32) {
+    let len = (mx * mx + mz * mz).sqrt()
+    let want: f32 = if len > 0.05 { std.f32.min(len, 1.0) * (4.0 + 2.6 * run) } else { 0.0 }
+    s[4] = s[4] + (want - s[4]) * std.f32.min(1.0, dt * 11.0)
+    if len > 0.05 { s[3] = turn(s[3], mx.atan2(mz), std.f32.min(1.0, dt * 13.0)) }
+    let d = s[4] * dt
+    let moved: f32 = 0.0
+    if d > 0.0001 {
+        // Si hay un obstáculo, prueba desviarse a los lados y así lo rodea
+        for k in [0.0f32, 0.5f32, -0.5f32, 1.0f32, -1.0f32, 1.45f32, -1.45f32] {
+            let q = d * (1.0 - std.f32.max(k, -k) * 0.35)
+            let x = s[0] + (s[3] + k).sin() * q
+            let z = s[2] + (s[3] + k).cos() * q
+            if free(solid, x, z, robots.mundo.ground(s[0], s[2]), q) {
+                s[0] = x
+                s[2] = z
+                moved = q
+                break
+            }
+        }
+    }
+    let real = if dt > 0.0 { moved / dt } else { 0.0 }
+    s[1] = s[1] + (robots.mundo.ground(s[0], s[2]) - s[1]) * std.f32.min(1.0, dt * 18.0)
+    s[6] = s[6] + (std.f32.min(real / 3.2, 1.0) - s[6]) * std.f32.min(1.0, dt * 10.0)
+    s[7] = s[7] + (std.f32.clamp((real - 1.6) / 3.7, 0.0, 1.0) - s[7]) * std.f32.min(1.0, dt * 7.0)
+    s[5] = std.f32.rem_euclid(s[5] + moved / robots.heroe.travel(s[7]), 1.0)
+
+    // El dron persigue su punto como un resorte, siempre por encima del terreno
+    let ox = s[0] + (s[3] + 0.75).sin() * 1.5
+    let oz = s[2] + (s[3] + 0.75).cos() * 1.5
+    // Contra una pared se pone justo encima del mecánico
+    if robots.mundo.wall(ox, oz) < 1.0 {
+        ox = s[0]
+        oz = s[2]
+    }
+    let gx = if scout > 0.5 { tx } else { ox }
+    let gz = if scout > 0.5 { tz } else { oz }
+    let ex = gx - s[8]
+    let ez = gz - s[10]
+    let far = (ex * ex + ez * ez).sqrt()
+    // Mira cinco metros hacia donde va: si hay un edificio, primero sube y después avanza
+    let floor = robots.mundo.roof(s[8], s[10])
+    // De a 40 cm, para no comerse las esquinas
+    for i in 1..14 {
+        let d = i.to_f32() * 0.4
+        if d < far + 0.4 { floor = std.f32.max(floor, robots.mundo.roof(s[8] + ex / far * d, s[10] + ez / far * d)) }
+    }
+    let low = if scout > 0.5 { std.f32.max(floor, robots.mundo.WATER) + 3.2 } else { std.f32.max(floor, s[1]) + 2.5 }
+    let cap = std.f32.min(far * 2.6, 11.0) * std.f32.clamp((s[9] - floor - 0.4) / 1.5, 0.0, 1.0)
+    let vx = if far > 0.01 { ex / far * cap } else { 0.0 }
+    let vz = if far > 0.01 { ez / far * cap } else { 0.0 }
+    let k = std.f32.min(1.0, dt * 3.4)
+    s[12] = s[12] + (vx - s[12]) * k
+    s[14] = s[14] + (vz - s[14]) * k
+    s[13] = s[13] + (std.f32.clamp((low + (t * 1.3).sin() * 0.1 - s[9]) * 3.0, -6.0, 9.0) - s[13]) * std.f32.min(1.0, dt * 6.0)
+    s[8] = s[8] + s[12] * dt
+    s[9] = s[9] + s[13] * dt
+    s[10] = s[10] + s[14] * dt
+    let speed = (s[12] * s[12] + s[14] * s[14]).sqrt()
+    let head = if speed > 1.2 { s[12].atan2(s[14]) } else if scout > 0.5 { s[11] + (t * 0.6).sin() * 0.02 } else { s[3] }
+    s[11] = turn(s[11], head, std.f32.min(1.0, dt * 4.5))
+    let fwd = s[12] * s[11].sin() + s[14] * s[11].cos()
+    let lat = s[12] * s[11].cos() - s[14] * s[11].sin()
+    s[15] = s[15] + (std.f32.clamp(fwd * 0.055, -0.5, 0.5) - s[15]) * std.f32.min(1.0, dt * 6.0)
+    s[16] = s[16] + (std.f32.clamp(-lat * 0.06, -0.5, 0.5) - s[16]) * std.f32.min(1.0, dt * 6.0)
+}

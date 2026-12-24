@@ -1,0 +1,618 @@
+// La necrópolis hundida: piezas, horas y colores. La cripta y los mausoleos están en cripta.blood.
+// Materiales propios: 30 piedra de tumba, 31 vidrio con llama verde, 32 madera podrida, 33 hierro oxidado, 34 junco,
+// 35 hueco que brilla por dentro, 36 lápida con letras, 37 nenúfar, 38 flor de loto, 39 hueco negro, 40 mármol, 41 manto, 42 cobre de la cúpula
+namespace robots.lugar
+
+pub fn p(x: f32, y: f32, z: f32) -> robots.malla.V { robots.malla.v(x, y, z) }
+pub fn h(a: u64, b: u64) -> f32 { robots.mundo.hash(a, b) }
+
+pub fn build(mut m: robots.malla.Mesh, kind: u32) {
+    if kind == 40 { robots.cripta.stairs(mut m) }
+    else if kind == 41 { planks(mut m) }
+    else if kind == 42 { stone(mut m, 0) }
+    else if kind == 43 { cross(mut m) }
+    else if kind == 44 { angel(mut m) }
+    else if kind == 45 { coffin(mut m) }
+    else if kind == 46 { railing(mut m) }
+    else if kind == 47 { willow(mut m) }
+    else if kind == 48 { lantern(mut m) }
+    else if kind == 49 { wisp(mut m) }
+    else if kind == 50 { boat(mut m) }
+    else if kind == 51 { dead(mut m) }
+    else if kind == 52 { reeds(mut m) }
+    else if kind == 53 { lilies(mut m) }
+    else if kind == 54 { ferryman(mut m) }
+    else if kind == 55 { gate(mut m) }
+    else if kind == 56 { robots.cripta.crypt(mut m) }
+    else if kind == 57 { robots.cripta.tomb(mut m) }
+    else if kind == 58 { robots.cripta.spire(mut m) }
+    else if kind == 59 { robots.cripta.tower(mut m) }
+    else if kind == 60 { stone(mut m, 1) }
+    else { obelisk(mut m) }
+}
+pub fn flame(kind: u64) -> f32 { if kind == 48 { 2.06 } else if kind == 49 { 0.3 } else if kind == 50 { 2.55 } else { 0.0 } }
+
+// Ubica lo que sigue: posición y giros
+pub fn set(mut m: robots.malla.Mesh, x: f32, y: f32, z: f32, rx: f32, ry: f32, rz: f32) {
+    m.xf = robots.malla.compose(robots.malla.at(x, y, z), robots.malla.compose(robots.malla.rot_y(ry), robots.malla.compose(robots.malla.rot_x(rx), robots.malla.rot_z(rz))))
+}
+pub fn home(mut m: robots.malla.Mesh) { m.xf = robots.malla.ident() }
+// Superficie de revolución con pliegues: alturas, radios, cuántos pliegues y cuánto se marcan
+pub fn lathe(mut m: robots.malla.Mesh, ys: [f32], rs: [f32], n: u64, folds: f32, amp: f32, sx: f32, sz: f32, dx: f32, dz: f32) {
+    let c = ys.len()
+    for j in 0..c - 1 {
+        for k in 0..n {
+            m.quad(turned(ys, rs, j, k, n, folds, amp, sx, sz, dx, dz), turned(ys, rs, j, k + 1, n, folds, amp, sx, sz, dx, dz), turned(ys, rs, j + 1, k + 1, n, folds, amp, sx, sz, dx, dz), turned(ys, rs, j + 1, k, n, folds, amp, sx, sz, dx, dz))
+        }
+    }
+    for k in 0..n { m.tri(p(dx, ys[c - 1], dz), turned(ys, rs, c - 1, k, n, folds, amp, sx, sz, dx, dz), turned(ys, rs, c - 1, k + 1, n, folds, amp, sx, sz, dx, dz)) }
+}
+fn turned(ys: [f32], rs: [f32], j: u64, k: u64, n: u64, folds: f32, amp: f32, sx: f32, sz: f32, dx: f32, dz: f32) -> robots.malla.V {
+    let a = (k % n).to_f32() / n.to_f32() * std.f32.TAU
+    // Los pliegues se abren hacia abajo
+    let q = 1.0 - j.to_f32() / ys.len().to_f32()
+    let r = rs[j] * (1.0 + amp * q * ((a * folds + ys[j] * 0.5).sin() + 0.4 * (a * folds * 1.7 + 1.0).sin()))
+    p(dx + r * sx * a.sin(), ys[j], dz + r * sz * a.cos())
+}
+fn limb(mut m: robots.malla.Mesh, a: robots.malla.V, b: robots.malla.V, bend: robots.malla.V, r0: f32, r1: f32, parts: u64, n: u64) {
+    let prev = a
+    for i in 1..=parts {
+        let t = i.to_f32() / parts.to_f32()
+        let k = 4.0 * t * (1.0 - t)
+        let q = p(a.x + (b.x - a.x) * t + bend.x * k, a.y + (b.y - a.y) * t + bend.y * k, a.z + (b.z - a.z) * t + bend.z * k)
+        m.pipe(prev, q, r0 + (r1 - r0) * (t - 1.0 / parts.to_f32()), r0 + (r1 - r0) * t, n)
+        prev = q
+    }
+}
+
+// ---------- Pasarela ----------
+fn planks(mut m: robots.malla.Mesh) {
+    m.mat = 32.0
+    for i in 0..6 {
+        let g = i.to_f32()
+        m.part = h(i, 401)
+        // Un tablón vencido
+        let drop: f32 = if i == 4 { 0.05 } else { 0.0 }
+        set(mut m, (h(i, 402) - 0.5) * 0.16, -0.035 - drop, -0.84 + g * 0.336, 0.0, (h(i, 403) - 0.5) * 0.09, (h(i, 404) - 0.5) * 0.04 + drop)
+        m.cube(0.0, 0.0, 0.0, 2.24 + h(i, 405) * 0.22, 0.07, 0.285 + h(i, 406) * 0.03)
+    }
+    home(mut m)
+    m.part = 0.3
+    for s in [-0.85f32, 0.85f32] { m.cube(s, -0.15, 0.0, 0.13, 0.17, 2.1) }
+    for s in [-1.0f32, 1.0f32] {
+        m.pipe(p(s * 1.16, -2.0, -0.7), p(s * (1.2 + 0.05 * s), 0.34 + 0.16 * s, -0.7 + 0.06 * s), 0.1, 0.085, 7)
+        m.tri(p(s * 1.2, 0.36 + 0.16 * s, -0.7), p(s * 1.2 - 0.09, 0.33 + 0.16 * s, -0.62), p(s * 1.2 + 0.09, 0.33 + 0.16 * s, -0.62))
+        m.cyl(1, p(s * (1.2 + 0.05 * s), 0.33 + 0.16 * s, -0.7 + 0.06 * s), 0.088, 0.07, 0.06, 7)
+    }
+    m.cube(0.0, -0.3, -0.7, 2.6, 0.13, 0.12)
+}
+
+// ---------- Tumbas ----------
+// Lápida: 0 de arco redondo, 1 baja, de hombros
+fn stone(mut m: robots.malla.Mesh, shape: u64) {
+    m.mat = 30.0
+    m.block(0.0, 0.06, 0.0, 0.94, 0.26, 0.42, 0.04)
+    m.mat = 36.0
+    let n: u64 = if shape == 0 { 10 } else { 6 }
+    let w: f32 = if shape == 0 { 0.33 } else { 0.37 }
+    let y0: f32 = 0.16
+    let y1: f32 = if shape == 0 { 0.86 } else { 0.62 }
+    let t: f32 = 0.085
+    let r: f32 = if shape == 0 { 1.0 } else { 0.72 }
+    let last = p(w, y0, 0.0)
+    for i in 0..=n + 1 {
+        let g = (i.to_f32() - 0.0) / n.to_f32() * std.f32.PI
+        let k = if i > n { p(-w, y0, 0.0) } else { p(w * g.cos(), y1 + w * r * g.sin() + (if shape == 1 && i == 3 { 0.07 } else { 0.0 }), 0.0) }
+        m.quad(p(last.x, last.y, t), p(last.x, last.y, -t), p(k.x, k.y, -t), p(k.x, k.y, t))
+        m.tri(p(0.0, y0, t), p(last.x, last.y, t), p(k.x, k.y, t))
+        m.tri(p(0.0, y0, -t), p(k.x, k.y, -t), p(last.x, last.y, -t))
+        last = k
+    }
+    // Un reborde al pie, donde se apoyaban las flores
+    m.mat = 30.0
+    m.cube(0.0, 0.05, 0.62, 0.8, 0.12, 0.9)
+}
+// Cruz celta sobre dos escalones
+fn cross(mut m: robots.malla.Mesh) {
+    m.mat = 30.0
+    m.block(0.0, 0.08, 0.0, 0.86, 0.28, 0.64, 0.04)
+    m.block(0.0, 0.3, 0.0, 0.58, 0.2, 0.44, 0.03)
+    m.loft([robots.malla.st(-0.09, 0.0, 0.98, 0.1, 0.62, 0.02), robots.malla.st(0.09, 0.0, 0.98, 0.1, 0.62, 0.02)])
+    m.block(-0.02, 1.2, 0.0, 0.84, 0.2, 0.17, 0.02)
+    set(mut m, 0.0, 1.2, 0.0, std.f32.HALF_PI, 0.0, 0.0)
+    m.ring(p(0.0, 0.0, 0.0), 0.2, 0.28, 0.1, 14)
+    home(mut m)
+}
+fn obelisk(mut m: robots.malla.Mesh) {
+    m.mat = 30.0
+    m.block(0.0, 0.1, 0.0, 1.0, 0.34, 1.0, 0.04)
+    m.block(0.0, 0.5, 0.0, 0.72, 0.5, 0.72, 0.03)
+    m.block(0.0, 0.8, 0.0, 0.84, 0.12, 0.84, 0.03)
+    let a = [p(-0.25, 0.86, 0.25), p(0.25, 0.86, 0.25), p(0.25, 0.86, -0.25), p(-0.25, 0.86, -0.25)]
+    let b = [p(-0.16, 2.3, 0.16), p(0.16, 2.3, 0.16), p(0.16, 2.3, -0.16), p(-0.16, 2.3, -0.16)]
+    for i in 0..4 {
+        m.quad(a[i], a[(i + 1) % 4], b[(i + 1) % 4], b[i])
+        m.tri(b[i], b[(i + 1) % 4], p(0.0, 2.62, 0.0))
+    }
+}
+// Sarcófago con la tapa corrida: adentro queda un resto de luz
+fn coffin(mut m: robots.malla.Mesh) {
+    m.mat = 30.0
+    m.block(0.0, 0.06, 0.0, 1.34, 0.24, 2.6, 0.04)
+    for s in [-1.0f32, 1.0f32] {
+        m.block(s * 0.5, 0.5, 0.0, 0.16, 0.72, 2.3, 0.03)
+        m.block(0.0, 0.5, s * 1.08, 1.0, 0.72, 0.16, 0.03)
+        m.block(s * 0.52, 0.86, 0.0, 0.2, 0.09, 2.42, 0.025)
+        m.block(0.0, 0.86, s * 1.1, 1.0, 0.09, 0.2, 0.025)
+        for k in 0..3 { m.cube(s * 0.6, 0.5, (k.to_f32() - 1.0) * 0.72, 0.06, 0.5, 0.12) }
+    }
+    m.mat = 35.0
+    m.quad(p(-0.42, 0.42, 1.0), p(0.42, 0.42, 1.0), p(0.42, 0.42, -1.0), p(-0.42, 0.42, -1.0))
+    // La tapa, apoyada contra el costado
+    m.mat = 30.0
+    set(mut m, 0.72, 0.62, 0.2, 0.0, 0.16, -0.72)
+    m.loft([robots.malla.st(-1.2, 0.0, 0.0, 0.56, 0.07, 0.03), robots.malla.st(-1.1, 0.0, 0.0, 0.62, 0.09, 0.03), robots.malla.st(1.1, 0.0, 0.0, 0.62, 0.09, 0.03), robots.malla.st(1.2, 0.0, 0.0, 0.56, 0.07, 0.03)])
+    m.block(0.0, 0.11, 0.0, 0.13, 0.08, 1.7, 0.02)
+    m.block(0.0, 0.11, -0.4, 0.66, 0.08, 0.13, 0.02)
+    home(mut m)
+}
+// Ángel de duelo: manto, cabeza gacha, manos juntas y alas a medio cerrar
+fn angel(mut m: robots.malla.Mesh) {
+    m.mat = 30.0
+    m.block(0.0, 0.12, 0.0, 1.36, 0.32, 1.36, 0.05)
+    m.block(0.0, 0.66, 0.0, 1.0, 0.86, 1.0, 0.04)
+    m.block(0.0, 1.14, 0.0, 1.2, 0.16, 1.2, 0.04)
+    m.mat = 40.0
+    lathe(mut m, [1.2f32, 1.32, 1.7, 2.1, 2.4, 2.62, 2.78, 2.86], [0.46f32, 0.42, 0.34, 0.27, 0.24, 0.27, 0.22, 0.09], 26, 9.0, 0.11, 1.0, 0.82, 0.0, 0.0)
+    // Cabeza inclinada y pelo
+    m.ball(p(0.0, 3.0, 0.08), 0.145, 12)
+    m.ball(p(0.0, 3.04, 0.0), 0.165, 10)
+    m.pipe(p(0.0, 2.74, 0.0), p(0.0, 2.98, 0.05), 0.08, 0.08, 8)
+    for s in [-1.0f32, 1.0f32] {
+        m.tube(p(s * 0.25, 2.7, 0.0), p(s * 0.3, 2.38, 0.12), 0.085, 0.075, 8)
+        m.tube(p(s * 0.3, 2.38, 0.12), p(s * 0.03, 2.5, 0.34), 0.08, 0.05, 8)
+        // Alas: tres hileras de plumas que cuelgan de un hueso arqueado
+        for i in 0..9 {
+            let t = i.to_f32() / 8.0
+            let x = s * (0.14 + 0.62 * (t * 2.2).sin() * 1.0)
+            let y = 2.72 + 0.62 * (t * 2.0).sin()
+            let len = 1.72 - t * 0.5
+            let lean = s * (0.06 + 0.2 * t)
+            feather(mut m, p(x, y, -0.2 - 0.12 * t), p(x + lean * len * 0.8, y - len, -0.3 - 0.1 * t), 0.105, s)
+            feather(mut m, p(x, y + 0.02, -0.17 - 0.12 * t), p(x + lean * len * 0.45, y - len * 0.55, -0.24 - 0.1 * t), 0.1, s)
+            feather(mut m, p(x, y + 0.05, -0.14 - 0.12 * t), p(x + lean * len * 0.2, y - len * 0.28, -0.18 - 0.1 * t), 0.09, s)
+        }
+    }
+}
+fn feather(mut m: robots.malla.Mesh, a: robots.malla.V, b: robots.malla.V, w: f32, s: f32) {
+    let mid = p(a.x + (b.x - a.x) * 0.72, a.y + (b.y - a.y) * 0.72, a.z + (b.z - a.z) * 0.72)
+    for f in [1.0f32, -1.0f32] {
+        let z: f32 = f * 0.022
+        let l = if f > 0.0 { -w } else { w }
+        m.quad(p(a.x + l * 0.8, a.y, a.z + z), p(mid.x + l, mid.y, mid.z + z), p(mid.x - l, mid.y, mid.z + z), p(a.x - l * 0.8, a.y, a.z + z))
+        m.tri(p(mid.x + l, mid.y, mid.z + z), p(b.x, b.y, b.z), p(mid.x - l, mid.y, mid.z + z))
+    }
+}
+
+// ---------- Hierro ----------
+fn railing(mut m: robots.malla.Mesh) {
+    m.mat = 33.0
+    for y in [0.3f32, 1.12f32] { m.cube(0.0, y, 0.0, 2.6, 0.05, 0.05) }
+    for i in 0..10 {
+        let x = -1.17 + i.to_f32() * 0.26
+        if i == 6 { continue }
+        // Un barrote doblado
+        let lean: f32 = if i == 7 { 0.16 } else { (h(i, 411) - 0.5) * 0.03 }
+        let top = 1.34 + (if i % 2 == 0 { 0.12f32 } else { 0.0f32 })
+        m.pipe(p(x, -0.2, 0.0), p(x + lean, top, lean * 0.6), 0.022, 0.02, 4)
+        m.pipe(p(x + lean, top, lean * 0.6), p(x + lean * 1.1, top + 0.17, lean * 0.6), 0.045, 0.002, 4)
+    }
+    m.block(-1.3, 0.6, 0.0, 0.12, 1.7, 0.12, 0.015)
+    m.ball(p(-1.3, 1.54, 0.0), 0.1, 8)
+}
+// Farol: poste torcido con un canasto de hierro donde arde la llama verde
+fn lantern(mut m: robots.malla.Mesh) {
+    m.mat = 30.0
+    m.cyl(1, p(0.0, 0.08, 0.0), 0.26, 0.2, 0.3, 8)
+    m.mat = 33.0
+    m.pipe(p(0.0, 0.1, 0.0), p(0.03, 1.8, 0.0), 0.05, 0.036, 6)
+    m.ring(p(0.01, 0.7, 0.0), 0.03, 0.08, 0.06, 8)
+    m.cyl(1, p(0.03, 1.84, 0.0), 0.05, 0.17, 0.12, 8)
+    for i in 0..6 {
+        let g = i.to_f32() * 1.0472
+        m.pipe(p(0.03 + g.sin() * 0.16, 1.88, g.cos() * 0.16), p(0.03 + g.sin() * 0.24, 2.3, g.cos() * 0.24), 0.018, 0.012, 4)
+    }
+    m.ring(p(0.03, 2.12, 0.0), 0.195, 0.225, 0.04, 12)
+    m.mat = 31.0
+    m.ball(p(0.03, 1.98, 0.0), 0.12, 8)
+}
+fn wisp(mut m: robots.malla.Mesh) {
+    m.mat = 31.0
+    m.ball(p(0.0, 0.62, 0.0), 0.07, 8)
+    m.ball(p(0.26, 0.95, 0.1), 0.028, 6)
+    m.ball(p(-0.2, 1.2, -0.12), 0.02, 6)
+}
+// Entrada del cementerio: dos pilares con urna y un arco de hierro
+fn gate(mut m: robots.malla.Mesh) {
+    for s in [-1.0f32, 1.0f32] {
+        let x = s * 2.8
+        m.mat = 30.0
+        m.block(x, 0.2, 0.0, 1.5, 0.56, 1.5, 0.06)
+        for i in 0..5 { m.block(x + (h(i, 421) - 0.5) * 0.04, 0.78 + i.to_f32() * 0.62, 0.0, 1.08, 0.6, 1.08, 0.05) }
+        m.block(x, 3.72, 0.0, 1.42, 0.2, 1.42, 0.05)
+        m.block(x, 3.92, 0.0, 1.16, 0.22, 1.16, 0.05)
+        // El de la derecha perdió la urna
+        if s < 0.0 { lathe(mut m, [4.0f32, 4.12, 4.24, 4.5, 4.8, 4.96, 5.06, 5.24, 5.36], [0.3f32, 0.16, 0.14, 0.36, 0.42, 0.26, 0.3, 0.16, 0.03], 16, 0.0, 0.0, 1.0, 1.0, x, 0.0) }
+        else { set(mut m, x - 0.2, 4.16, 0.1, 0.0, 0.7, 0.2); m.block(0.0, 0.0, 0.0, 0.7, 0.24, 0.6, 0.06); home(mut m) }
+        m.mat = 33.0
+        // Hojas abiertas, una descolgada
+        set(mut m, s * 2.22, 0.1, 0.1, if s > 0.0 { 0.07 } else { 0.0 }, -s * 1.05, if s > 0.0 { 0.06 } else { 0.0 })
+        for i in 0..8 {
+            let g = i.to_f32() * 0.25
+            let top = 2.1 + g * 0.4
+            m.pipe(p(-s * g, 0.05, 0.0), p(-s * g, top, 0.0), 0.024, 0.022, 4)
+            m.pipe(p(-s * g, top, 0.0), p(-s * g, top + 0.2, 0.0), 0.05, 0.002, 4)
+        }
+        for y in [0.3f32, 1.2f32, 1.98f32] { m.cube(-s * 0.88, y, 0.0, 1.84, 0.055, 0.05) }
+        home(mut m)
+    }
+    m.mat = 33.0
+    for k in 0..2 {
+        let r = 2.3 + k.to_f32() * 0.42
+        for i in 0..18 {
+            let a = i.to_f32() / 18.0 * std.f32.PI
+            let b = (i + 1).to_f32() / 18.0 * std.f32.PI
+            m.tube(p(r * a.cos(), 3.5 + r * 0.62 * a.sin(), 0.0), p(r * b.cos(), 3.5 + r * 0.62 * b.sin(), 0.0), 0.045, 0.045, 5)
+        }
+    }
+    for i in 1..18 {
+        let a = i.to_f32() / 18.0 * std.f32.PI
+        let far: f32 = if i % 3 == 0 { 3.1 } else { 2.72 }
+        m.tube(p(2.3 * a.cos(), 3.5 + 2.3 * 0.62 * a.sin(), 0.0), p(far * a.cos(), 3.5 + far * 0.62 * a.sin(), 0.0), 0.026, 0.012, 4)
+    }
+    // Cruz en la clave y farol colgando
+    m.cube(0.0, 5.62, 0.0, 0.09, 1.0, 0.07)
+    m.cube(0.0, 5.78, 0.0, 0.56, 0.09, 0.07)
+    m.pipe(p(0.0, 4.36, 0.0), p(0.0, 4.9, 0.0), 0.014, 0.014, 4)
+    m.cyl(1, p(0.0, 4.36, 0.0), 0.19, 0.05, 0.14, 8)
+    m.cyl(1, p(0.0, 3.94, 0.0), 0.13, 0.16, 0.06, 8)
+    for i in 0..4 { let g = i.to_f32() * 1.5708 + 0.78; m.pipe(p(g.sin() * 0.14, 3.94, g.cos() * 0.14), p(g.sin() * 0.16, 4.32, g.cos() * 0.16), 0.014, 0.014, 4) }
+    m.mat = 31.0
+    m.ball(p(0.0, 4.12, 0.0), 0.12, 8)
+}
+
+// ---------- Plantas ----------
+fn strand(mut m: robots.malla.Mesh, x: f32, y: f32, z: f32, len: f32, wide: f32, g: f32, cx: f32, cz: f32) {
+    let out = robots.malla.unit(p(x - cx, 1.1, z - cz))
+    m.card(p(x, y - len * 0.5, z), p(g.cos() * wide, 0.0, g.sin() * wide), p((h((g * 90.0).to_u64(), 3) - 0.5) * 0.3, -len * 0.5, 0.1), out)
+}
+// Sauce llorón: tronco partido y cortinas de ramas hasta casi el piso
+fn willow(mut m: robots.malla.Mesh) {
+    m.mat = 1.0
+    limb(mut m, p(0.0, -0.4, 0.0), p(0.3, 2.3, 0.1), p(-0.22, 0.0, 0.16), 0.62, 0.36, 6, 10)
+    for i in 0..7 {
+        let g = i.to_f32() * 0.8976 + 0.3
+        limb(mut m, p(0.0, 0.35, 0.0), p(g.cos() * 1.35, -0.35, g.sin() * 1.35), p(0.0, 0.16, 0.0), 0.24, 0.07, 3, 5)
+    }
+    for i in 0..7 {
+        let g = i.to_f32() * 0.8976 + h(i, 431) * 0.5
+        let r = 1.9 + h(i, 432) * 1.1
+        let tip = p(0.3 + g.cos() * r, 4.3 + h(i, 433) * 1.1, 0.1 + g.sin() * r)
+        m.mat = 1.0
+        limb(mut m, p(0.3, 2.2, 0.1), tip, p(0.0, 0.55, 0.0), 0.2, 0.05, 4, 5)
+        m.mat = 27.0
+        for j in 0..34 {
+            let a = h(i * 40 + j, 434) * std.f32.TAU
+            let q = h(i * 40 + j, 435).sqrt() * 1.45
+            let x = tip.x + a.cos() * q
+            let z = tip.z + a.sin() * q
+            let away = ((x - 0.3) * (x - 0.3) + z * z).sqrt()
+            let len = 1.5 + h(j, i + 436) * 1.3 + away * 0.28
+            strand(mut m, x, tip.y + 0.75 - q * 0.3, z, low(len, tip.y + 0.2), 0.3 + h(j, i + 437) * 0.16, h(j, i + 438) * 6.28, 0.3, 0.1)
+        }
+        // Copa
+        m.mat = 26.0
+        for j in 0..14 {
+            let a = h(i * 20 + j, 441) * std.f32.TAU
+            let q = h(i * 20 + j, 442) * 1.3
+            let s = 0.5 + h(i * 20 + j, 443) * 0.3
+            let c = p(tip.x + a.cos() * q, tip.y + 0.75 - q * q * 0.32, tip.z + a.sin() * q)
+            let u = robots.malla.unit(p(c.x - 0.3, 1.6, c.z - 0.1))
+            let side = robots.malla.unit(robots.malla.cross(p(a.cos(), 0.4, a.sin()), u))
+            m.card(c, robots.malla.mul(side, s), robots.malla.mul(robots.malla.cross(u, side), s), u)
+        }
+    }
+    m.smooth(0.5)
+}
+fn low(a: f32, b: f32) -> f32 { std.f32.min(a, b) }
+// Árbol muerto con musgo colgante
+fn dead(mut m: robots.malla.Mesh) {
+    m.mat = 1.0
+    limb(mut m, p(0.0, -0.5, 0.0), p(0.5, 2.8, 0.1), p(-0.45, 0.0, 0.2), 0.36, 0.19, 5, 6)
+    for i in 0..5 {
+        let g = i.to_f32() * 1.2566 + 0.5
+        limb(mut m, p(0.0, 0.25, 0.0), p(g.cos() * 0.95, -0.35, g.sin() * 0.95), p(0.0, 0.14, 0.0), 0.15, 0.04, 2, 4)
+    }
+    let tips = [p(2.3, 4.5, 0.5), p(-1.5, 4.9, 0.9), p(0.7, 6.0, -0.9), p(-0.6, 3.9, -1.7), p(1.2, 4.2, 1.8)]
+    for i in 0..5 {
+        m.mat = 1.0
+        limb(mut m, p(0.48, 2.7, 0.1), tips[i], p(0.25, -0.45, 0.1), 0.15, 0.03, 4, 4)
+        for j in 0..3 {
+            let t = 0.45 + j.to_f32() * 0.22
+            let a = p(0.48 + (tips[i].x - 0.48) * t + 0.12, 2.7 + (tips[i].y - 2.7) * t - 0.25, 0.1 + (tips[i].z - 0.1) * t)
+            m.mat = 1.0
+            limb(mut m, a, p(a.x + (h(i, j + 451) - 0.5) * 1.9, a.y + 0.25 + h(j, i + 452) * 0.7, a.z + (h(i, j + 453) - 0.5) * 1.9), p(0.0, -0.14, 0.0), 0.05, 0.01, 2, 3)
+            m.mat = 27.0
+            m.part = 1.0
+            for k in 0..3 {
+                let len = 0.9 + h(i * 9 + j, k + 454) * 1.2
+                strand(mut m, a.x + (h(j + k * 3, i + 455) - 0.5) * 0.7, a.y + 0.02, a.z + (h(j + k * 3, i + 456) - 0.5) * 0.7, len, 0.15, h(i + j * 5, k + 457) * 6.28, 0.4, 0.0)
+            }
+            m.part = 0.0
+        }
+    }
+}
+fn reeds(mut m: robots.malla.Mesh) {
+    for i in 0..17 {
+        let a = h(i, 461) * std.f32.TAU
+        let r = h(i, 462).sqrt() * 0.62
+        let x = a.cos() * r
+        let z = a.sin() * r
+        let tall = 0.75 + h(i, 463) * 0.95
+        let lean = 0.1 + h(i, 464) * 0.34
+        let tip = p(x + a.cos() * lean * tall, tall, z + a.sin() * lean * tall)
+        let mid = p(x + a.cos() * lean * tall * 0.32, tall * 0.6, z + a.sin() * lean * tall * 0.32)
+        let g = h(i, 465) * 3.14
+        let u = p(g.cos() * 0.026, 0.0, g.sin() * 0.026)
+        m.mat = 34.0
+        m.part = h(i, 466)
+        let l = robots.malla.sub(p(x, -0.2, z), u)
+        let k = robots.malla.add(p(x, -0.2, z), u)
+        let q = robots.malla.sub(mid, u)
+        let w = robots.malla.add(mid, u)
+        m.quad(l, k, w, q)
+        m.quad(k, l, q, w)
+        m.tri(q, w, tip)
+        m.tri(w, q, tip)
+        if i % 5 == 0 {
+            m.pipe(p(x, 0.0, z), p(x + 0.05, tall + 0.35, z), 0.012, 0.008, 3)
+            m.mat = 32.0
+            m.part = 0.1
+            m.cyl(1, p(x + 0.05, tall + 0.3, z), 0.042, 0.038, 0.28, 6)
+        }
+    }
+}
+fn lilies(mut m: robots.malla.Mesh) {
+    for i in 0..8 {
+        let a = h(i, 471) * std.f32.TAU
+        let r = h(i, 472).sqrt() * 1.15
+        let x = a.cos() * r
+        let z = a.sin() * r
+        let s = 0.17 + h(i, 473) * 0.24
+        let y = i.to_f32() * 0.006
+        let g0 = h(i, 474) * 6.28
+        m.mat = 37.0
+        m.part = h(i, 475)
+        for k in 0..9 {
+            let g = g0 + k.to_f32() * 0.65
+            let b = g + 0.65
+            m.tri(p(x, y, z), p(x + g.sin() * s, y + 0.012, z + g.cos() * s), p(x + b.sin() * s, y + 0.012, z + b.cos() * s))
+        }
+        if i == 2 {
+            m.mat = 38.0
+            for k in 0..14 {
+                let g = k.to_f32() * 0.7854 + (if k > 7 { 0.4f32 } else { 0.0f32 })
+                let out: f32 = if k > 7 { 0.12 } else { 0.25 }
+                let up: f32 = if k > 7 { 0.27 } else { 0.17 }
+                let n = p(g.sin(), 0.0, g.cos())
+                let e = p(n.z * 0.085, 0.0, -n.x * 0.085)
+                let c = p(x + n.x * out * 0.55, y + up * 0.5, z + n.z * out * 0.55)
+                let tip = p(x + n.x * out, y + up, z + n.z * out)
+                m.tri(p(x, y + 0.02, z), robots.malla.add(c, e), robots.malla.sub(c, e))
+                m.tri(robots.malla.sub(c, e), robots.malla.add(c, e), tip)
+                m.tri(p(x, y + 0.02, z), robots.malla.sub(c, e), robots.malla.add(c, e))
+                m.tri(robots.malla.add(c, e), robots.malla.sub(c, e), tip)
+            }
+        }
+    }
+}
+
+// ---------- El barquero y su barca ----------
+fn hull(j: u64, k: u64, inset: f32) -> robots.malla.V {
+    let t = j.to_f32() / 9.0 - 1.0
+    let q = abs(t)
+    let w = (0.92 * (1.0 - q * q * q) + 0.05) - inset
+    let keel = -0.3 + 1.9 * q * q * q * q + inset
+    let rim = 0.42 + 1.75 * q * q * q * q
+    let a = (k.to_f32() / 8.0 - 0.5) * std.f32.PI
+    p(std.f32.max(w, 0.02) * a.sin(), rim - (rim - keel) * a.cos(), t * 3.6 - 2.6)
+}
+fn abs(a: f32) -> f32 { std.f32.max(a, -a) }
+fn boat(mut m: robots.malla.Mesh) {
+    m.mat = 32.0
+    m.part = 0.15
+    for j in 0..18 {
+        m.part = 0.1 + h(j, 481) * 0.2
+        for k in 0..8 {
+            m.quad(hull(j, k, 0.0), hull(j, k + 1, 0.0), hull(j + 1, k + 1, 0.0), hull(j + 1, k, 0.0))
+            m.quad(hull(j, k + 1, 0.07), hull(j, k, 0.07), hull(j + 1, k, 0.07), hull(j + 1, k + 1, 0.07))
+        }
+        for k in [0u64, 8u64] { m.tube(hull(j, k, 0.03), hull(j + 1, k, 0.03), 0.055, 0.055, 5) }
+    }
+    for z in [-4.3f32, -2.7f32, -1.1f32] { m.block(0.0, 0.3, z, 1.55, 0.06, 0.34, 0.015) }
+    // Proa y popa enroscadas
+    for s in [-1.0f32, 1.0f32] {
+        let base = hull(if s > 0.0 { 18 } else { 0 }, 0, 0.0)
+        m.cable(p(0.0, base.y - 0.25, base.z), p(0.0, base.y + 1.1, base.z + s * 0.5), p(0.0, base.y + 0.75, base.z - s * 0.35), 0.075)
+        m.ball(p(0.0, base.y + 0.72, base.z - s * 0.36), 0.13, 8)
+    }
+    // El remo, cruzado y sin dueño
+    m.part = 0.6
+    m.tube(p(-0.95, 0.5, -5.2), p(0.75, 0.62, -0.7), 0.035, 0.035, 6)
+    m.cube(-1.1, 0.48, -5.6, 0.24, 0.05, 0.9)
+    // Farol en la proa
+    m.mat = 33.0
+    m.pipe(p(0.0, 0.3, 0.0), p(0.0, 2.45, 0.0), 0.04, 0.032, 6)
+    m.cyl(1, p(0.0, 2.48, 0.0), 0.06, 0.18, 0.1, 8)
+    for i in 0..6 { let g = i.to_f32() * 1.0472; m.pipe(p(g.sin() * 0.17, 2.5, g.cos() * 0.17), p(g.sin() * 0.22, 2.9, g.cos() * 0.22), 0.016, 0.01, 4) }
+    m.mat = 31.0
+    m.ball(p(0.0, 2.6, 0.0), 0.13, 8)
+}
+// Caronte de piedra: encapuchado, con el remo y la mano abierta que pide la moneda
+fn ferryman(mut m: robots.malla.Mesh) {
+    m.mat = 30.0
+    m.block(0.0, 0.2, 0.0, 3.0, 0.7, 3.0, 0.08)
+    m.block(0.0, 0.75, 0.0, 2.4, 0.5, 2.4, 0.06)
+    m.mat = 41.0
+    lathe(mut m, [0.9f32, 1.1, 1.8, 2.6, 3.4, 4.1, 4.55, 4.85, 5.0], [1.12f32, 1.05, 0.88, 0.76, 0.68, 0.72, 0.7, 0.5, 0.26], 40, 11.0, 0.1, 1.0, 0.8, 0.0, 0.0)
+    // Capucha: abierta adelante, con la sombra adentro
+    let hy = [4.55f32, 4.8, 5.1, 5.42, 5.68, 5.82]
+    let hr = [0.5f32, 0.46, 0.45, 0.4, 0.27, 0.05]
+    for j in 0..5 {
+        for k in 0..18 {
+            let a = 0.62 + k.to_f32() / 18.0 * 5.04
+            let b = 0.62 + (k + 1).to_f32() / 18.0 * 5.04
+            let z0 = 0.16 - j.to_f32() * 0.012
+            let q = [cowl(a, hy[j], hr[j], z0), cowl(b, hy[j], hr[j], z0), cowl(b, hy[j + 1], hr[j + 1], z0), cowl(a, hy[j + 1], hr[j + 1], z0)]
+            m.quad(q[0], q[1], q[2], q[3])
+            m.quad(q[1], q[0], q[3], q[2])
+        }
+    }
+    m.mat = 39.0
+    m.ball(p(0.0, 5.12, 0.2), 0.36, 12)
+    m.mat = 31.0
+    for s in [-1.0f32, 1.0f32] { m.ball(p(s * 0.12, 5.14, 0.53), 0.035, 6) }
+    // Brazo que se adelanta con la manga caída
+    m.mat = 41.0
+    m.tube(p(-0.55, 4.35, 0.1), p(-0.72, 3.55, 0.95), 0.32, 0.27, 12)
+    m.tube(p(-0.72, 3.55, 0.95), p(-0.6, 3.62, 1.6), 0.27, 0.36, 12)
+    m.tube(p(-0.68, 3.45, 1.35), p(-0.66, 2.75, 1.45), 0.26, 0.08, 10)
+    m.mat = 40.0
+    m.block(-0.58, 3.62, 1.85, 0.26, 0.1, 0.36, 0.03)
+    for i in 0..4 { m.tube(p(-0.68 + i.to_f32() * 0.066, 3.63, 2.0), p(-0.7 + i.to_f32() * 0.078, 3.68 + 0.03 * i.to_f32(), 2.3), 0.032, 0.02, 5) }
+    m.tube(p(-0.44, 3.63, 1.8), p(-0.34, 3.7, 2.02), 0.032, 0.022, 5)
+    // El otro sostiene el remo
+    m.mat = 41.0
+    m.tube(p(0.55, 4.35, 0.1), p(0.92, 3.6, 0.5), 0.32, 0.25, 12)
+    m.tube(p(0.92, 3.6, 0.5), p(1.0, 3.9, 0.95), 0.25, 0.3, 12)
+    m.mat = 40.0
+    m.ball(p(1.02, 3.98, 1.06), 0.15, 8)
+    m.mat = 30.0
+    m.tube(p(1.02, 0.9, 1.1), p(1.02, 6.5, 1.02), 0.075, 0.065, 8)
+    m.block(1.02, 7.0, 1.01, 0.42, 1.3, 0.12, 0.05)
+    m.smooth(0.55)
+}
+fn cowl(a: f32, y: f32, r: f32, z: f32) -> robots.malla.V { p(r * a.sin() * 0.94, y, z + r * a.cos() * 1.05 - (y - 4.55) * 0.06) }
+
+// ---------- Horas ----------
+pub fn hour(i: u64) -> robots.luz.Hour {
+    // Día gris verdoso
+    if i == 0 { return robots.luz.Hour { h: 0.0, dir: p(-0.66, 0.8, 0.42), sun: 0xf6eed2, power: 4.9, sky: 0xa6b6b4, low: 0x50553f, fill: 1.7, fog: 0x8d9a8c, fogsun: 0xbdc3a2, dense: 0.0115, top: 3.3, thick: 0.6, env: 0.3, exp: 1.12, lamp: 0.0, shaft: 0.02, fly: 0.25 } }
+    // Atardecer enfermizo
+    if i == 1 { return robots.luz.Hour { h: 0.5, dir: p(-0.88, 0.5, 0.42), sun: 0xffbf4c, power: 5.8, sky: 0x7c93a0, low: 0x4c4a34, fill: 1.35, fog: 0x75827a, fogsun: 0xd9b050, dense: 0.0105, top: 3.2, thick: 0.5, env: 0.2, exp: 1.28, lamp: 0.3, shaft: 0.018, fly: 0.45 } }
+    if i == 2 { return robots.luz.Hour { h: 0.72, dir: p(-0.96, 0.2, 0.3), sun: 0xd8a23c, power: 0.0, sky: 0x49685f, low: 0x1f2a22, fill: 0.7, fog: 0x34463a, fogsun: 0x5d6440, dense: 0.017, top: 4.0, thick: 0.85, env: 0.1, exp: 1.08, lamp: 0.8, shaft: 0.0, fly: 0.85 } }
+    if i == 3 { return robots.luz.Hour { h: 0.73, dir: p(-0.5, 0.78, 0.42), sun: 0xa9d2ff, power: 0.0, sky: 0x49685f, low: 0x1f2a22, fill: 0.7, fog: 0x34463a, fogsun: 0x5d6440, dense: 0.017, top: 4.0, thick: 0.85, env: 0.1, exp: 1.08, lamp: 0.8, shaft: 0.0, fly: 0.85 } }
+    // Noche de luna fuerte
+    robots.luz.Hour { h: 1.0, dir: p(-0.5, 0.78, 0.42), sun: 0xb4d2ff, power: 4.8, sky: 0x4a6c92, low: 0x1a2626, fill: 1.3, fog: 0x1f3239, fogsun: 0x3a5866, dense: 0.016, top: 3.6, thick: 0.75, env: 0.06, exp: 1.15, lamp: 0.85, shaft: 0.004, fly: 1.0 }
+}
+
+// La llama del motor es naranja y no se puede elegir: acá se vuelve verde en todos lados menos cerca del campamento.
+// hexa() cambia la luz que tiran los fuegos y mezcla() el dibujo de la llama; brasa() vale 1 junto al fogón.
+pub const PALETTE: str = "
+#define STONE 0x9aa08c
+#define STONE_STAIN 0x474a34
+#define ROCK 0x74786a
+#define MOSS .85
+#define MOSS_COL 0x4d5433
+#define MOTE_SIZE 1.15
+float brasa() { return smoothstep(10.5, 7.5, distance(uHero.xz, vec2(5.4, 37.4))); }
+vec3 hexa(int c) { return c == 0xff8a3a || c == 0xff5a14 ? mix(vec3(.15, .74, .44), hex(c), brasa()) : hex(c); }
+float mezcla(float a, float b, float t) { return a + (b - a) * t; }
+vec2 mezcla(vec2 a, vec2 b, float t) { return a + (b - a) * t; }
+vec3 mezcla(vec3 a, vec3 b, vec3 t) { return a + (b - a) * t; }
+vec4 mezcla(vec4 a, vec4 b, float t) { return a + (b - a) * t; }
+vec3 mezcla(vec3 a, vec3 b, float t) { if (abs(a.x - 1.9) + abs(a.z - .03) < .001) { float k = brasa(); a = a * k + vec3(.03, .75, .34) * (1. - k); b = b * k + vec3(.75, 2.6, 1.5) * (1. - k); } return a + (b - a) * t; }
+#define hex hexa
+#define mix mezcla
+// Jirones de niebla que pasan despacio, pegados al piso y al agua
+float jiron(vec2 p) { return smoothstep(.42, .8, texture(uNoise, p * .021 + uTime * vec2(.0045, .0016)).r * .68 + texture(uNoise, p * .058 - uTime * vec2(.003, .0042)).r * .42); }
+"
+pub const GROUND: str = "void suelo(vec2 p, vec3 n1, vec3 n2, vec3 n3, vec3 n4, inout vec3 n, inout vec3 col, inout float h, inout float rough, inout float metal, inout vec3 glow) {
+  float wet = smoothstep(.12, -.42, vP.y), steep = smoothstep(.84, .62, n.y);
+  vec3 mud = mix(hex(0x3a3424), hex(0x5f573c), n2.r * .55 + n1.g * .45) * (.55 + .7 * n3.g);
+  vec3 moss = mix(hex(0x39451c), hex(0x6d7434), smoothstep(.3, .7, n1.r * .5 + n2.r * .5)) * (.45 + .85 * n3.g), dry = mix(hex(0x6c6238), hex(0x857a4c), n3.r) * (.5 + .7 * n3.g);
+  float green = smoothstep(.38, .62, n2.r * .55 + n1.b * .2 + n3.g * .25);
+  col = mix(mud, moss, green); col = mix(col, dry, smoothstep(.6, .75, n1.g * .5 + n2.g * .5) * .6); h = n3.g * .035 + n2.r * .05;
+  // Hojas y ramitas
+  float leaf = step(.965, rnd(p * 7. + n3.rg * 2.)) * smoothstep(.4, .6, n2.g); col = mix(col, hex(0x6a4a22) * (.6 + .6 * n4.g), leaf * .8);
+  // Empedrado hundido: losas flojas, juntas con musgo
+  vec2 q = p + (n2.rg - .5) * .5; float row = floor(q.y / .72); q.x += .53 * mod(row, 2.); vec2 size = vec2(1.06, .72); float id = rnd(vec2(q.x / size.x, row)), gap = slab(q, size, .05), lay = smoothstep(.35, .62, vI.x + (id - .5) * .55 + (n3.g - .5) * .25);
+  vec3 stoneCol = mix(hex(0x6f7463), hex(0x9a9c86), id * .55 + n3.g * .45) * (.5 + .6 * n4.g); stoneCol = mix(stoneCol, hex(0x4b5530) * (.5 + .7 * n3.g), smoothstep(.5, .7, n2.r * .6 + n3.b * .3) * .7); stoneCol *= 1. - .45 * smoothstep(.86, .95, texture(uNoise, p * .17).b);
+  lay *= 1. - gap; col = mix(col * (1. - .35 * gap * smoothstep(.3, .6, vI.x)), stoneCol, lay); h = mix(h, .06 + id * .02 + n4.g * .012, lay);
+  vec3 rk = tri(vP, n, .5); col = mix(col, mix(hex(0x2f2b1f), hex(0x5a5440), rk.r) * (.5 + .7 * rk.g), steep * (1. - lay));
+  // Barro mojado en la orilla y limo bajo el agua
+  col *= 1. - .55 * wet; rough = mix(.93, .32, wet * (1. - .5 * green)); col = mix(col, hex(0x1f2a14) * (.5 + .6 * n3.g), smoothstep(-.45, -.8, vP.y));
+  float w = jiron(p) * .24 * smoothstep(2.6, .2, vP.y); col *= 1. - w; glow = (uFogCol + uSunCol * .015) * w * .85;
+}"
+pub const SOLID: str = "void material(int m, vec3 a, vec3 b, vec2 uv, float soot, vec3 n, inout vec3 col, inout float h, inout float rough, inout float metal, inout vec3 glow) {
+  float pulse = .8 + .2 * sin(uTime * 2.3 + vT * 40.) * sin(uTime * 5.1 + vT * 17.);
+  if (m == 30 || m == 36) { stone(col, h, a, b, n.y * .34, vO.y * .7); col *= mix(hex(0xa9ad9a), hex(0xc6c2a8), vT) * 2.05; float lich = smoothstep(.7, .8, b.r * .6 + a.g * .4); col = mix(col, hex(0xb3b489) * (.6 + .5 * b.g), lich * .55); col *= 1. - .4 * soot;
+    if (m == 36 && abs(n.y) < .6) { float line = abs(fract(uv.y / .115) - .5), word = step(.3, fract(sin(dot(floor(vec2(uv.x / .045 + vT * 60., uv.y / .115)), vec2(12.9, 78.2))) * 437.)), cut = smoothstep(.2, .12, line) * word * step(abs(uv.x), .22) * step(.34, uv.y) * step(uv.y, .82); float crossed = step(abs(uv.x), .02) * step(abs(uv.y - .98), .1) + step(abs(uv.x), .065) * step(abs(uv.y - 1.01), .02); cut = max(cut, min(crossed, 1.)); col *= 1. - .6 * cut; h -= cut * .01; } }
+  else if (m == 31) { col = vec3(.02); glow = vec3(.35, 1.9, 1.05) * (.7 + 1.5 * uNight) * pulse; }
+  else if (m == 32) { float g = texture(uNoise, vec2(uv.x * .35 + vR * 9., uv.y * 2.6 + vR * 3.)).g, g2 = texture(uNoise, vec2(uv.y * .3 + vR, uv.x * 2.8)).g; col = mix(hex(0x4a4133), hex(0x8b8066), vR * .5 + b.g * .5) * (.42 + .75 * mix(g, g2, .5)); col = mix(col, hex(0x46522a) * (.6 + .6 * b.g), smoothstep(.52, .7, a.r * .7 + b.g * .3) * .75); h = g * .012; rough = .8; }
+  else if (m == 33) { col = mix(hex(0x2b2d28), hex(0x6b4327), smoothstep(.42, .68, a.r * .5 + b.g * .5)) * (.6 + .6 * b.g); rough = .62; metal = .45; }
+  else if (m == 34) { col = mix(hex(0x4c5a26), hex(0x978d4e), smoothstep(.3, 1., vR * .6 + vT * .5)) * (.35 + .75 * smoothstep(-.1, 1.1, vO.y)); }
+  else if (m == 35) { float k = .35 + .65 * a.r; col = vec3(.01); glow = vec3(.10, .62, .34) * k * (.3 + 1.1 * uNight) * pulse; }
+  else if (m == 37) { col = mix(hex(0x3d5a22), hex(0x7f8f3a), vR * .6 + b.g * .4) * (.6 + .5 * b.g); col = mix(col, hex(0x7a5a2a), step(.82, vR) * .6); rough = .45; }
+  else if (m == 38) { col = mix(hex(0xe9dcd0), hex(0xc98fa0), smoothstep(.1, .03, vO.y)) * 1.1; glow = vec3(.10, .09, .08) + vec3(.16, .34, .30) * uNight * .5; }
+  else if (m == 39) { col = vec3(.012, .016, .014); rough = 1.; }
+  else if (m == 40) { col = mix(hex(0x8f9486), hex(0xd0cdb8), a.r * .5 + b.g * .5) * (.62 + .45 * b.g); float tear = smoothstep(.52, .72, texture(uNoise, vec2(uv.x * .9 + vT * 5., vO.y * .06)).r); col *= 1. - .6 * tear; col = mix(col, hex(0x55613a) * (.6 + .6 * b.g), smoothstep(.55, .75, a.g * .5 + b.r * .3 + n.y * .2) * .65); h = b.g * .012; rough = .8; }
+  else if (m == 41) { col = mix(hex(0x3f463f), hex(0x767a6c), a.r * .5 + b.g * .5) * (.55 + .55 * b.g); col = mix(col, hex(0x4a5a30) * (.6 + .7 * b.g), smoothstep(.45, .68, a.r * .4 + b.g * .2 + n.y * .35) * .85); float tear = smoothstep(.55, .75, texture(uNoise, vec2(uv.x * .5, vO.y * .04)).r); col = mix(col, hex(0xa6a88f), tear * .35); h = b.g * .03; }
+  else if (m == 42) { col = mix(hex(0x4c7a68), hex(0x2c4239), smoothstep(.35, .7, a.r * .6 + b.g * .4)) * (.7 + .5 * b.g); float run = smoothstep(.45, .75, texture(uNoise, vec2(atan(vO.x, vO.z) * 2.2, vO.y * .03)).r); col = mix(col, hex(0x89b09a) * .8, run * .55); col = mix(col, hex(0x3d3020), smoothstep(.6, .74, b.r * .6 + a.g * .4) * .7); rough = .6; metal = .2; }
+}
+void capa(int m, vec3 a, vec3 b, vec3 n, inout vec3 col, inout float h, inout float rough, inout float metal) {
+  // Línea de crecida: abajo limo oscuro y mojado
+  if (m == 31 || m == 35 || m == 37 || m == 38 || m == 8) return;
+  float line = vP.y + .5 - (a.r - .5) * .35, slime = smoothstep(.42, .1, line); col = mix(col, mix(hex(0x1b2413), hex(0x35431c), b.g) * (.7 + .5 * a.g), slime * .82); rough = mix(rough, .4, slime * .7);
+  col *= mix(vec3(1.), vec3(.86, .96, .84), smoothstep(3., .5, vP.y));
+}"
+pub const LEAF: str = "flat in float vR;
+void hojas(int m, vec3 n, inout vec3 col) {
+  float g = dot(col, vec3(.3, .6, .1));
+  if (m == 27 && vR > .5) col = g * vec3(1.02, 1.1, .84) * 2.3; else if (m == 27) col = mix(col, g * vec3(1.25, 1.35, .55), .7) * 1.35; else if (m == 26) col = mix(col, g * vec3(1.15, 1.3, .55), .7) * .85;
+  else if (m == 28) col = g * vec3(1.05, 1.2, .86) * .95; else if (m == 3) col = mix(col, g * vec3(.7, 1., .75), .6) * .85;
+  else col = mix(col, g * vec3(1.15, 1.2, .55), .5) * .8;
+}"
+pub const GRASS: str = "void pasto(float tono, float alto, vec2 p, inout vec3 col) { float g = dot(col, vec3(.3, .6, .1)); col = mix(col, g * mix(vec3(.98, 1.2, .62), vec3(1.32, 1.22, .82), tono), .8) * mix(.40, .58, tono); }"
+// Agua negra y verdosa: lenteja de agua en manchones, brillo del cielo y niebla encima
+pub const WATER: str = "void agua(vec2 p, float d, vec3 n, float sol, vec3 luz, float fr, float foam, inout vec3 col, inout float alpha) {
+  float t = uTime, river = smoothstep(23., 30., p.x + sin(p.y * .15) * 2.);
+  vec3 v = normalize(uCam - vP), hh = normalize(v + uSun); float spark = pow(max(dot(n, hh), 0.), 340.) * sol;
+  vec3 deep = mix(hex(0x2c3a22), hex(0x0a1511), 1. - exp(-max(d, 0.) * 1.5)); float sheen = texture(uNoise, p * .05 + n.xz * .16 + t * .0012).r;
+  // Ondas finas que corren con la corriente del río y espejo del cielo en los claros
+  float wave = texture(uNoise, vec2(p.x * .13 + t * .004, p.y * .045 - t * .014)).r * .6 + texture(uNoise, vec2(p.x * .1 - t * .003, p.y * .028 - t * .02)).g * .4; float streak = smoothstep(.5, .72, wave) * (.4 + .6 * river);
+  col = deep * luz * .28 + (uSky / PI * .7 + uFogCol * .3) * (fr * .6 + .02 + .08 * smoothstep(.42, .72, sheen) + .055 * streak) + uSunCol * (spark * 2.4 + .008 * streak * sol);
+  alpha = clamp(smoothstep(-.02, .14, d) * .8 + smoothstep(.1, .5, d) * .18, 0., .98);
+  // Lenteja de agua
+  vec2 q = p + vec2(t * .012, -t * .007); vec3 a = texture(uNoise, q * .047).rgb, b = texture(uNoise, q * .19).rgb, c = texture(uNoise, q * 1.9).rgb, e = texture(uNoise, q * 5.3).rgb;
+  float shore = smoothstep(2.2, .25, d) * .09, mat_ = smoothstep(.53, .575, a.r * .62 + b.g * .22 + c.g * .16 + shore - river * .3) * smoothstep(.0, .12, d), holes = smoothstep(.30, .42, c.g * .6 + e.g * .4);
+  vec3 weed = mix(hex(0x4a5a22), hex(0x7f8a3c), c.r * .5 + e.g * .5) * (.22 + .5 * e.g) * (uSky / PI * .85 + uSunCol * max(uSun.y, 0.) / PI * sol);
+  float w = mat_ * holes; col = mix(col, weed, w * .93); alpha = max(alpha, w * .95);
+  // Hilo claro en la orilla
+  col += luz * .05 * smoothstep(.12, .0, abs(d - .05)) * smoothstep(.45, .6, c.g);
+  float m = jiron(p) * (.32 - .10 * river); col = mix(col, uFogCol * .8 + uSky / PI * .16 + uSunCol * .012 * sol, m); alpha = max(alpha, m);
+}"
+// Fuegos fatuos: suben despacio, serpentean, y solo unos pocos se ven a la vez
+pub const MOTE_MOVE: str = "vec3 vuelo(vec3 q) { return vec3(sin(uTime * .5 + q.y * 30.) * .7, uTime * (.06 + .12 * q.x), cos(uTime * .4 + q.x * 30.) * .7); }"
+pub const MOTE_LOOK: str = "void mota(float a, float brillo, inout vec3 col) { float k = smoothstep(.12, .7, brillo); col = mix(vec3(.05, .06, .035) * a * brillo * 2., vec3(.2, 1.05, .8) * a * a * a * k * 1.7, uFly); }"
+// Horizonte: monte ahogado, troncos pelados y agujas de otras tumbas entre la niebla
+pub const FAR: str = "void monte(inout vec3 c, vec3 haze, float a, float y, float n, float seed, float tall, float far) {
+  float u = a / 6.283185 + .5, w = fwidth(y) + 1e-5; vec3 dark = mix(hex(0x3a4632) * (uSky / PI * .7 + uSunCol * .05), haze, far);
+  float r1 = texture(uNoise, vec2(u * 3., seed)).r, r2 = texture(uNoise, vec2(u * 11., seed + .3)).r, r3 = texture(uNoise, vec2(u * 37., seed + .6)).g; float top = tall * (.25 + .7 * r1 + .35 * r2 + .16 * r3 - .3);
+  float on = smoothstep(top + w, top - w, y);
+  float k = u * n, id = floor(k), f = fract(k) - .5, r = dado(vec2(id, seed)), hh = tall * (.8 + .9 * r); f += sin(y * 26. + r * 9.) * .06; float trunk = smoothstep(.055, .035, abs(f) + y * .05) * step(.35, r) * smoothstep(hh + w, hh - w, y);
+  // Copas ralas que se deshilachan alrededor de cada tronco
+  float crown = texture(uNoise, vec2(u * n * .21, y * 2.6 + seed)).g * .6 + texture(uNoise, vec2(u * n * .5, y * 1.1 + seed)).r * .4, puff = smoothstep(.5, .1, length(vec2(f * .9, (y - hh * .8) / hh * .8))) * step(.35, r); crown = smoothstep(.50, .62, crown * .8 + puff * .32);
+  c = mix(c, dark, max(on, max(trunk * .8, crown * puff * 1.4 > .5 ? .75 : 0.)));
+}
+void lejos(inout vec3 c, vec3 haze, float a, float y, vec3 d) { sierra(c, haze, hex(0x5f6b58), a, y, 5., .22, .55, .86); monte(c, haze, a, y, 64., .17, .20, .72); monte(c, haze, a + .4, y, 40., .53, .14, .42); }"

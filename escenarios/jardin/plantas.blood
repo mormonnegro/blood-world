@@ -1,0 +1,154 @@
+// Plantas del jardín: arces, ginkgos, pinos, bambú, nenúfares y hojarasca.
+namespace robots.plantas
+
+fn p(x: f32, y: f32, z: f32) -> robots.malla.V { robots.malla.v(x, y, z) }
+fn h(a: u64, b: u64) -> f32 { robots.mundo.hash(a, b) }
+// Nube de hojas dentro de un elipsoide; las normales miran hacia afuera
+fn cloud(mut m: robots.malla.Mesh, c: robots.malla.V, r: robots.malla.V, n: u64, size: f32, seed: u64) {
+    for i in 0..n {
+        let y = 1.0 - (i.to_f32() + 0.5) / n.to_f32() * 1.6
+        let q = (1.0 - y * y).sqrt()
+        let g = i.to_f32() * 2.39996 + h(i, seed)
+        let k = 0.66 + h(i, seed + 1) * 0.42
+        let u = p(q * g.cos(), y, q * g.sin())
+        let at = p(c.x + u.x * r.x * k, c.y + u.y * r.y * k, c.z + u.z * r.z * k)
+        let roll = h(i, seed + 2) * 6.28
+        // Las hojas de arriba quedan casi acostadas, en capas
+        let face = robots.malla.unit(p(u.x * 0.8, u.y + 0.7, u.z * 0.8))
+        let side = robots.malla.unit(robots.malla.cross(p(h(i, seed + 3) - 0.5, 0.4, h(i, seed + 4) - 0.5), face))
+        let top = robots.malla.cross(face, side)
+        let s = size * (0.75 + h(i, seed + 5) * 0.5)
+        let a = robots.malla.add(robots.malla.mul(side, roll.cos() * s), robots.malla.mul(top, roll.sin() * s))
+        let b = robots.malla.add(robots.malla.mul(top, roll.cos() * s), robots.malla.mul(side, -roll.sin() * s))
+        m.card(at, a, b, robots.malla.unit(p(u.x, u.y + 0.4, u.z)))
+    }
+}
+fn limb(mut m: robots.malla.Mesh, a: robots.malla.V, b: robots.malla.V, bend: robots.malla.V, r0: f32, r1: f32, n: u64, sides: u64) {
+    let prev = a
+    for i in 1..=n {
+        let t = i.to_f32() / n.to_f32()
+        let k = 4.0 * t * (1.0 - t)
+        let q = p(a.x + (b.x - a.x) * t + bend.x * k, a.y + (b.y - a.y) * t + bend.y * k, a.z + (b.z - a.z) * t + bend.z * k)
+        m.pipe(prev, q, r0 + (r1 - r0) * (t - 1.0 / n.to_f32()), r0 + (r1 - r0) * t, sides)
+        prev = q
+    }
+}
+pub fn maple(mut m: robots.malla.Mesh, seed: u64) {
+    let f: f32 = if seed == 0 { 1.0 } else { -1.0 }
+    m.mat = 1.0
+    let fork = p(0.3 * f, 1.5, 0.1)
+    limb(mut m, p(0.0, -0.3, 0.0), fork, p(-0.22 * f, 0.0, 0.16), 0.25, 0.17, 3, 6)
+    let tips = if seed == 0 { [p(1.5, 3.3, 0.6), p(-1.4, 3.0, 0.8), p(0.1, 4.3, -0.2), p(-0.5, 3.4, -1.5), p(1.3, 3.8, -1.1)] } else { [p(-1.9, 2.7, 0.5), p(1.6, 3.1, 1.0), p(-0.2, 3.9, 0.1), p(0.6, 2.9, -1.7), p(-1.3, 3.4, -1.2)] }
+    for i in 0..5 {
+        m.mat = 1.0
+        limb(mut m, fork, tips[i], p(0.1, -0.25, 0.1), 0.11, 0.035, 3, 5)
+        m.mat = 26.0
+        let w = if i == 2 { 1.5f32 } else { 1.25f32 }
+        cloud(mut m, p(tips[i].x, tips[i].y + 0.1, tips[i].z), p(w, 0.62, w), 36, 0.58, seed * 90 + i * 11 + 400)
+    }
+    m.smooth(0.5)
+}
+pub fn ginkgo(mut m: robots.malla.Mesh) {
+    m.mat = 1.0
+    limb(mut m, p(0.0, -0.3, 0.0), p(0.15, 6.6, 0.0), p(-0.15, 0.0, 0.1), 0.27, 0.06, 5, 6)
+    for i in 0..7 {
+        let t = i.to_f32() / 6.0
+        let g = i.to_f32() * 2.4
+        let r = (1.0 - t) * 1.25
+        let c = p(g.sin() * r, 2.3 + t * 4.7, g.cos() * r)
+        m.mat = 1.0
+        limb(mut m, p(0.0, c.y - 0.9, 0.0), c, p(0.0, -0.1, 0.0), 0.08, 0.03, 2, 4)
+        m.mat = 26.0
+        let w = 1.35 - t * 0.55
+        cloud(mut m, c, p(w, 0.95, w), 38, 0.5, i * 13 + 600)
+    }
+}
+// Pino de jardín: tronco torcido y copas en almohadones
+pub fn pine(mut m: robots.malla.Mesh) {
+    m.mat = 1.0
+    limb(mut m, p(0.0, -0.3, 0.0), p(0.9, 2.6, 0.2), p(-0.6, 0.1, 0.2), 0.28, 0.17, 4, 6)
+    limb(mut m, p(0.9, 2.6, 0.2), p(0.1, 4.6, -0.2), p(0.4, 0.0, 0.0), 0.17, 0.07, 3, 6)
+    let pads = [p(2.3, 2.6, 0.7), p(-0.9, 2.3, 0.9), p(1.6, 3.6, -1.0), p(-0.9, 3.7, -0.3), p(0.9, 4.2, 0.8), p(0.1, 5.0, -0.2)]
+    for i in 0..6 {
+        m.mat = 1.0
+        limb(mut m, p(0.6, pads[i].y - 0.5, 0.1), pads[i], p(0.0, 0.1, 0.0), 0.08, 0.03, 2, 4)
+        m.mat = 3.0
+        let w: f32 = 1.2 - i.to_f32() * 0.06
+        cloud(mut m, pads[i], p(w, 0.36, w), 40, 0.42, i * 17 + 700)
+    }
+}
+pub fn bamboo(mut m: robots.malla.Mesh) {
+    for i in 0..7 {
+        let g = i.to_f32() * 2.4
+        let r = 0.2 + h(i, 1) * 0.75
+        let tall = 5.6 + h(i, 2) * 2.4
+        let a = p(g.cos() * r, -0.2, g.sin() * r)
+        let b = p(a.x * 1.6 + (h(i, 3) - 0.5) * 0.9, tall, a.z * 1.6 + (h(i, 4) - 0.5) * 0.9)
+        m.mat = 38.0
+        m.part = h(i, 5)
+        limb(mut m, a, b, p(-a.x * 0.3, 0.0, -a.z * 0.3), 0.065, 0.025, 3, 5)
+        m.part = 0.0
+        m.mat = 27.0
+        for k in 0..15 {
+            let t = 0.36 + k.to_f32() / 15.0 * 0.66
+            let q = h(i * 20 + k, 6) * 6.28
+            let l = 0.42 + h(i * 20 + k, 7) * 0.28
+            let c = p(a.x + (b.x - a.x) * t + q.cos() * l * 0.8, t * tall + 0.1 - l * 0.25, a.z + (b.z - a.z) * t + q.sin() * l * 0.8)
+            // Ramitas que caen hacia afuera
+            m.card(c, p(-q.sin() * l * 0.8, 0.0, q.cos() * l * 0.8), p(q.cos() * l, -l * 0.45, q.sin() * l), robots.malla.unit(p(q.cos() * 0.6, 1.0, q.sin() * 0.6)))
+        }
+    }
+}
+// Arbusto podado en redondo
+pub fn topiary(mut m: robots.malla.Mesh) {
+    m.mat = 2.0
+    cloud(mut m, p(0.0, 0.42, 0.0), p(0.86, 0.6, 0.86), 84, 0.27, 800)
+    cloud(mut m, p(0.75, 0.25, 0.35), p(0.55, 0.42, 0.55), 40, 0.24, 820)
+}
+pub fn litter(mut m: robots.malla.Mesh) {
+    m.mat = 29.0
+    for i in 0..44 {
+        let g = h(i, 31) * 6.28
+        let r = h(i, 32).sqrt() * 1.9
+        let s = 0.07 + h(i, 33) * 0.06
+        let q = h(i, 34) * 6.28
+        m.card(p(g.cos() * r, 0.03 + h(i, 35) * 0.03, g.sin() * r), p(q.cos() * s, (h(i, 36) - 0.5) * 0.05, q.sin() * s), p(q.sin() * s, (h(i, 37) - 0.5) * 0.05, -q.cos() * s), p(0.0, 1.0, 0.0))
+    }
+}
+pub fn lilies(mut m: robots.malla.Mesh) {
+    for i in 0..9 {
+        let g = i.to_f32() * 2.4
+        let d = 0.26 * i.to_f32().sqrt() * 1.35
+        let r = 0.2 + h(i, 41) * 0.2
+        let c = p(g.cos() * d, h(i, 42) * 0.02, g.sin() * d)
+        m.mat = 39.0
+        m.part = h(i, 43)
+        // Hoja redonda con su tajo
+        for k in 0..11 {
+            let a = g + 0.25 + k.to_f32() * 0.53
+            m.tri(c, p(c.x + (a + 0.53).cos() * r, c.y + 0.015, c.z + (a + 0.53).sin() * r), p(c.x + a.cos() * r, c.y + 0.015, c.z + a.sin() * r))
+        }
+        m.part = 0.0
+    }
+    m.mat = 40.0
+    for f in 0..2 {
+        let c = if f == 0 { p(0.18, 0.06, -0.2) } else { p(-0.52, 0.05, 0.35) }
+        for ring in 0..2 {
+            for k in 0..7 {
+                let a = k.to_f32() * 0.8976 + ring.to_f32() * 0.45
+                let l = (0.2 - ring.to_f32() * 0.06) * (1.0 - f.to_f32() * 0.25)
+                let up = 0.07 + ring.to_f32() * 0.09
+                let e = p(c.x + a.cos() * l, c.y + up, c.z + a.sin() * l)
+                let u = p(c.x + (a + 0.35).cos() * l * 0.55, c.y + up * 0.4, c.z + (a + 0.35).sin() * l * 0.55)
+                let v = p(c.x + (a - 0.35).cos() * l * 0.55, c.y + up * 0.4, c.z + (a - 0.35).sin() * l * 0.55)
+                m.part = 1.0
+                m.quad(c, u, e, v)
+                m.quad(c, v, e, u)
+            }
+        }
+        m.part = 0.0
+        m.mat = 34.0
+        m.ball(p(c.x, c.y + 0.07, c.z), 0.045, 6)
+        m.mat = 40.0
+    }
+}

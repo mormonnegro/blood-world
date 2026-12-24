@@ -1,0 +1,70 @@
+// Plantilla: lo que este lugar dibuja a su manera.
+namespace robots.lugar
+
+fn p(x: f32, y: f32, z: f32) -> robots.malla.V { robots.malla.v(x, y, z) }
+fn h(a: u64, b: u64) -> f32 { robots.mundo.hash(a, b) }
+
+// Piezas propias: 40 a 55 objetos, 56 a 63 edificios (origen en el piso, frente hacia +z). Materiales propios desde el 30 (ver material())
+pub fn build(mut m: robots.malla.Mesh, kind: u32) {
+    if kind == 40 { totem(mut m) } else { hut(mut m) }
+}
+// Altura de la llama en las piezas propias que tienen fuego; 0 si no tienen
+pub fn flame(_kind: u64) -> f32 { 0.0 }
+fn totem(mut m: robots.malla.Mesh) {
+    m.mat = 0.0
+    m.block(0.0, 0.2, 0.0, 1.4, 0.5, 1.4, 0.06)
+    m.mat = 30.0
+    for i in 0..4 { m.block(0.0, 0.85 + i.to_f32() * 0.8, 0.0, 1.0 - i.to_f32() * 0.12, 0.78, 0.9 - i.to_f32() * 0.1, 0.1) }
+}
+fn hut(mut m: robots.malla.Mesh) {
+    m.mat = 0.0
+    m.block(0.0, 2.0, 0.0, 9.6, 4.4, 7.6, 0.1)
+    m.mat = 6.0
+    for i in 0..6 { m.block(0.0, 4.4 + i.to_f32() * 0.45, 0.0, 10.0 - i.to_f32() * 1.5, 0.44, 8.0 - i.to_f32() * 1.2, 0.05) }
+}
+
+// Cinco momentos del día, de h 0 a 1 (ver luz.blood). El 2 y el 3 van pegados: ahí se apaga el sol y se prende la luna.
+pub fn hour(i: u64) -> robots.luz.Hour {
+    if i == 0 { return robots.luz.Hour { h: 0.0, dir: p(-0.66, 0.8, 0.42), sun: 0xffe3b4, power: 4.2, sky: 0xa9c6de, low: 0x6f6a40, fill: 1.85, fog: 0xa9bcbd, fogsun: 0xf3d9a4, dense: 0.0115, top: -2.5, thick: 0.38, env: 0.35, exp: 1.12, lamp: 0.0, shaft: 0.024, fly: 0.0 } }
+    if i == 1 { return robots.luz.Hour { h: 0.5, dir: p(-0.88, 0.52, 0.42), sun: 0xff9a4d, power: 4.6, sky: 0x8c8fb0, low: 0x6b4b38, fill: 1.45, fog: 0x8d7f8c, fogsun: 0xffab66, dense: 0.013, top: -2.0, thick: 0.5, env: 0.22, exp: 1.15, lamp: 0.35, shaft: 0.016, fly: 0.2 } }
+    if i == 2 { return robots.luz.Hour { h: 0.72, dir: p(-0.96, 0.2, 0.3), sun: 0xff7a3a, power: 0.0, sky: 0x4b5a8c, low: 0x2b2a3a, fill: 0.6, fog: 0x3a4260, fogsun: 0x6a5568, dense: 0.017, top: 0.0, thick: 0.8, env: 0.1, exp: 1.05, lamp: 0.85, shaft: 0.0, fly: 0.8 } }
+    if i == 3 { return robots.luz.Hour { h: 0.73, dir: p(0.45, 0.85, 0.4), sun: 0x8fb2ff, power: 0.0, sky: 0x4b5a8c, low: 0x2b2a3a, fill: 0.6, fog: 0x3a4260, fogsun: 0x6a5568, dense: 0.017, top: 0.0, thick: 0.8, env: 0.1, exp: 1.05, lamp: 0.85, shaft: 0.0, fly: 0.8 } }
+    robots.luz.Hour { h: 1.0, dir: p(0.45, 0.85, 0.4), sun: 0x86aaff, power: 1.15, sky: 0x4a66a0, low: 0x1b2430, fill: 0.85, fog: 0x0e1a2c, fogsun: 0x1f3350, dense: 0.02, top: 0.5, thick: 0.75, env: 0.05, exp: 1.1, lamp: 1.0, shaft: 0.0, fly: 1.0 }
+}
+
+// Va arriba de todos los programas: color de la piedra (material 0) y de la roca (4), cuánto musgo, y tamaño de las partículas
+pub const PALETTE: str = "
+#define STONE 0xc9bca0
+#define STONE_STAIN 0x6b5a41
+#define ROCK 0xa59a86
+#define MOSS 1.
+#define MOSS_COL 0x4c5a24
+#define MOTE_SIZE 1.
+"
+// El piso. p: metros en el mapa; n1 a n4: ruido cada vez más fino (r manchas, g grano, b grietas); vP y vI (x trail, y slope, z humedad) también están.
+// Llega col gris y se devuelven color, relieve fino en metros (h), aspereza, metal y brillo propio
+pub const GROUND: str = "void suelo(vec2 p, vec3 n1, vec3 n2, vec3 n3, vec3 n4, inout vec3 n, inout vec3 col, inout float h, inout float rough, inout float metal, inout vec3 glow) {
+  float steep = smoothstep(.86, .66, n.y);
+  vec3 grass = mix(hex(0x3c4a1f), hex(0x77743a), smoothstep(.3, .72, n1.r * .7 + n2.r * .3)) * (.6 + .75 * n3.g), dirt = mix(hex(0x7b6243), hex(0xad9168), n2.r * .6 + n1.g * .4) * (.72 + .5 * n3.g);
+  vec3 rk = tri(vP, n, .16), rk2 = tri(vP, n, .6), rock = mix(hex(0x5d574c), hex(0xb0a48c), rk.r) * (.55 + .7 * rk2.g);
+  col = mix(mix(grass, dirt, smoothstep(.25, .75, vI.x + (n2.g - .5) * .7)), rock, steep); col *= 1. - .45 * smoothstep(.3, 1., vI.z);
+  h = mix(n3.g * .028 + n2.r * .06, rk2.g * .12 + rk2.b * .06, steep);
+}"
+// Materiales propios (m de 30 a 59). a y b: ruido grueso y fino pegado al objeto; uv: metros sobre la cara; soot: chorreado de mugre; vO posición en la pieza, vT tono de la copia (0 a 1), vR lo que se puso en m.part
+// capa(): se aplica a TODOS los objetos sólidos al final. Sirve para nieve, arena, ceniza o musgo arriba de las cosas
+pub const SOLID: str = "void material(int m, vec3 a, vec3 b, vec2 uv, float soot, vec3 n, inout vec3 col, inout float h, inout float rough, inout float metal, inout vec3 glow) {
+  if (m == 30) { col = mix(hex(0x3f7f78), hex(0x7d5a2a), smoothstep(.4, .7, a.r)) * (.6 + .6 * b.g); rough = .6; metal = .3; h = b.g * .01; }
+}
+void capa(int m, vec3 a, vec3 b, vec3 n, inout vec3 col, inout float h, inout float rough, inout float metal) {}"
+// Tinte de hojas. m: 2 roble, 3 ciprés, 9 helecho, 10 flor; y 26, 27, 28, 29 son esas mismas cuatro formas para usar con otro color
+pub const LEAF: str = "void hojas(int m, vec3 n, inout vec3 col) {}"
+// Tinte del pasto: tono 0 a 1 de la mata, alto 0 en la raíz a 1 en la punta
+pub const GRASS: str = "void pasto(float tono, float alto, vec2 p, inout vec3 col) {}"
+// El agua ya viene resuelta en col (con luz) y alpha; acá se puede cambiar por lava, hielo, ciénaga. d profundidad en metros, luz la que recibe, fr reflejo, foam espuma
+pub const WATER: str = "void agua(vec2 p, float d, vec3 n, float sol, vec3 luz, float fr, float foam, inout vec3 col, inout float alpha) {}"
+// Partículas del aire (350 alrededor del mecánico). vuelo(): cuánto se corren con el tiempo, q es el azar de cada una; caen con y negativo (nieve: vec3(sin(uTime + q.x * 9.), -uTime * 1.2, 0.))
+pub const MOTE_MOVE: str = "vec3 vuelo(vec3 q) { return vec3(0.); }"
+// a: 1 en el centro del punto, 0 en el borde. Lo que se escribe en col se suma a la imagen
+pub const MOTE_LOOK: str = "void mota(float a, float brillo, inout vec3 col) {}"
+// Horizonte en primera persona. a: rumbo, y: altura (0 el horizonte, .3 alto). Ayudas: town() dibuja una ciudad y sierra() montañas
+pub const FAR: str = "void lejos(inout vec3 c, vec3 haze, float a, float y, vec3 d) { sierra(c, haze, hex(0x6a6f60), a, y, 3., .34, .8, .7); sierra(c, haze, hex(0x55603a), a, y, 8., .16, .1, .4); }"

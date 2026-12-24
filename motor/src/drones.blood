@@ -1,0 +1,259 @@
+namespace robots.drones
+
+// Piezas: 0 cuerpo, 1 cámara o cañón, 2 en adelante hélices.
+fn quad(i: u64, front: f32, fz: f32, back: f32, bz: f32, y: f32) -> robots.malla.V {
+    let x: f32 = if i % 2 == 0 { 1.0 } else { -1.0 }
+    if i < 2 { robots.malla.v(front * x, y, fz) } else { robots.malla.v(back * x, y, bz) }
+}
+pub fn rotors(model: u32) -> u64 { if model == 5 { 3 } else { 4 } }
+pub fn hub(model: u32, i: u64) -> robots.malla.V {
+    if model == 3 {
+        quad(i, 0.25, 0.22, 0.25, -0.22, 0.045)
+    } else if model == 4 {
+        quad(i, 0.4, 0.3, 0.46, -0.36, 0.12)
+    } else if i < 2 {
+        quad(i, 0.62, 0.04, 0.62, 0.04, 0.0)
+    } else {
+        robots.malla.v(0.0, 0.05, -0.92)
+    }
+}
+pub fn radius(model: u32, i: u64) -> f32 {
+    if model == 3 { 0.15 } else if model == 4 { 0.25 } else if i < 2 { 0.36 } else { 0.17 }
+}
+pub fn eye(model: u32) -> robots.malla.V {
+    if model == 3 { robots.malla.v(0.0, -0.055, 0.12) } else if model == 4 { robots.malla.v(0.0, -0.09, 0.3) } else { robots.malla.v(0.0, -0.12, 0.52) }
+}
+fn height(model: u32) -> f32 { if model == 3 { 1.15 } else if model == 4 { 1.35 } else { 1.6 } }
+
+pub fn build(mut m: robots.malla.Mesh, model: u32) {
+    if model == 3 { colibri(mut m) } else if model == 4 { avispa(mut m) } else { condor(mut m) }
+    for i in 0..rotors(model) {
+        m.part = 2.0 + i.to_f32()
+        let r = radius(model, i)
+        let blades: u64 = if model == 5 { 5 } else if model == 4 { 3 } else { 2 }
+        m.rotor(r, blades, r * 0.24)
+    }
+    m.xf = robots.malla.ident()
+}
+
+fn colibri(mut m: robots.malla.Mesh) {
+    m.mat = robots.malla.PAINT
+    m.loft([
+        robots.malla.st(-0.2, 0.0, 0.01, 0.035, 0.022, 0.01),
+        robots.malla.st(-0.12, 0.0, 0.012, 0.075, 0.042, 0.02),
+        robots.malla.st(0.06, 0.0, 0.01, 0.085, 0.05, 0.025),
+        robots.malla.st(0.17, 0.0, 0.0, 0.05, 0.03, 0.014),
+    ])
+    m.mat = robots.malla.TEAM
+    m.loft([
+        robots.malla.st(-0.13, 0.0, 0.055, 0.035, 0.008, 0.003),
+        robots.malla.st(0.05, 0.0, 0.06, 0.045, 0.008, 0.003),
+        robots.malla.st(0.13, 0.0, 0.042, 0.03, 0.007, 0.003),
+    ])
+    m.mat = robots.malla.GLOW
+    m.block(0.0, 0.012, -0.2, 0.05, 0.014, 0.012, 0.003)
+    for i in 0..4 {
+        let h = hub(3, i)
+        m.mat = robots.malla.DARK
+        m.tube(robots.malla.v(h.x * 0.2, 0.005, h.z * 0.3), robots.malla.v(h.x, h.y - 0.03, h.z), 0.017, 0.012, 8)
+        m.cyl(1, robots.malla.v(h.x, h.y - 0.018, h.z), 0.026, 0.022, 0.05, 12)
+        // Aro protector con el color del equipo
+        m.mat = if i < 2 { robots.malla.TEAM } else { robots.malla.PAINT }
+        m.ring(robots.malla.v(h.x, h.y + 0.012, h.z), 0.162, 0.18, 0.034, 28)
+    }
+    m.mat = robots.malla.DARK
+    for x in [-1.0f32, 1.0f32] {
+        m.tube(robots.malla.v(0.05 * x, -0.02, 0.03), robots.malla.v(0.085 * x, -0.13, 0.05), 0.006, 0.006, 6)
+        m.tube(robots.malla.v(0.05 * x, -0.02, -0.08), robots.malla.v(0.085 * x, -0.13, -0.1), 0.006, 0.006, 6)
+        m.tube(robots.malla.v(0.085 * x, -0.13, 0.1), robots.malla.v(0.085 * x, -0.13, -0.15), 0.007, 0.007, 6)
+    }
+    m.part = 1.0
+    m.mat = robots.malla.DARK
+    m.ball(robots.malla.v(0.0, 0.0, 0.0), 0.046, 12)
+    m.mat = robots.malla.GLASS
+    m.cyl(2, robots.malla.v(0.0, 0.0, 0.038), 0.03, 0.028, 0.03, 14)
+    m.mat = robots.malla.GLOW
+    m.cyl(2, robots.malla.v(0.0, 0.0, 0.053), 0.012, 0.011, 0.008, 10)
+}
+
+fn avispa(mut m: robots.malla.Mesh) {
+    // Fuselaje en cuña
+    m.mat = robots.malla.PAINT
+    m.loft([
+        robots.malla.st(-0.62, 0.0, 0.06, 0.03, 0.025, 0.01),
+        robots.malla.st(-0.34, 0.0, 0.04, 0.075, 0.06, 0.028),
+        robots.malla.st(-0.08, 0.0, 0.03, 0.13, 0.1, 0.045),
+        robots.malla.st(0.18, 0.0, 0.01, 0.12, 0.085, 0.04),
+        robots.malla.st(0.46, 0.0, -0.025, 0.035, 0.025, 0.011),
+    ])
+    m.mat = robots.malla.GLASS
+    m.loft([
+        robots.malla.st(0.1, 0.0, 0.085, 0.06, 0.026, 0.014),
+        robots.malla.st(0.22, 0.0, 0.062, 0.066, 0.03, 0.015),
+        robots.malla.st(0.38, 0.0, 0.008, 0.034, 0.016, 0.008),
+    ])
+    m.mat = robots.malla.TEAM
+    m.loft([
+        robots.malla.st(-0.36, 0.0, 0.1, 0.022, 0.012, 0.004),
+        robots.malla.st(-0.08, 0.0, 0.132, 0.05, 0.012, 0.004),
+        robots.malla.st(0.08, 0.0, 0.118, 0.05, 0.012, 0.004),
+    ])
+    for x in [-1.0f32, 1.0f32] {
+        // Alas cortas en flecha
+        m.mat = robots.malla.PAINT
+        m.xf = robots.malla.side(x, 0.0, 0.0, 0.0)
+        m.loft([
+            robots.malla.st(0.08, 0.05 * x, 0.0, 0.13, 0.02, 0.008),
+            robots.malla.st(0.34, 0.14 * x, -0.03, 0.07, 0.012, 0.005),
+        ])
+        m.mat = robots.malla.TEAM
+        m.loft([
+            robots.malla.st(0.34, 0.14 * x, -0.03, 0.074, 0.014, 0.005),
+            robots.malla.st(0.375, 0.15 * x, -0.033, 0.06, 0.01, 0.004),
+        ])
+        m.xf = robots.malla.ident()
+        // Misiles
+        for k in [0.17f32, 0.27f32] {
+            m.mat = robots.malla.DARK
+            m.block(k * x, -0.045, -0.06, 0.02, 0.04, 0.12, 0.005)
+            m.mat = robots.malla.STEEL
+            m.cyl(2, robots.malla.v(k * x, -0.085, -0.03), 0.028, 0.028, 0.28, 12)
+            m.mat = robots.malla.AMBER
+            m.cyl(2, robots.malla.v(k * x, -0.085, 0.14), 0.027, 0.008, 0.07, 12)
+        }
+        // Cola en V
+        m.mat = robots.malla.TEAM
+        m.xf = robots.malla.compose(robots.malla.at(0.015 * x, 0.075, -0.55), robots.malla.compose(robots.malla.rot_z(0.75 * x), robots.malla.side(x, 0.0, 0.0, 0.0)))
+        m.loft([
+            robots.malla.st(0.0, 0.0, 0.0, 0.06, 0.009, 0.004),
+            robots.malla.st(0.17, 0.05 * x, 0.0, 0.034, 0.006, 0.002),
+        ])
+        m.xf = robots.malla.ident()
+        m.mat = robots.malla.GLOW
+        m.block(0.1 * x, 0.03, -0.24, 0.012, 0.016, 0.12, 0.003)
+    }
+    for i in 0..4 {
+        let h = hub(4, i)
+        m.mat = robots.malla.DARK
+        let root = if i < 2 { 0.12f32 } else { -0.18f32 }
+        m.tube(robots.malla.v(h.x * 0.15, 0.05, root), robots.malla.v(h.x, h.y - 0.05, h.z), 0.028, 0.019, 8)
+        m.cyl(1, robots.malla.v(h.x, h.y - 0.03, h.z), 0.042, 0.034, 0.09, 14)
+        m.mat = robots.malla.PAINT
+        m.cyl(1, robots.malla.v(h.x, h.y - 0.075, h.z), 0.02, 0.042, 0.04, 14)
+    }
+    m.part = 1.0
+    m.mat = robots.malla.DARK
+    m.ball(robots.malla.v(0.0, 0.0, 0.0), 0.052, 12)
+    m.mat = robots.malla.STEEL
+    for x in [-0.018f32, 0.018f32] { m.tube(robots.malla.v(x, -0.01, 0.02), robots.malla.v(x, -0.01, 0.23), 0.011, 0.009, 8) }
+    m.mat = robots.malla.GLOW
+    m.ball(robots.malla.v(0.0, 0.03, 0.036), 0.014, 8)
+}
+
+fn condor(mut m: robots.malla.Mesh) {
+    m.mat = robots.malla.PAINT
+    m.loft([
+        robots.malla.st(-0.62, 0.0, 0.05, 0.07, 0.05, 0.022),
+        robots.malla.st(-0.36, 0.0, 0.03, 0.15, 0.11, 0.05),
+        robots.malla.st(0.1, 0.0, 0.02, 0.19, 0.14, 0.06),
+        robots.malla.st(0.44, 0.0, 0.0, 0.15, 0.11, 0.05),
+        robots.malla.st(0.68, 0.0, -0.03, 0.06, 0.045, 0.02),
+    ])
+    m.mat = robots.malla.GLASS
+    m.loft([
+        robots.malla.st(0.3, 0.0, 0.1, 0.09, 0.035, 0.018),
+        robots.malla.st(0.46, 0.0, 0.07, 0.1, 0.04, 0.02),
+        robots.malla.st(0.62, 0.0, 0.005, 0.055, 0.024, 0.012),
+    ])
+    m.mat = robots.malla.TEAM
+    m.block(0.0, 0.158, -0.06, 0.14, 0.02, 0.4, 0.006)
+    // Compuerta de bombas
+    m.mat = robots.malla.DARK
+    m.block(0.0, -0.125, 0.0, 0.24, 0.04, 0.5, 0.012)
+    m.mat = robots.malla.AMBER
+    for z in [-0.16f32, 0.0f32, 0.16f32] { m.cyl(1, robots.malla.v(0.0, -0.17, z), 0.03, 0.062, 0.1, 12) }
+
+    for x in [-1.0f32, 1.0f32] {
+        let h = robots.malla.v(0.62 * x, 0.0, 0.04)
+        m.mat = robots.malla.PAINT
+        m.ring(h, 0.38, 0.47, 0.17, 32)
+        m.mat = robots.malla.TEAM
+        m.ring(robots.malla.v(h.x, 0.075, h.z), 0.372, 0.436, 0.045, 32)
+        // Estatores
+        m.mat = robots.malla.DARK
+        for a in 0..3 {
+            let g = a.to_f32() / 3.0 * std.f32.PI + 0.3
+            m.tube(
+                robots.malla.v(h.x + g.cos() * 0.39, -0.05, h.z + g.sin() * 0.39),
+                robots.malla.v(h.x - g.cos() * 0.39, -0.05, h.z - g.sin() * 0.39),
+                0.013,
+                0.013,
+                6,
+            )
+        }
+        m.cyl(1, robots.malla.v(h.x, -0.035, h.z), 0.05, 0.06, 0.08, 14)
+        // Ala exterior en flecha
+        m.mat = robots.malla.PAINT
+        m.xf = robots.malla.side(x, 0.0, 0.0, 0.0)
+        m.loft([
+            robots.malla.st(1.05, 0.0, 0.01, 0.24, 0.045, 0.018),
+            robots.malla.st(1.3, 0.11 * x, 0.03, 0.17, 0.028, 0.011),
+            robots.malla.st(1.58, 0.27 * x, 0.06, 0.09, 0.014, 0.006),
+        ])
+        m.mat = robots.malla.TEAM
+        m.loft([
+            robots.malla.st(1.34, 0.13 * x, 0.034, 0.165, 0.031, 0.011),
+            robots.malla.st(1.42, 0.175 * x, 0.043, 0.143, 0.027, 0.01),
+        ])
+        m.xf = robots.malla.ident()
+        m.mat = robots.malla.DARK
+        m.xf = robots.malla.compose(robots.malla.at(1.58 * x, 0.12, -0.3), robots.malla.rot_z(-0.2 * x))
+        m.block(0.0, 0.0, 0.0, 0.018, 0.16, 0.17, 0.005)
+        m.xf = robots.malla.ident()
+        m.mat = robots.malla.GLOW
+        m.ball(robots.malla.v(1.585 * x, 0.06, -0.19), 0.018, 8)
+        // Largueros de cola
+        m.mat = robots.malla.DARK
+        m.tube(robots.malla.v(0.13 * x, 0.04, -0.42), robots.malla.v(0.2 * x, 0.05, -0.92), 0.028, 0.02, 8)
+        m.mat = robots.malla.TEAM
+        m.xf = robots.malla.compose(robots.malla.at(0.2 * x, 0.14, -0.98), robots.malla.rot_z(-0.3 * x))
+        m.block(0.0, 0.0, 0.0, 0.016, 0.24, 0.16, 0.005)
+        m.xf = robots.malla.ident()
+        // Tren de aterrizaje
+        m.mat = robots.malla.DARK
+        m.tube(robots.malla.v(0.16 * x, -0.08, 0.2), robots.malla.v(0.26 * x, -0.3, 0.24), 0.014, 0.012, 6)
+        m.tube(robots.malla.v(0.16 * x, -0.08, -0.24), robots.malla.v(0.26 * x, -0.3, -0.28), 0.014, 0.012, 6)
+        m.tube(robots.malla.v(0.26 * x, -0.3, 0.32), robots.malla.v(0.26 * x, -0.3, -0.36), 0.016, 0.016, 6)
+    }
+    m.mat = robots.malla.PAINT
+    m.ring(robots.malla.v(0.0, 0.05, -0.92), 0.18, 0.215, 0.09, 24)
+
+    m.part = 1.0
+    m.mat = robots.malla.DARK
+    m.ball(robots.malla.v(0.0, 0.0, 0.0), 0.07, 12)
+    m.mat = robots.malla.GLASS
+    m.cyl(2, robots.malla.v(0.0, 0.0, 0.055), 0.042, 0.04, 0.04, 14)
+    m.mat = robots.malla.GLOW
+    m.cyl(2, robots.malla.v(0.0, 0.0, 0.076), 0.016, 0.015, 0.008, 10)
+}
+
+pub fn pose(mut out: Vec<robots.malla.Xf>, model: u32, t: f32, amt: f32) {
+    let calm: f32 = if model == 3 { 1.0 } else if model == 4 { 0.7 } else { 0.4 }
+    let y = height(model) + (t * 1.9).sin() * 0.035 * calm + (t * 3.1).sin() * 0.012 * calm
+    let tilt = amt * (0.12 + 0.16 * calm) + (t * 1.3).sin() * 0.03 * calm
+    let bank = (t * 0.9).sin() * 0.07 * calm
+    let body = robots.malla.compose(
+        robots.malla.at((t * 0.8).sin() * 0.03 * calm, y, 0.0),
+        robots.malla.compose(robots.malla.rot_x(tilt), robots.malla.rot_z(bank)),
+    )
+    out.push(body)
+    let e = eye(model)
+    let look = robots.malla.compose(robots.malla.rot_y((t * 0.6).sin() * 0.7), robots.malla.rot_x(0.3 - tilt + (t * 0.43).sin() * 0.15))
+    out.push(robots.malla.compose(body, robots.malla.moved(look, e.x, e.y, e.z)))
+    for i in 0..rotors(model) {
+        let h = hub(model, i)
+        let dir: f32 = if i == 0 || i == 3 { 1.0 } else { -1.0 }
+        let speed: f32 = if model == 5 { 17.0 } else { 27.0 }
+        out.push(robots.malla.compose(body, robots.malla.moved(robots.malla.rot_y(std.f32.rem_euclid(t * speed * dir, std.f32.TAU)), h.x, h.y, h.z)))
+    }
+}

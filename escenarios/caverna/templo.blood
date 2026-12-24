@@ -1,0 +1,208 @@
+// La fachada tallada en la pared y sus guardianes.
+namespace robots.templo
+
+fn p(x: f32, y: f32, z: f32) -> robots.malla.V { robots.malla.v(x, y, z) }
+fn h(a: u64, b: u64) -> f32 { robots.mundo.hash(a, b) }
+fn st(t: f32, y: f32, w: f32, d: f32, c: f32) -> robots.malla.St { robots.malla.st(t, 0.0, y, w, d, c) }
+fn up(x: f32, y: f32, z: f32) -> robots.malla.Xf { robots.malla.Xf { x: p(1.0, 0.0, 0.0), y: p(0.0, 0.0, -1.0), z: p(0.0, 1.0, 0.0), o: p(x, y, z) } }
+
+// Frontón: triángulo macizo con cornisas inclinadas y el fondo hundido. half medio ancho, tall alto, d fondo
+fn gable(mut m: robots.malla.Mesh, x: f32, y: f32, z: f32, half: f32, tall: f32, d: f32) {
+    let b = z - d
+    m.tri(p(x - half, y, z - 0.35), p(x + half, y, z - 0.35), p(x, y + tall, z - 0.35))
+    let len = (half * half + tall * tall).sqrt()
+    let a = tall.atan2(half)
+    for s in [-1.0f32, 1.0f32] {
+        m.xf = robots.malla.compose(robots.malla.at(x + s * half * 0.5, y + tall * 0.5, (z + b) * 0.5), robots.malla.rot_z(-s * a))
+        m.block(0.0, 0.16, 0.0, len + 0.5, 0.42, d, 0.05)
+        m.block(0.0, 0.42, 0.1, len + 0.7, 0.18, d + 0.4, 0.04)
+    }
+    m.xf = robots.malla.ident()
+}
+fn pillar(mut m: robots.malla.Mesh, x: f32, y0: f32, y1: f32, z: f32, r: f32) {
+    if r < 0.5 {
+        m.cube(x, y0 + r * 0.3, z, r * 2.7, r * 0.6, r * 2.7)
+        m.cyl(1, p(x, (y0 + y1) * 0.5, z), r, r * 0.86, y1 - y0 - r, 12)
+        m.cyl(1, p(x, y1 - r * 0.95, z), r * 0.85, r * 1.45, r * 0.8, 12)
+        m.cube(x, y1 - r * 0.3, z, r * 2.9, r * 0.6, r * 2.9)
+        return
+    }
+    m.block(x, y0 + r * 0.3, z, r * 2.7, r * 0.6, r * 2.7, 0.05)
+    m.cyl(1, p(x, y0 + r * 0.8, z), r * 1.22, r * 1.05, r * 0.45, 18)
+    m.xf = robots.malla.at(x, 0.0, z)
+    m.fluted(y0 + r * 0.95, y1 - r * 1.35, r, r * 0.86, 0.0)
+    m.xf = robots.malla.ident()
+    m.cyl(1, p(x, y1 - r * 0.95, z), r * 0.85, r * 1.45, r * 0.8, 18)
+    m.block(x, y1 - r * 0.3, z, r * 2.9, r * 0.6, r * 2.9, 0.05)
+}
+fn dentils(mut m: robots.malla.Mesh, x0: f32, x1: f32, y: f32, z: f32, n: u64, s: f32) {
+    for i in 0..n { m.cube(x0 + (x1 - x0) * (i.to_f32() + 0.5) / n.to_f32(), y, z, (x1 - x0) / n.to_f32() * 0.55, s, s) }
+}
+// El origen está en el piso de la explanada; la fachada mira a +z
+pub fn facade(mut m: robots.malla.Mesh) {
+    m.mat = 33.0
+    // Zócalo y tres escalones hasta la puerta
+    for i in 0..3 { m.block(0.0, 0.12 + i.to_f32() * 0.2, 0.55 - i.to_f32() * 0.35, 28.0 - i.to_f32() * 0.5, 0.3, 2.2, 0.04) }
+    m.block(0.0, 0.3, -2.0, 28.0, 0.65, 4.0, 0.04)
+    // Pared del fondo, con el hueco de la puerta
+    for s in [-1.0f32, 1.0f32] { m.block(8.6 * s, 5.4, -2.8, 11.2, 10.0, 2.4, 0.05) }
+    m.block(0.0, 10.4, -2.8, 28.0, 1.6, 2.4, 0.05)
+    m.block(0.0, 16.0, -3.4, 28.0, 12.0, 2.4, 0.05)
+    // Marco de la puerta en tres retrocesos
+    for i in 0..3 {
+        let k = i.to_f32()
+        for s in [-1.0f32, 1.0f32] { m.block((3.25 - k * 0.28) * s, 4.95 - k * 0.12, -1.75 - k * 0.38, 0.5, 8.8 - k * 0.24, 0.6, 0.05) }
+        m.block(0.0, 9.2 - k * 0.28, -1.75 - k * 0.38, 7.0 - k * 0.5, 0.5, 0.6, 0.05)
+    }
+    // Hojas de bronce
+    m.mat = 37.0
+    for s in [-1.0f32, 1.0f32] {
+        m.block(1.27 * s, 4.7, -2.85, 2.46, 8.3, 0.4, 0.04)
+        for j in 0..4 {
+            m.block(1.27 * s, 1.75 + j.to_f32() * 2.0, -2.62, 2.0, 1.72, 0.12, 0.05)
+            m.block(1.27 * s, 1.75 + j.to_f32() * 2.0, -2.55, 1.45, 1.16, 0.12, 0.05)
+        }
+        m.xf = robots.malla.compose(robots.malla.at(0.62 * s, 4.0, -2.35), robots.malla.rot_x(1.5708))
+        m.ring(p(0.0, 0.0, 0.0), 0.3, 0.42, 0.12, 16)
+        m.xf = robots.malla.ident()
+    }
+    // Luz que se escapa por la rendija y por debajo
+    m.mat = 38.0
+    m.part = 1.0
+    m.cube(0.0, 4.75, -2.66, 0.13, 8.2, 0.16)
+    m.cube(0.0, 0.66, -2.5, 4.9, 0.09, 0.3)
+    m.part = 0.0
+    m.mat = 33.0
+    // Orden de abajo
+    for x in [-12.0f32, -8.0f32, -4.3f32, 4.3f32, 8.0f32, 12.0f32] { pillar(mut m, x, 0.6, 9.8, -0.5, 0.74) }
+    // Nichos entre las columnas, con una ventana que respira luz
+    for x in [-10.0f32, -6.15f32, 6.15f32, 10.0f32] {
+        m.mat = 33.0
+        m.block(x, 7.0, -1.5, 2.0, 0.3, 0.7, 0.04)
+        m.block(x, 2.2, -1.5, 2.0, 0.3, 0.7, 0.04)
+        for s in [-1.0f32, 1.0f32] { m.block(x + s * 0.85, 4.6, -1.55, 0.26, 4.6, 0.5, 0.04) }
+        gable(mut m, x, 7.15, -1.15, 1.0, 0.55, 0.6)
+        m.mat = 39.0
+        m.cube(x, 4.6, -1.62, 1.45, 4.5, 0.1)
+        m.mat = 36.0
+        m.cube(x, 4.6, -1.55, 0.5, 3.7, 0.1)
+        m.mat = 33.0
+    }
+    // Entablamento con una franja de signos
+    m.block(0.0, 10.1, -0.6, 27.0, 0.62, 2.5, 0.05)
+    m.mat = 36.0
+    m.block(0.0, 10.75, -0.65, 26.6, 0.7, 2.3, 0.02)
+    m.mat = 33.0
+    m.block(0.0, 11.28, -0.55, 27.2, 0.36, 2.7, 0.05)
+    dentils(mut m, -13.3, 13.3, 11.58, 0.72, 34, 0.28)
+    m.block(0.0, 11.9, -0.4, 28.0, 0.36, 3.2, 0.06)
+    gable(mut m, 0.0, 12.0, 0.95, 5.6, 2.1, 1.4)
+    // Orden de arriba: un templete redondo entre dos pabellones partidos
+    m.block(0.0, 12.6, -1.6, 27.0, 1.1, 1.8, 0.05)
+    m.cyl(1, p(0.0, 16.0, -1.5), 1.75, 1.75, 5.6, 28)
+    for i in 0..6 { let a = -1.35 + i.to_f32() * 0.54; pillar(mut m, a.sin() * 2.35, 13.6, 18.2, -1.5 + a.cos() * 2.35, 0.3) }
+    m.cyl(1, p(0.0, 13.35, -1.5), 2.95, 2.9, 0.6, 28)
+    m.cyl(1, p(0.0, 18.45, -1.5), 2.85, 2.95, 0.55, 28)
+    m.cyl(1, p(0.0, 18.85, -1.5), 3.1, 3.05, 0.25, 28)
+    m.cyl(1, p(0.0, 19.75, -1.5), 2.8, 0.55, 1.6, 28)
+    m.cyl(1, p(0.0, 20.65, -1.5), 0.75, 0.5, 0.3, 16)
+    m.mat = 39.0
+    m.cube(0.0, 15.7, 0.22, 1.0, 3.4, 0.1)
+    m.mat = 38.0
+    m.part = 0.0
+    m.cube(0.0, 15.7, 0.28, 0.16, 2.8, 0.1)
+    m.mat = 33.0
+    for s in [-1.0f32, 1.0f32] {
+        for x in [5.2f32, 8.1f32, 11.0f32] { pillar(mut m, x * s, 13.1, 18.0, -0.9, 0.42) }
+        m.block(8.1 * s, 18.25, -1.3, 7.2, 0.5, 1.9, 0.05)
+        m.block(8.1 * s, 18.65, -1.2, 7.6, 0.3, 2.2, 0.05)
+        dentils(mut m, 8.1 * s - 3.6, 8.1 * s + 3.6, 18.42, 0.02, 13, 0.2)
+        gable(mut m, 8.1 * s, 18.75, -0.2, 3.7, 1.7, 1.8)
+        for x in [6.65f32, 9.55f32] {
+            m.mat = 39.0
+            m.cube(x * s, 15.4, -2.15, 1.2, 3.4, 0.1)
+            m.mat = 36.0
+            m.cube(x * s, 15.4, -2.08, 0.42, 2.7, 0.1)
+            m.mat = 33.0
+        }
+        // Torres de los costados
+        for i in 0..5 { let k = i.to_f32(); m.block(13.6 * s, 14.0 + k * 1.75, -1.5, 1.7 - k * 0.22, 1.73, 1.7 - k * 0.22, 0.06) }
+    }
+    // Remate de cristal
+    m.mat = 30.0
+    m.part = 0.9
+    m.xf = robots.malla.at(0.0, 20.7, -1.5)
+    for k in 0..6 {
+        let a = k.to_f32() / 6.0 * std.f32.TAU
+        let b = (k + 1).to_f32() / 6.0 * std.f32.TAU
+        let q = p(a.sin() * 0.55, 1.0, a.cos() * 0.55)
+        let r = p(b.sin() * 0.55, 1.0, b.cos() * 0.55)
+        m.tri(p(0.0, 0.0, 0.0), r, q)
+        m.tri(q, r, p(0.0, 2.6, 0.0))
+    }
+    m.xf = robots.malla.ident()
+    m.part = 0.0
+}
+// Centinela encapuchado apoyado en su espada. Mide 5,4 m a escala 1
+pub fn guardian(mut m: robots.malla.Mesh) {
+    m.mat = 33.0
+    m.block(0.0, 0.2, 0.0, 2.3, 0.5, 2.1, 0.05)
+    m.block(0.0, 0.56, 0.0, 2.0, 0.3, 1.8, 0.05)
+    m.mat = 36.0
+    m.block(0.0, 0.38, 0.0, 2.2, 0.16, 2.0, 0.01)
+    m.mat = 33.0
+    m.fine = true
+    m.xf = up(0.0, 0.7, 0.0)
+    m.loft([st(0.0, 0.0, 0.9, 0.72, 0.5), st(0.35, 0.0, 0.82, 0.64, 0.5), st(1.3, 0.02, 0.66, 0.5, 0.44), st(2.05, 0.02, 0.62, 0.44, 0.4), st(2.6, 0.03, 0.82, 0.46, 0.42), st(2.95, 0.04, 0.9, 0.46, 0.42), st(3.2, 0.04, 0.7, 0.42, 0.38), st(3.4, 0.03, 0.36, 0.3, 0.28)])
+    m.fine = false
+    // Pliegues de la túnica
+    m.xf = robots.malla.ident()
+    for i in 0..9 {
+        let a = -1.25 + i.to_f32() * 0.3125
+        m.tube(p(a.sin() * 0.9, 0.7, a.cos() * 0.74), p(a.sin() * 0.6, 2.65, a.cos() * 0.45), 0.13, 0.05, 6)
+    }
+    // Hombreras, brazos y manos sobre el pomo
+    for s in [-1.0f32, 1.0f32] {
+        m.xf = robots.malla.compose(robots.malla.at(0.88 * s, 3.72, 0.0), robots.malla.rot_z(-0.45 * s))
+        m.block(0.0, 0.0, 0.0, 0.72, 0.2, 0.86, 0.07)
+        m.block(0.06 * s, -0.2, 0.0, 0.66, 0.2, 0.8, 0.07)
+        m.xf = robots.malla.ident()
+        m.tube(p(0.92 * s, 3.55, 0.05), p(0.86 * s, 2.72, 0.42), 0.25, 0.21, 10)
+        m.tube(p(0.86 * s, 2.75, 0.42), p(0.12 * s, 2.86, 0.86), 0.21, 0.14, 10)
+        m.ball(p(0.86 * s, 2.72, 0.42), 0.22, 10)
+        m.block(0.1 * s, 2.88, 0.9, 0.26, 0.26, 0.26, 0.07)
+    }
+    // Capucha con la cara en sombra y dos ojos encendidos
+    m.fine = true
+    m.xf = up(0.0, 3.95, 0.0)
+    m.loft([st(0.0, 0.04, 0.42, 0.4, 0.34), st(0.3, 0.0, 0.46, 0.46, 0.4), st(0.72, -0.02, 0.42, 0.46, 0.4), st(1.02, 0.04, 0.28, 0.34, 0.27), st(1.22, 0.16, 0.08, 0.12, 0.07)])
+    m.fine = false
+    m.xf = robots.malla.ident()
+    m.mat = 39.0
+    m.xf = up(0.0, 4.06, 0.43)
+    m.loft([st(0.0, 0.0, 0.16, 0.06, 0.04), st(0.35, 0.0, 0.29, 0.07, 0.05), st(0.66, 0.0, 0.2, 0.06, 0.04)])
+    m.xf = robots.malla.ident()
+    m.mat = 38.0
+    m.part = 0.0
+    for s in [-1.0f32, 1.0f32] { m.block(0.12 * s, 4.45, 0.5, 0.12, 0.05, 0.05, 0.01) }
+    // Cuernos: lo que hace reconocible la silueta
+    m.mat = 33.0
+    for s in [-1.0f32, 1.0f32] {
+        m.tube(p(0.36 * s, 4.7, 0.0), p(0.72 * s, 5.0, 0.02), 0.13, 0.11, 8)
+        m.tube(p(0.7 * s, 4.97, 0.02), p(0.86 * s, 5.4, 0.08), 0.11, 0.07, 8)
+        m.tube(p(0.86 * s, 5.37, 0.08), p(0.74 * s, 5.8, 0.16), 0.07, 0.015, 8)
+    }
+    // Espada
+    m.mat = 37.0
+    m.xf = up(0.0, 0.72, 0.98)
+    m.loft([st(0.0, 0.0, 0.02, 0.02, 0.01), st(0.25, 0.0, 0.17, 0.05, 0.045), st(1.85, 0.0, 0.2, 0.06, 0.055)])
+    m.xf = robots.malla.ident()
+    m.block(0.0, 2.62, 0.98, 1.05, 0.15, 0.2, 0.04)
+    m.cyl(1, p(0.0, 2.86, 0.98), 0.06, 0.06, 0.5, 8)
+    m.ball(p(0.0, 3.18, 0.98), 0.13, 8)
+    // Capa por detrás
+    m.mat = 33.0
+    m.xf = up(0.0, 0.7, -0.35)
+    m.loft([st(0.0, 0.3, 0.95, 0.12, 0.1), st(1.6, 0.18, 0.74, 0.1, 0.08), st(3.1, 0.04, 0.78, 0.1, 0.08)])
+    m.xf = robots.malla.ident()
+}

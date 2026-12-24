@@ -1,0 +1,60 @@
+// Servidor de la página: la manda armada, entrega los archivos de web/ y simula la misma noche que el navegador.
+namespace servidor
+
+const PORT: u16 = 8124
+
+fn number(q: [u8], key: str, other: u64) -> u64 {
+    let n = key.len()
+    let i: u64 = 0
+    while i + n < q.len() {
+        let same = (i == 0 || q[i - 1] == 38u8) && q[i + n] == 61u8
+        for k in 0..n { if q[i + k] != key.byte(k) { same = false } }
+        if same {
+            let v: u64 = 0
+            let j = i + n + 1
+            while j < q.len() && q[j] >= 48u8 && q[j] <= 57u8 && v < 100000000 {
+                v = v * 10 + (q[j] - 48u8).to_u64()
+                j = j + 1
+            }
+            return v
+        }
+        i = i + 1
+    }
+    other
+}
+layer Site: http.App needs { std.sys.Fs, std.sys.Clock } {
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+        b.add(.Get, "/", 0)?
+        b.add(.Get, "/api/noche", 1)?
+        b.add(.Get, "/*file", 2)?
+    }
+    fn handle(mut req: http.Request) -> http.Response {
+        if http.unmatched_response(req) is .Some(answer) { return answer }
+        match req.route_id {
+            0 => http.Response.text(200, robots.pagina.whole()).with_content_type("text/html; charset=utf-8")
+            1 => {
+                // Diez minutos de noche como mucho, para que nadie lo use de estufa
+                let steps = std.num.min(number(req.query(), "pasos", 600), 36000u64)
+                let seed = number(req.query(), "semilla", 1)
+                let from = std.sys.Clock.now()
+                let print = robots.noche.huella((seed % 1000000).to_u32(), steps.to_u32())
+                let us = (std.sys.Clock.now() - from) / 1000
+                http.Response.text(200, "$print $us")
+            }
+            _ => http.serve_file(std.path.OsPath.from_str("web"), req.param(0) ?? "", req)
+        }
+    }
+}
+pub fn main() fails { std.sys.IoError, http.RouteConflict } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        if args.len() > 0 && args[0] == "pagina" {
+            std.sys.Stdio.write_out(robots.pagina.whole())?
+            return
+        }
+        provide { Site } {
+            std.sys.Stdio.eprintln("Página en http://localhost:$PORT")
+            http.serve(PORT)?
+        }
+    }
+}

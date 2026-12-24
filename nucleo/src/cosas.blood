@@ -1,0 +1,40 @@
+// Poner objetos en el mapa y chocar con ellos. Igual para todos los escenarios.
+namespace robots.mundo
+
+// Cada objeto ocupa 9 floats: tipo, x, y, z, giro, escala, inclinación, tinte, radio de choque.
+pub fn put(mut o: Vec<f32>, kind: f32, x: f32, z: f32, sink: f32, yaw: f32, scale: f32, tilt: f32, r: f32) { put_at(mut o, kind, x, relief(x, z) - sink, z, yaw, scale, tilt, r) }
+// Lo mismo a una altura dada: puentes, cosas arriba de otras
+pub fn put_at(mut o: Vec<f32>, kind: f32, x: f32, y: f32, z: f32, yaw: f32, scale: f32, tilt: f32, r: f32) {
+    for q in [kind, x, y, z, yaw, scale, tilt, hash(lattice(x * 7.0), lattice(z * 7.0)), r] { o.push(q) }
+}
+// Los objetos largos chocan con varios círculos en fila: cuántos, cada cuánto, y si la fila va a lo ancho (x del objeto) o a lo largo (z)
+@derive(Copy)
+pub struct Row { n: u64, gap: f32, across: bool }
+fn row(kind: u64) -> Row {
+    if kind >= 40 { span(kind) }
+    else if kind == 9 { Row { n: 3, gap: 1.35, across: false } }
+    else if kind == 10 { Row { n: 7, gap: 1.45, across: false } }
+    else if kind == 16 || kind == 24 { Row { n: 3, gap: 0.6, across: true } }
+    else if kind == 18 { Row { n: 4, gap: 0.62, across: true } }
+    else if kind == 25 { Row { n: 5, gap: 0.8, across: true } }
+    else if kind == 32 { Row { n: 5, gap: 0.55, across: true } }
+    else if kind == 35 { Row { n: 2, gap: 4.6, across: true } }
+    else { Row { n: 1, gap: 0.0, across: true } }
+}
+// Círculos de choque: x, z, radio
+pub fn solids(list: [f32], mut out: Vec<f32>) {
+    let i: u64 = 0
+    while i + 8 < list.len() {
+        if list[i + 8] > 0.0 {
+            let w = row(list[i].to_u64())
+            let a = list[i + 4]
+            for k in 0..w.n {
+                let d = (k.to_f32() - (w.n.to_f32() - 1.0) * 0.5) * w.gap * list[i + 5]
+                out.push(list[i + 1] + (if w.across { a.cos() } else { a.sin() }) * d)
+                out.push(list[i + 3] + (if w.across { -a.sin() } else { a.cos() }) * d)
+                out.push(list[i + 8])
+            }
+        }
+        i = i + 9
+    }
+}

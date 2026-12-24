@@ -1,0 +1,103 @@
+// Lo único que Blood le pide al navegador: la placa de video y la página.
+namespace robots.navegador
+
+pub extern service Gl {
+    fn program(vs: [u8], fs: [u8]) -> u32 = "gl_program"
+    fn check(p: u32) = "gl_check"
+    fn slot(p: u32, name: [u8], slot: u32) = "gl_slot"
+    fn use_program(p: u32) = "gl_use"
+    fn set_int(p: u32, name: [u8], x: u32) = "gl_set_int"
+    fn set(p: u32, name: [u8], x: f32, y: f32, z: f32, w: f32) = "gl_set"
+    fn buffer() -> u32 = "gl_buffer"
+    fn upload(target: u32, b: u32, d: [f32], usage: u32) = "gl_upload"
+    fn upload_index(target: u32, b: u32, d: [u32], usage: u32) = "gl_upload_index"
+    fn block(slot: u32, b: u32) = "gl_block"
+    fn layout() -> u32 = "gl_layout"
+    fn bind_layout(v: u32) = "gl_bind_layout"
+    fn attr(loc: u32, size: u32, b: u32, stride: u32, offset: u32, divisor: u32) = "gl_attr"
+    fn texture(w: u32, h: u32, layers: u32, inside: u32, format: u32, kind: u32, d: [u8]) -> u32 = "gl_texture"
+    fn tune(t: u32, name: u32, x: u32) = "gl_tune"
+    fn mips(t: u32) = "gl_mips"
+    fn bind_texture(unit: u32, t: u32) = "gl_bind_texture"
+    fn drop_texture(t: u32) = "gl_drop_texture"
+    fn canvas_memory(w: u32, h: u32, inside: u32, samples: u32) -> u32 = "gl_canvas_memory"
+    fn drop_memory(r: u32) = "gl_drop_memory"
+    fn target() -> u32 = "gl_target"
+    fn drop_target(f: u32) = "gl_drop_target"
+    fn bind_target(f: u32) = "gl_bind_target"
+    fn attach_texture(point: u32, t: u32) = "gl_attach_texture"
+    fn attach_memory(point: u32, r: u32) = "gl_attach_memory"
+    fn resolve(from: u32, to: u32, w: u32, h: u32, bits: u32) = "gl_resolve"
+    fn viewport(w: u32, h: u32) = "gl_viewport"
+    fn clear(r: f32, g: f32, b: f32, bits: u32) = "gl_clear"
+    fn enable(c: u32, on: u32) = "gl_enable"
+    fn blend(a: u32, b: u32) = "gl_blend"
+    fn write(color: u32, depth: u32) = "gl_write"
+    fn offset(a: f32, b: f32) = "gl_offset"
+    fn draw(mode: u32, first: u32, count: u32, times: u32) = "gl_draw"
+    fn draw_index(mode: u32, count: u32) = "gl_draw_index"
+}
+pub extern service Page {
+    fn canvas(w: u32, h: u32) = "page_canvas"
+    fn html(id: [u8], d: [u8]) = "page_html"
+    fn text(id: [u8], d: [u8]) = "page_text"
+    fn class(id: [u8], d: [u8]) = "page_class"
+    fn value(id: [u8], x: f32) = "page_value"
+    fn blur() = "page_blur"
+    // 1 esconde el mouse y lo usa para mirar; 0 lo suelta
+    fn lock(on: u32) = "page_lock"
+    fn fine_pointer() -> u32 = "page_fine_pointer"
+    // Para la portada: sonido, reloj en milisegundos, peso del motor en KB, preguntas al servidor
+    fn sound(on: u32) = "page_sound"
+    fn volume(x: f32) = "page_volume"
+    fn hit() = "page_hit"
+    fn now() -> f64 = "page_now"
+    fn weight() -> f32 = "page_weight"
+    fn ask(url: [u8]) = "page_ask"
+    fn enabled(id: [u8], on: u32) = "page_enabled"
+    fn calm() -> u32 = "page_calm"
+    // En MB: la del juego y la que pidió a la placa de video
+    fn memory() -> f32 = "page_memory"
+    fn video_memory() -> f32 = "page_video_memory"
+}
+// Constantes de WebGL
+pub const DEPTH: u32 = 2929
+pub const BLEND: u32 = 3042
+pub const OFFSET: u32 = 32823
+pub const COVERAGE: u32 = 32926
+pub const ONE: u32 = 1
+pub const ALPHA: u32 = 770
+pub const ONE_MINUS_ALPHA: u32 = 771
+pub const ARRAY: u32 = 34962
+pub const INDEX: u32 = 34963
+pub const UNIFORM: u32 = 35345
+pub const STATIC: u32 = 35044
+pub const DYNAMIC: u32 = 35048
+pub const COLOR0: u32 = 36064
+pub const DEPTH_POINT: u32 = 36096
+pub const RGBA: u32 = 6408
+pub const RGBA8: u32 = 32856
+pub const SRGB8: u32 = 35907
+pub const RGBA16F: u32 = 34842
+pub const R16F: u32 = 33325
+pub const RED: u32 = 6403
+pub const FLOAT: u32 = 5126
+pub const HALF: u32 = 5131
+pub const BYTE: u32 = 5121
+pub const DEPTH24: u32 = 33190
+pub const DEPTH_ONLY: u32 = 6402
+pub const UINT: u32 = 5125
+pub const MIN: u32 = 10241
+pub const MAG: u32 = 10240
+pub const WRAP_X: u32 = 10242
+pub const WRAP_Y: u32 = 10243
+pub const NEAREST: u32 = 9728
+pub const LINEAR: u32 = 9729
+pub const TRILINEAR: u32 = 9987
+pub const REPEAT: u32 = 10497
+pub const CLAMP: u32 = 33071
+pub const COMPARE: u32 = 34892
+pub const COMPARE_REF: u32 = 34894
+pub const ANISO: u32 = 34046
+pub const TRIANGLES: u32 = 4
+pub const POINTS: u32 = 0

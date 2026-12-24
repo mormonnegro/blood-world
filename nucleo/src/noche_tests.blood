@@ -1,0 +1,60 @@
+namespace robots.noche_tests
+
+fn fresh() -> [f32; 32] {
+    let a = [0.0f32; 32]
+    robots.noche.start(mut a)
+    a
+}
+test "el perro hace la ronda completa sin trabarse" {
+    let solid = robots.noche.obstacles()
+    let a = fresh()
+    // El mecánico lejos, para que no lo distraiga
+    a[0] = 0.0
+    a[2] = 40.0
+    a[1] = robots.mundo.ground(0.0, 40.0)
+    let laps: u64 = 0
+    let last: f32 = 1.0
+    let still: f32 = 0.0
+    let longest: f32 = 0.0
+    for i in 0..10800 {
+        let x = a[17]
+        let z = a[18]
+        robots.noche.step(mut a, solid)
+        if a[23] != last {
+            if a[23] == 1.0 { laps = laps + 1 }
+            last = a[23]
+        }
+        let d = (a[17] - x) * (a[17] - x) + (a[18] - z) * (a[18] - z)
+        still = if d < 0.00001 { still + 1.0 } else { 0.0 }
+        longest = std.f32.max(longest, still)
+        assert robots.mundo.wall(a[17], a[18]) > 0.2
+    }
+    dbg(laps)
+    dbg(longest)
+    assert laps >= 4
+    assert longest < 60.0
+}
+test "lo que se anuncia es lo que pasa" {
+    let solid = robots.noche.obstacles()
+    for s in 0..12 {
+        let a = fresh()
+        robots.noche.drill(mut a, solid, s, 0, 500 + s * 77)
+        let later = a
+        for i in 0..600 { robots.noche.step(mut later, solid) }
+        for i in 0..600 { robots.noche.step(mut a, solid) }
+        assert robots.noche.print(a) == robots.noche.print(later)
+    }
+}
+test "el perro atrapa a veces, no siempre" {
+    let solid = robots.noche.obstacles()
+    let caught: u64 = 0
+    for s in 0..60 {
+        let a = fresh()
+        robots.noche.drill(mut a, solid, s + 1000, 0, 1800)
+        if a[22] == robots.noche.CAUGHT { caught = caught + 1 }
+        for v in a { assert v == v }
+    }
+    dbg(caught)
+    assert caught > 3
+    assert caught < 57
+}

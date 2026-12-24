@@ -1,0 +1,35 @@
+// Matrices 4x4 por columnas.
+namespace robots.camara
+
+pub fn dot(a: robots.malla.V, b: robots.malla.V) -> f32 { a.x * b.x + a.y * b.y + a.z * b.z }
+// Proyección por vista. right, up y front son los ejes de la cámara.
+pub fn view(eye: robots.malla.V, right: robots.malla.V, up: robots.malla.V, front: robots.malla.V, sx: f32, sy: f32, zz: f32, zw: f32, persp: bool, mut out: [f32]) {
+    let r = dot(right, eye)
+    let u = dot(up, eye)
+    let f = dot(front, eye)
+    let rows = [right.x * sx, right.y * sx, right.z * sx, -r * sx, up.x * sy, up.y * sy, up.z * sy, -u * sy, front.x * zz, front.y * zz, front.z * zz, -f * zz + zw]
+    for c in 0..4 { for k in 0..3 { out[c * 4 + k] = rows[k * 4 + c] } }
+    out[3] = if persp { front.x } else { 0.0 }
+    out[7] = if persp { front.y } else { 0.0 }
+    out[11] = if persp { front.z } else { 0.0 }
+    out[15] = if persp { -f } else { 1.0 }
+}
+pub fn perspective(eye: robots.malla.V, front: robots.malla.V, half: f32, aspect: f32, near: f32, far: f32, mut out: [f32]) {
+    let up = if front.y < -0.98 || front.y > 0.98 { robots.malla.v(1.0, 0.0, 0.0) } else { robots.malla.v(0.0, 1.0, 0.0) }
+    let right = robots.malla.unit(robots.malla.cross(front, up))
+    let s = 1.0 / half.tan()
+    view(eye, right, robots.malla.cross(right, front), front, s / aspect, s, (far + near) / (far - near), -2.0 * far * near / (far - near), true, mut out)
+}
+// ¿Una esfera entra en lo que ve esta matriz?
+pub fn sees(m: [f32], x: f32, y: f32, z: f32, r: f32) -> bool {
+    for k in 0..6 {
+        let row = k / 2
+        let s: f32 = if k % 2 == 0 { 1.0 } else { -1.0 }
+        let a = m[3] + m[row] * s
+        let b = m[7] + m[4 + row] * s
+        let c = m[11] + m[8 + row] * s
+        let d = m[15] + m[12 + row] * s
+        if a * x + b * y + c * z + d < -r * (a * a + b * b + c * c).sqrt() { return false }
+    }
+    true
+}

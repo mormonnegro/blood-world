@@ -1,0 +1,2 @@
+// Lo que comparten el navegador y el servidor: ciudad, movimiento y la noche. No pide permisos: solo hace cuentas.
+Package { name: "nucleo", caps: [] }

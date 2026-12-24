@@ -1,0 +1,192 @@
+// Lo que crece: ceibas, palmas, hojas grandes, raíces, lianas y hongos.
+namespace robots.plantas
+
+fn p(x: f32, y: f32, z: f32) -> robots.malla.V { robots.malla.v(x, y, z) }
+fn h(a: u64, b: u64) -> f32 { robots.mundo.hash(a, b) }
+
+// Tronco con contrafuertes: seis aletas que bajan y se vuelven raíces
+pub fn trunk(mut m: robots.malla.Mesh, tall: f32, thick: f32, reach: f32, seed: u64) {
+    let off = [-0.42f32, -0.2, -0.1, -0.035, 0.035, 0.1, 0.2, 0.42]
+    let ys = [-0.7f32, 0.0, 0.35, 0.8, 1.4, 2.2, 3.2, 4.6, 6.5, 9.0, 12.5, 17.0]
+    let q = Vec.new<robots.malla.V>()
+    for y0 in ys {
+        let y = if y0 > 4.0 { 4.0 + (y0 - 4.0) / 13.0 * (tall - 4.0) } else { y0 }
+        let base = thick * (0.62 + 0.38 * (-(y / 7.0)).exp())
+        for k in 0..6 {
+            let g = (k.to_f32() + (h(k, seed) - 0.5) * 0.45) * 1.0472
+            let long = reach * (0.65 + h(k, seed + 1) * 0.6)
+            let fall = std.f32.max(1.0 - y / (3.2 + h(k, seed + 2) * 2.6), 0.0)
+            let out = long * fall * fall * (if y < 0.4 { 1.12f32 } else { 1.0f32 })
+            for i in 0..8 {
+                let a = off[i]
+                let bell = std.f32.max(1.0 - robots.mundo.abs(a) / 0.3, 0.0)
+                let fin = bell * bell * out
+                let sway = (y * 1.7 + k.to_f32() * 2.0).sin() * 0.07 * fin
+                let r = base * (1.0 + 0.06 * (a * 9.0 + y * 0.6).sin()) + fin
+                q.push(p((g + a + sway * 0.4).sin() * r, y - fin * 0.03, (g + a + sway * 0.4).cos() * r))
+            }
+        }
+    }
+    robots.formas.sheet(mut m, q, 48, true)
+}
+pub fn ceiba(mut m: robots.malla.Mesh) {
+    m.mat = 35.0
+    trunk(mut m, 15.0, 1.15, 3.1, 7)
+    for i in 0..6 {
+        let g = i.to_f32() * 1.0472 + h(i, 3) * 0.6
+        let l = 4.6 + h(i, 4) * 2.4
+        let y = 12.4 + h(i, 5) * 2.4
+        let tip = p(g.sin() * l, y + 2.6 + h(i, 6) * 1.2, g.cos() * l)
+        m.mat = 35.0
+        robots.formas.vine(mut m, p(0.0, y, 0.0), p(g.sin() * l * 0.5, y + 0.6, g.cos() * l * 0.5), tip, 0.42, 0.12, 5, 7, 0.3, i * 9)
+        m.mat = 26.0
+        robots.formas.crown(mut m, p(tip.x, tip.y + 0.2, tip.z), p(3.4, 1.5, 3.4), 46, 1.15, 100 + i * 9)
+        // Lianas que cuelgan de las ramas
+        m.mat = 42.0
+        let e = p(g.sin() * l * 0.8, y + 1.2, g.cos() * l * 0.8)
+        robots.formas.vine(mut m, e, p(e.x + 0.4, 6.0, e.z), p(e.x + (h(i, 8) - 0.5) * 1.6, 1.6 + h(i, 9) * 5.0, e.z + (h(i, 10) - 0.5) * 1.6), 0.05, 0.03, 7, 4, 0.5, 60 + i * 5)
+    }
+    m.mat = 26.0
+    robots.formas.crown(mut m, p(0.0, 17.2, 0.0), p(3.6, 1.7, 3.6), 50, 1.2, 300)
+}
+pub fn palm(mut m: robots.malla.Mesh) {
+    m.mat = 34.0
+    robots.formas.vine(mut m, p(0.0, -0.3, 0.0), p(0.15, 2.8, 0.1), p(0.85, 5.4, 0.3), 0.17, 0.1, 7, 8, 0.05, 11)
+    m.mat = 33.0
+    for i in 0..12 {
+        let g = i.to_f32() * 2.39996
+        let young = i.to_f32() / 11.0
+        let len = 2.5 + h(i, 12) * 0.7
+        let up = 0.25 + young * 1.9
+        let drop = 2.0 + (1.0 - young) * 0.9
+        let dir = p(g.cos(), 0.0, g.sin())
+        let side = p(-g.sin(), 0.0, g.cos())
+        m.part = h(i, 13)
+        let old = p(0.85, 5.4, 0.3)
+        for j in 0..10 {
+            let t = (j.to_f32() + 1.0) / 10.0
+            let c = p(0.85 + dir.x * len * t, 5.4 + up * t - drop * t * t, 0.3 + dir.z * len * t)
+            robots.formas.dot3(mut m, old, p(0.0, 1.0, 0.0))
+            robots.formas.dot3(mut m, p(old.x + side.x * 0.05, old.y, old.z + side.z * 0.05), p(0.0, 1.0, 0.0))
+            robots.formas.dot3(mut m, c, p(0.0, 1.0, 0.0))
+            // Folíolos: triángulos largos que cuelgan
+            let l = 0.92 * (t * 2.7 + 0.35).sin().max(0.12) * (0.85 + h(j, i) * 0.3)
+            for s in [-1.0f32, 1.0f32] {
+                let tip = p(c.x + side.x * l * s + dir.x * l * 0.5, c.y - l * 0.42, c.z + side.z * l * s + dir.z * l * 0.5)
+                let n = robots.malla.unit(p(side.x * s * 0.45 + dir.x * 0.15, 1.0, side.z * s * 0.45 + dir.z * 0.15))
+                robots.formas.dot3(mut m, p(c.x - dir.x * 0.12, c.y, c.z - dir.z * 0.12), n)
+                robots.formas.dot3(mut m, p(c.x + dir.x * 0.12, c.y, c.z + dir.z * 0.12), n)
+                robots.formas.dot3(mut m, tip, n)
+            }
+            old = c
+        }
+    }
+    m.part = 0.0
+}
+// Oreja de elefante: hojas en corazón sobre tallos
+pub fn ears(mut m: robots.malla.Mesh) {
+    for i in 0..9 {
+        let g = i.to_f32() * 2.39996 + h(i, 21) * 0.5
+        let r = 0.1 + h(i, 22) * 0.22 + i.to_f32() * 0.035
+        let y = 1.15 - i.to_f32() * 0.085 + h(i, 23) * 0.2
+        let top = p(g.cos() * r * 1.6, y, g.sin() * r * 1.6)
+        m.mat = 33.0
+        m.part = 0.3
+        m.pipe(p(g.cos() * 0.06, 0.0, g.sin() * 0.06), top, 0.022, 0.016, 3)
+        m.mat = 32.0
+        m.part = h(i, 24)
+        robots.formas.blade(mut m, p(top.x - g.cos() * 0.16, top.y, top.z - g.sin() * 0.16), g, 0.78 + h(i, 25) * 0.25, 0.4, 0.16, 0.62, 4, true, i * 3)
+    }
+    m.part = 0.0
+}
+// Heliconia: hojas de banano y espigas rojas
+pub fn heliconia(mut m: robots.malla.Mesh) {
+    for i in 0..8 {
+        let g = i.to_f32() * 2.39996 + 0.4
+        let y = 0.5 + h(i, 31) * 0.5
+        let a = p(g.cos() * 0.12, y, g.sin() * 0.12)
+        m.mat = 33.0
+        m.part = 0.4
+        m.pipe(p(g.cos() * 0.1, 0.0, g.sin() * 0.1), a, 0.04, 0.03, 3)
+        m.mat = 32.0
+        m.part = h(i, 32)
+        robots.formas.blade(mut m, a, g, 1.05 + h(i, 33) * 0.5, 0.26, 2.3 - i.to_f32() * 0.13, 1.25 + h(i, 34) * 0.5, 5, false, i * 5 + 40)
+    }
+    m.mat = 40.0
+    for i in 0..4 {
+        let g = i.to_f32() * 1.65 + 1.0
+        let b = p(g.cos() * 0.5, 1.0 + h(i, 35) * 0.6, g.sin() * 0.5)
+        m.pipe(p(g.cos() * 0.1, 0.1, g.sin() * 0.1), b, 0.02, 0.02, 3)
+        for k in 0..7 {
+            let s: f32 = if k % 2 == 0 { 1.0 } else { -1.0 }
+            let y = b.y + k.to_f32() * 0.105
+            let l = 0.44 - k.to_f32() * 0.045
+            let side = p(-g.sin() * s, 0.0, g.cos() * s)
+            m.tri(p(b.x, y - 0.05, b.z), p(b.x + side.x * l, y + 0.17, b.z + side.z * l), p(b.x, y + 0.08, b.z))
+            m.tri(p(b.x + g.cos() * 0.05, y - 0.03, b.z + g.sin() * 0.05), p(b.x + side.x * l, y + 0.17, b.z + side.z * l), p(b.x - g.cos() * 0.05, y, b.z - g.sin() * 0.05))
+        }
+    }
+    m.part = 0.0
+}
+pub fn tree(mut m: robots.malla.Mesh) {
+    m.mat = 35.0
+    robots.formas.vine(mut m, p(0.0, -0.4, 0.0), p(0.3, 2.2, 0.1), p(0.1, 4.6, 0.0), 0.34, 0.2, 4, 6, 0.12, 41)
+    for i in 0..3 { robots.formas.vine(mut m, p(0.0, 0.75, 0.0), p((i.to_f32() * 2.1).sin() * 0.45, 0.15, (i.to_f32() * 2.1).cos() * 0.45), p((i.to_f32() * 2.1).sin() * 1.1, -0.25, (i.to_f32() * 2.1).cos() * 1.1), 0.18, 0.07, 2, 3, 0.0, 45) }
+    let tips = [p(1.7, 5.7, 0.5), p(-1.3, 5.5, 1.2), p(-0.3, 6.0, -1.6), p(0.3, 7.0, 0.1)]
+    for i in 0..4 {
+        m.mat = 35.0
+        m.pipe(p(0.1, 4.3, 0.0), tips[i], 0.16, 0.06, 4)
+        m.mat = 26.0
+        robots.formas.crown(mut m, tips[i], p(1.75, 1.05, 1.75), 27, 0.98, 400 + i * 11)
+    }
+    // Faldón bajo de hojas colgantes, para que el bosque se vea cerrado
+    robots.formas.crown(mut m, p(0.0, 4.4, 0.0), p(2.3, 1.0, 2.3), 18, 0.86, 460)
+}
+// Raíces que se arrastran desde un punto
+pub fn roots(mut m: robots.malla.Mesh) {
+    m.mat = 36.0
+    for i in 0..5 {
+        let g = (i.to_f32() - 2.0) * 0.42 + h(i, 51) * 0.3
+        let l = 2.6 + h(i, 52) * 2.0
+        robots.formas.vine(mut m, p((i.to_f32() - 2.0) * 0.12, 0.1, 0.0), p(g.sin() * l * 0.5 + (h(i, 53) - 0.5) * 1.3, 0.32, g.cos() * l * 0.5), p(g.sin() * l, -0.12, g.cos() * l), 0.17, 0.04, 9, 6, 0.42, 500 + i * 7)
+        let e = p(g.sin() * l * 0.55, 0.1, g.cos() * l * 0.55)
+        robots.formas.vine(mut m, e, p(e.x + 0.4, 0.14, e.z + 0.5), p(e.x + (h(i, 54) - 0.5) * 2.4, -0.08, e.z + 1.3), 0.07, 0.025, 5, 4, 0.25, 540 + i * 7)
+    }
+}
+// Hongos que alumbran de noche, sobre un tronco caído
+pub fn mushrooms(mut m: robots.malla.Mesh) {
+    m.mat = 36.0
+    robots.formas.vine(mut m, p(-0.75, 0.05, 0.1), p(0.0, 0.2, -0.1), p(0.8, 0.02, 0.05), 0.15, 0.1, 5, 6, 0.08, 71)
+    for i in 0..9 {
+        let x = (h(i, 72) - 0.5) * 1.5
+        let z = 0.14 + (h(i, 73) - 0.5) * 0.6
+        let t = 0.14 + h(i, 74) * 0.2
+        let r = 0.07 + h(i, 75) * 0.09
+        m.mat = 37.0
+        m.pipe(p(x, -0.03, z), p(x + 0.02, t, z), 0.02, 0.014, 4)
+        m.mat = 38.0
+        for k in 0..7 {
+            let a = k.to_f32() / 7.0 * std.f32.TAU
+            let b = (k + 1).to_f32() / 7.0 * std.f32.TAU
+            let c = p(x + 0.02 + a.sin() * r, t - r * 0.25, z + a.cos() * r)
+            let d = p(x + 0.02 + b.sin() * r, t - r * 0.25, z + b.cos() * r)
+            m.tri(c, d, p(x + 0.02, t + r * 0.55, z))
+        }
+    }
+}
+// Cortina de lianas: cuelga del origen hacia abajo, pegada a la pared (+z afuera)
+pub fn curtain(mut m: robots.malla.Mesh) {
+    for i in 0..5 {
+        let x = (i.to_f32() - 2.0) * 0.42 + (h(i, 81) - 0.5) * 0.25
+        let l = 1.7 + h(i, 82) * 1.9
+        m.mat = 42.0
+        robots.formas.vine(mut m, p(x, -0.06, -0.12), p(x, 0.03, 0.34), p(x + (h(i, 83) - 0.5) * 0.3, -l, 0.1 + h(i, 84) * 0.12), 0.035, 0.018, 5, 3, 0.1, 600 + i * 5)
+        m.mat = 26.0
+        for k in 0..9 {
+            let t = k.to_f32() / 8.0
+            let s = (0.34 + h(k, i + 85) * 0.2) * (1.15 - t * 0.55)
+            let e = (h(k, i + 90) - 0.5) * 1.4
+            m.card(p(x + (h(k, i + 95) - 0.5) * 0.3, 0.1 - l * t, 0.22 + h(k, i + 99) * 0.16), p(e.cos() * s, 0.0, e.sin() * s), p(0.0, s, 0.05), robots.malla.unit(p(e * 0.3, 0.7, 1.0)))
+        }
+    }
+}

@@ -1,0 +1,148 @@
+// Puente entre Blood y el navegador. No sabe nada del juego: traduce llamadas
+// a WebGL y a la página, y le avisa a Blood de cada cuadro y de cada evento.
+const canvas = document.querySelector("canvas"), gl = canvas.getContext("webgl2", { antialias: false, alpha: false, powerPreference: "high-performance" });
+const fail = (m) => { const p = document.querySelector("#load") ?? document.body; p.textContent = "No se pudo abrir el juego: " + m; throw new Error(m); };
+if (!gl) fail("este navegador no tiene WebGL2.");
+for (const n of ["EXT_color_buffer_float", "EXT_color_buffer_half_float", "EXT_texture_filter_anisotropic"]) gl.getExtension(n);
+
+let e, world;
+const things = [null], keep = (x) => things.push(x) - 1, at = (i) => things[i >>> 0];
+const drop = (i) => { const x = things[i]; things[i] = null; delete bytes[i]; return x; };
+// Cuánto ocupa en la placa cada textura, malla y destino que pide el juego
+const bytes = {}, texel = (f) => ({ [gl.RGBA32F]: 16, [gl.RGBA16F]: 8, [gl.R8]: 1, [gl.RG8]: 2, [gl.R16F]: 2 })[f] ?? 4;
+const f32 = (p, n) => new Float32Array(e.memory.buffer, p >>> 0, n), u32 = (p, n) => new Uint32Array(e.memory.buffer, p >>> 0, n), u8 = (p, n) => new Uint8Array(e.memory.buffer, p >>> 0, n);
+const text = (p, n) => new TextDecoder().decode(u8(p, n));
+const where = (p, name, n) => { const o = at(p), k = text(name, n); return o.at[k] ??= gl.getUniformLocation(o.p, k); };
+const shader = (kind, src) => { const s = gl.createShader(kind); gl.shaderSource(s, src); gl.compileShader(s); return s; };
+
+const env = {
+  gl_program(a, an, b, bn) {
+    const p = gl.createProgram(), parts = [shader(gl.VERTEX_SHADER, text(a, an)), shader(gl.FRAGMENT_SHADER, text(b, bn))];
+    for (const s of parts) gl.attachShader(p, s);
+    gl.linkProgram(p);
+    return keep({ p, parts, at: {} });
+  },
+  gl_check(i) {
+    const { p, parts } = at(i);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) fail(parts.map((s) => gl.getShaderInfoLog(s)).join("\n") + gl.getProgramInfoLog(p));
+  },
+  gl_slot(p, name, n, slot) { const o = at(p).p, k = gl.getUniformBlockIndex(o, text(name, n)); if (k !== gl.INVALID_INDEX) gl.uniformBlockBinding(o, k, slot); },
+  gl_use: (p) => gl.useProgram(at(p).p),
+  gl_set_int: (p, name, n, x) => gl.uniform1i(where(p, name, n), x),
+  gl_set: (p, name, n, x, y, z, w) => gl.uniform4f(where(p, name, n), x, y, z, w),
+  gl_buffer: () => keep(gl.createBuffer()),
+  gl_upload(target, b, p, n, usage) { gl.bindBuffer(target, at(b)); gl.bufferData(target, f32(p, n), usage); bytes[b] = n * 4; },
+  gl_upload_index(target, b, p, n, usage) { gl.bindBuffer(target, at(b)); gl.bufferData(target, u32(p, n), usage); bytes[b] = n * 4; },
+  gl_block: (slot, b) => gl.bindBufferBase(gl.UNIFORM_BUFFER, slot, at(b)),
+  gl_layout: () => keep(gl.createVertexArray()),
+  gl_bind_layout: (v) => gl.bindVertexArray(at(v)),
+  gl_attr(loc, size, b, stride, offset, divisor) { gl.bindBuffer(gl.ARRAY_BUFFER, at(b)); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, size, gl.FLOAT, false, stride, offset); gl.vertexAttribDivisor(loc, divisor); },
+  // layers = 0: textura común; si no, una pila de imágenes
+  gl_texture(w, h, layers, inside, format, type, p, n) {
+    const t = gl.createTexture(), target = layers ? gl.TEXTURE_2D_ARRAY : gl.TEXTURE_2D, d = n ? (type === gl.FLOAT ? f32(p, n / 4) : u8(p, n)) : null;
+    gl.activeTexture(gl.TEXTURE15); gl.bindTexture(target, t);
+    layers ? gl.texImage3D(target, 0, inside, w, h, layers, 0, format, type, d) : gl.texImage2D(target, 0, inside, w, h, 0, format, type, d);
+    const i = keep({ t, target }); bytes[i] = w * h * (layers || 1) * texel(inside); return i;
+  },
+  gl_tune(i, name, x) { const { t, target } = at(i); gl.activeTexture(gl.TEXTURE15); gl.bindTexture(target, t); gl.texParameteri(target, name, x); },
+  gl_mips(i) { const { t, target } = at(i); gl.activeTexture(gl.TEXTURE15); gl.bindTexture(target, t); gl.generateMipmap(target); bytes[i] *= 4 / 3; },
+  gl_bind_texture(unit, i) { const { t, target } = at(i); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(target, t); },
+  gl_drop_texture: (i) => gl.deleteTexture(drop(i).t),
+  gl_canvas_memory(w, h, inside, samples) { const r = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, r); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, inside, w, h); const i = keep(r); bytes[i] = w * h * samples * texel(inside); return i; },
+  gl_drop_memory: (i) => gl.deleteRenderbuffer(drop(i)),
+  gl_target: () => keep(gl.createFramebuffer()),
+  gl_drop_target: (i) => gl.deleteFramebuffer(drop(i)),
+  gl_bind_target: (i) => gl.bindFramebuffer(gl.FRAMEBUFFER, at(i)),
+  gl_attach_texture: (point, i) => gl.framebufferTexture2D(gl.FRAMEBUFFER, point, gl.TEXTURE_2D, at(i).t, 0),
+  gl_attach_memory: (point, i) => gl.framebufferRenderbuffer(gl.FRAMEBUFFER, point, gl.RENDERBUFFER, at(i)),
+  gl_resolve(from, to, w, h, bits) { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, at(from)); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, at(to)); gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, bits, gl.NEAREST); },
+  gl_viewport: (w, h) => gl.viewport(0, 0, w, h),
+  gl_clear(r, g, b, bits) { gl.clearColor(r, g, b, 1); gl.clear(bits); },
+  gl_enable: (c, on) => (on ? gl.enable(c) : gl.disable(c)),
+  gl_blend: (a, b) => gl.blendFunc(a, b),
+  gl_write: (color, depth) => { const c = !!color; gl.colorMask(c, c, c, c); gl.depthMask(!!depth); },
+  gl_offset: (a, b) => gl.polygonOffset(a, b),
+  gl_draw: (mode, first, count, times) => gl.drawArraysInstanced(mode, first, count, times),
+  gl_draw_index: (mode, count) => gl.drawElements(mode, count, gl.UNSIGNED_INT, 0),
+  page_canvas(w, h) { canvas.width = w; canvas.height = h; },
+  page_html: (id, n, p, m) => (document.getElementById(text(id, n)).innerHTML = text(p, m)),
+  page_text: (id, n, p, m) => (document.getElementById(text(id, n)).textContent = text(p, m)),
+  page_class: (id, n, p, m) => (document.getElementById(text(id, n)).className = text(p, m)),
+  page_value: (id, n, x) => (document.getElementById(text(id, n)).value = x),
+  page_blur: () => document.activeElement?.blur(),
+  page_lock(on) { if (!on) return document.exitPointerLock?.(); if (!document.pointerLockElement) { try { canvas.requestPointerLock?.()?.catch?.(() => {}); } catch {} } },
+  page_fine_pointer: () => +matchMedia("(pointer: fine)").matches,
+  page_sound: (on) => sound(on),
+  page_volume: (x) => tracks[1]?.gain.setTargetAtTime(x, audio.currentTime, 0.15),
+  page_hit: () => play(2, false),
+  page_now: () => performance.now(),
+  page_weight: () => weight / 1024,
+  page_ask: (p, n) => fetch(text(p, n)).then((r) => (r.ok ? r.text() : Promise.reject())).then((s) => tell(13, 1, 0, 0, s), () => tell(13)),
+  page_enabled: (id, n, on) => (document.getElementById(text(id, n)).disabled = !on),
+  page_calm: () => +matchMedia("(prefers-reduced-motion: reduce)").matches,
+  page_memory: () => e.memory.buffer.byteLength / 1048576,
+  page_video_memory: () => (Object.values(bytes).reduce((a, b) => a + b, 0) + canvas.width * canvas.height * 4) / 1048576,
+};
+
+// Sonido: tres pistas (ambiente, perro, golpe) que compone sonido.wasm en segundo plano la primera vez que se prende
+let audio, weight = 0; const tracks = [], clips = [];
+function play(i, loop) {
+  if (!clips[i] || audio.state !== "running") return;
+  const s = audio.createBufferSource(), g = audio.createGain(); s.buffer = clips[i]; s.loop = loop; g.gain.value = i === 1 ? 0 : 0.9; s.connect(g).connect(audio.destination); s.start(); if (loop) tracks[i] = g;
+}
+function sound(on) {
+  if (audio) return void (on ? audio.resume() : audio.suspend());
+  audio = new AudioContext();
+  for (const i of [0, 1, 2]) {
+    const w = new Worker("./sonido.js", { type: "module" });
+    w.onmessage = ({ data }) => { const b = audio.createBuffer(2, data.length / 2, 48000); for (const c of [0, 1]) { const d = b.getChannelData(c); for (let k = 0; k < d.length; k++) d[k] = data[k * 2 + c]; } clips[i] = b; w.terminate(); if (i < 2) audio.resume().then(() => play(i, true)); };
+    w.postMessage(i);
+  }
+}
+// Cada escenario es su propio programa: juego.html?mapa=valle abre mapas/valle.wasm
+const place = new URLSearchParams(location.search).get("mapa") ?? "", file = /^[a-z]+$/.test(place) && place !== "centro" ? `./mapas/${place}.wasm` : "./robots.wasm";
+const { instance } = await fetch(file, { cache: "no-cache" }).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error("no existe el lugar " + place + ".")))).then((b) => ((weight = b.byteLength), WebAssembly.instantiate(b, { env }))).catch((x) => fail(x.message));
+e = instance.exports; e.__wasm_call_ctors?.();
+world = e.blood_alloc(e.world_size(), 16) >>> 0; if (!world) fail("no alcanza la memoria.");
+u8(world, e.world_size()).fill(0);
+const words = e.blood_alloc(256, 16) >>> 0;
+const put = (s) => { const b = new TextEncoder().encode(s).subarray(0, 256); u8(words, 256).set(b); return b.length; };
+// 1 apretar, 2 mover, 3 soltar, 4 rueda, 5 tecla, 6 soltar tecla, 7 perder el foco, 8 botón de la página, 9 barra,
+// 12 a qué sección llegó el scroll, 13 respuesta del servidor (x = 1 si llegó),
+// 10 mover el mouse escondido, 11 el mouse se escondió o se soltó. En 1-3, n es el botón, más 8 y 16 por dedo si es táctil
+const tell = (kind, x = 0, y = 0, n = 0, s = "") => e.world_event(world, 1, kind, x, y, n, words, put(s));
+
+// Dos copias dibujando a la vez pueden colgar la placa de video: la última que se abre o se toca frena a las otras
+let rest = false, lost = false;
+const note = document.createElement("button"), others = new BroadcastChannel("robots");
+note.style.cssText = "position:fixed;inset:0;z-index:99;width:100%;border:0;border-radius:0;padding:24px;background:#14161ae6;color:#f3ead9;font:600 18px/1.5 system-ui;cursor:pointer";
+const pause = (m) => { rest = true; document.exitPointerLock?.(); note.textContent = m; document.body.append(note); };
+others.onmessage = () => { if (!lost) pause("El juego está abierto en otra ventana. Tocá para seguir acá."); };
+note.onclick = (v) => { v.stopPropagation(); if (lost) return location.reload(); others.postMessage(1); rest = false; note.remove(); };
+canvas.addEventListener("webglcontextlost", () => { lost = true; pause("La placa de video se reinició. Tocá para volver a cargar el juego."); });
+others.postMessage(1);
+
+e.world_start(world, 1, words, put((document.body.dataset.inicio ?? "") + location.hash.slice(1)));
+canvas.oncontextmenu = (v) => v.preventDefault();
+const locked = () => document.pointerLockElement === canvas, press = (v) => Math.max(v.button, 0) + (v.pointerType === "touch" ? 8 + (v.pointerId % 1e6) * 16 : 0);
+canvas.onpointerdown = (v) => { if (!v.button && !locked()) canvas.setPointerCapture(v.pointerId); tell(1, v.clientX, v.clientY, press(v)); };
+canvas.onpointermove = (v) => (locked() ? tell(10, v.movementX, v.movementY) : tell(2, v.clientX, v.clientY, press(v)));
+canvas.onpointerup = (v) => tell(3, v.clientX, v.clientY, press(v));
+canvas.onpointercancel = (v) => tell(3, -1e4, -1e4, press(v));
+document.addEventListener("pointerlockchange", () => tell(11, +locked()));
+// Si la página tiene scroll, la rueda es de la página
+const stops = [...document.querySelectorAll("[data-toma]")];
+if (!stops.length) canvas.addEventListener("wheel", (v) => { v.preventDefault(); tell(4, v.deltaX, v.deltaY); }, { passive: false });
+addEventListener("keydown", (v) => { if (!v.repeat && !v.metaKey && !v.ctrlKey) tell(5, 0, 0, +(v.target.tagName === "INPUT"), v.code); });
+addEventListener("keyup", (v) => tell(6, 0, 0, 0, v.code));
+if (stops.length) {
+  // Qué sección está en el medio de la pantalla, con decimales entre una y la que sigue
+  const scroll = () => { const c = stops.map((s) => { const r = s.getBoundingClientRect(); return r.top + r.height / 2 - innerHeight / 2; }); let i = 0; while (i < c.length - 2 && c[i + 1] <= 0) i++; tell(12, Math.min(Math.max(i - c[i] / (c[i + 1] - c[i]), 0), c.length - 1)); };
+  addEventListener("scroll", scroll, { passive: true }); addEventListener("resize", scroll); scroll();
+}
+addEventListener("blur", () => tell(7));
+addEventListener("click", (v) => { const b = v.target.closest?.("button"); if (b) tell(8, 0, 0, 0, b.id); });
+addEventListener("input", (v) => tell(9, +v.target.value, 0, 0, v.target.id));
+(function frame(now) { requestAnimationFrame(frame); if (rest) return; e.world_frame(world, 1, now, innerWidth, innerHeight, devicePixelRatio, +(document.visibilityState === "visible")); })(performance.now());
+window.__peek = (i) => e.world_peek(world, 1, i);
+window.__go = (h) => e.world_go(world, 1, words, put(h));

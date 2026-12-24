@@ -1,0 +1,20 @@
+// La lista de lugares para elegir. Cada uno es otro programa: juego.html?mapa=nombre
+namespace robots.lugares
+
+pub const COUNT: u64 = 11
+pub struct Place { id: str, title: str, about: str }
+pub fn place(i: u64) -> Place {
+    match i {
+        0 => Place { id: "valle", title: "El valle de los templos", about: "Ruinas griegas, un barranco y un puente de piedra." },
+        1 => Place { id: "acropolis", title: "La acrópolis sobre el mar", about: "Mármol blanco en terrazas frente al agua." },
+        2 => Place { id: "desierto", title: "Las tumbas de arena", about: "Colosos, obeliscos y un oasis entre las dunas." },
+        3 => Place { id: "selva", title: "La ciudad bajo la selva", about: "Una pirámide que se tragaron los árboles." },
+        4 => Place { id: "jardin", title: "Los jardines del emperador", about: "Arces rojos, estanques y un palacio en otoño." },
+        5 => Place { id: "nieve", title: "El monasterio helado", about: "Un lago congelado y banderas en la montaña." },
+        6 => Place { id: "volcan", title: "La forja del volcán", about: "Ríos de lava y la fábrica de los perros." },
+        7 => Place { id: "pantano", title: "La necrópolis hundida", about: "Tumbas bajo el agua, niebla y luces verdes." },
+        8 => Place { id: "caverna", title: "El templo bajo tierra", about: "Cristales que alumbran un camino sobre el vacío." },
+        9 => Place { id: "puerto", title: "El puerto inundado", about: "Un carguero partido y contenedores oxidados." },
+        _ => Place { id: "centro", title: "El centro de la ciudad", about: "La avenida, la plaza y el palacio." },
+    }
+}

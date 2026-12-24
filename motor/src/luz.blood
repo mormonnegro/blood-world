@@ -1,0 +1,8 @@
+// Un momento del día. Cada lugar da cinco (ver lugar.blood) y el motor mezcla los dos más cercanos.
+// h: en qué punto de la barra va; dir: hacia dónde está el sol o la luna; power: su fuerza; sky y low: luz que baja del cielo y sube del piso, y fill cuánto;
+// fog y fogsun: niebla, y niebla mirando al sol; dense: qué tan cerca empieza; top y thick: altura (en metros del mapa) y espesor de la niebla baja;
+// env: reflejo del cielo; exp: exposición; lamp: cuánto alumbra el faro del dron; shaft: rayos de sol; fly: 0 polvo, 1 bichitos de luz
+namespace robots.luz
+
+@derive(Copy)
+pub struct Hour { h: f32, dir: robots.malla.V, sun: u32, power: f32, sky: u32, low: u32, fill: f32, fog: u32, fogsun: u32, dense: f32, top: f32, thick: f32, env: f32, exp: f32, lamp: f32, shaft: f32, fly: f32 }

@@ -1,0 +1,384 @@
+// Primitivas: todo se arma con lofts de sección achaflanada, cilindros, tubos y aros.
+namespace robots.malla
+
+pub const PAINT: f32 = 0.0
+pub const DARK: f32 = 1.0
+pub const TEAM: f32 = 2.0
+pub const GLOW: f32 = 3.0
+pub const RUBBER: f32 = 4.0
+pub const STEEL: f32 = 5.0
+pub const GLASS: f32 = 6.0
+pub const BLUR: f32 = 7.0
+pub const AMBER: f32 = 8.0
+pub const PAINT2: f32 = 9.0 // camuflaje oscuro o fibra de carbono
+
+@derive(Copy)
+pub struct V { x: f32, y: f32, z: f32 }
+
+pub fn v(x: f32, y: f32, z: f32) -> V { V { x: x, y: y, z: z } }
+pub fn add(a: V, b: V) -> V { v(a.x + b.x, a.y + b.y, a.z + b.z) }
+pub fn sub(a: V, b: V) -> V { v(a.x - b.x, a.y - b.y, a.z - b.z) }
+pub fn mul(a: V, k: f32) -> V { v(a.x * k, a.y * k, a.z * k) }
+pub fn cross(a: V, b: V) -> V {
+    v(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x)
+}
+pub fn unit(a: V) -> V {
+    let l = (a.x * a.x + a.y * a.y + a.z * a.z).sqrt()
+    if l < 0.0000001 { v(0.0, 1.0, 0.0) } else { mul(a, 1.0 / l) }
+}
+
+// Base ortonormal + origen. Sirve para construir piezas y para posar el esqueleto.
+@derive(Copy)
+pub struct Xf { x: V, y: V, z: V, o: V }
+
+pub fn ident() -> Xf { at(0.0, 0.0, 0.0) }
+pub fn at(x: f32, y: f32, z: f32) -> Xf {
+    Xf { x: v(1.0, 0.0, 0.0), y: v(0.0, 1.0, 0.0), z: v(0.0, 0.0, 1.0), o: v(x, y, z) }
+}
+pub fn turn(m: Xf, a: V) -> V { add(add(mul(m.x, a.x), mul(m.y, a.y)), mul(m.z, a.z)) }
+pub fn apply(m: Xf, a: V) -> V { add(turn(m, a), m.o) }
+pub fn compose(a: Xf, b: Xf) -> Xf {
+    Xf { x: turn(a, b.x), y: turn(a, b.y), z: turn(a, b.z), o: apply(a, b.o) }
+}
+pub fn rot_x(a: f32) -> Xf {
+    Xf { x: v(1.0, 0.0, 0.0), y: v(0.0, a.cos(), a.sin()), z: v(0.0, -a.sin(), a.cos()), o: v(0.0, 0.0, 0.0) }
+}
+pub fn rot_y(a: f32) -> Xf {
+    Xf { x: v(a.cos(), 0.0, -a.sin()), y: v(0.0, 1.0, 0.0), z: v(a.sin(), 0.0, a.cos()), o: v(0.0, 0.0, 0.0) }
+}
+pub fn rot_z(a: f32) -> Xf {
+    Xf { x: v(a.cos(), a.sin(), 0.0), y: v(-a.sin(), a.cos(), 0.0), z: v(0.0, 0.0, 1.0), o: v(0.0, 0.0, 0.0) }
+}
+pub fn moved(m: Xf, x: f32, y: f32, z: f32) -> Xf { Xf { x: m.x, y: m.y, z: m.z, o: v(x, y, z) } }
+// El eje del loft apunta hacia abajo; el desvío y de cada estación va hacia adelante.
+pub fn down(x: f32, y: f32, z: f32) -> Xf {
+    Xf { x: v(1.0, 0.0, 0.0), y: v(0.0, 0.0, 1.0), z: v(0.0, -1.0, 0.0), o: v(x, y, z) }
+}
+// El eje del loft apunta al costado s (+1 o -1).
+pub fn side(s: f32, x: f32, y: f32, z: f32) -> Xf {
+    Xf { x: v(0.0, 0.0, -s), y: v(0.0, 1.0, 0.0), z: v(s, 0.0, 0.0), o: v(x, y, z) }
+}
+
+// Vértice: posición (3), normal (3), material, pieza.
+// fine: cantos redondeados y curvas con más lados.
+pub struct Mesh { data: Vec<f32>, part: f32, mat: f32, xf: Xf, fine: bool }
+
+pub fn Mesh.new() -> Mesh { Mesh { data: Vec.new<f32>(), part: 0.0, mat: 0.0, xf: ident(), fine: false } }
+
+fn vert(mut m: Mesh, p: V, n: V) {
+    m.data.push(p.x)
+    m.data.push(p.y)
+    m.data.push(p.z)
+    m.data.push(n.x)
+    m.data.push(n.y)
+    m.data.push(n.z)
+    m.data.push(m.mat)
+    m.data.push(m.part)
+}
+pub fn Mesh.tri(mut m: Mesh, a: V, b: V, c: V) {
+    let p = apply(m.xf, a)
+    let q = apply(m.xf, b)
+    let r = apply(m.xf, c)
+    let n = cross(sub(q, p), sub(r, p))
+    if n.x * n.x + n.y * n.y + n.z * n.z < 0.00000000000001 { return }
+    let u = unit(n)
+    vert(mut m, p, u)
+    vert(mut m, q, u)
+    vert(mut m, r, u)
+}
+pub fn Mesh.quad(mut m: Mesh, a: V, b: V, c: V, d: V) {
+    m.tri(a, b, c)
+    m.tri(a, c, d)
+}
+
+// Estación de un loft: posición t en el eje, desvío (x, y), medio ancho, medio alto, chaflán.
+@derive(Copy)
+pub struct St { t: f32, x: f32, y: f32, w: f32, h: f32, c: f32 }
+pub fn st(t: f32, x: f32, y: f32, w: f32, h: f32, c: f32) -> St { St { t: t, x: x, y: y, w: w, h: h, c: c } }
+
+fn corner(s: St, k: u64) -> V {
+    let i = k % 8
+    let a = s.w - s.c
+    let b = s.h - s.c
+    let px = if i == 0 || i == 1 { s.w } else if i == 2 || i == 7 { a } else if i == 3 || i == 6 { -a } else { -s.w }
+    let py = if i == 2 || i == 3 { s.h } else if i == 1 || i == 4 { b } else if i == 0 || i == 5 { -b } else { -s.h }
+    v(s.x + px, s.y + py, s.t)
+}
+// La misma sección con las esquinas en arco: 5 puntos por esquina.
+fn arc(s: St, k: u64) -> V {
+    let i = k % 20
+    let q = i / 5
+    let g = (q.to_f32() + (i % 5).to_f32() / 4.0) * std.f32.HALF_PI
+    let a = if q == 0 || q == 3 { s.w - s.c } else { s.c - s.w }
+    let b = if q < 2 { s.h - s.c } else { s.c - s.h }
+    v(s.x + a + s.c * g.cos(), s.y + b + s.c * g.sin(), s.t)
+}
+fn edge(fine: bool, s: St, k: u64) -> V { if fine { arc(s, k) } else { corner(s, k) } }
+pub fn Mesh.loft(mut m: Mesh, s: [St]) {
+    let n = s.len()
+    let f = m.fine
+    let sides: u64 = if f { 20 } else { 8 }
+    for j in 0..n - 1 {
+        for k in 0..sides {
+            m.quad(edge(f, s[j], k), edge(f, s[j], k + 1), edge(f, s[j + 1], k + 1), edge(f, s[j + 1], k))
+        }
+    }
+    for k in 1..sides - 1 {
+        m.tri(edge(f, s[0], 0), edge(f, s[0], k + 1), edge(f, s[0], k))
+        m.tri(edge(f, s[n - 1], 0), edge(f, s[n - 1], k), edge(f, s[n - 1], k + 1))
+    }
+}
+// Cubo sin biselar: 12 triángulos.
+pub fn Mesh.cube(mut m: Mesh, x: f32, y: f32, z: f32, w: f32, h: f32, d: f32) {
+    m.loft([st(z - d / 2.0, x, y, w / 2.0, h / 2.0, 0.0), st(z + d / 2.0, x, y, w / 2.0, h / 2.0, 0.0)])
+}
+fn puff(x: f32, q: f32) -> f32 {
+    let a = std.f32.max(x, -x)
+    let r = a + (a.sqrt() - a) * q
+    if x < 0.0 { -r } else { r }
+}
+fn blob_at(c: V, r: V, q: f32, j: u64, k: u64) -> V {
+    let a = (j.to_f32() / 12.0 - 0.5) * std.f32.PI
+    let g = (k % 20).to_f32() / 20.0 * std.f32.TAU
+    let w = puff(a.cos(), q)
+    v(c.x + r.x * w * puff(g.sin(), q), c.y + r.y * puff(a.sin(), q), c.z + r.z * w * puff(g.cos(), q))
+}
+// Elipsoide inflado: q va de esfera (0) a almohadón (1).
+pub fn Mesh.blob(mut m: Mesh, c: V, r: V, q: f32) {
+    for j in 0..12 {
+        for k in 0..20 {
+            m.quad(blob_at(c, r, q, j, k), blob_at(c, r, q, j, k + 1), blob_at(c, r, q, j + 1, k + 1), blob_at(c, r, q, j + 1, k))
+        }
+    }
+}
+// Caja centrada con aristas biseladas.
+pub fn Mesh.block(mut m: Mesh, x: f32, y: f32, z: f32, w: f32, h: f32, d: f32, b: f32) {
+    let a = w / 2.0
+    let c = h / 2.0
+    let e = d / 2.0
+    m.loft([
+        st(z - e, x, y, a - b, c - b, b * 0.6),
+        st(z - e + b, x, y, a, c, b),
+        st(z + e - b, x, y, a, c, b),
+        st(z + e, x, y, a - b, c - b, b * 0.6),
+    ])
+}
+
+fn around(axis: u64, c: V, r: f32, t: f32, k: u64, n: u64) -> V {
+    let a = (k % n).to_f32() / n.to_f32() * std.f32.TAU
+    let p = r * a.cos()
+    let q = r * a.sin()
+    if axis == 0 { v(c.x + t, c.y + p, c.z + q) } else if axis == 1 { v(c.x + q, c.y + t, c.z + p) } else { v(c.x + p, c.y + q, c.z + t) }
+}
+// Cilindro o cono truncado sobre el eje 0=x, 1=y, 2=z, con canto biselado.
+pub fn Mesh.cyl(mut m: Mesh, axis: u64, c: V, r0: f32, r1: f32, len: f32, sides: u64) {
+    let n = if m.fine { sides * 2 } else { sides }
+    let b = std.f32.min(std.f32.min(r0, r1) * 0.18, len * 0.2)
+    let e = len / 2.0
+    let rs = [r0 - b, r0, r1, r1 - b]
+    let ts = [-e, -e + b, e - b, e]
+    for j in 0..3 {
+        for k in 0..n {
+            m.quad(
+                around(axis, c, rs[j], ts[j], k, n),
+                around(axis, c, rs[j], ts[j], k + 1, n),
+                around(axis, c, rs[j + 1], ts[j + 1], k + 1, n),
+                around(axis, c, rs[j + 1], ts[j + 1], k, n),
+            )
+        }
+    }
+    let lo = around(axis, c, 0.0, -e, 0, n)
+    let hi = around(axis, c, 0.0, e, 0, n)
+    for k in 0..n {
+        m.tri(lo, around(axis, c, rs[0], -e, k + 1, n), around(axis, c, rs[0], -e, k, n))
+        m.tri(hi, around(axis, c, rs[3], e, k, n), around(axis, c, rs[3], e, k + 1, n))
+    }
+}
+pub fn Mesh.ball(mut m: Mesh, c: V, r: f32, sides: u64) {
+    let n = if m.fine { sides * 2 } else { sides }
+    let rows = n / 2
+    for j in 0..rows {
+        let a = (j.to_f32() / rows.to_f32() - 0.5) * std.f32.PI
+        let b = ((j + 1).to_f32() / rows.to_f32() - 0.5) * std.f32.PI
+        for k in 0..n {
+            m.quad(
+                around(1, c, r * a.cos(), r * a.sin(), k, n),
+                around(1, c, r * a.cos(), r * a.sin(), k + 1, n),
+                around(1, c, r * b.cos(), r * b.sin(), k + 1, n),
+                around(1, c, r * b.cos(), r * b.sin(), k, n),
+            )
+        }
+    }
+}
+// Barra entre dos puntos.
+pub fn Mesh.tube(mut m: Mesh, a: V, b: V, r0: f32, r1: f32, n: u64) {
+    let d = sub(b, a)
+    let len = (d.x * d.x + d.y * d.y + d.z * d.z).sqrt()
+    let z = unit(d)
+    let up = if z.y > 0.9 || z.y < -0.9 { v(1.0, 0.0, 0.0) } else { v(0.0, 1.0, 0.0) }
+    let x = unit(cross(up, z))
+    let old = m.xf
+    m.xf = compose(old, Xf { x: x, y: cross(z, x), z: z, o: a })
+    m.cyl(2, v(0.0, 0.0, len / 2.0), r0, r1, len, n)
+    m.xf = old
+}
+// Aro de sección rectangular sobre el eje y.
+pub fn Mesh.ring(mut m: Mesh, c: V, inner: f32, outer: f32, h: f32, sides: u64) {
+    let n = if m.fine { sides * 2 } else { sides }
+    let e = h / 2.0
+    let b = (outer - inner) * 0.3
+    let rs = [outer, outer, outer - b, inner + b, inner, inner, inner + b, outer - b, outer]
+    let ts = [-e + b, e - b, e, e, e - b, -e + b, -e, -e, -e + b]
+    for j in 0..8 {
+        for k in 0..n {
+            m.quad(
+                around(1, c, rs[j], ts[j], k, n),
+                around(1, c, rs[j], ts[j], k + 1, n),
+                around(1, c, rs[j + 1], ts[j + 1], k + 1, n),
+                around(1, c, rs[j + 1], ts[j + 1], k, n),
+            )
+        }
+    }
+}
+// Hélice centrada en el origen de la pieza, con el disco translúcido de giro.
+pub fn Mesh.rotor(mut m: Mesh, r: f32, blades: u64, chord: f32) {
+    m.xf = ident()
+    m.mat = STEEL
+    m.cyl(1, v(0.0, 0.012, 0.0), r * 0.13, r * 0.09, 0.05, 10)
+    m.mat = DARK
+    for i in 0..blades {
+        let a = i.to_f32() / blades.to_f32() * std.f32.TAU
+        m.xf = compose(compose(rot_y(a), side(1.0, 0.0, 0.018, 0.0)), rot_z(0.22))
+        m.loft([
+            st(r * 0.08, 0.0, 0.0, chord * 0.35, 0.006, 0.002),
+            st(r * 0.35, 0.0, 0.0, chord * 0.5, 0.005, 0.002),
+            st(r * 0.97, 0.0, 0.0, chord * 0.28, 0.003, 0.001),
+        ])
+    }
+    m.xf = ident()
+    m.mat = BLUR
+    for k in 0..28 {
+        m.tri(v(0.0, 0.02, 0.0), around(1, v(0.0, 0.02, 0.0), r, 0.0, k, 28), around(1, v(0.0, 0.02, 0.0), r, 0.0, k + 1, 28))
+    }
+}
+
+// Piezas de detalle. Las muy chicas usan pocos lados aunque el modelo sea fino.
+pub fn Mesh.bolts(mut m: Mesh, axis: u64, c: V, r: f32, n: u64, size: f32) {
+    let old = m.fine
+    m.fine = false
+    for k in 0..n { m.cyl(axis, around(axis, c, r, 0.0, k, n), size, size, size * 1.2, 6) }
+    m.fine = old
+}
+pub fn Mesh.rivets(mut m: Mesh, a: V, b: V, n: u64, size: f32) {
+    let old = m.fine
+    m.fine = false
+    for k in 0..n { m.ball(add(a, mul(sub(b, a), k.to_f32() / (n - 1).to_f32())), size, 6) }
+    m.fine = old
+}
+pub fn Mesh.cable(mut m: Mesh, a: V, ctrl: V, b: V, r: f32) {
+    let old = m.fine
+    m.fine = false
+    let prev = a
+    for i in 1..=10 {
+        let t = i.to_f32() / 10.0
+        let p = add(add(mul(a, (1.0 - t) * (1.0 - t)), mul(ctrl, 2.0 * t * (1.0 - t))), mul(b, t * t))
+        m.tube(prev, p, r, r, 7)
+        prev = p
+    }
+    m.fine = old
+}
+pub fn Mesh.piston(mut m: Mesh, a: V, b: V, r: f32) {
+    let mid = add(a, mul(sub(b, a), 0.55))
+    m.mat = DARK
+    m.tube(a, mid, r, r, 8)
+    m.ball(a, r * 1.35, 6)
+    m.mat = STEEL
+    m.tube(mid, b, r * 0.55, r * 0.55, 7)
+    m.tube(add(a, mul(sub(b, a), 0.5)), add(a, mul(sub(b, a), 0.58)), r * 1.2, r * 1.2, 8)
+    m.ball(b, r * 1.1, 6)
+}
+// Cámara mirando hacia adelante.
+pub fn Mesh.lens(mut m: Mesh, c: V, r: f32) {
+    m.mat = DARK
+    m.cyl(2, c, r, r, r * 0.9, 12)
+    m.mat = STEEL
+    m.cyl(2, v(c.x, c.y, c.z + r * 0.4), r * 0.86, r * 0.8, r * 0.3, 12)
+    m.mat = GLASS
+    m.cyl(2, v(c.x, c.y, c.z + r * 0.52), r * 0.66, r * 0.6, r * 0.2, 12)
+    m.mat = GLOW
+    m.cyl(2, v(c.x, c.y, c.z + r * 0.63), r * 0.2, r * 0.18, r * 0.06, 8)
+}
+
+fn point(m: Mesh, i: u64, o: u64) -> V { v(m.data[i * 8 + o], m.data[i * 8 + o + 1], m.data[i * 8 + o + 2]) }
+fn cell(x: f32) -> u64 { ((x + 5.0) * 20000.0 + 0.5).to_u64() }
+fn weld(m: Mesh, i: u64) -> u64 {
+    let p = point(m, i, 0)
+    let tag = m.data[i * 8 + 7].to_u64() * 16 + m.data[i * 8 + 6].to_u64()
+    ((tag * 262144 + cell(p.x)) * 262144 + cell(p.y)) * 262144 + cell(p.z)
+}
+// Suaviza las normales entre caras que se encuentran en un ángulo menor al límite (como coseno).
+pub fn Mesh.smooth(mut m: Mesh, limit: f32) {
+    let n = m.data.len() / 8
+    let last = Map.new<u64, u64>()
+    let prev = Vec.with_capacity<u64>(n)
+    for i in 0..n {
+        let k = weld(m, i)
+        prev.push(last.lookup(k) ?? n)
+        last.insert(k, i)
+    }
+    let soft = Vec.with_capacity<V>(n)
+    for i in 0..n {
+        let a = point(m, i, 3)
+        let sum = a
+        let j = last.lookup(weld(m, i)) ?? n
+        while j < n {
+            let b = point(m, j, 3)
+            if j != i && a.x * b.x + a.y * b.y + a.z * b.z > limit { sum = add(sum, b) }
+            j = prev[j]
+        }
+        soft.push(unit(sum))
+    }
+    for i in 0..n {
+        let q = soft[i]
+        m.data[i * 8 + 3] = q.x
+        m.data[i * 8 + 4] = q.y
+        m.data[i * 8 + 5] = q.z
+    }
+}
+
+// Hoja o rama plana: un rectángulo con la normal que se le pida, para que la copa tome luz como un volumen.
+pub fn Mesh.card(mut m: Mesh, c: V, right: V, up: V, n: V) {
+    let a = sub(sub(c, right), up)
+    let b = sub(add(c, right), up)
+    let d = add(add(c, right), up)
+    let e = add(sub(c, right), up)
+    for q in [a, b, d, a, d, e] { vert(mut m, apply(m.xf, q), turn(m.xf, n)) }
+}
+// Columna acanalada; rough desparrama el borde de arriba para que parezca rota.
+pub fn Mesh.fluted(mut m: Mesh, y0: f32, y1: f32, r0: f32, r1: f32, rough: f32) {
+    let n: u64 = 48
+    for k in 0..n {
+        let a = flute(k, n, y0, r0, 0.0)
+        let b = flute(k + 1, n, y0, r0, 0.0)
+        let c = flute(k + 1, n, y1, r1, rough)
+        let d = flute(k, n, y1, r1, rough)
+        m.quad(a, b, c, d)
+        m.tri(v(0.0, y1 - rough * 0.4, 0.0), d, c)
+        m.tri(v(0.0, y0, 0.0), b, a)
+    }
+}
+fn flute(k: u64, n: u64, y: f32, r: f32, rough: f32) -> V {
+    let i = k % n
+    let a = i.to_f32() / n.to_f32() * std.f32.TAU
+    let q = if i % 3 == 0 { r } else { r * 0.93 }
+    let lift = ((a * 2.0 + 0.7).sin() * 0.6 + (a * 5.0).sin() * 0.3 + (a * 11.0).sin() * 0.15) * rough
+    v(q * a.sin(), y + lift, q * a.cos())
+}
+
+// Tramo de rama: sin tapas ni biseles.
+pub fn Mesh.pipe(mut m: Mesh, a: V, b: V, r0: f32, r1: f32, n: u64) {
+    for k in 0..n {
+        m.quad(add(a, spoke(k, n, r0)), add(a, spoke(k + 1, n, r0)), add(b, spoke(k + 1, n, r1)), add(b, spoke(k, n, r1)))
+    }
+}
+fn spoke(k: u64, n: u64, r: f32) -> V { around(1, v(0.0, 0.0, 0.0), r, 0.0, k, n) }

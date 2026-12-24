@@ -1,0 +1,6 @@
+// El sonido, compuesto y sintetizado al momento. Va en su propio módulo: se descarga solo si alguien lo prende.
+Package {
+    name: "sonido"
+    deps: [Dep { name: "audio", source: .Blood, caps: [.Fs] }]
+    ffi: Ffi { symbols: ["sonido_hacer"] }
+}

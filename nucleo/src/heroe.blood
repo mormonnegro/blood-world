@@ -1,0 +1,457 @@
+// El mecánico. Se esculpe parado con los brazos abiertos y después se posa con huesos.
+// Huesos: 0 cadera, 1 pecho, 2 cabeza, 3-4 brazos, 5-6 antebrazos, 7-8 manos, 9-10 muslos, 11-12 canillas, 13-14 pies, 15 fijo.
+// Materiales: 0 campera, 1 manto, 2 pantalón, 3 cuero, 4 goma, 5 correa, 6 acero, 7 pintura, 8 plástico, 9 vidrio,
+// 10 pantalla, 11 luz ámbar, 12 faldón, 13 bufanda, 14 lona
+namespace robots.heroe
+
+pub const BONES: u64 = 16
+const TILT: f32 = 0.6 // brazos abiertos al esculpir
+const ARM: f32 = 0.285
+const FORE: f32 = 0.255
+const THIGH: f32 = 0.43
+const SHIN: f32 = 0.41
+const HIP: f32 = 0.93
+const ANKLE: f32 = 0.09
+const HEEL: f32 = 0.085
+const BALL: f32 = 0.115
+
+fn p(x: f32, y: f32, z: f32) -> robots.malla.V { robots.malla.v(x, y, z) }
+fn abs(a: f32) -> f32 { std.f32.max(a, -a) }
+fn ramp(a: f32, b: f32, x: f32) -> f32 { robots.escultor.ramp(a, b, x) }
+fn sgn(x: f32) -> f32 { if x < 0.0 { -1.0 } else { 1.0 } }
+
+// Posición de cada hueso al esculpir
+pub fn bind(i: u64) -> robots.malla.Xf {
+    let s: f32 = if i % 2 == 1 { 1.0 } else { -1.0 }
+    if i == 0 { return robots.malla.at(0.0, 0.96, 0.0) }
+    if i == 1 { return robots.malla.at(0.0, 1.12, 0.0) }
+    if i == 2 { return robots.malla.at(0.0, 1.5, 0.0) }
+    if i < 9 {
+        let d: f32 = if i < 5 { 0.0 } else if i < 7 { ARM } else { ARM + FORE }
+        return robots.malla.moved(robots.malla.rot_z(TILT * s), s * (0.19 + TILT.sin() * d), 1.425 - TILT.cos() * d, -0.01)
+    }
+    if i < 15 { return robots.malla.at(0.095 * s, if i < 11 { HIP } else if i < 13 { HIP - THIGH } else { ANKLE }, 0.0) }
+    robots.malla.ident()
+}
+pub fn inverse(m: robots.malla.Xf) -> robots.malla.Xf {
+    let r = robots.malla.Xf { x: p(m.x.x, m.y.x, m.z.x), y: p(m.x.y, m.y.y, m.z.y), z: p(m.x.z, m.y.z, m.z.z), o: p(0.0, 0.0, 0.0) }
+    let o = robots.malla.turn(r, m.o)
+    robots.malla.moved(r, -o.x, -o.y, -o.z)
+}
+// Coordenadas del brazo: x hacia afuera, y a lo largo desde el hombro, z adelante
+fn sleeve(q: robots.malla.V) -> robots.malla.V {
+    let x = abs(q.x) - 0.19
+    let y = q.y - 1.425
+    p(x * TILT.cos() + y * TILT.sin(), x * TILT.sin() - y * TILT.cos(), q.z + 0.01)
+}
+// Pliegues: crestas onduladas que se juntan donde la tela se dobla
+fn crease(q: robots.malla.V, f: f32, lean: f32) -> f32 {
+    let w = f * (q.y + lean * q.x) + 2.1 * (q.x * 13.0 + q.z * 9.0 + 0.7).sin() + 1.4 * (q.z * 17.0 - q.y * 8.0).sin()
+    let s = (w).sin()
+    1.0 - abs(s) * 1.6
+}
+fn torso(q: robots.malla.V, fat: f32) -> f32 {
+    robots.escultor.tailor(q.x, q.y, q.z, [
+        0.92f32, 0.168 + fat, 0.122 + fat, 0.0, 1.01, 0.15 + fat, 0.112 + fat, 0.0, 1.12, 0.162 + fat, 0.12 + fat, 0.006, 1.25, 0.19 + fat, 0.134 + fat, 0.01,
+        1.36, 0.2 + fat, 0.13 + fat, -0.002, 1.44, 0.165 + fat, 0.106 + fat, -0.012, 1.5, 0.09 + fat, 0.085 + fat, -0.008, 1.56, 0.068 + fat, 0.07 + fat, 0.004,
+    ])
+}
+fn arms(q: robots.malla.V, fat: f32) -> f32 {
+    let a = sleeve(q)
+    let up = robots.escultor.cone(a, p(-0.02, -0.01, 0.0), p(0.0, ARM, 0.0), 0.076 + fat, 0.058 + fat)
+    let low = robots.escultor.cone(a, p(0.0, ARM, 0.0), p(0.0, ARM + FORE - 0.05, 0.0), 0.058 + fat, 0.05 + fat)
+    robots.escultor.join(up, low, 0.03)
+}
+fn jacket(q: robots.malla.V) -> f32 {
+    let a = sleeve(q)
+    let d = robots.escultor.join(torso(q, 0.0), arms(q, 0.0), 0.07)
+    if d > 0.05 || d < -0.05 { return d }
+    // Arrugas en el codo, el puño, la axila y la cintura
+    let along = p(a.x, a.y, a.z)
+    let arm = ramp(0.03, 0.1, a.y) * ramp(0.12, 0.08, (a.x * a.x + a.z * a.z).sqrt())
+    let elbow = (-(a.y - ARM) * (a.y - ARM) * 130.0).exp()
+    let cuff = (-(a.y - 0.47) * (a.y - 0.47) * 400.0).exp()
+    d = d - crease(along, 62.0, 0.9) * (0.002 + 0.0055 * elbow + 0.004 * cuff) * arm
+    let waist = (-(q.y - 1.08) * (q.y - 1.08) * 90.0).exp()
+    d = d - crease(p(q.x, q.y, q.z), 48.0, 1.1 * sgn(q.x)) * (0.0015 + 0.005 * waist + 0.0035 * ramp(1.2, 1.36, q.y) * ramp(0.08, 0.17, abs(q.x))) * (1.0 - arm)
+    // Cierre al frente y costuras
+    if q.z > 0.0 { d = robots.escultor.join(d, std.f32.max(d - 0.007, abs(q.x - 0.018) - 0.022), 0.006) }
+    let seam = std.f32.min(abs(q.x), abs(q.y - 1.31))
+    if q.z < 0.0 { d = d + 0.0035 * ramp(0.008, 0.0, seam) }
+    // Bolsillos del pecho
+    let pocket = robots.escultor.box(p(abs(q.x), q.y, q.z), p(0.098, 1.225, 0.125), p(0.042, 0.048, 0.03), 0.012)
+    d = robots.escultor.join(d, std.f32.max(pocket, d - 0.014), 0.008)
+    // Cuello alto
+    robots.escultor.join(d, robots.escultor.tailor(q.x, q.y, q.z, [1.44f32, 0.105, 0.1, -0.012, 1.53, 0.088, 0.09, 0.0, 1.57, 0.092, 0.096, 0.004]), 0.02)
+}
+fn trousers(q: robots.malla.V) -> f32 {
+    let x = abs(q.x)
+    let leg = robots.escultor.tailor(x - 0.098, q.y, q.z, [0.2f32, 0.062, 0.066, -0.004, 0.27, 0.078, 0.084, -0.008, 0.36, 0.073, 0.082, -0.012, 0.5, 0.071, 0.079, 0.004, 0.62, 0.082, 0.09, 0.002, 0.78, 0.094, 0.106, 0.0, 0.92, 0.098, 0.115, -0.006])
+    let seat = robots.escultor.tailor(q.x, q.y, q.z, [0.83f32, 0.12, 0.09, -0.005, 0.9, 0.165, 0.122, -0.008, 1.0, 0.152, 0.112, 0.0])
+    let d = robots.escultor.join(leg, seat, 0.05)
+    if d > 0.05 || d < -0.05 { return d }
+    let knee = (-(q.y - 0.5) * (q.y - 0.5) * 110.0).exp()
+    let hem = (-(q.y - 0.28) * (q.y - 0.28) * 160.0).exp()
+    d = d - crease(p(x, q.y, q.z), 58.0, 0.7) * (0.0018 + 0.0035 * knee + 0.0048 * hem + 0.002 * ramp(0.72, 0.88, q.y)) * (0.55 + 0.45 * (q.x * 31.0 + q.z * 23.0 + q.y * 6.0).sin())
+    // Bolsillo cargo con solapa
+    let pocket = robots.escultor.box(p(x, q.y, q.z), p(0.185, 0.7, -0.005), p(0.022, 0.075, 0.06), 0.012)
+    d = robots.escultor.join(d, pocket, 0.01)
+    robots.escultor.join(d, robots.escultor.box(p(x, q.y, q.z), p(0.19, 0.758, -0.005), p(0.024, 0.022, 0.066), 0.008), 0.004)
+}
+fn boots(q: robots.malla.V) -> f32 {
+    let x = abs(q.x) - 0.096
+    let shaft = robots.escultor.tailor(x, q.y, q.z, [0.03f32, 0.046, 0.058, -0.022, 0.12, 0.05, 0.06, -0.012, 0.2, 0.06, 0.066, -0.008, 0.29, 0.068, 0.075, -0.01, 0.315, 0.071, 0.078, -0.01])
+    let mid = robots.escultor.egg(p(x, q.y, q.z), p(0.0, 0.055, 0.045), p(0.047, 0.058, 0.085))
+    let toe = robots.escultor.egg(p(x, q.y, q.z), p(0.004, 0.048, 0.118), p(0.052, 0.045, 0.062))
+    let d = robots.escultor.join(robots.escultor.join(mid, toe, 0.03), shaft, 0.04)
+    d = std.f32.max(d, 0.022 - q.y)
+    if d > 0.04 || d < -0.04 { return d }
+    // Quiebres del cuero y puntera
+    let ankle = (-(q.y - 0.125) * (q.y - 0.125) * 700.0).exp()
+    d = d - crease(p(x, q.y, q.z), 85.0, 0.4) * 0.0035 * ankle
+    d = d + 0.003 * ramp(0.006, 0.0, abs(q.z - 0.1 + (q.y - 0.05) * 0.5)) * ramp(0.14, 0.08, q.y)
+    // Tres correas con relieve
+    for y in [0.165f32, 0.215f32, 0.265f32] { d = std.f32.min(d, robots.escultor.join(d, std.f32.max(d - 0.007, abs(q.y - y - q.z * 0.15) - 0.011), 0.003)) }
+    d
+}
+fn soles(q: robots.malla.V) -> f32 {
+    let x = abs(q.x) - 0.099
+    let d = robots.escultor.tailor(x, q.z, q.y, [-0.095f32, 0.036, 0.024, 0.02, -0.07, 0.05, 0.024, 0.02, 0.02, 0.045, 0.022, 0.02, 0.11, 0.058, 0.022, 0.02, 0.165, 0.044, 0.02, 0.022, 0.182, 0.028, 0.016, 0.024])
+    let tread = if q.y < 0.014 { 0.007 * ramp(-0.2, 0.3, (q.z * 210.0).sin()) } else { 0.0 }
+    std.f32.max(d, -q.y) + tread * 0.6
+}
+fn gloves(q: robots.malla.V) -> f32 {
+    let a = sleeve(q)
+    let w = p(a.x, a.y - ARM - FORE, a.z)
+    let d = robots.escultor.cone(w, p(0.0, -0.085, 0.0), p(0.0, -0.015, 0.0), 0.054, 0.04)
+    d = robots.escultor.join(d, robots.escultor.box(w, p(0.0, 0.035, 0.003), p(0.022, 0.045, 0.042), 0.018), 0.025)
+    // Dedos a medio cerrar, hacia la palma (del lado del cuerpo)
+    for i in 0..4 {
+        let z = 0.034 - i.to_f32() * 0.0215
+        let l = 0.034 - abs(i.to_f32() - 1.2) * 0.003
+        let k0 = p(0.004, 0.072, z)
+        let k1 = p(-0.004, 0.072 + l, z)
+        let k2 = p(-0.03, 0.08 + l * 1.45, z)
+        d = robots.escultor.join(d, robots.escultor.join(robots.escultor.cone(w, k0, k1, 0.0125, 0.0115), robots.escultor.cone(w, k1, k2, 0.0115, 0.0095), 0.006), 0.008)
+    }
+    d = robots.escultor.join(d, robots.escultor.join(robots.escultor.cone(w, p(-0.004, 0.018, 0.034), p(-0.016, 0.055, 0.056), 0.016, 0.013), robots.escultor.cone(w, p(-0.016, 0.055, 0.056), p(-0.03, 0.084, 0.05), 0.013, 0.0105), 0.006), 0.012)
+    // Puño del guante
+    robots.escultor.join(d, std.f32.max(robots.escultor.cone(w, p(0.0, -0.1, 0.0), p(0.0, -0.04, 0.0), 0.0585, 0.052), abs(w.y + 0.07) - 0.022), 0.006)
+}
+fn hood(q: robots.malla.V) -> f32 {
+    let d = robots.escultor.egg(q, p(0.0, 1.672, -0.014), p(0.124, 0.146, 0.146))
+    // Caída por detrás y visera
+    d = robots.escultor.join(d, robots.escultor.egg(q, p(0.0, 1.6, -0.1), p(0.088, 0.1, 0.085)), 0.07)
+    d = robots.escultor.join(d, robots.escultor.egg(q, p(0.0, 1.735, 0.09), p(0.085, 0.045, 0.06)), 0.05)
+    let open = robots.escultor.egg(q, p(0.0, 1.632, 0.14), p(0.084, 0.118, 0.125))
+    d = robots.escultor.join(d, robots.escultor.tailor(q.x, q.y, q.z, [1.46f32, 0.15, 0.13, -0.02, 1.51, 0.125, 0.12, -0.012, 1.565, 0.1, 0.105, -0.008, 1.6, 0.095, 0.1, -0.01]), 0.04)
+    let shell = d
+    d = robots.escultor.cut(d, open, 0.016)
+    d = robots.escultor.join(d, std.f32.max(abs(open) - 0.009, abs(shell) - 0.009), 0.008)
+    // Manto sobre los hombros con borde irregular, más largo a la izquierda y atrás
+    let cape = robots.escultor.join(torso(q, 0.02), arms(q, 0.018), 0.1)
+    let a = q.x.atan2(q.z)
+    let hem = 1.305 - 0.055 * ramp(-0.05, 0.2, q.x) + 0.05 * ramp(0.0, 0.12, q.z) + 0.012 * (a * 5.0).sin() + 0.007 * (a * 13.0 + 1.0).sin()
+    let flare = 0.012 * ramp(0.12, 0.0, q.y - hem)
+    cape = std.f32.max(cape - flare, hem - q.y)
+    d = robots.escultor.join(d, cape, 0.03)
+    if d > 0.05 || d < -0.05 { return d }
+    let folds = crease(p(q.x, q.y * 0.55 + abs(q.x) * 0.5, q.z), 50.0, 0.5) * (0.0022 + 0.0055 * ramp(1.6, 1.5, q.y))
+    let drape = (a * 11.0 + q.y * 9.0).sin() * 0.0045 * ramp(1.46, 1.32, q.y)
+    let seam = 0.004 * ramp(0.007, 0.0, abs(q.x)) * ramp(1.6, 1.68, q.y)
+    d - folds - drape + seam
+}
+fn face(q: robots.malla.V) -> f32 {
+    let d = robots.escultor.egg(q, p(0.0, 1.65, 0.012), p(0.078, 0.108, 0.094))
+    d = robots.escultor.join(d, robots.escultor.egg(q, p(0.0, 1.585, 0.05), p(0.055, 0.045, 0.05)), 0.03)
+    d = robots.escultor.join(d, robots.escultor.cone(q, p(0.0, 1.5, -0.005), p(0.0, 1.58, 0.0), 0.06, 0.056), 0.03)
+    d - crease(q, 70.0, 0.6) * 0.0018 * ramp(1.62, 1.54, q.y)
+}
+// 0 campera, 1 pantalón, 2 botas, 3 guantes, 4 capucha y manto, 5 cara, 6 suelas
+pub fn field(k: u64, q: robots.malla.V) -> f32 {
+    match k { 0 => jacket(q), 1 => trousers(q), 2 => boots(q), 3 => gloves(q), 4 => hood(q), 5 => face(q), _ => soles(q) }
+}
+pub fn whole(q: robots.malla.V) -> f32 {
+    let d: f32 = 1.0
+    if q.y > 0.85 {
+        d = std.f32.min(d, jacket(q))
+        if q.y > 1.1 { d = std.f32.min(d, hood(q)) }
+        // La mochila también hace sombra
+        d = std.f32.min(d, robots.escultor.box(q, p(0.0, 1.27, -0.215), p(0.14, 0.18, 0.075), 0.02))
+    }
+    if q.y > 1.0 && q.y < 1.12 || abs(q.x) > 0.3 { d = std.f32.min(d, gloves(q)) }
+    if q.y < 1.1 { d = std.f32.min(d, trousers(q)) }
+    if q.y < 0.45 { d = std.f32.min(d, std.f32.min(boots(q), q.y + 0.02)) }
+    d
+}
+fn blend(a: f32, b: f32, w: f32) -> robots.escultor.Skin { robots.escultor.Skin { a: a, b: b, w: w } }
+pub fn skin(k: u64, q: robots.malla.V) -> robots.escultor.Skin {
+    let i: f32 = if q.x > 0.0 { 0.0 } else { 1.0 }
+    if k == 0 || k == 4 {
+        if k == 4 && q.y > 1.5 { return blend(1.0, 2.0, ramp(1.5, 1.6, q.y)) }
+        let a = sleeve(q)
+        let side = (a.x * a.x + a.z * a.z).sqrt()
+        let on = ramp(0.155, 0.085, side) * ramp(-0.05, 0.09, a.y)
+        if k == 4 { return blend(1.0, 3.0 + i, on * 0.75) }
+        if on > 0.99 && a.y > 0.12 { return blend(3.0 + i, 5.0 + i, ramp(ARM - 0.055, ARM + 0.055, a.y)) }
+        if on > 0.001 { return blend(1.0, 3.0 + i, on) }
+        return blend(0.0, 1.0, ramp(0.98, 1.17, q.y))
+    }
+    if k == 1 {
+        if q.y > 0.68 { return blend(0.0, 9.0 + i, ramp(0.98, 0.8, q.y) * (0.5 + 0.5 * ramp(0.0, 0.05, abs(q.x)))) }
+        return blend(9.0 + i, 11.0 + i, ramp(0.565, 0.435, q.y))
+    }
+    if k == 2 { return blend(11.0 + i, 13.0 + i, ramp(0.17, 0.085, q.y)) }
+    if k == 3 { return blend(5.0 + i, 7.0 + i, ramp(ARM + FORE - 0.035, ARM + FORE + 0.02, sleeve(q).y)) }
+    if k == 5 { return blend(1.0, 2.0, ramp(1.5, 1.57, q.y)) }
+    blend(13.0 + i, 0.0, 0.0)
+}
+// Coloca piezas en el espacio del brazo i (0 izquierdo, 1 derecho): el eje y va del hombro a la mano
+fn on_arm(i: u64, y: f32) -> robots.malla.Xf {
+    let b = bind(3 + i)
+    let o = robots.malla.apply(b, p(0.0, -y, 0.0))
+    robots.malla.moved(b, o.x, o.y, o.z)
+}
+fn gear(mut m: robots.malla.Mesh) {
+    m.fine = true
+    // Cabeza: máscara con dos filtros y antiparras
+    m.part = 2.0
+    m.mat = 4.0
+    m.block(0.0, 1.6, 0.108, 0.085, 0.075, 0.05, 0.02)
+    m.mat = 8.0
+    m.cyl(2, p(0.0, 1.605, 0.138), 0.02, 0.018, 0.018, 12)
+    for x in [-1.0f32, 1.0f32] {
+        m.mat = 6.0
+        m.tube(p(0.036 * x, 1.588, 0.11), p(0.072 * x, 1.572, 0.128), 0.026, 0.026, 12)
+        m.mat = 7.0
+        m.tube(p(0.068 * x, 1.574, 0.126), p(0.079 * x, 1.569, 0.131), 0.022, 0.02, 12)
+        m.mat = 8.0
+        m.tube(p(0.034 * x, 1.668, 0.082), p(0.036 * x, 1.669, 0.119), 0.036, 0.034, 14)
+        m.mat = 6.0
+        m.tube(p(0.036 * x, 1.669, 0.114), p(0.0365 * x, 1.669, 0.122), 0.0345, 0.032, 14)
+        m.mat = 9.0
+        m.tube(p(0.036 * x, 1.669, 0.118), p(0.0365 * x, 1.669, 0.1255), 0.028, 0.024, 14)
+    }
+    m.mat = 8.0
+    m.block(0.0, 1.668, 0.1, 0.03, 0.016, 0.02, 0.005)
+    // Mochila: armazón, baterías, rollo, cable y antena
+    m.part = 1.0
+    m.mat = 8.0
+    m.block(0.0, 1.27, -0.2, 0.25, 0.34, 0.1, 0.025)
+    m.mat = 7.0
+    m.block(0.0, 1.31, -0.262, 0.17, 0.2, 0.035, 0.012)
+    m.mat = 6.0
+    for x in [-0.135f32, 0.135f32] {
+        m.tube(p(x, 1.08, -0.215), p(x, 1.45, -0.215), 0.011, 0.011, 8)
+        m.tube(p(x, 1.45, -0.215), p(x * 0.8, 1.475, -0.2), 0.011, 0.011, 8)
+    }
+    m.tube(p(-0.108, 1.475, -0.2), p(0.108, 1.475, -0.2), 0.011, 0.011, 8)
+    for x in [-0.045f32, 0.045f32] {
+        m.mat = 8.0
+        m.cyl(1, p(x, 1.31, -0.286), 0.03, 0.03, 0.16, 12)
+        m.mat = 6.0
+        m.cyl(1, p(x, 1.385, -0.286), 0.031, 0.031, 0.018, 12)
+        m.mat = 11.0
+        m.cyl(1, p(x, 1.35, -0.286), 0.0312, 0.0312, 0.012, 12)
+    }
+    m.mat = 14.0
+    m.cyl(0, p(0.0, 1.095, -0.225), 0.062, 0.062, 0.34, 14)
+    m.mat = 5.0
+    for x in [-0.1f32, 0.1f32] { m.cyl(0, p(x, 1.095, -0.225), 0.0655, 0.0655, 0.024, 14) }
+    m.mat = 4.0
+    for k in 0..3 { m.ring(p(-0.165, 1.2 + k.to_f32() * 0.018, -0.2), 0.036, 0.052, 0.016, 14) }
+    m.cable(p(0.1, 1.4, -0.26), p(0.2, 1.52, -0.2), p(0.16, 1.42, -0.08), 0.007)
+    m.cable(p(-0.05, 1.23, -0.29), p(-0.1, 1.17, -0.33), p(-0.13, 1.24, -0.23), 0.006)
+    m.mat = 6.0
+    m.tube(p(0.165, 1.1, -0.2), p(0.165, 1.34, -0.2), 0.012, 0.01, 8)
+    m.block(0.165, 1.365, -0.2, 0.03, 0.055, 0.016, 0.005)
+    m.mat = 8.0
+    m.cyl(1, p(-0.115, 1.49, -0.205), 0.013, 0.01, 0.05, 10)
+    m.tube(p(-0.115, 1.5, -0.205), p(-0.15, 1.83, -0.25), 0.004, 0.0025, 6)
+    m.mat = 11.0
+    m.ball(p(-0.15, 1.83, -0.25), 0.008, 6)
+    // Cinturón: hebilla, bolsos y llave
+    m.part = 0.0
+    m.mat = 6.0
+    m.block(0.0, 1.0, 0.127, 0.052, 0.04, 0.014, 0.005)
+    m.mat = 3.0
+    m.block(0.118, 0.972, 0.095, 0.075, 0.085, 0.05, 0.014)
+    m.block(-0.125, 0.975, 0.088, 0.06, 0.075, 0.045, 0.014)
+    m.block(-0.172, 0.965, -0.02, 0.045, 0.1, 0.09, 0.014)
+    m.block(0.0, 0.975, -0.14, 0.13, 0.08, 0.05, 0.016)
+    m.mat = 6.0
+    for q in [p(0.118, 0.982, 0.122), p(-0.125, 0.984, 0.112), p(0.0, 0.985, -0.168)] { m.block(q.x, q.y, q.z, 0.016, 0.02, 0.006, 0.002) }
+    m.tube(p(0.185, 1.0, -0.02), p(0.192, 0.82, -0.01), 0.011, 0.009, 8)
+    m.block(0.194, 0.79, -0.008, 0.02, 0.05, 0.042, 0.006)
+    // Rodilleras
+    for i in 0..2 {
+        let x: f32 = if i == 0 { 0.097 } else { -0.097 }
+        m.part = 11.0 + i.to_f32()
+        m.mat = 8.0
+        m.block(x, 0.49, 0.083, 0.105, 0.125, 0.034, 0.016)
+        m.mat = if i == 0 { 7.0 } else { 6.0 }
+        m.block(x, 0.5, 0.102, 0.072, 0.075, 0.014, 0.006)
+    }
+    // Hombrera de metal a la derecha
+    m.part = 4.0
+    m.xf = on_arm(1, 0.045)
+    m.mat = 7.0
+    m.block(-0.082, 0.02, 0.0, 0.03, 0.12, 0.15, 0.013)
+    m.mat = 6.0
+    m.block(-0.079, -0.075, 0.0, 0.028, 0.06, 0.13, 0.012)
+    m.rivets(p(-0.099, 0.06, -0.05), p(-0.099, 0.06, 0.05), 4, 0.006)
+    // Antebrazo izquierdo: la consola del dron
+    m.part = 5.0
+    m.xf = on_arm(0, ARM + 0.12)
+    m.mat = 8.0
+    m.block(0.058, 0.0, 0.008, 0.032, 0.17, 0.1, 0.012)
+    m.mat = 6.0
+    m.block(0.071, 0.0, 0.008, 0.014, 0.135, 0.084, 0.005)
+    m.mat = 10.0
+    m.block(0.0765, 0.008, 0.008, 0.008, 0.1, 0.066, 0.002)
+    m.mat = 7.0
+    for z in [-0.02f32, 0.008f32, 0.036f32] { m.block(0.078, -0.055, z, 0.01, 0.012, 0.016, 0.003) }
+    m.mat = 8.0
+    m.tube(p(0.055, 0.07, -0.03), p(0.075, 0.16, -0.045), 0.005, 0.003, 6)
+    // Antebrazo derecho: placa
+    m.part = 6.0
+    m.xf = on_arm(1, ARM + 0.11)
+    m.mat = 6.0
+    m.block(-0.056, 0.0, 0.0, 0.02, 0.13, 0.085, 0.009)
+    m.mat = 5.0
+    for y in [-0.045f32, 0.045f32] { m.cyl(1, p(0.0, y, 0.0), 0.059, 0.059, 0.018, 14) }
+    m.xf = robots.malla.ident()
+    m.smooth(0.72)
+}
+pub fn build(mut b: robots.escultor.Body) {
+    robots.escultor.carve(mut b, 0, 0.0, p(-0.5, 0.9, -0.18), p(0.5, 1.6, 0.18), 0.0165)
+    robots.escultor.carve(mut b, 1, 2.0, p(-0.24, 0.17, -0.16), p(0.24, 1.02, 0.16), 0.0175)
+    robots.escultor.carve(mut b, 2, 3.0, p(-0.19, 0.0, -0.12), p(0.19, 0.34, 0.2), 0.0135)
+    robots.escultor.carve(mut b, 6, 4.0, p(-0.18, -0.02, -0.12), p(0.18, 0.06, 0.2), 0.013)
+    robots.escultor.carve(mut b, 3, 3.0, p(-0.62, 0.8, -0.09), p(-0.38, 1.07, 0.09), 0.0095)
+    robots.escultor.carve(mut b, 3, 3.0, p(0.38, 0.8, -0.09), p(0.62, 1.07, 0.09), 0.0095)
+    robots.escultor.carve(mut b, 4, 1.0, p(-0.36, 1.18, -0.24), p(0.36, 1.85, 0.2), 0.0155)
+    robots.escultor.carve(mut b, 5, 5.0, p(-0.1, 1.48, -0.11), p(0.1, 1.78, 0.14), 0.016)
+    // Arnés sobre el manto, cinturón y correas de las piernas
+    for x in [-1.0f32, 1.0f32] {
+        robots.escultor.strap(mut b, 4, 5.0, [p(0.115 * x, 1.33, -0.16), p(0.12 * x, 1.45, -0.09), p(0.12 * x, 1.49, 0.0), p(0.115 * x, 1.44, 0.1), p(0.11 * x, 1.375, 0.14)], 0.042, 0.012)
+        robots.escultor.strap(mut b, 0, 5.0, [p(0.11 * x, 1.375, 0.14), p(0.11 * x, 1.28, 0.15), p(0.125 * x, 1.17, 0.13), p(0.15 * x, 1.1, 0.06), p(0.15 * x, 1.08, -0.08)], 0.034, 0.03)
+        robots.escultor.strap(mut b, 1, 5.0, [p(0.02 * x, 0.66, 0.0), p(0.06 * x, 0.66, 0.1), p(0.14 * x, 0.665, 0.1), p(0.21 * x, 0.67, 0.0), p(0.14 * x, 0.665, -0.12), p(0.06 * x, 0.66, -0.12), p(0.02 * x, 0.66, 0.0)], 0.03, 0.01)
+        robots.escultor.strap(mut b, 1, 5.0, [p(0.03 * x, 0.46, 0.0), p(0.05 * x, 0.46, -0.08), p(0.14 * x, 0.46, -0.08), p(0.17 * x, 0.46, 0.0)], 0.024, 0.01)
+    }
+    robots.escultor.strap(mut b, 0, 5.0, [p(-0.11, 1.29, 0.15), p(0.0, 1.29, 0.16), p(0.11, 1.29, 0.15)], 0.028, 0.026)
+    let belt = Vec.new<robots.malla.V>()
+    for i in 0..13 {
+        let a = i.to_f32() / 12.0 * std.f32.TAU
+        belt.push(p(a.sin() * 0.16, 1.0, a.cos() * 0.12))
+    }
+    robots.escultor.strap(mut b, 0, 3.0, belt, 0.05, 0.014)
+    let m = robots.malla.Mesh.new()
+    gear(mut m)
+    robots.escultor.attach(mut b, m)
+}
+
+// ---------- Animación ----------
+pub fn duty(run: f32) -> f32 { 0.6 - 0.3 * run }
+pub fn reach(run: f32) -> f32 { 0.74 + 0.1 * run }
+// Metros por ciclo de dos pasos
+pub fn travel(run: f32) -> f32 { reach(run) / duty(run) }
+
+@derive(Copy)
+struct Foot { y: f32, z: f32, pitch: f32 }
+// Tobillo cuando el pie toca el piso: gira sobre el talón al llegar y sobre la punta al irse
+fn planted(c: f32, run: f32) -> Foot {
+    let d = duty(run)
+    let k = c / d
+    let base = reach(run) * (0.5 - k) - 0.03 - 0.1 * run
+    let up = (0.36 - 0.26 * run) * ramp(0.16, 0.0, k)
+    let down = (0.75 + 0.2 * run) * ramp(0.52, 1.0, k)
+    if up > 0.0 { return Foot { y: ANKLE * up.cos() + HEEL * up.sin(), z: base - HEEL + HEEL * up.cos() - ANKLE * up.sin(), pitch: up } }
+    Foot { y: ANKLE * down.cos() + BALL * down.sin(), z: base + BALL - BALL * down.cos() + ANKLE * down.sin(), pitch: -down }
+}
+fn stride(c: f32, run: f32) -> Foot {
+    let d = duty(run)
+    if c < d { return planted(c, run) }
+    let a = planted(d - 0.0001, run)
+    let b = planted(0.0, run)
+    let t = (c - d) / (1.0 - d)
+    let e = t * t * (3.0 - 2.0 * t)
+    let arc = (t * std.f32.PI).sin()
+    Foot { y: a.y + (b.y - a.y) * e + arc * (0.05 + 0.26 * run) * (1.0 - 0.55 * t), z: a.z + (b.z - a.z) * e, pitch: a.pitch * (1.0 - ramp(0.0, 0.65, t)) + (b.pitch + 0.12 * (1.0 - run)) * ramp(0.4, 1.0, t) }
+}
+fn mix(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
+fn put(m: robots.malla.Xf, x: f32, y: f32, z: f32) -> robots.malla.Xf { robots.malla.moved(m, x, y, z) }
+fn both(a: robots.malla.Xf, b: robots.malla.Xf) -> robots.malla.Xf { robots.malla.compose(a, b) }
+// busy: 1 cuando mira la consola para manejar el dron. bank: se inclina al doblar.
+pub fn pose(mut out: Vec<robots.malla.Xf>, t: f32, phase: f32, amt: f32, run: f32, busy: f32, bank: f32) {
+    let tau = std.f32.TAU
+    let still = 1.0 - amt
+    let one = (phase * tau).sin()
+    let two = (phase * tau * 2.0)
+    let air = (t * 1.7).sin()
+    let shift = (t * 0.37).sin() * still
+    // Cadera: baja, se mece y gira con cada paso
+    let y = 0.96 - 0.012 * still - (0.05 + 0.022 * run) * amt - (two + 0.5).cos() * (0.016 + 0.022 * run) * amt + air * 0.003 * still
+    let hips = both(robots.malla.rot_y(-one * (0.13 + 0.06 * run) * amt), both(robots.malla.rot_x((0.04 + 0.09 * run) * amt), robots.malla.rot_z((phase * tau).cos() * 0.045 * amt + shift * 0.03 - bank * 0.6)))
+    let pelvis = put(hips, (phase * tau).cos() * -0.02 * amt + shift * 0.022, y, -0.01 * run)
+    let spine = both(robots.malla.rot_y(one * (0.24 + 0.16 * run) * amt), both(robots.malla.rot_x((0.04 + 0.08 * run) * amt + 0.03 * still + 0.05 * busy * still + air * 0.008 * still), robots.malla.rot_z(-shift * 0.045 - (phase * tau).cos() * 0.035 * amt - bank * 0.4)))
+    let chest = both(pelvis, put(spine, 0.0, 0.16, 0.0))
+    let look = (t * 0.41).sin() * (t * 0.19).cos() * 0.75 * still * (1.0 - busy)
+    let neck = both(robots.malla.rot_y(look - one * 0.12 * amt + 0.32 * busy * still), robots.malla.rot_x((-0.05 - 0.13 * run) * amt + 0.1 * still + 0.38 * busy * still))
+    let head = both(chest, put(neck, 0.0, 0.38, 0.0))
+    for q in [pelvis, chest, head] { out.push(q) }
+    let fores = Vec.new<robots.malla.Xf>()
+    let hands = Vec.new<robots.malla.Xf>()
+    for i in 0..2 {
+        let x: f32 = if i == 0 { 1.0 } else { -1.0 }
+        let sw = (phase * tau + (if i == 0 { 0.0f32 } else { std.f32.PI }) + 0.25).sin()
+        let lag = (phase * tau + (if i == 0 { 0.0f32 } else { std.f32.PI }) - 0.35).sin()
+        let hold = busy * still
+        // Mirando la consola: antebrazo izquierdo cruzado al frente y la derecha encima
+        let a = mix(0.02 + air * 0.012, if i == 0 { 0.62 } else { 0.68 }, hold) * still + (sw * (0.42 + 0.42 * run) - 0.02 - 0.12 * run) * amt
+        let elbow = mix(0.24, if i == 0 { 1.5 } else { 1.62 }, hold) * still + (0.42 + 1.05 * run + lag * (0.2 + 0.2 * run)) * amt
+        let wide = mix(0.17, if i == 0 { 0.1 } else { 0.2 }, hold) * still + (0.16 + 0.08 * run) * amt
+        let inward = mix(0.18, if i == 0 { 0.95 } else { 0.8 }, hold) * still + (0.22 + 0.3 * run) * amt
+        let upper = both(chest, put(both(robots.malla.rot_z(x * wide), robots.malla.rot_x(-a)), 0.19 * x, 0.305, -0.01))
+        out.push(upper)
+        let fore = both(upper, put(both(robots.malla.rot_y(-x * inward), robots.malla.rot_x(-elbow)), 0.0, -ARM, 0.0))
+        fores.push(fore)
+        hands.push(both(fore, put(both(robots.malla.rot_x(-0.12 - lag * 0.1 * amt), robots.malla.rot_z(-x * 0.08)), 0.0, -FORE, 0.0)))
+    }
+    for q in fores { out.push(q) }
+    for q in hands { out.push(q) }
+    let shins = Vec.new<robots.malla.Xf>()
+    let feet = Vec.new<robots.malla.Xf>()
+    for i in 0..2 {
+        let x: f32 = if i == 0 { 1.0 } else { -1.0 }
+        let f = stride(std.f32.rem_euclid(phase + (if i == 0 { 0.25f32 } else { 0.75f32 }), 1.0), run)
+        let spread = 0.125 * still + (0.075 - 0.02 * run) * amt
+        let ty = f.y * amt + ANKLE * still
+        let tz = f.z * amt + (if i == 0 { 0.075f32 } else { -0.05f32 }) * still
+        let pitch = f.pitch * amt
+        let hip = robots.malla.apply(pelvis, p(0.095 * x, HIP - 0.96, 0.0))
+        // Dos huesos en el plano que pasa por la cadera y el tobillo
+        let dx = spread * x - hip.x
+        let dy = ty - hip.y
+        let dz = tz - hip.z
+        let r = std.f32.min((dx * dx + dy * dy + dz * dz).sqrt(), (THIGH + SHIN) * 0.998)
+        let roll = dx.atan2(-dy)
+        let fall = (dx * dx + dy * dy).sqrt()
+        let aim = dz.atan2(fall)
+        let k1 = std.f32.clamp((THIGH * THIGH + r * r - SHIN * SHIN) / (2.0 * THIGH * r), -1.0, 1.0).acos()
+        let k2 = std.f32.clamp((SHIN * SHIN + r * r - THIGH * THIGH) / (2.0 * SHIN * r), -1.0, 1.0).acos()
+        let toe_out: f32 = x * (0.16 * still + 0.07 * amt)
+        let plane = robots.malla.rot_z(roll)
+        let thigh = put(both(plane, robots.malla.rot_x(-(aim + k1))), hip.x, hip.y, hip.z)
+        out.push(thigh)
+        let shin = put(both(plane, robots.malla.rot_x(-(aim - k2))), 0.0, 0.0, 0.0)
+        let knee = robots.malla.apply(thigh, p(0.0, -THIGH, 0.0))
+        shin = put(shin, knee.x, knee.y, knee.z)
+        shins.push(shin)
+        let ankle = robots.malla.apply(shin, p(0.0, -SHIN, 0.0))
+        feet.push(put(both(robots.malla.rot_y(toe_out), robots.malla.rot_x(-pitch)), ankle.x, ankle.y, ankle.z))
+    }
+    for q in shins { out.push(q) }
+    for q in feet { out.push(q) }
+    out.push(robots.malla.ident())
+}

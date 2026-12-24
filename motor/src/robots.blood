@@ -1,0 +1,65 @@
+// Lo que ve JavaScript.
+// Modelos: 0 Galgo, 1 Mastín, 2 Mula, 3 Colibrí, 4 Avispa, 5 Cóndor.
+// Estilos: 0 bloques, 1 caricatura, 2 low-poly, 3 militar, 4 laboratorio.
+namespace robots
+
+// Devuelve cuántos floats ocupa el modelo; solo los copia si entran en out.
+@export("build")
+pub fn build(model: u32, style: u32, mut out: [f32]) -> u32 {
+    let m = robots.malla.Mesh.new()
+    model_into(mut m, model, style)
+    let n = m.data.len()
+    if n <= out.len() {
+        for i in 0..n { out[i] = m.data[i] }
+    }
+    n.to_u32()
+}
+pub fn model_into(mut m: robots.malla.Mesh, model: u32, style: u32) {
+    if style == 0 {
+        robots.bloques.build(mut m, model)
+    } else if style == 1 {
+        robots.caricatura.build(mut m, model)
+        m.smooth(0.4)
+    } else {
+        m.fine = style > 2
+        if model < 3 { robots.perros.build(mut m, model) } else { robots.drones.build(mut m, model) }
+        m.xf = robots.malla.ident()
+        if style > 2 {
+            robots.detalle.build(mut m, model, style)
+            m.smooth(0.8)
+        }
+    }
+}
+
+// Escribe una matriz 4x4 por columnas para cada pieza y devuelve cuántas piezas hay.
+@export("pose")
+pub fn pose(model: u32, style: u32, t: f32, phase: f32, amt: f32, mut out: [f32]) -> u32 {
+    let parts = Vec.new<robots.malla.Xf>()
+    if model < 3 { robots.perros.pose(mut parts, model, style, t, phase, amt) } else { robots.drones.pose(mut parts, model, t, amt) }
+    write(parts, mut out)
+}
+pub fn write(parts: Vec<robots.malla.Xf>, mut out: [f32]) -> u32 {
+    let i: u64 = 0
+    for p in parts {
+        let cols = [p.x, p.y, p.z, p.o]
+        for c in 0..4 {
+            let q = cols[c]
+            out[i] = q.x
+            out[i + 1] = q.y
+            out[i + 2] = q.z
+            out[i + 3] = if c == 3 { 1.0 } else { 0.0 }
+            i = i + 4
+        }
+    }
+    parts.len().to_u32()
+}
+
+// Metros por ciclo de trote, para que el piso acompañe a las patas.
+@export("travel")
+pub fn travel(model: u32, style: u32) -> f32 { if model < 3 { robots.perros.travel(model, style) } else { 1.0 } }
+
+// Largo de la canilla y radio del pie. Lo usa la prueba.
+@export("shin")
+pub fn shin(model: u32, style: u32) -> f32 { robots.perros.spec(model, style).l2 }
+@export("foot")
+pub fn foot(model: u32, style: u32) -> f32 { robots.perros.spec(model, style).foot }

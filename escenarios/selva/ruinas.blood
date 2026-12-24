@@ -1,0 +1,459 @@
+// Lo que construyeron: pirámide, cenote, juego de pelota, templos, estelas y cabezas.
+// Materiales: 30 mampostería, 31 piedra tallada con glifos (m.part 1 glifos, 2 glifos encendidos), 39 hueco oscuro, 41 basalto, 43 pared del cenote
+namespace robots.ruinas
+
+fn p(x: f32, y: f32, z: f32) -> robots.malla.V { robots.malla.v(x, y, z) }
+fn h(a: u64, b: u64) -> f32 { robots.mundo.hash(a, b) }
+fn place(mut m: robots.malla.Mesh, x: f32, y: f32, z: f32, yaw: f32) { m.xf = robots.malla.compose(robots.malla.at(x, y, z), robots.malla.rot_y(yaw)) }
+fn home(mut m: robots.malla.Mesh) { m.xf = robots.malla.ident() }
+
+// Perfil (z, y) estirado de x0 a x1, con las puntas tapadas. Los puntos van de adelante abajo hacia atrás
+fn extrude(mut m: robots.malla.Mesh, s: [f32], x0: f32, x1: f32) {
+    let n = s.len() / 2
+    for i in 0..n - 1 {
+        let a = i * 2
+        m.quad(p(x0, s[a + 1], s[a]), p(x1, s[a + 1], s[a]), p(x1, s[a + 3], s[a + 2]), p(x0, s[a + 3], s[a + 2]))
+        if i > 0 {
+            m.tri(p(x1, s[1], s[0]), p(x1, s[a + 3], s[a + 2]), p(x1, s[a + 1], s[a]))
+            m.tri(p(x0, s[1], s[0]), p(x0, s[a + 1], s[a]), p(x0, s[a + 3], s[a + 2]))
+        }
+    }
+}
+pub fn stela(mut m: robots.malla.Mesh) {
+    m.mat = 31.0
+    m.part = 0.0
+    m.block(0.0, 0.05, 0.0, 1.7, 0.4, 1.0, 0.05)
+    m.block(0.0, 1.45, 0.0, 1.2, 2.7, 0.42, 0.06)
+    m.block(-0.03, 2.88, 0.0, 0.96, 0.3, 0.4, 0.08)
+    m.block(0.1, 3.08, 0.0, 0.5, 0.22, 0.36, 0.07)
+    // Columnas de glifos a los costados y atrás
+    m.part = 1.0
+    for s in [-1.0f32, 1.0f32] {
+        m.block(0.47 * s, 1.5, 0.21, 0.23, 2.3, 0.1, 0.02)
+        m.block(0.6 * s, 1.5, 0.0, 0.08, 2.2, 0.3, 0.02)
+    }
+    m.block(0.0, 1.5, -0.2, 0.9, 2.3, 0.1, 0.02)
+    m.block(0.0, 0.5, 0.21, 0.66, 0.26, 0.08, 0.02)
+    // El señor de la estela: tocado de plumas, cara, collar, brazos y faldón
+    m.part = 0.0
+    for q in [
+        [0.0f32, 2.56, 0.62, 0.2, 0.12], [0.0, 2.38, 0.5, 0.16, 0.2], [0.0, 2.24, 0.42, 0.1, 0.26], [0.0, 1.72, 0.5, 0.14, 0.2], [0.0, 1.42, 0.36, 0.5, 0.16], [0.0, 1.14, 0.48, 0.13, 0.22],
+        [0.0, 0.9, 0.24, 0.36, 0.18], [-0.13, 0.76, 0.13, 0.24, 0.14], [0.13, 0.76, 0.13, 0.24, 0.14], [0.0, 1.44, 0.17, 0.17, 0.3],
+    ] { m.block(q[0], q[1], 0.2, q[2], q[3], q[4], 0.025) }
+    for s in [-1.0f32, 1.0f32] {
+        m.block(0.28 * s, 2.02, 0.2, 0.11, 0.24, 0.16, 0.025)
+        m.tube(p(0.23 * s, 1.68, 0.26), p(0.27 * s, 1.42, 0.28), 0.06, 0.05, 6)
+        m.tube(p(0.27 * s, 1.42, 0.28), p(0.08 * s, 1.44, 0.33), 0.05, 0.045, 6)
+        m.tri(p(0.3 * s, 2.36, 0.24), p(0.36 * s, 2.86, 0.22), p(0.12 * s, 2.5, 0.26))
+    }
+    m.ball(p(0.0, 2.02, 0.24), 0.19, 10)
+    m.ball(p(0.0, 2.0, 0.42), 0.05, 6)
+}
+// Cabeza colosal: un manto con bultos para casco, ojos, nariz ancha, labios y orejas
+pub fn head(mut m: robots.malla.Mesh) {
+    m.mat = 41.0
+    let q = Vec.new<robots.malla.V>()
+    for j in 0..=52 {
+        let v = j.to_f32() / 52.0
+        let y = 2.4 * v
+        let k = robots.mundo.abs(2.0 * v - 1.0)
+        let w = (1.0 - k * k * k * k.sqrt()).max(0.0).sqrt().sqrt() * (1.0 - k * k * k * k * 0.12)
+        for i in 0..64 {
+            let u = i.to_f32() / 32.0 - 1.0
+            let g = std.f32.PI * (0.52 * u + 0.48 * u * u * u)
+            let e = robots.mundo.abs(g)
+            let r = 1.0 + 0.09 * (g * 2.0).sin() * (g * 2.0).sin()
+            let helm = robots.mundo.sm(1.5, 1.58, y - 0.1 * robots.mundo.sm(0.3, 1.3, e))
+            r = r + 0.11 * helm + 0.08 * helm * robots.mundo.sm(1.82, 1.78, y)
+            r = r + 0.06 * robots.formas.gauss(e, 0.0, 0.2) * robots.mundo.sm(1.86, 1.92, y) * robots.mundo.sm(2.25, 2.15, y)
+            // Barbijo del casco, por delante de la oreja
+            r = r + 0.05 * robots.formas.gauss(e, 1.12, 0.09) * robots.mundo.sm(0.5, 0.7, y) * (1.0 - helm)
+            r = r + (0.13 * robots.formas.gauss(e, 1.5, 0.16) * robots.formas.gauss(y, 1.15, 0.34) - 0.07 * robots.formas.gauss(e, 1.5, 0.06) * robots.formas.gauss(y, 1.2, 0.18)) * (1.0 - helm)
+            if e < 1.1 {
+                let fx = e
+                r = r - 0.17 * robots.formas.gauss(fx, 0.36, 0.2) * robots.formas.gauss(y, 1.29, 0.12)
+                r = r + 0.15 * robots.formas.gauss(fx, 0.37, 0.13) * robots.formas.gauss(y, 1.27, 0.065)
+                r = r + 0.05 * robots.formas.gauss(fx, 0.37, 0.19) * (robots.formas.gauss(y, 1.345, 0.022) + robots.formas.gauss(y, 1.195, 0.022)) - 0.05 * robots.formas.gauss(fx, 0.37, 0.05) * robots.formas.gauss(y, 1.27, 0.035)
+                r = r + 0.08 * robots.formas.gauss(fx, 0.34, 0.24) * robots.formas.gauss(y, 1.44, 0.05)
+                let nose = robots.mundo.sm(1.45, 1.05, y) * robots.mundo.sm(0.88, 0.95, y)
+                r = r + nose * 0.32 * robots.formas.gauss(fx, 0.0, 0.1 + 0.1 * robots.mundo.sm(1.3, 0.95, y))
+                r = r + 0.13 * robots.formas.gauss(fx, 0.2, 0.09) * robots.formas.gauss(y, 1.0, 0.08)
+                r = r + 0.21 * robots.formas.gauss(fx, 0.0, 0.34) * robots.formas.gauss(y, 0.77, 0.065)
+                r = r + 0.22 * robots.formas.gauss(fx, 0.0, 0.3) * robots.formas.gauss(y, 0.57, 0.07)
+                r = r - 0.2 * robots.formas.gauss(fx, 0.0, 0.38) * robots.formas.gauss(y, 0.675, 0.03)
+                r = r + 0.08 * robots.formas.gauss(fx, 0.62, 0.25) * robots.formas.gauss(y, 0.85, 0.25)
+                r = r + 0.09 * robots.formas.gauss(fx, 0.0, 0.25) * robots.formas.gauss(y, 0.3, 0.14)
+            }
+            let chip = (robots.mundo.fbm(g * 3.0 + 40.0, y * 3.0 + 9.0) - 0.5) * 0.06
+            let s = (r + chip) * w
+            q.push(p(g.sin() * s, y, g.cos() * s * 0.96))
+        }
+    }
+    robots.formas.sheet(mut m, q, 64, true)
+}
+// Mascarón de Chaac: ojos, nariz ganchuda, orejeras y dientes. Mide 2,6 x 1,3
+fn mask(mut m: robots.malla.Mesh) {
+    m.mat = 30.0
+    m.part = 0.6
+    m.cube(0.0, 0.62, 0.05, 2.5, 1.2, 0.3)
+    for s in [-1.0f32, 1.0f32] {
+        m.block(0.52 * s, 0.82, 0.28, 0.5, 0.36, 0.3, 0.07)
+        m.block(0.5 * s, 0.78, 0.44, 0.2, 0.2, 0.12, 0.04)
+        m.block(1.12 * s, 0.62, 0.22, 0.34, 0.8, 0.24, 0.05)
+        m.cube(0.34 * s, 0.14, 0.28, 0.16, 0.24, 0.16)
+        m.cube(0.72 * s, 0.14, 0.26, 0.16, 0.24, 0.14)
+    }
+    m.cube(0.0, 0.34, 0.24, 1.9, 0.14, 0.26)
+    m.cube(0.0, 1.14, 0.26, 2.1, 0.16, 0.26)
+    m.block(0.0, 0.74, 0.42, 0.3, 0.36, 0.5, 0.06)
+    m.block(0.0, 0.6, 0.76, 0.24, 0.26, 0.34, 0.06)
+    m.block(0.0, 0.76, 0.94, 0.2, 0.32, 0.16, 0.05)
+    m.part = 0.0
+}
+// Cabeza de serpiente emplumada al pie de la escalinata, mira a +z
+fn serpent(mut m: robots.malla.Mesh) {
+    m.mat = 30.0
+    m.part = 0.6
+    m.block(0.0, 0.2, 0.1, 1.05, 0.4, 2.0, 0.08)
+    m.block(0.0, 0.92, 0.0, 1.15, 0.52, 1.7, 0.12)
+    m.block(0.0, 1.0, 0.92, 0.9, 0.44, 0.5, 0.12)
+    m.block(0.0, 1.27, 1.02, 0.5, 0.2, 0.3, 0.07)
+    m.block(0.0, 0.55, 0.35, 0.6, 0.3, 1.1, 0.05)
+    for s in [-1.0f32, 1.0f32] {
+        m.ball(p(0.5 * s, 1.18, 0.3), 0.19, 10)
+        m.block(0.42 * s, 1.36, 0.25, 0.34, 0.14, 0.6, 0.05)
+        m.tube(p(0.36 * s, 0.75, 1.0), p(0.36 * s, 0.4, 0.92), 0.08, 0.03, 6)
+        m.tube(p(0.4 * s, 0.75, 0.6), p(0.4 * s, 0.45, 0.55), 0.06, 0.03, 6)
+        for i in 0..3 {
+            m.xf = robots.malla.compose(m.xf, robots.malla.ident())
+            m.block((0.62 + 0.05 * i.to_f32()) * s, 0.9 + 0.1 * i.to_f32(), -0.5 - 0.36 * i.to_f32(), 0.16, 0.75 - 0.08 * i.to_f32(), 0.3, 0.05)
+        }
+    }
+    m.tri(p(-0.14, 0.44, 1.0), p(0.14, 0.44, 1.0), p(0.0, 0.2, 1.7))
+    m.part = 0.0
+}
+pub fn pyramid(mut m: robots.malla.Mesh) {
+    for i in 0..9 {
+        let k = i.to_f32()
+        let w = 18.65 - k * 1.35
+        let d = 17.4 - k * 1.35
+        let y = k * 1.4
+        m.mat = 30.0
+        m.part = 0.0
+        robots.formas.frustum(mut m, w, d, y - 0.3, w - 0.24, d - 0.24, y + 0.8)
+        robots.formas.frustum(mut m, w - 0.2, d - 0.2, y + 0.8, w - 0.2, d - 0.2, y + 1.37)
+        // Cornisas: la de abajo pareja, la de arriba con piedras corridas o faltantes
+        m.cube(0.0, y + 0.86, d - 0.16, w * 2.0 - 0.16, 0.14, 0.3)
+        for s in [-1.0f32, 1.0f32] { m.cube(s * (w - 0.16), y + 0.86, 0.0, 0.3, 0.14, d * 2.0 - 0.2) }
+        let t = y + (if i == 8 { 1.2f32 } else { 1.27f32 })
+        let len = 1.5
+        if i == 8 { m.cube(0.0, t, d - 0.22, w * 2.0 - 0.1, 0.27, 0.46) } else { robots.formas.course(mut m, p(-w + 0.05, t, d - 0.22), p(w - 0.05, t, d - 0.22), 0.27, 0.46, len, 0.1, 0.09, 100 + i) }
+        for s in [-1.0f32, 1.0f32] { robots.formas.course(mut m, p(s * (w - 0.22), t, d - 0.4), p(s * (w - 0.22), t, -d + 0.4), 0.27, 0.46, len, 0.12, 0.09, 200 + i + (if s > 0.0 { 50 } else { 0 })) }
+    }
+    // Escalinata: mismos números que ground()
+    for i in 0..42 {
+        let y = i.to_f32() * 0.3 + 0.15
+        let z = 20.15 - i.to_f32() * 0.32262
+        // Hiladas trabadas: cuatro piedras enteras, o tres y dos medias
+        let odd = i % 2 == 1
+        for c in 0..(if odd { 5u64 } else { 4u64 }) {
+            let half = odd && (c == 0 || c == 4)
+            let x = if !odd { (c.to_f32() - 1.5) * 1.78 } else if c == 0 { -3.115 } else if c == 4 { 3.115 } else { (c.to_f32() - 2.0) * 1.78 }
+            let dy = if i < 38 && h(i, c + 300) < 0.08 { -0.1f32 } else { 0.0f32 }
+            robots.formas.stone(mut m, x, y + dy - 0.06, z - 0.42, if half { 0.88 } else { 1.77 }, 0.4, 0.84, 0.035, 3000 + i * 5 + c)
+        }
+    }
+    for s in [-1.0f32, 1.0f32] {
+        let a = 4.2 * s - 0.6
+        let b = 4.2 * s + 0.6
+        // Alfarda: banda lisa que acompaña la escalera
+        let z0 = 20.65
+        let z1 = 6.95
+        let z2 = 6.0
+        m.quad(p(a, 0.55, z0), p(b, 0.55, z0), p(b, 13.3, z1), p(a, 13.3, z1))
+        m.quad(p(a, -0.3, z0), p(b, -0.3, z0), p(b, 0.55, z0), p(a, 0.55, z0))
+        for x in [a, b] { m.quad(p(x, -0.3, z0), p(x, 0.55, z0), p(x, 13.3, z1), p(x, -0.3, z1)) }
+        m.quad(p(a, 13.3, z1), p(b, 13.3, z1), p(b, 13.3, z2), p(a, 13.3, z2))
+        m.quad(p(b, 12.4, z2), p(a, 12.4, z2), p(a, 13.3, z2), p(b, 13.3, z2))
+        for x in [a, b] { m.quad(p(x, 12.4, z1), p(x, 12.4, z2), p(x, 13.3, z2), p(x, 13.3, z1)) }
+        place(mut m, 4.2 * s, 0.0, 21.4, 0.0)
+        serpent(mut m)
+        for l in [1.0f32, 4.0f32] {
+            place(mut m, 7.3 * s, l * 1.4 + 0.02, 17.4 - l * 1.35 - 0.06, 0.0)
+            mask(mut m)
+        }
+        home(mut m)
+    }
+    crown_temple(mut m)
+}
+// El templete: tres puertas, friso con mascarones y crestería calada
+fn crown_temple(mut m: robots.malla.Mesh) {
+    let y = 12.6
+    m.mat = 30.0
+    m.cube(0.0, y + 0.1, -1.9, 10.4, 0.5, 6.6)
+    m.cube(0.0, y + 0.1, 1.6, 4.0, 0.24, 0.8)
+    for x in [-3.9f32, -1.3, 1.3, 3.9] { m.cube(x, y + 1.75, 0.6, 1.35, 2.9, 0.9) }
+    m.cube(0.0, y + 1.75, -3.2, 9.15, 2.9, 3.6)
+    for s in [-1.0f32, 1.0f32] { m.cube(4.2 * s, y + 1.75, -0.6, 0.75, 2.9, 2.0) }
+    m.mat = 39.0
+    m.cube(0.0, y + 1.7, -1.2, 7.7, 2.8, 0.5)
+    // Tablero que brilla en el fondo, detrás de la puerta del medio
+    m.mat = 31.0
+    m.part = 2.0
+    m.cube(0.0, y + 1.6, -0.9, 1.1, 2.0, 0.16)
+    m.part = 0.0
+    m.mat = 30.0
+    robots.formas.course(mut m, p(-4.9, y + 3.3, 0.75), p(4.9, y + 3.3, 0.75), 0.3, 0.7, 1.3, 0.0, 0.05, 700)
+    let at = robots.malla.at(0.0, y + 3.2, -1.95)
+    m.xf = at
+    robots.formas.frustum(mut m, 4.75, 3.0, 0.0, 4.35, 2.6, 1.55)
+    m.xf = robots.malla.ident()
+    robots.formas.course(mut m, p(-4.6, y + 4.8, 0.65), p(4.6, y + 4.8, 0.65), 0.26, 0.6, 1.2, 0.08, 0.07, 710)
+    for s in [-1.0f32, 1.0f32] { robots.formas.course(mut m, p(4.35 * s, y + 4.8, 0.6), p(4.35 * s, y + 4.8, -4.4), 0.26, 0.6, 1.2, 0.08, 0.07, 720) }
+    for x in [-2.9f32, 0.0, 2.9] {
+        place(mut m, x, y + 3.45, 0.72, 0.0)
+        mask(mut m)
+    }
+    home(mut m)
+    // Crestería
+    for r in 0..3 {
+        let b = y + 4.9 + r.to_f32() * 1.3
+        let w = 7.6 - r.to_f32() * 1.3
+        m.cube(0.0, b + 0.16, -2.2, w, 0.34, 1.1 - r.to_f32() * 0.16)
+        let n: u64 = 7 - r
+        for i in 0..n {
+            if r == 2 && i == n - 1 { continue }
+            m.cube((i.to_f32() / (n - 1).to_f32() - 0.5) * (w - 0.6), b + 0.8, -2.2, 0.52, 1.0, 0.85 - r.to_f32() * 0.14)
+        }
+    }
+    m.cube(-0.6, y + 8.95, -2.2, 3.4, 0.4, 0.8)
+    m.cube(-1.0, y + 9.3, -2.2, 1.6, 0.4, 0.6)
+}
+// Pared redonda del cenote, con la bajada tallada. Mismos números que ledge()
+pub fn cenote(mut m: robots.malla.Mesh) {
+    let cr = robots.mundo.CR
+    m.mat = 43.0
+    let prof = [1.7f32, -0.25, 1.0, 0.06, 0.35, 0.12, -0.1, 0.02, -0.12, -0.4, -0.4, -0.75, -0.2, -1.1, -0.5, -1.5, -0.25, -2.0, -0.55, -2.4, -0.3, -2.9, -0.6, -3.3, -0.4, -3.9, -0.3, -5.6]
+    let q = Vec.new<robots.malla.V>()
+    let n = prof.len() / 2
+    for j in 0..n {
+        for i in 0..120 {
+            let g = i.to_f32() / 120.0 * std.f32.TAU
+            let y = prof[j * 2 + 1]
+            let e = if j > 1 { robots.mundo.fbm(g * 6.0 + 20.0, y * 1.6 + 30.0) - 0.45 } else { 0.0 }
+            let r = cr + prof[j * 2] + e * 0.75 * (if j > 1 && j < 4 { 0.4f32 } else { 1.0f32 })
+            q.push(p(g.sin() * r, y + (if j < 4 { (robots.mundo.noise(g * 9.0 + 5.0, 3.0) - 0.5) * 0.12 } else { 0.0 }), g.cos() * r))
+        }
+    }
+    robots.formas.sheet(mut m, q, 120, true)
+    // Escalones de la rampa, cada uno llega hasta el fondo
+    m.mat = 30.0
+    for i in 0..19 {
+        let g = -1.02 - (i.to_f32() + 0.5) * 0.0805
+        let y = -3.1 * std.f32.clamp((-1.45 - (g + 0.02)) / 1.1, 0.0, 1.0)
+        let r = cr - 1.35
+        place(mut m, g.sin() * r, y - 2.5, g.cos() * r, g + std.f32.PI)
+        m.cube((h(i, 801) - 0.5) * 0.04, 0.0, (h(i, 802) - 0.5) * 0.2, 0.66, 5.0, 2.35)
+        // Cordón del lado del agua
+        if h(i, 803) > 0.25 && i > 5 { m.cube(0.0, 2.6, 1.05, 0.5, 0.4, 0.26) }
+    }
+    for i in 0..15 {
+        let g = -2.55 - (i.to_f32() + 0.5) * 0.08
+        let r = cr - 1.35
+        place(mut m, g.sin() * r, -5.6, g.cos() * r, g + std.f32.PI)
+        m.cube(0.0, 0.0, (h(i, 805) - 0.5) * 0.35, 0.68, 5.0 + (h(i, 806) - 0.5) * 0.06, 2.5)
+    }
+    home(mut m)
+    m.mat = 36.0
+    for i in 0..13 {
+        let g = -2.3 - i.to_f32() * 0.3 + h(i, 820) * 0.2
+        let r = cr - 0.2
+        let e = g + (h(i, 821) - 0.5) * 0.3
+        let low = if g > -3.8 && g < -1.4 { -3.0f32 } else { -4.3f32 }
+        robots.formas.vine(mut m, p(g.sin() * (r + 1.7), 0.02, g.cos() * (r + 1.7)), p(g.sin() * (r - 0.35), 0.9, g.cos() * (r - 0.35)), p(e.sin() * (r - 0.4), low, e.cos() * (r - 0.4)), 0.13 + h(i, 822) * 0.1, 0.04, 9, 6, 0.3, 830 + i * 4)
+    }
+    // Piedras caídas en el agua
+    m.mat = 43.0
+    for i in 0..9 {
+        let g = 0.2 + h(i, 811) * 3.2
+        let r = 3.6 + h(i, 812) * 3.6
+        m.blob(p(g.sin() * r, -4.2, g.cos() * r), p(0.6 + h(i, 813) * 0.7, 0.7 + h(i, 814) * 0.5, 0.6 + h(i, 815) * 0.6), 0.45)
+    }
+}
+pub fn curb(mut m: robots.malla.Mesh) {
+    m.mat = 30.0
+    m.xf = robots.malla.compose(robots.malla.at(0.0, 0.02, -0.62), robots.malla.rot_y(0.03))
+    m.block(0.0, 0.0, 0.0, 0.36, 0.42, 1.16, 0.05)
+    m.xf = robots.malla.compose(robots.malla.at(0.03, -0.03, 0.6), robots.malla.compose(robots.malla.rot_y(-0.07), robots.malla.rot_z(0.09)))
+    m.block(0.0, 0.0, 0.0, 0.34, 0.4, 1.08, 0.06)
+    home(mut m)
+}
+pub fn platform(mut m: robots.malla.Mesh) {
+    m.mat = 30.0
+    robots.formas.frustum(mut m, 6.05, 6.05, -0.3, 5.85, 5.85, 0.78)
+    robots.formas.frustum(mut m, 5.95, 5.95, 0.78, 5.95, 5.95, 1.08)
+    robots.formas.course(mut m, p(-5.95, 0.96, 5.85), p(5.95, 0.96, 5.85), 0.26, 0.4, 1.2, 0.1, 0.06, 840)
+    robots.formas.course(mut m, p(-5.95, 0.96, -5.85), p(5.95, 0.96, -5.85), 0.26, 0.4, 1.2, 0.1, 0.06, 841)
+    robots.formas.course(mut m, p(5.85, 0.96, 5.7), p(5.85, 0.96, -5.7), 0.26, 0.4, 1.2, 0.1, 0.06, 842)
+    robots.formas.course(mut m, p(-5.85, 0.96, 5.7), p(-5.85, 0.96, -5.7), 0.26, 0.4, 1.2, 0.05, 0.06, 843)
+    for i in 0..4 {
+        for c in 0..3 { robots.formas.stone(mut m, -7.75 + i.to_f32() * 0.5, 0.1 + i.to_f32() * 0.26, (c.to_f32() - 1.0) * 1.34, 0.56, 0.44, 1.33, 0.03, 850 + i * 3 + c) }
+    }
+    // Pilares quebrados: los mismos lugares que en scatter()
+    m.mat = 31.0
+    for i in 0..8 {
+        if !robots.mundo.stub(i) { continue }
+        let at = robots.mundo.post(i)
+        let n: u64 = 1 + (h(i, 861) * 1.9).to_u64()
+        m.block(at[0], 1.2, at[1], 1.0, 0.3, 1.0, 0.04)
+        for k in 0..n {
+            m.part = if k % 2 == 0 { 1.0 } else { 0.0 }
+            m.block(at[0] + (h(k, i + 862) - 0.5) * 0.1, 1.68 + k.to_f32() * 0.68, at[1], 0.76, 0.67, 0.76, 0.06)
+        }
+        // El tambor que falta, en el piso
+        m.part = 0.0
+        place(mut m, at[0] * 0.8 + 0.6, 1.36, at[1] * 0.62, h(i, 863) * 3.0)
+        m.block(0.0, 0.0, 0.0, 0.76, 0.62, 0.74, 0.07)
+        home(mut m)
+    }
+    // Franja de calaveras talladas al frente
+    m.mat = 31.0
+    m.part = 1.0
+    m.cube(0.0, 0.42, 5.94, 11.0, 0.5, 0.16)
+    m.cube(5.94, 0.42, 0.0, 0.16, 0.5, 11.0)
+    m.part = 0.0
+}
+// Altar redondo: rueda con glifos
+pub fn altar(mut m: robots.malla.Mesh) {
+    m.fine = false
+    m.mat = 31.0
+    m.part = 1.0
+    m.cyl(1, p(0.0, 0.2, 0.0), 2.7, 2.7, 0.66, 40)
+    m.part = 0.0
+    m.ring(p(0.0, 0.54, 0.0), 2.35, 2.72, 0.08, 40)
+    m.ring(p(0.0, 0.54, 0.0), 1.25, 1.45, 0.07, 32)
+    m.part = 1.0
+    m.ring(p(0.0, 0.53, 0.0), 1.5, 2.3, 0.05, 40)
+    m.part = 0.0
+}
+pub fn pillar(mut m: robots.malla.Mesh) {
+    m.mat = 31.0
+    m.block(0.0, 0.12, 0.0, 1.0, 0.3, 1.0, 0.04)
+    for i in 0..4 {
+        m.part = if i % 2 == 0 { 1.0 } else { 0.0 }
+        m.xf = robots.malla.compose(robots.malla.at((h(i, 870) - 0.5) * 0.05, 0.6 + i.to_f32() * 0.68, (h(i, 871) - 0.5) * 0.05), robots.malla.rot_y((h(i, 872) - 0.5) * 0.09))
+        m.block(0.0, 0.0, 0.0, 0.76, 0.67, 0.76, 0.05)
+    }
+    home(mut m)
+    m.part = 0.0
+    m.block(0.0, 3.05, 0.0, 1.02, 0.24, 1.02, 0.05)
+}
+// Costado del juego de pelota: banqueta, talud, pared con el aro
+pub fn court(mut m: robots.malla.Mesh) {
+    m.mat = 30.0
+    extrude(mut m, [2.5f32, -0.3, 2.5, 0.55, 1.15, 0.6, 0.45, 2.0, 0.42, 3.4, -2.35, 3.4, -2.55, -0.3], -9.4, 9.4)
+    robots.formas.course(mut m, p(-9.4, 3.42, 0.36), p(9.4, 3.42, 0.36), 0.3, 0.6, 1.25, 0.14, 0.1, 880)
+    robots.formas.course(mut m, p(-9.4, 3.42, -2.2), p(9.4, 3.42, -2.2), 0.3, 0.6, 1.4, 0.3, 0.12, 881)
+    // Relleno a la altura del corte: visto desde arriba queda macizo
+    m.cube(0.0, 0.5, -0.7, 18.7, 1.2, 3.4)
+    robots.formas.course(mut m, p(-9.4, 0.55, 2.4), p(9.4, 0.55, 2.4), 0.16, 0.34, 1.1, 0.06, 0.05, 882)
+    robots.formas.course(mut m, p(-9.4, 2.02, 0.48), p(9.4, 2.02, 0.48), 0.14, 0.3, 1.6, 0.0, 0.03, 883)
+    m.mat = 31.0
+    m.part = 1.0
+    for x in [-6.4f32, 0.0, 6.4] { m.cube(x, 0.24, 2.5, 3.6, 0.42, 0.14) }
+    // Aro de piedra a plomo sobre la pared, con el hueco mirando a lo largo de la cancha
+    m.part = 0.0
+    m.block(0.0, 2.8, 0.55, 0.36, 0.5, 0.5, 0.05)
+    m.xf = robots.malla.compose(robots.malla.at(0.0, 2.8, 1.35), robots.malla.rot_z(std.f32.HALF_PI))
+    m.part = 1.0
+    m.ring(p(0.0, 0.0, 0.0), 0.33, 0.72, 0.3, 26)
+    m.part = 0.0
+    home(mut m)
+    for s in [-1.0f32, 1.0f32] {
+        m.part = 0.0
+        m.block(4.9 * s, 3.85, -0.9, 0.9, 0.8, 0.9, 0.08)
+        m.block(4.9 * s, 4.42, -0.9, 0.6, 0.4, 0.6, 0.08)
+    }
+}
+// Muro con huecos: tramos [x0, x1] sobre z
+fn wall(mut m: robots.malla.Mesh, x0: f32, x1: f32, y0: f32, y1: f32, z: f32, thick: f32) { m.cube((x0 + x1) * 0.5, (y0 + y1) * 0.5, z, x1 - x0, y1 - y0, thick) }
+// Templo comido por un matapalo: el árbol le nace del techo y lo abraza con las raíces
+pub fn strangled(mut m: robots.malla.Mesh) {
+    m.mat = 30.0
+    robots.formas.frustum(mut m, 7.45, 4.1, -0.3, 7.2, 3.85, 1.0)
+    robots.formas.course(mut m, p(-7.3, 0.95, 3.85), p(7.3, 0.95, 3.85), 0.24, 0.4, 1.3, 0.08, 0.06, 900)
+    for i in 0..4 { for c in 0..3 { robots.formas.stone(mut m, (c.to_f32() - 1.0) * 1.34, 0.08 + i.to_f32() * 0.26, 4.85 - i.to_f32() * 0.32, 1.33, 0.4, 0.5, 0.04, 910 + i * 3 + c) } }
+    for q in [[-6.3f32, -4.55], [-3.05, -0.75], [0.75, 3.05], [4.55, 6.3]] { wall(mut m, q[0], q[1], 1.0, 3.7, 2.3, 0.8) }
+    m.cube(0.0, 2.35, -1.7, 12.6, 2.7, 4.4)
+    for s in [-1.0f32, 1.0f32] { m.cube(5.95 * s, 2.35, 1.2, 0.7, 2.7, 1.6) }
+    m.mat = 39.0
+    m.cube(0.0, 2.35, 0.7, 11.0, 2.7, 0.5)
+    m.mat = 31.0
+    m.part = 1.0
+    for x in [-1.9f32, 1.9] { m.cube(x, 2.3, 2.72, 1.5, 1.7, 0.1) }
+    m.part = 0.0
+    m.mat = 30.0
+    robots.formas.course(mut m, p(-6.6, 3.85, 2.45), p(6.6, 3.85, 2.45), 0.32, 0.75, 1.3, 0.05, 0.08, 920)
+    m.xf = robots.malla.at(0.0, 4.0, -0.7)
+    robots.formas.frustum(mut m, 6.4, 3.3, 0.0, 5.9, 2.8, 1.5)
+    home(mut m)
+    robots.formas.course(mut m, p(-6.1, 5.5, 2.1), p(6.1, 5.5, 2.1), 0.28, 0.6, 1.2, 0.14, 0.1, 921)
+    for s in [-1.0f32, 1.0f32] { robots.formas.course(mut m, p(6.0 * s, 5.5, 2.0), p(6.0 * s, 5.5, -3.4), 0.28, 0.6, 1.3, 0.2, 0.1, 922) }
+    for x in [-4.4f32, -1.2] {
+        place(mut m, x, 4.15, 2.45, 0.0)
+        mask(mut m)
+    }
+    home(mut m)
+    // Media crestería en pie
+    for i in 0..5 { m.cube(-5.2 + i.to_f32() * 1.1, 6.35 + (h(i, 930) - 0.5) * 0.3, -1.0, 0.5, 1.5, 0.8) }
+    m.cube(-3.4, 7.15, -1.0, 4.4, 0.36, 0.95)
+    for i in 0..3 { m.cube(-5.0 + i.to_f32() * 1.1, 7.75, -1.0, 0.45, 0.9, 0.7) }
+    // El árbol
+    m.mat = 35.0
+    m.xf = robots.malla.at(2.7, 5.6, -0.4)
+    robots.plantas.trunk(mut m, 11.0, 0.95, 1.7, 77)
+    m.xf = robots.malla.ident()
+    for i in 0..15 {
+        let x = -1.9 + i.to_f32() * 0.64 + (h(i, 940) - 0.5) * 1.5
+        let path = Vec.new<robots.malla.V>()
+        let rad = Vec.new<f32>()
+        let end = 3.4 * (h(i, 941) - 0.5)
+        let keys = [p(2.7 + (x - 2.7) * 0.25, 6.6, 0.3), p(2.7 + (x - 2.7) * 0.7, 5.9, 1.5), p(x, 5.55, 2.55), p(x + end * 0.3, 4.5, 2.95), p(x + end * 0.6, 3.6, 3.0), p(x + end * 0.7, 2.3, 2.95), p(x + end, 1.15, 3.3), p(x + end * 1.2, 0.95, 4.0), p(x + end * 1.3, 0.1, 4.5), p(x + end * 1.7, -0.15, 5.6)]
+        let r0 = 0.07 + h(i, 942) * h(i, 943) * 0.32
+        for k in 0..10 {
+            path.push(p(keys[k].x + (h(k, i + 950) - 0.5) * 0.55, keys[k].y, keys[k].z + h(k, i + 970) * 0.08))
+            rad.push(r0 * (1.15 - k.to_f32() * 0.07))
+        }
+        robots.formas.snake(mut m, path, rad, 7)
+    }
+    // Por el costado y sobre el techo
+    for i in 0..6 { robots.formas.vine(mut m, p(3.4, 6.3, -0.6 - i.to_f32() * 0.3), p(6.9, 6.3, 1.4 - i.to_f32() * 0.9), p(7.0 + h(i, 981) * 0.4, -0.1, 1.8 - i.to_f32() * 1.05), 0.2, 0.08, 9, 6, 0.4, 982 + i) }
+    for i in 0..5 {
+        let g = i.to_f32() * 1.2566 + 0.4
+        let l = 3.2 + h(i, 990) * 1.4
+        m.mat = 35.0
+        robots.formas.vine(mut m, p(2.7, 14.2, -0.4), p(2.7 + g.sin() * l * 0.5, 15.0, g.cos() * l * 0.5 - 0.4), p(2.7 + g.sin() * l, 16.8, g.cos() * l - 0.4), 0.34, 0.12, 4, 6, 0.3, 991 + i)
+        m.mat = 26.0
+        robots.formas.crown(mut m, p(2.7 + g.sin() * l, 17.0, g.cos() * l - 0.4), p(2.7, 1.3, 2.7), 42, 1.0, 1000 + i * 9)
+    }
+    m.mat = 26.0
+    robots.formas.crown(mut m, p(2.7, 18.0, -0.4), p(2.8, 1.4, 2.8), 40, 1.0, 1080)
+    // Matas en la cornisa
+    for i in 0..4 { robots.formas.crown(mut m, p(-5.6 + i.to_f32() * 1.7 + h(i, 1090), 5.75, 1.6 - h(i, 1091) * 2.0), p(0.6, 0.35, 0.5), 12, 0.36, 1100 + i * 9) }
+}
+// Casa sin techo: muros quebrados, dintel y pilas de piedra
+pub fn house(mut m: robots.malla.Mesh) {
+    m.mat = 30.0
+    m.cube(0.0, 0.0, 0.0, 9.2, 0.6, 6.8)
+    for i in 0..9 {
+        let x = -4.1 + i.to_f32() * 1.02
+        m.cube(x, 0.3 + (3.4 + h(i, 1200) * 1.7) * 0.5, -2.85, 1.02, 3.4 + h(i, 1200) * 1.7, 0.85)
+        if i == 3 || i == 4 || i == 5 { continue }
+        m.cube(x, 0.3 + (1.9 + h(i, 1201) * 1.4) * 0.5, 2.7, 1.02, 1.9 + h(i, 1201) * 1.4, 0.85)
+    }
+    for i in 0..5 {
+        m.cube(-4.15, 0.3 + (3.0 + h(i, 1202) * 1.5) * 0.5, -2.0 + i.to_f32() * 1.02, 0.85, 3.0 + h(i, 1202) * 1.5, 1.02)
+        m.cube(4.15, 0.3 + (1.0 + h(i, 1203) * 1.6) * 0.5, -2.0 + i.to_f32() * 1.02, 0.85, 1.0 + h(i, 1203) * 1.6, 1.02)
+    }
+    for i in 0..12 { robots.formas.stone(mut m, (h(i, 1210) - 0.5) * 6.0, 0.42, (h(i, 1211) - 0.5) * 3.6, 0.5 + h(i, 1212) * 0.4, 0.34, 0.45, 0.9, 1220 + i) }
+}

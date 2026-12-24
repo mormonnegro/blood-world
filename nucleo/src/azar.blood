@@ -1,0 +1,29 @@
+// Azar y curvas que usan todos los mapas. La misma semilla da siempre el mismo número.
+namespace robots.mundo
+
+pub fn hash(a: u64, b: u64) -> f32 {
+    let h = (a * 374761393 + b * 668265263 + 1274126177) % 4294967296
+    let q = ((h ^ (h >> 13)) * 1274126177) % 4294967296
+    ((q ^ (q >> 16)) % 65536).to_f32() / 65536.0
+}
+pub fn lattice(x: f32) -> u64 { (x.floor() + 4096.0).to_u64() }
+pub fn noise(x: f32, z: f32) -> f32 {
+    let i = lattice(x)
+    let j = lattice(z)
+    let u = x - x.floor()
+    let w = z - z.floor()
+    let a = u * u * (3.0 - 2.0 * u)
+    let b = w * w * (3.0 - 2.0 * w)
+    let p = hash(i, j) + (hash(i + 1, j) - hash(i, j)) * a
+    let q = hash(i, j + 1) + (hash(i + 1, j + 1) - hash(i, j + 1)) * a
+    p + (q - p) * b
+}
+pub fn fbm(x: f32, z: f32) -> f32 { noise(x, z) * 0.55 + noise(x * 2.1 + 7.0, z * 2.1) * 0.29 + noise(x * 4.3, z * 4.3 + 3.0) * 0.16 }
+pub fn sm(a: f32, b: f32, x: f32) -> f32 {
+    let t = std.f32.clamp((x - a) / (b - a), 0.0, 1.0)
+    t * t * (3.0 - 2.0 * t)
+}
+pub fn bump(z: f32, at: f32, w: f32) -> f32 { 1.0 / (1.0 + ((z - at) / w) * ((z - at) / w) * ((z - at) / w) * ((z - at) / w)) }
+pub fn abs(a: f32) -> f32 { std.f32.max(a, -a) }
+pub fn low(a: f32, b: f32) -> f32 { std.f32.min(a, b) }
+pub fn high(a: f32, b: f32) -> f32 { std.f32.max(a, b) }

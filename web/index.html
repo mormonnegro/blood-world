@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prototipos: perros robot y drones</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { --ink: #23281f; --soft: #5a614f; --paper: #ece7d8; --line: #23281f2e; --team: #2f62b8; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #cfc8b0; color: var(--ink);
+    font: 500 16px/1.4 "Avenir Next", Avenir, "Segoe UI", Roboto, sans-serif; }
+  canvas { position: fixed; inset: 0; display: block; touch-action: none; }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+  button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .card { position: fixed; background: var(--paper); border-radius: 6px; }
+  #views { top: 16px; left: 16px; display: flex; padding: 4px; }
+  #views button { min-height: 40px; padding: 0 14px; border-radius: 4px; }
+  #views [aria-pressed=true] { background: var(--ink); color: var(--paper); }
+  #tools { top: 16px; right: 16px; display: flex; align-items: center; gap: 4px; padding: 4px 8px; }
+  #tools button.sw { width: 32px; height: 40px; display: grid; place-items: center; }
+  .sw i { width: 20px; height: 20px; border-radius: 50%; background: var(--c); }
+  .sw[aria-pressed=true] i { box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--ink); }
+  #move { min-height: 40px; padding: 0 10px; margin-left: 6px; border-left: 1px solid var(--line); min-width: 104px; }
+  #info { left: 16px; bottom: 16px; width: min(560px, calc(100vw - 32px)); padding: 16px 18px 12px; }
+  #info h1 { margin: 0; font-size: 26px; line-height: 1.15; font-weight: 700; }
+  #info p { margin: 4px 0 12px; color: var(--soft); min-height: 2.8em; }
+  #list { display: grid; grid-template-columns: repeat(6, 1fr); border-top: 1px solid var(--line); margin: 0 -6px; padding-top: 6px; }
+  #list button { min-height: 40px; padding: 0 4px; border-radius: 4px; font-size: 15px; }
+  #list [aria-pressed=true] { background: var(--team); color: #fff; }
+  #error { inset: auto 16px 16px; padding: 16px; display: none; }
+  #styles { display: grid; grid-template-columns: repeat(5, 1fr); border-top: 1px solid var(--line); margin: 6px -6px 0; padding-top: 6px; }
+  #styles button { min-height: 40px; padding: 0 2px; border-radius: 4px; font-size: 15px; }
+  #styles [aria-pressed=true] { background: var(--ink); color: var(--paper); }
+  body.many #info p { min-height: 0; }
+  body.compare #styles { display: none; }
+  .tag { position: fixed; left: 0; top: 0; padding: 6px 10px; border-radius: 4px; background: var(--paper); text-align: center; font-size: 15px; line-height: 1.25; white-space: nowrap; }
+  .tag small { display: block; font-size: 13px; color: var(--soft); }
+  @media (max-width: 640px) {
+    #views { right: 16px; } #views button { flex: 1; padding: 0 2px; font-size: 15px; }
+    #info { padding: 12px 14px 8px; } #info h1 { font-size: 22px; } #info p { margin-bottom: 8px; font-size: 15px; }
+    #styles button { font-size: 13px; } .tag { font-size: 14px; padding: 3px 8px; } .tag small { display: none; }
+    #tools { top: 72px; } #list { grid-template-columns: repeat(3, 1fr); }
+  }
+</style>
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
+</head>
+<body>
+<nav class="card" id="views" aria-label="Vista"></nav>
+<div class="card" id="tools"></div>
+<section class="card" id="info"><h1></h1><p></p><div id="list"></div><div id="styles" aria-label="Estilo"></div></section>
+<div class="card" id="error" role="alert"></div>
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "./vendor/OrbitControls.js";
+import { RoomEnvironment } from "./vendor/RoomEnvironment.js";
+import { open } from "./motor.js";
+
+const UNITS = [
+  ["Galgo", "Perro explorador. Liviano y rápido, para abrir el mapa y perseguir obreros."],
+  ["Mastín", "Perro de asalto. Blindado, con torreta que gira sin que frene."],
+  ["Mula", "Perro obrero. Junta recursos y los lleva en el lomo."],
+  ["Colibrí", "Dron explorador. Chico y barato, ve lejos y casi no resiste daño."],
+  ["Avispa", "Dron de ataque. Lleva misiles y un cañón bajo la nariz."],
+  ["Cóndor", "Dron bombardero. Lento y pesado, sirve contra edificios."],
+];
+const TEAMS = [["Azul", "#2f62b8"], ["Rojo", "#b8382c"], ["Verde", "#3c7f45"], ["Violeta", "#7a4a9c"]];
+const VIEWS = [["modelo", "Uno"], ["todos", "Los seis"], ["estilos", "Estilos"], ["partida", "En partida"]];
+const STYLES = [
+  ["Bloques", "Solo cubos y colores planos."],
+  ["Caricatura", "Formas infladas con contorno y rasgos de su animal."],
+  ["Low-poly", "Facetas a la vista, el primero que hicimos."],
+  ["Militar", "Camuflaje, blindaje, remaches, pistones y cables."],
+  ["Laboratorio", "Carcasa brillante, fibra de carbono, lentes y luces."],
+];
+const q = new URLSearchParams(location.hash.slice(1));
+const state = { view: q.get("vista") || "modelo", model: +(q.get("m") || 0), team: +(q.get("equipo") || 0), style: +(q.get("estilo") || 2), moving: q.get("quieto") !== "1" };
+const $ = (s) => document.querySelector(s);
+
+try { await main(); } catch (err) {
+  $("#info").style.display = "none";
+  $("#error").style.display = "block";
+  $("#error").textContent = "No se pudo abrir el visor: " + err.message;
+  throw err;
+}
+
+async function main() {
+  const bytes = await (await fetch("./robots.wasm")).arrayBuffer();
+  const motor = open((await WebAssembly.instantiate(bytes, { env: new Proxy({}, { get: () => () => 0 }) })).instance);
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  document.body.prepend(renderer.domElement);
+  const scene = new THREE.Scene();
+  const HAZE = new THREE.Color("#cfc8b0");
+  scene.background = HAZE;
+  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environmentIntensity = 0.38;
+  const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 200);
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.maxPolarAngle = 1.52;
+  const sun = new THREE.DirectionalLight("#fff0d6", 2.7);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.012;
+  scene.add(sun, sun.target, new THREE.HemisphereLight("#dfe8f0", "#8a8058", 0.7));
+
+  // Materiales por estilo, en el orden de malla.blood. null = color del equipo.
+  const std = (color, roughness, metalness, more) => new THREE.MeshStandardMaterial({ color, roughness, metalness, ...more });
+  const glow = (c, k = 1.5) => std("#000000", 1, 0, { emissive: c, emissiveIntensity: k });
+  const blur = (opacity) => new THREE.MeshBasicMaterial({ color: "#2b2e30", transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false });
+  const NOISE = `
+    varying vec3 vP; varying vec3 vN;
+    float h3(vec3 p) { p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+    float n3(vec3 x) { vec3 i = floor(x), f = fract(x); f = f*f*(3.-2.*f);
+      return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),
+                 mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z); }
+    // Junta entre paneles: se desvanece de lejos para que no titile.
+    float seam(vec3 p, float size, float w) { float s = 0.; vec3 a = abs(normalize(vN));
+      for (int i = 0; i < 3; i++) { float c = p[i] / size, d = abs(fract(c) - .5) * size, fw = fwidth(p[i]);
+        s = max(s, (1. - smoothstep(w, w + fw * 1.2, d)) * step(a[i], .75) * clamp(1.6 - fw / w, 0., 1.)); } return s; }`;
+  // Dibuja camuflaje, desgaste, juntas o fibra sobre la superficie, sin texturas.
+  function skin(mat, color, rough = "") {
+    mat.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vP; varying vec3 vN;")
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvP = position; vN = normal;");
+      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>" + NOISE)
+        .replace("#include <color_fragment>", "#include <color_fragment>\nvec3 col = diffuseColor.rgb; float worn = 0.;" + color + "diffuseColor.rgb = col;")
+        .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\n" + rough);
+    };
+    mat.customProgramCacheKey = () => color + rough;
+    return mat;
+  }
+  const WEAR = `
+    float grime = n3(vP * 14.) * .6 + n3(vP * 37.) * .4;
+    col *= mix(.72, 1.08, smoothstep(.25, .7, grime));
+    worn = smoothstep(.7, .8, n3(vP * 95.)) * smoothstep(.6, .75, n3(vP * 11. + 9.)) * .7;
+    col = mix(col, vec3(.2, .2, .19), worn);
+    col *= 1. - .6 * seam(vP + .03, .13, .0016);`;
+  const CAMO = `
+    float c1 = n3(vP * 7.5 + 3.) * .75 + n3(vP * 19.) * .25, c2 = n3(vP * 6.5 + 21.) * .75 + n3(vP * 17. + 5.) * .25;
+    col = mix(col, vec3(.105, .125, .055), smoothstep(.52, .535, c1));
+    col = mix(col, vec3(.19, .105, .05), smoothstep(.6, .615, c2));`;
+  const PANEL = `col *= 1. - .55 * seam(vP + .02, .092, .0009); col *= .97 + .05 * n3(vP * 9.);`;
+  const WEAVE = `
+    vec3 aN = abs(normalize(vN)); vec2 uv = (aN.x > aN.y && aN.x > aN.z ? vP.zy : aN.y > aN.z ? vP.xz : vP.xy) / .0065;
+    float tw = mod(floor(uv.x) + floor(uv.y), 4.) < 2. ? 1. : 0.; float fade = clamp(1.5 - fwidth(uv.x) * 2., 0., 1.);
+    col *= mix(1.3, mix(.7, 1.9, tw), fade);`;
+  const steps = new THREE.DataTexture(new Uint8Array([165, 210, 255]), 3, 1, THREE.RedFormat); steps.needsUpdate = true;
+  const toon = (color) => new THREE.MeshToonMaterial({ color, gradientMap: steps, emissive: color, emissiveIntensity: 0.12 });
+  const flat = (color) => new THREE.MeshLambertMaterial({ color });
+  const gloss = (color, roughness, metalness) => new THREE.MeshPhysicalMaterial({ color, roughness, metalness, clearcoat: 1, clearcoatRoughness: 0.12 });
+  const LOOKS = [
+    { mats: [flat("#e8e3d2"), flat("#3b4046"), null, glow("#ffb020"), flat("#26282b"), flat("#9aa0a4"), flat("#24404f"), blur(0.1), flat("#e09a2b"), flat("#b9b39e")],
+      team: flat },
+    { mats: [toon("#f3ecd9"), toon("#454a55"), null, glow("#ffe27a", 1.6), toon("#2c2e35"), toon("#aab2b8"), toon("#22252e"), blur(0.08), toon("#f0a52e"), toon("#c9bfa4")],
+      team: toon, outline: true },
+    { mats: [std("#d8d4c6", 0.55, 0.1), std("#2b2e30", 0.6, 0.45), null, glow("#ff9a1f"), std("#17181a", 0.95, 0), std("#8d9296", 0.35, 0.85), std("#0e1a22", 0.12, 0.6), blur(0.13), std("#d08a1e", 0.55, 0.15), std("#a8a492", 0.6, 0.1)],
+      team: (c) => std(c, 0.5, 0.1) },
+    { mats: [skin(std("#8a855c", 0.85, 0.05), CAMO + WEAR, "roughnessFactor = mix(roughnessFactor, .45, worn);"), skin(std("#24272a", 0.7, 0.5), WEAR), null, glow("#ff7a1a", 1.3), skin(std("#1b1a18", 0.95, 0), "col *= .8 + .5 * n3(vP * 40.);"),
+        skin(std("#777a78", 0.5, 0.85), "col *= .65 + .6 * n3(vP * 30.);"), std("#0b1418", 0.1, 0.7), blur(0.13), skin(std("#a87420", 0.6, 0.3), WEAR), skin(std("#474c30", 0.85, 0.05), WEAR)],
+      team: (c) => skin(std(c, 0.75, 0.05), WEAR, "roughnessFactor = mix(roughnessFactor, .45, worn);") },
+    { mats: [skin(gloss("#e9ebec", 0.35, 0), PANEL), std("#202327", 0.42, 0.6), null, glow("#38d6ff", 1.4), std("#141517", 0.9, 0), std("#b4babf", 0.22, 0.95), gloss("#060b12", 0.05, 0.4), blur(0.1), gloss("#d58a17", 0.35, 0.2), skin(gloss("#1a1c1f", 0.4, 0.3), WEAVE)],
+      team: (c) => skin(gloss(c, 0.35, 0.1), PANEL) },
+  ];
+  for (const L of LOOKS) L.teams = TEAMS.map(([, c]) => L.team(c));
+  // Contorno de la caricatura: la misma malla, inflada y vista por dentro.
+  const ink = new THREE.MeshBasicMaterial({ color: "#23242b", side: THREE.BackSide });
+  ink.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace("#include <begin_vertex>", "vec3 transformed = position + normal * .0065;"); };
+
+  // Una geometría por pieza y material
+  const cache = new Map();
+  function model(k, style) {
+    const id = style * 6 + k;
+    if (cache.has(id)) return cache.get(id);
+    const d = motor.build(k, style), groups = new Map();
+    for (let i = 0; i < d.length; i += 8) {
+      const key = d[i + 7] * 16 + d[i + 6];
+      let g = groups.get(key);
+      if (!g) groups.set(key, g = { part: d[i + 7], mat: d[i + 6], p: [], n: [] });
+      g.p.push(d[i], d[i + 1], d[i + 2]); g.n.push(d[i + 3], d[i + 4], d[i + 5]);
+    }
+    const list = [...groups.values()].map((g) => {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.Float32BufferAttribute(g.p, 3));
+      geo.setAttribute("normal", new THREE.Float32BufferAttribute(g.n, 3));
+      return { geo, part: g.part, mat: g.mat };
+    });
+    const M = { list, triangles: d.length / 24, parts: motor.pose(k, style, 0, 0, 0).length / 16, travel: motor.travel(k, style) };
+    cache.set(id, M);
+    return M;
+  }
+
+  function unit(kind, style, team, x = 0, z = 0, yaw = 0, seed = 0) {
+    const M = model(kind, style), L = LOOKS[style], root = new THREE.Group(), parts = [];
+    for (let i = 0; i < M.parts; i++) {
+      const o = new THREE.Object3D(); o.matrixAutoUpdate = false; root.add(o); parts.push(o);
+    }
+    const painted = [];
+    for (const g of M.list) {
+      const mesh = new THREE.Mesh(g.geo, g.mat === 2 ? L.teams[team] : L.mats[g.mat]);
+      mesh.castShadow = g.mat !== 7; mesh.receiveShadow = g.mat !== 7 && !L.outline;
+      if (g.mat === 2) painted.push(mesh);
+      parts[g.part].add(mesh);
+      if (L.outline && g.mat !== 7 && g.mat !== 3) parts[g.part].add(new THREE.Mesh(g.geo, ink));
+    }
+    root.position.set(x, 0, z); root.rotation.y = yaw;
+    return { model: kind, style, travel: M.travel, root, parts, painted, seed, phase: seed % 1, amt: 0, speed: 0 };
+  }
+  function animate(u, t, dt, moving) {
+    u.amt += ((moving ? 1 : 0) - u.amt) * Math.min(1, dt * 5);
+    u.phase = (u.phase + dt * u.speed * u.amt / u.travel) % 1;
+    const m = motor.pose(u.model, u.style, t + u.seed * 7, u.phase, u.amt);
+    u.parts.forEach((o, i) => { o.matrix.fromArray(m, i * 16); o.matrixWorldNeedsUpdate = true; });
+  }
+
+  // Piso: tierra apisonada con huellas y cuadrícula de un metro
+  const cv = Object.assign(document.createElement("canvas"), { width: 1024, height: 1024 }), c2 = cv.getContext("2d");
+  c2.fillStyle = "#8f8a5c"; c2.fillRect(0, 0, 1024, 1024);
+  let r = 7; const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 5200; i++) {
+    c2.fillStyle = ["#7f7f4e", "#9c9468", "#75794a", "#a59a70"][i % 4] + "70";
+    const s = 1 + rnd() * 6; c2.fillRect(rnd() * 1024, rnd() * 1024, s, s * (0.5 + rnd()));
+  }
+  c2.strokeStyle = "#6f6a4826"; c2.lineWidth = 2;
+  for (let i = 0; i < 8; i++) { c2.beginPath(); c2.moveTo(i * 128 + 1, 0); c2.lineTo(i * 128 + 1, 1024); c2.moveTo(0, i * 128 + 1); c2.lineTo(1024, i * 128 + 1); c2.stroke(); }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(15, 15); tex.anisotropy = 8;
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), new THREE.MeshStandardMaterial({ map: tex, roughness: 1 }));
+  ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+
+  const stage = new THREE.Group(); scene.add(stage);
+  let units = [], tags = [], t = 0, walked = 0;
+  const rock = new THREE.IcosahedronGeometry(1, 0), rockMat = std("#8b8570", 0.95, 0, { flatShading: true });
+  const ring = new THREE.RingGeometry(0.93, 1, 40).rotateX(-Math.PI / 2), ringMat = new THREE.MeshBasicMaterial({ color: "#f4f1e2" });
+
+  function setup() {
+    t = walked = 0;
+    stage.clear(); units = [];
+    tags.forEach((g) => g.el.remove()); tags = [];
+    const put = (u) => { units.push(u); stage.add(u.root); return u; };
+    const SPEED = [2.6, 1.3, 1.1, 2, 2, 1.2];
+    let sh = 3;
+    if (state.view === "modelo") {
+      put(unit(state.model, state.style, state.team, 0, 0, 0, 0.2)).speed = SPEED[state.model];
+      const drone = state.model > 2, big = state.model === 5;
+      const y = drone ? [1.15, 1.35, 1.6][state.model - 3] : [0.5, 0.5, 0.65][state.model];
+      const dist = [3.3, 3.5, 4, 2.7, 3.8, 6.4][state.model];
+      controls.target.set(0, y - (big ? 0.35 : 0.12), 0);
+      camera.position.set(0.68, drone ? 0.42 : 0.34, 0.78).setLength(dist).add(controls.target);
+      camera.fov = 30;
+    } else if (state.view === "todos") {
+      for (let i = 0; i < 6; i++) {
+        const drone = i > 2, k = i % 3;
+        put(unit(i, state.style, state.team, [-1.45, 0, 1.6][k] * (drone ? 1.25 : 1), drone ? -1.7 : 0.7, 0.35, i * 0.37)).speed = 1.5;
+      }
+      controls.target.set(0, 0.85, -0.3); camera.position.set(1.3, 3.1, 9.6); camera.fov = 30; sh = 5;
+    } else if (state.view === "estilos") {
+      // De menos a más detalle; en pantallas angostas, en tres filas.
+      const k = state.model, gap = [1.25, 1.7, 1.8, 1.15, 1.75, 3.5][k], narrow = innerWidth / innerHeight < 1;
+      const spots = narrow ? [[-.62, -2.1], [.62, -2.1], [-.55, 0], [.55, 0], [0, 1.75]] : [[-2, 0], [-1, 0], [0, 0], [1, 0], [2, 0]];
+      STYLES.forEach(([name], i) => {
+        const [x, z] = spots[i];
+        put(unit(k, i, state.team, x * gap, z * gap, k > 2 ? 0.45 : 0.6, 0.2)).speed = 1.2;
+        const el = document.createElement("button"); el.className = "tag";
+        el.innerHTML = `${name}<small>${model(k, i).triangles.toLocaleString("es-AR")} triángulos</small>`;
+        el.onclick = () => { state.style = i; state.view = "modelo"; setup(); };
+        document.body.append(el); tags.push({ el, at: new THREE.Vector3(x * gap, 0, z * gap + (narrow ? 0.45 : k > 2 ? 0.35 : 0.6) * gap) });
+      });
+      const y = k > 2 ? [0.85, 1, 1.15][k - 3] : 0.4, dist = gap * (narrow ? 4.9 : 5.5) + 0.5;
+      controls.target.set(0, y, narrow ? gap * 0.7 : 0); camera.position.set(0, narrow ? 1 : 0.36, 1).setLength(dist).add(controls.target); camera.fov = 30; sh = gap * 3;
+    } else {
+      const foe = (state.team + 1) % TEAMS.length;
+      const plan = [[0,-2.4,-.6],[0,-1.2,.3],[0,-3.4,.6],[0,-2.1,1.5],[1,.3,-.4],[1,1.7,.2],[1,.7,1.3],[2,-1.2,3.1],[2,.6,3.4],[3,-3.2,-2],[3,3.2,-1.4],[4,-.8,-1.9],[4,1.3,-2.2],[5,.2,5]];
+      plan.forEach(([m, x, z], i) => {
+        const u = put(unit(m, state.style, state.team, x, z + 3, Math.PI, i * 0.29)); u.speed = 1.5;
+        if (m < 3) { const s = new THREE.Mesh(ring, ringMat); s.position.y = 0.012; s.scale.setScalar([.55, .72, .82][m]); u.root.add(s); }
+      });
+      [[1,-1.6,-6.4],[1,.5,-7],[0,2.3,-6],[4,-.4,-8.2],[3,2.8,-7.8]].forEach(([m, x, z], i) => { put(unit(m, state.style, foe, x, z, 0, i * 0.41)).still = true; });
+      let s = 11; const f = () => (s = (s * 16807) % 2147483647) / 2147483647;
+      for (let i = 0; i < 26; i++) {
+        const o = new THREE.Mesh(rock, rockMat), side = i % 2 ? 1 : -1, k = 0.15 + f() * 0.5;
+        o.position.set(side * (5 + f() * 6), k * 0.3, -12 + f() * 24); o.scale.set(k * 1.3, k, k); o.rotation.set(f() * 3, f() * 3, 0);
+        o.castShadow = o.receiveShadow = true; stage.add(o);
+      }
+      controls.target.set(0, 0, 0.6); camera.position.set(17, 20, 18); camera.fov = 24; sh = 13;
+    }
+    const c = sun.shadow.camera; c.left = c.bottom = -sh; c.right = c.top = sh; c.near = 1; c.far = 50; c.updateProjectionMatrix();
+    sun.target.position.copy(controls.target).setY(0);
+    sun.position.set(-7, 13, 7).add(sun.target.position);
+    scene.fog = new THREE.Fog(HAZE, sh * 4 + 8, sh * 4 + 40);
+    controls.minDistance = 1.2; controls.maxDistance = 45;
+    resize(); paint();
+  }
+
+  function press(parent, items, active, pick, cls = "") {
+    parent.replaceChildren(...items.map(([label, html], i) => {
+      const b = document.createElement("button"); b.className = cls;
+      if (html) { b.innerHTML = html; b.setAttribute("aria-label", label); b.title = label; } else b.textContent = label;
+      b.setAttribute("aria-pressed", i === active); b.onclick = () => pick(i); return b;
+    }));
+  }
+  function paint() {
+    document.documentElement.style.setProperty("--team", TEAMS[state.team][1]);
+    document.body.classList.toggle("many", state.view !== "modelo");
+    document.body.classList.toggle("compare", state.view === "estilos");
+    press($("#views"), VIEWS.map((v) => [v[1]]), VIEWS.findIndex((v) => v[0] === state.view), (i) => { state.view = VIEWS[i][0]; setup(); });
+    press($("#tools"), TEAMS.map(([n, c]) => ["Equipo " + n.toLowerCase(), `<i style="--c:${c}"></i>`]), state.team, (i) => { state.team = i; setup2(); }, "sw");
+    const mv = document.createElement("button"); mv.id = "move"; mv.textContent = state.moving ? "Detener" : "Mover";
+    mv.onclick = () => { state.moving = !state.moving; paint(); }; $("#tools").append(mv);
+    const one = state.view === "modelo";
+    const cmp = state.view === "estilos", look = STYLES[state.style];
+    $("#info h1").textContent = one || cmp ? UNITS[state.model][0] : state.view === "todos" ? "Los seis prototipos" : "Así se verían jugando";
+    $("#info p").textContent = one ? `${UNITS[state.model][1]} ${look[1]}` : cmp ? "De menos a más detalle. Tocá un estilo para verlo de cerca." : state.view === "todos" ? "A la misma escala. Tocá un nombre para verlo de cerca." : "Cámara isométrica, tu ejército contra un grupo rival.";
+    press($("#list"), UNITS.map((u) => [u[0]]), one || cmp ? state.model : -1, (i) => { state.model = i; if (!cmp) state.view = "modelo"; setup(); });
+    press($("#styles"), STYLES.map((x) => [x[0]]), state.style, (i) => { state.style = i; keep(); });
+    history.replaceState(null, "", `#vista=${state.view}&m=${state.model}&estilo=${state.style}&equipo=${state.team}${state.moving ? "" : "&quieto=1"}`);
+  }
+  function keep() { const p = camera.position.clone(), c = controls.target.clone(); setup(); camera.position.copy(p); controls.target.copy(c); }
+  // Cambiar de equipo sin mover la cámara
+  function setup2() {
+    if (state.view === "partida") return keep();
+    for (const u of units) for (const m of u.painted) m.material = LOOKS[u.style].teams[state.team];
+    paint();
+  }
+  function resize() {
+    const w = innerWidth, h = innerHeight, narrow = w / h < 1;
+    renderer.setSize(w, h); camera.aspect = w / h;
+    const f = state.view === "partida" ? 24 : 30;
+    camera.fov = narrow ? Math.min(75, 2 * Math.atan(Math.tan(f * Math.PI / 360) * 1.15 / camera.aspect) * 180 / Math.PI) : f;
+    // Sube la escena para que el panel no la tape
+    camera.setViewOffset(w, h, 0, h * (narrow ? 0.08 : state.view === "modelo" ? 0.1 : 0.07), w, h);
+    camera.updateProjectionMatrix();
+  }
+  let wasNarrow = innerWidth / innerHeight < 1;
+  addEventListener("resize", () => { const n = innerWidth / innerHeight < 1; if (n !== wasNarrow) { wasNarrow = n; setup(); } else resize(); });
+
+  let last = performance.now();
+  renderer.setAnimationLoop((now) => {
+    const dt = Math.min(0.05, (now - last) / 1000); last = now; t += dt;
+    for (const u of units) animate(u, t, dt, state.moving && !u.still);
+    // El piso corre a la velocidad del trote; en las vistas con varios queda quieto.
+    if (state.view === "modelo") tex.offset.y = (tex.offset.y - dt * units[0].speed * units[0].amt / 8) % 1;
+    // En partida patrullan: cada tanto dan media vuelta, alternando el lado para volver a su lugar.
+    if (state.view === "partida") {
+      walked += dt * units[0].amt;
+      const lap = Math.floor(walked / 3.4), turn = Math.min(1, (walked % 3.4) / 1.6);
+      const yaw = Math.PI * (lap === 0 ? 1 : lap % 2 ? 1 + turn : turn);
+      for (const u of units) if (!u.still) {
+        u.root.rotation.y = yaw;
+        const v = dt * u.speed * u.amt;
+        u.root.position.x += Math.sin(yaw) * v; u.root.position.z += Math.cos(yaw) * v;
+      }
+    }
+    controls.update(); renderer.render(scene, camera);
+    for (const g of tags) {
+      const v = g.at.clone().project(camera);
+      g.el.style.transform = `translate(${(v.x + 1) / 2 * innerWidth}px, ${(1 - v.y) / 2 * innerHeight}px) translate(-50%, 0)`;
+    }
+  });
+  setup();
+  window.__ready = true; window.__info = renderer.info;
+}
+</script>
+</body>
+</html>

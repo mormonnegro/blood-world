@@ -1,0 +1,104 @@
+// Plantilla: un claro entre lomas con un arroyo. Sale de fórmulas: el mismo mapa en cada partida.
+namespace robots.mundo
+
+pub const WATER: f32 = -1.6
+pub const CAMP: f32 = 34.0
+pub const FIRST: u64 = 56 // desde qué tipo son edificios (se cortan cuando tapan al mecánico). No tocar.
+// Dónde quedó el robot derribado
+pub const WRECK_X: f32 = -5.0
+pub const WRECK_Z: f32 = -20.0
+
+// Sendero de sur (+z) a norte (-z)
+pub fn path_x(z: f32) -> f32 { 7.0 * (z * 0.07).sin() }
+fn stream(x: f32, z: f32) -> f32 { abs(z - 4.0 - 3.0 * (x * 0.12).sin()) }
+fn ford(x: f32, z: f32) -> f32 { 1.0 - sm(3.0, 6.0, abs(x - path_x(z))) }
+pub fn relief(x: f32, z: f32) -> f32 {
+    let d = abs(x - path_x(z)) + (fbm(x * 0.1, z * 0.1) - 0.5) * 9.0
+    // Lomas al oeste y al norte; al sur y al este quedan bajas para no tapar la cámara
+    let hill = sm(17.0, 34.0, d) * (if x < path_x(z) { 8.0 } else { 2.0 }) + sm(-46.0, -58.0, z) * 7.0
+    let bed = 1.0 - sm(2.0, 5.5, stream(x, z))
+    hill + fbm(x * 0.25, z * 0.25) * 0.5 - bed * (3.2 - 1.9 * ford(x, z))
+}
+// Altura caminable: el relieve, o un puente o escalera por encima
+pub fn ground(x: f32, z: f32) -> f32 { relief(x, z) }
+// 0 a 1: acá es lo que el suelo use para mezclar (sendero, verde, nieve). Le llega a suelo() en vI.x
+pub fn trail(x: f32, z: f32) -> f32 { 1.0 - sm(1.2, 3.0, abs(x - path_x(z)) + noise(x, z)) }
+pub fn slope(x: f32, z: f32) -> f32 {
+    let a = relief(x + 0.4, z) - relief(x - 0.4, z)
+    let b = relief(x, z + 0.4) - relief(x, z - 0.4)
+    (a * a + b * b).sqrt() / 0.8
+}
+// ---------- Edificios (tipos 56 a 63) ----------
+@derive(Copy)
+pub struct Size { w: f32, d: f32, h: f32 } // medio ancho, medio fondo, alto
+pub fn size(_kind: u64) -> Size { Size { w: 5.0, d: 4.0, h: 7.0 } }
+const HOUSES: u64 = 1
+// Tipo, x, z, hacia dónde mira: 0 sur, 1 este, 2 norte, 3 oeste
+fn houses() -> [f32; 4] { [0.0f32, -9.0, -34.0, 1.0] }
+fn house(i: u64, x: f32, z: f32) -> f32 {
+    let a = houses()
+    let s = size(a[i * 4].to_u64())
+    let side = a[i * 4 + 3] == 1.0 || a[i * 4 + 3] == 3.0
+    high(abs(x - a[i * 4 + 1]) - (if side { s.d } else { s.w }), abs(z - a[i * 4 + 2]) - (if side { s.w } else { s.d }))
+}
+// Distancia a la pared más cercana, negativa adentro. Sin edificios: 99
+pub fn wall(x: f32, z: f32) -> f32 {
+    let best: f32 = 99.0
+    for i in 0..HOUSES { best = low(best, house(i, x, z)) }
+    best
+}
+// Lo que el dron tiene que sobrevolar
+pub fn roof(x: f32, z: f32) -> f32 {
+    let a = houses()
+    for i in 0..HOUSES { if house(i, x, z) < 0.15 { return relief(a[i * 4 + 1], a[i * 4 + 2]) + size(a[i * 4].to_u64()).h } }
+    ground(x, z)
+}
+// Hasta dónde se puede caminar
+pub fn walkable(x: f32, z: f32, r: f32) -> bool {
+    if z > 52.0 || z < -48.0 || x > 40.0 || x < -40.0 { return false }
+    if ground(x, z) < WATER - 0.2 { return false }
+    wall(x, z) > r
+}
+// Choques de las piezas propias largas (40 a 55): cuántos círculos en fila, cada cuántos metros, a lo ancho (x) o a lo largo (z)
+pub fn span(_kind: u64) -> Row { Row { n: 1, gap: 0.0, across: true } }
+
+pub fn scatter(mut o: Vec<f32>) {
+    let a = houses()
+    for i in 0..HOUSES { put(mut o, FIRST.to_f32() + a[i * 4], a[i * 4 + 1], a[i * 4 + 2], 0.0, a[i * 4 + 3] * std.f32.HALF_PI, 1.0, 0.0, 0.0) }
+    let c = path_x(CAMP)
+    put(mut o, 20.0, c + 0.8, CAMP, 0.0, 0.0, 1.0, 0.0, 0.55)
+    put(mut o, 19.0, c - 3.0, CAMP + 1.5, 0.04, 0.9, 1.0, 0.0, 1.35)
+    put(mut o, 40.0, c + 5.0, 20.0, 0.05, 0.4, 1.0, 0.0, 0.9)
+    put(mut o, 15.0, path_x(-27.0) + 4.5, -27.0, 0.05, 0.3, 1.0, 0.0, 1.2)
+    for i in 0..44 {
+        for j in 0..46 {
+            let e = hash(i, j)
+            let x = -58.0 + (i.to_f32() + hash(i + 50, j)) * 2.7
+            let z = -62.0 + (j.to_f32() + hash(i, j + 50)) * 2.7
+            if abs(x - path_x(z)) < 4.0 || relief(x, z) < WATER + 0.4 || wall(x, z) < 2.0 { continue }
+            let q = z - CAMP
+            if (x - c) * (x - c) + q * q < 40.0 { continue }
+            if e < 0.12 { put(mut o, 2.0 + (hash(i, j + 9) * 1.99).floor(), x, z, 0.1, e * 50.0, 0.8 + hash(i + 9, j) * 0.4, 0.0, 0.42) }
+            else if e < 0.2 { put(mut o, 4.0 + (hash(i, j + 9) * 2.99).floor(), x, z, 0.15, e * 90.0, 0.5 + hash(i + 9, j) * 0.6, 0.0, 0.7) }
+            else if e < 0.32 { put(mut o, 8.0, x, z, 0.05, e * 70.0, 0.8, 0.0, 0.0) }
+        }
+    }
+}
+// Pasto: x, y, z, giro, escala, tinte
+pub fn grass(mut o: Vec<f32>) {
+    for i in 0..250 {
+        for j in 0..280 {
+            let x = -50.0 + (i.to_f32() + hash(i, j + 500)) * 0.4
+            let z = -58.0 + (j.to_f32() + hash(i + 500, j)) * 0.4
+            if hash(i + 900, j + 900) > 0.55 - trail(x, z) || relief(x, z) < WATER + 0.3 || wall(x, z) < 0.1 { continue }
+            for q in [x, relief(x, z) - 0.03, z, hash(i + 31, j) * std.f32.TAU, 0.6 + hash(i, j + 77) * 0.4, hash(i + 5, j + 7)] { o.push(q) }
+        }
+    }
+}
+// Lugares a los que se tiene que poder llegar (5 a 8), los más lindos del mapa; el 0 es donde arranca la partida. Las fotos usan lugar=N
+pub const SPOTS: u64 = 5
+pub fn spot(i: u64) -> [f32; 2] {
+    if i == 0 { [path_x(CAMP - 2.6), CAMP - 2.6] } else if i == 1 { [path_x(18.0), 18.0] } else if i == 2 { [path_x(4.0), 4.0] } else if i == 3 { [path_x(-20.0), -20.0] } else { [path_x(-40.0), -40.0] }
+}
+// Por dónde caen los rayos de sol: 26 puntos
+pub fn ray(i: u64) -> [f32; 2] { [(hash(i, 71) - 0.5) * 40.0, (hash(i, 72) - 0.5) * 80.0] }

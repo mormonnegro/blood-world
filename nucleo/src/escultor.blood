@@ -1,0 +1,212 @@
+// Escultura por campos de distancia: cada prenda es una fórmula y acá se convierte en malla,
+// con normales, sombra propia, desgaste y dos huesos por vértice.
+namespace robots.escultor
+
+pub const STRIDE: u64 = 15
+// Vértice: posición 3, normal 3, material, hueso A, peso de B, hueso B, sombra propia, desgaste + 1, dibujo 3
+pub struct Body { v: Vec<f32>, idx: Vec<u32> }
+pub fn Body.new() -> Body { Body { v: Vec.new<f32>(), idx: Vec.new<u32>() } }
+@derive(Copy)
+pub struct Skin { a: f32, b: f32, w: f32 }
+
+fn p(x: f32, y: f32, z: f32) -> robots.malla.V { robots.malla.v(x, y, z) }
+pub fn len(a: robots.malla.V) -> f32 { (a.x * a.x + a.y * a.y + a.z * a.z).sqrt() }
+pub fn abs(a: f32) -> f32 { std.f32.max(a, -a) }
+pub fn mix(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
+pub fn ramp(a: f32, b: f32, x: f32) -> f32 {
+    let t = std.f32.clamp((x - a) / (b - a), 0.0, 1.0)
+    t * t * (3.0 - 2.0 * t)
+}
+// Unión y resta con empalme redondeado
+pub fn join(a: f32, b: f32, k: f32) -> f32 {
+    let h = std.f32.max(k - abs(a - b), 0.0) / k
+    std.f32.min(a, b) - h * h * k * 0.25
+}
+pub fn cut(a: f32, b: f32, k: f32) -> f32 { -join(-a, b, k) }
+pub fn cone(q: robots.malla.V, a: robots.malla.V, b: robots.malla.V, r0: f32, r1: f32) -> f32 {
+    let d = robots.malla.sub(b, a)
+    let e = robots.malla.sub(q, a)
+    let t = std.f32.clamp((e.x * d.x + e.y * d.y + e.z * d.z) / (d.x * d.x + d.y * d.y + d.z * d.z), 0.0, 1.0)
+    len(robots.malla.sub(e, robots.malla.mul(d, t))) - mix(r0, r1, t)
+}
+pub fn egg(q: robots.malla.V, c: robots.malla.V, r: robots.malla.V) -> f32 {
+    let d = robots.malla.sub(q, c)
+    let a = len(p(d.x / r.x, d.y / r.y, d.z / r.z))
+    let b = len(p(d.x / (r.x * r.x), d.y / (r.y * r.y), d.z / (r.z * r.z)))
+    if b < 0.0001 { -std.f32.min(r.x, std.f32.min(r.y, r.z)) } else { a * (a - 1.0) / b }
+}
+pub fn box(q: robots.malla.V, c: robots.malla.V, h: robots.malla.V, r: f32) -> f32 {
+    let x = abs(q.x - c.x) - h.x + r
+    let y = abs(q.y - c.y) - h.y + r
+    let z = abs(q.z - c.z) - h.z + r
+    let out = len(p(std.f32.max(x, 0.0), std.f32.max(y, 0.0), std.f32.max(z, 0.0)))
+    out + std.f32.min(std.f32.max(x, std.f32.max(y, z)), 0.0) - r
+}
+// Cuerpo por secciones: altura, medio ancho, medio fondo, corrimiento adelante. Alturas crecientes.
+pub fn tailor(x: f32, y: f32, z: f32, s: [f32]) -> f32 {
+    let n = s.len() / 4
+    let i: u64 = 0
+    while i + 2 < n && y > s[(i + 1) * 4] { i = i + 1 }
+    let a = i * 4
+    let t = std.f32.clamp((y - s[a]) / (s[a + 4] - s[a]), 0.0, 1.0)
+    let k = t * t * (3.0 - 2.0 * t) * 0.5 + t * 0.5
+    let w = mix(s[a + 1], s[a + 5], k)
+    let d = mix(s[a + 2], s[a + 6], k)
+    let u = x / w
+    let v = (z - mix(s[a + 3], s[a + 7], k)) / d
+    let round = (u * u + v * v).sqrt()
+    let square = (u * u * u * u + v * v * v * v).sqrt().sqrt()
+    let side = (mix(round, square, 0.35) - 1.0) * std.f32.min(w, d)
+    let over = std.f32.max(y - s[(n - 1) * 4], s[0] - y)
+    std.f32.max(side, over)
+}
+pub fn slope(shape: u64, q: robots.malla.V, e: f32) -> robots.malla.V {
+    robots.malla.unit(p(
+        robots.heroe.field(shape, p(q.x + e, q.y, q.z)) - robots.heroe.field(shape, p(q.x - e, q.y, q.z)),
+        robots.heroe.field(shape, p(q.x, q.y + e, q.z)) - robots.heroe.field(shape, p(q.x, q.y - e, q.z)),
+        robots.heroe.field(shape, p(q.x, q.y, q.z + e)) - robots.heroe.field(shape, p(q.x, q.y, q.z - e)),
+    ))
+}
+fn shut(q: robots.malla.V, n: robots.malla.V) -> f32 {
+    let sum: f32 = 0.0
+    for d in [0.015f32, 0.04f32, 0.09f32, 0.16f32] { sum = sum + std.f32.max(d - robots.heroe.whole(robots.malla.add(q, robots.malla.mul(n, d + 0.004))), 0.0) / d }
+    std.f32.clamp(sum * 0.32, 0.0, 1.0)
+}
+pub fn put(mut b: Body, q: robots.malla.V, n: robots.malla.V, mat: f32, s: Skin, occl: f32, wear: f32) -> u32 {
+    let i = (b.v.len() / STRIDE).to_u32()
+    for x in [q.x, q.y, q.z, n.x, n.y, n.z, mat, s.a, s.w, s.b, occl, 1.0 + wear, q.x, q.y, q.z] { b.v.push(x) }
+    i
+}
+fn quad(mut b: Body, a: u32, c: u32, d: u32, e: u32, flip: bool) {
+    if flip { for i in [a, d, c, a, e, d] { b.idx.push(i) } } else { for i in [a, c, d, a, d, e] { b.idx.push(i) } }
+}
+const NONE: u32 = 4294967295
+// Malla de la superficie donde el campo vale cero, con celdas de lado h.
+pub fn carve(mut b: Body, shape: u64, mat: f32, lo: robots.malla.V, hi: robots.malla.V, h: f32) {
+    let nx = ((hi.x - lo.x) / h).to_u64() / 4 * 4 + 4
+    let ny = ((hi.y - lo.y) / h).to_u64() / 4 * 4 + 4
+    let nz = ((hi.z - lo.z) / h).to_u64() / 4 * 4 + 4
+    let f = Vec.with_capacity<f32>(nx * ny * nz)
+    for i in 0..nx * ny * nz { f.push(1.0f32) }
+    // De a bloques: solo se mira de cerca donde pasa la superficie
+    for bz in 0..nz / 4 {
+        for by in 0..ny / 4 {
+            for bx in 0..nx / 4 {
+                let mid = robots.heroe.field(shape, p(lo.x + (bx.to_f32() * 4.0 + 1.5) * h, lo.y + (by.to_f32() * 4.0 + 1.5) * h, lo.z + (bz.to_f32() * 4.0 + 1.5) * h))
+                let near = abs(mid) < h * 5.0 + 0.03
+                for k in 0..4 {
+                    for j in 0..4 {
+                        for i in 0..4 {
+                            let x = bx * 4 + i
+                            let y = by * 4 + j
+                            let z = bz * 4 + k
+                            f[(z * ny + y) * nx + x] = if near { robots.heroe.field(shape, p(lo.x + x.to_f32() * h, lo.y + y.to_f32() * h, lo.z + z.to_f32() * h)) } else { mid }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let at = Vec.with_capacity<u32>(nx * ny * nz)
+    for i in 0..nx * ny * nz { at.push(NONE) }
+    for z in 0..nz - 1 {
+        for y in 0..ny - 1 {
+            for x in 0..nx - 1 {
+                let o = (z * ny + y) * nx + x
+                let v = [f[o], f[o + 1], f[o + nx], f[o + nx + 1], f[o + nx * ny], f[o + nx * ny + 1], f[o + nx * ny + nx], f[o + nx * ny + nx + 1]]
+                let inside: u64 = 0
+                for i in 0..8 { if v[i] < 0.0 { inside = inside + 1 } }
+                if inside == 0 || inside == 8 { continue }
+                let sum = p(0.0, 0.0, 0.0)
+                let n: f32 = 0.0
+                for i in 0..8 {
+                    for axis in [1u64, 2u64, 4u64] {
+                        let j = i + axis
+                        if (i / axis) % 2 == 0 && (v[i] < 0.0) != (v[j] < 0.0) {
+                            let t = v[i] / (v[i] - v[j])
+                            let bx = (i % 2).to_f32() + (if axis == 1 { t } else { 0.0 })
+                            let by = (i / 2 % 2).to_f32() + (if axis == 2 { t } else { 0.0 })
+                            let bz = (i / 4).to_f32() + (if axis == 4 { t } else { 0.0 })
+                            sum = robots.malla.add(sum, p(bx, by, bz))
+                            n = n + 1.0
+                        }
+                    }
+                }
+                let q = p(lo.x + (x.to_f32() + sum.x / n) * h, lo.y + (y.to_f32() + sum.y / n) * h, lo.z + (z.to_f32() + sum.z / n) * h)
+                let g = slope(shape, q, 0.004)
+                q = robots.malla.sub(q, robots.malla.mul(g, std.f32.clamp(robots.heroe.field(shape, q), -h * 0.5, h * 0.5)))
+                let e: f32 = 0.012
+                let bend = (robots.heroe.field(shape, p(q.x + e, q.y, q.z)) + robots.heroe.field(shape, p(q.x - e, q.y, q.z)) + robots.heroe.field(shape, p(q.x, q.y + e, q.z)) + robots.heroe.field(shape, p(q.x, q.y - e, q.z)) + robots.heroe.field(shape, p(q.x, q.y, q.z + e)) + robots.heroe.field(shape, p(q.x, q.y, q.z - e))) / e
+                at[o] = put(mut b, q, g, mat, robots.heroe.skin(shape, q), shut(q, g), std.f32.clamp(bend * 0.6 - 0.12, -1.0, 1.0))
+            }
+        }
+    }
+    for z in 1..nz - 1 {
+        for y in 1..ny - 1 {
+            for x in 1..nx - 1 {
+                let o = (z * ny + y) * nx + x
+                let a = f[o] < 0.0
+                let sy = nx
+                let sz = nx * ny
+                if a != (f[o + 1] < 0.0) { quad(mut b, at[o - sy - sz], at[o - sz], at[o], at[o - sy], !a) }
+                if a != (f[o + sy] < 0.0) { quad(mut b, at[o - 1 - sz], at[o - 1], at[o], at[o - sz], !a) }
+                if a != (f[o + sz] < 0.0) { quad(mut b, at[o - 1 - sy], at[o - sy], at[o], at[o - 1], !a) }
+            }
+        }
+    }
+}
+// Piezas duras hechas con las primitivas de siempre; part es el hueso.
+pub fn attach(mut b: Body, m: robots.malla.Mesh) {
+    let i: u64 = 0
+    while i < m.data.len() {
+        let q = p(m.data[i], m.data[i + 1], m.data[i + 2])
+        let n = p(m.data[i + 3], m.data[i + 4], m.data[i + 5])
+        let k = put(mut b, q, n, m.data[i + 6], Skin { a: m.data[i + 7], b: 0.0, w: 0.0 }, shut(robots.malla.add(q, robots.malla.mul(n, 0.012)), n) * 0.8, 0.0)
+        b.idx.push(k)
+        i = i + 8
+    }
+}
+// Correa que se pega al cuerpo siguiendo unos puntos.
+pub fn strap(mut b: Body, shape: u64, mat: f32, path: [robots.malla.V], wide: f32, thick: f32) {
+    let steps: u64 = 8
+    let n = (path.len() - 1) * steps
+    let spots = Vec.new<robots.malla.V>()
+    let ups = Vec.new<robots.malla.V>()
+    for i in 0..n + 1 {
+        let k = std.num.min(i / steps, path.len() - 2)
+        let t = i.to_f32() / steps.to_f32() - k.to_f32()
+        let q = robots.malla.add(path[k], robots.malla.mul(robots.malla.sub(path[k + 1], path[k]), t))
+        let g = slope(shape, q, 0.02)
+        for r in 0..4 {
+            q = robots.malla.sub(q, robots.malla.mul(g, robots.heroe.field(shape, q) - thick * 0.4))
+            g = slope(shape, q, 0.02)
+        }
+        spots.push(q)
+        ups.push(g)
+    }
+    for i in 0..n {
+        let from = [0u32; 16]
+        for e in 0..2 {
+            let j = i + e
+            let a = spots[if j > 0 { j - 1 } else { 0u64 }]
+            let c = spots[if j < n { j + 1 } else { n }]
+            let up = ups[j]
+            let side = robots.malla.unit(robots.malla.cross(robots.malla.sub(c, a), up))
+            let s = robots.heroe.skin(shape, spots[j])
+            let dark = shut(robots.malla.add(spots[j], robots.malla.mul(up, thick)), up) * 0.7
+            let u = robots.malla.mul(side, wide / 2.0)
+            let v = robots.malla.mul(up, thick / 2.0)
+            let c0 = robots.malla.add(robots.malla.add(spots[j], u), v)
+            let c1 = robots.malla.add(robots.malla.sub(spots[j], u), v)
+            let c2 = robots.malla.sub(robots.malla.sub(spots[j], u), v)
+            let c3 = robots.malla.sub(robots.malla.add(spots[j], u), v)
+            from[e * 6] = put(mut b, c0, up, mat, s, dark, 0.0)
+            from[e * 6 + 1] = put(mut b, c1, up, mat, s, dark, 0.0)
+            from[e * 6 + 2] = put(mut b, c1, robots.malla.mul(side, -1.0), mat, s, dark, 0.5)
+            from[e * 6 + 3] = put(mut b, c2, robots.malla.mul(side, -1.0), mat, s, 1.0, 0.0)
+            from[e * 6 + 4] = put(mut b, c3, side, mat, s, 1.0, 0.0)
+            from[e * 6 + 5] = put(mut b, c0, side, mat, s, dark, 0.5)
+        }
+        for r in 0..3 { quad(mut b, from[r * 2], from[r * 2 + 1], from[r * 2 + 7], from[r * 2 + 6], false) }
+    }
+}

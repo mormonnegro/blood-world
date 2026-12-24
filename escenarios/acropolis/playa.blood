@@ -1,0 +1,134 @@
+// La playa: el barco varado, los botes y el mar abierto.
+namespace robots.lugar
+
+// Casco: largo l, ancho w. t va de 0 (popa) a 1 (proa); a de -1 a 1, de borda a borda pasando por la quilla
+struct Hull { l: f32, w: f32, deep: f32, sheer: f32 }
+fn skin(q: Hull, t: f32, a: f32, thin: f32) -> robots.malla.V {
+    let c = t * 2.0 - 1.0
+    let e = robots.mundo.abs(c)
+    let wide = q.w * (1.0 - e * e * e) * (1.0 - thin) + 0.03
+    let g = robots.mundo.abs(a)
+    let side: f32 = if a < 0.0 { -1.0 } else { 1.0 }
+    let lift = e * e * e * q.sheer
+    let y = g * g * g * 0.35 + g * 0.65
+    p(side * wide * (g * 1.5708).sin().sqrt(), lift + thin * 0.8 + y * (q.deep * (1.0 - thin * 0.3)) + lift * 0.5 * g, c * q.l * (0.86 + 0.14 * g))
+}
+fn hull(mut m: robots.malla.Mesh, q: Hull, n: u64) {
+    m.mat = 40.0
+    for i in 0..n {
+        for j in 0..10 {
+            let t = [i.to_f32() / n.to_f32(), (i + 1).to_f32() / n.to_f32()]
+            let a = [j.to_f32() / 5.0 - 1.0, (j + 1).to_f32() / 5.0 - 1.0]
+            m.part = if j == 0 || j == 9 { 0.2 } else { 0.0 }
+            m.quad(skin(q, t[0], a[0], 0.0), skin(q, t[0], a[1], 0.0), skin(q, t[1], a[1], 0.0), skin(q, t[1], a[0], 0.0))
+            m.part = 0.0
+            m.quad(skin(q, t[1], a[0], 0.09), skin(q, t[1], a[1], 0.09), skin(q, t[0], a[1], 0.09), skin(q, t[0], a[0], 0.09))
+        }
+        for s in [-1.0f32, 1.0f32] {
+            let a = skin(q, i.to_f32() / n.to_f32(), s, 0.04)
+            let b = skin(q, (i + 1).to_f32() / n.to_f32(), s, 0.04)
+            m.part = 1.0
+            m.mat = 6.0
+            m.pipe(a, b, q.w * 0.045, q.w * 0.045, 6)
+            m.mat = 40.0
+            m.part = 0.0
+        }
+    }
+}
+fn ship(mut m: robots.malla.Mesh) {
+    let lean = robots.malla.rot_z(-0.2)
+    m.xf = lean
+    let q = Hull { l: 5.6, w: 1.55, deep: 1.5, sheer: 0.95 }
+    hull(mut m, q, 22)
+    m.mat = 6.0
+    // Cubierta a medias, bancos y costillas
+    for i in 0..9 { let z = -3.3 + i.to_f32() * 0.82; if i != 4 { m.block(0.0, 1.12, z, 2.5, 0.08, 0.3, 0.02) } }
+    m.mat = 40.0
+    m.part = 0.0
+    for s in [-1.0f32, 1.0f32] {
+        let k: f32 = if s > 0.0 { 1.0 } else { 0.0 }
+        for i in 0..7 { m.block((i.to_f32() - 3.0) * 0.26, 1.42, s * 4.05, 0.25, 0.06, 1.3 - 0.1 * k, 0.015) }
+    }
+    // Quilla, espolón de bronce, ojo pintado
+    m.mat = 6.0
+    for i in 0..22 {
+        let a = skin(q, i.to_f32() / 22.0, 0.0, 0.0)
+        let b = skin(q, (i + 1).to_f32() / 22.0, 0.0, 0.0)
+        m.pipe(p(0.0, a.y - 0.03, a.z), p(0.0, b.y - 0.03, b.z), 0.09, 0.09, 6)
+    }
+    m.mat = 34.0
+    m.tube(p(0.0, 0.7, 5.0), p(0.0, 0.62, 6.5), 0.26, 0.1, 8)
+    for y in [0.82f32, 0.6f32] { m.tube(p(0.0, y, 5.8), p(0.0, y - 0.02, 6.75), 0.07, 0.05, 6) }
+    for s in [-1.0f32, 1.0f32] {
+        m.xf = robots.malla.compose(lean, robots.malla.compose(robots.malla.at(s * 0.93, 1.72, 4.15), robots.malla.rot_y(s * 1.05)))
+        m.mat = 40.0
+        m.part = 0.5
+        m.blob(p(0.0, 0.0, 0.0), p(0.36, 0.2, 0.05), 0.0)
+        m.part = 1.0
+        m.blob(p(0.0, 0.0, 0.04), p(0.13, 0.13, 0.04), 0.0)
+    }
+    m.xf = lean
+    m.part = 0.0
+    // Popa en abanico y proa que se curva
+    m.mat = 6.0
+    for k in 0..4 {
+        let prev = p(0.0, 2.75, -5.5)
+        for i in 1..=7 {
+            let t = i.to_f32() / 7.0
+            let g = t * (2.0 + k.to_f32() * 0.22)
+            let r = 1.0 + k.to_f32() * 0.2
+            let next = p((k.to_f32() - 1.5) * 0.12 * t, 2.75 + g.sin() * r * 1.15, -5.5 + (1.0 - g.cos()) * r * 0.75 - t * 0.2)
+            m.pipe(prev, next, 0.1 - t * 0.05, 0.095 - t * 0.055, 6)
+            prev = next
+        }
+    }
+    m.tube(p(0.0, 2.6, 5.5), p(0.0, 3.7, 5.75), 0.13, 0.08, 7)
+    m.tube(p(0.0, 3.65, 5.74), p(0.0, 4.0, 5.35), 0.08, 0.05, 7)
+    // Mástil quebrado: el pedazo de arriba cayó sobre la borda con la vela
+    m.tube(p(0.0, 0.3, 0.0), p(0.06, 3.3, 0.1), 0.13, 0.12, 9)
+    for i in 0..5 { let g = i.to_f32() * 1.26; m.tube(p(0.06 + g.cos() * 0.06, 3.2, 0.1 + g.sin() * 0.06), p(0.08 + g.cos() * 0.1, 3.5 + h(i, 301) * 0.35, 0.1 + g.sin() * 0.1), 0.04, 0.005, 4) }
+    m.xf = robots.malla.ident()
+    m.tube(p(0.35, 3.05, 0.3), p(4.1, 0.0, 1.9), 0.11, 0.08, 8)
+    m.tube(p(1.15, 2.35, -2.0), p(2.75, 1.35, 3.6), 0.07, 0.06, 7)
+    m.mat = 39.0
+    for i in 0..12 { for j in 0..7 { m.quad(sail(i, j), sail(i + 1, j), sail(i + 1, j + 1), sail(i, j + 1)) } }
+    // Remos
+    m.mat = 6.0
+    for i in 0..5 {
+        let z = -2.4 + i.to_f32() * 1.1
+        m.tube(p(1.35, 1.62, z), p(3.3 + h(i, 302) * 0.5, 0.05, z - 0.5 + h(i, 303)), 0.035, 0.035, 5)
+        m.tube(p(-1.4, 2.05, z), p(-3.4, 1.0 + h(i, 304) * 0.7, z + 0.3), 0.035, 0.035, 5)
+    }
+}
+fn sail(i: u64, j: u64) -> robots.malla.V {
+    let u = i.to_f32() / 12.0
+    let v = j.to_f32() / 7.0
+    let x = 1.15 + u * 1.6 + v * 1.5 + (u * 12.0).sin() * 0.05
+    let top = 2.33 - u * 1.0
+    let y = top - v * (top - 0.06) - (v * 3.14).sin() * 0.12 + (u * 16.0 + v * 3.0).sin() * 0.07 * (1.0 - v * 0.5)
+    p(x, robots.mundo.high(y, 0.07 + (u * 14.0).sin() * 0.04), -2.0 + u * 5.6 + (v * 5.0).sin() * 0.12)
+}
+fn boat(mut m: robots.malla.Mesh) {
+    m.xf = robots.malla.compose(robots.malla.at(0.0, -0.08, 0.0), robots.malla.rot_z(0.16))
+    hull(mut m, Hull { l: 1.95, w: 0.68, deep: 0.62, sheer: 0.3 }, 14)
+    m.mat = 6.0
+    for z in [-0.75f32, 0.2f32, 0.95f32] { m.block(0.0, 0.42, z, 1.15, 0.05, 0.24, 0.015) }
+    m.tube(p(-0.3, 0.5, -1.2), p(-0.1, 0.52, 1.35), 0.025, 0.025, 5)
+    m.tube(p(0.15, 0.5, -1.3), p(0.3, 0.5, 1.2), 0.025, 0.025, 5)
+    m.mat = 5.0
+    m.blob(p(0.05, 0.4, -1.2), p(0.32, 0.12, 0.28), 0.3)
+    m.xf = robots.malla.ident()
+}
+// Mar de verdad más allá del mapa, para que la primera persona vea agua hasta el horizonte
+fn open_sea(mut m: robots.malla.Mesh) {
+    m.mat = 38.0
+    let f: f32 = 215.0
+    let q = [-f, -64.0, 63.5, f]
+    let r = [-f, -68.0, 63.5, f]
+    for i in 0..3 {
+        for j in 0..3 {
+            if i == 1 && j == 1 { continue }
+            m.quad(p(q[i], 0.0, r[j + 1]), p(q[i + 1], 0.0, r[j + 1]), p(q[i + 1], 0.0, r[j]), p(q[i], 0.0, r[j]))
+        }
+    }
+}

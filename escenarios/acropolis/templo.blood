@@ -1,0 +1,379 @@
+// Lo monumental: columnas, templo, galería, rotonda y el coloso.
+namespace robots.lugar
+
+// Columna dórica de 6,6 m; achicada sirve para la galería y la rotonda
+fn shaft(mut m: robots.malla.Mesh) {
+    m.mat = 30.0
+    let ys = [0.0f32, 2.1, 4.2, 6.02]
+    let rs = [0.56f32, 0.545, 0.505, 0.45]
+    for i in 0..3 { m.fluted(ys[i], ys[i + 1] - 0.012, rs[i], rs[i + 1], 0.0) }
+    m.ring(p(0.0, 6.06, 0.0), 0.3, 0.47, 0.06, 20)
+    lathe(mut m, p(0.0, 6.08, 0.0), [0.45, 0.52, 0.64, 0.68, 0.66], [0.0, 0.06, 0.17, 0.24, 0.28], 24)
+    m.block(0.0, 6.48, 0.0, 1.42, 0.25, 1.42, 0.03)
+}
+// Tramo de entablamento: arquitrabe, friso y cornisa. Va de a hasta b sobre x, con el frente en +z
+fn beam(mut m: robots.malla.Mesh, a: f32, b: f32, y: f32, thick: f32) {
+    m.mat = 30.0
+    box(mut m, a, b, y, y + 0.78, -thick, 0.0)
+    box(mut m, a, b, y + 0.78, y + 0.88, -thick, 0.07)
+    m.mat = 36.0
+    m.part = 0.0
+    box(mut m, a, b, y + 0.88, y + 1.72, -thick, -0.02)
+    m.mat = 30.0
+    // Triglifos en relieve
+    let n = ((b - a) / 1.17).to_u64()
+    m.mat = 36.0
+    for i in 0..=n {
+        let x = (a / 1.17).ceil() * 1.17 + 0.585 + i.to_f32() * 1.17 - 1.17
+        if x - 0.27 < a || x + 0.27 > b { continue }
+        for k in 0..3 { box(mut m, x - 0.25 + k.to_f32() * 0.18, x - 0.25 + k.to_f32() * 0.18 + 0.13, y + 0.88, y + 1.72, -0.02, 0.05) }
+    }
+    m.mat = 30.0
+    box(mut m, a, b, y + 1.72, y + 1.86, -thick, 0.22)
+    box(mut m, a, b, y + 1.86, y + 2.08, -thick, 0.42)
+}
+fn parthenon(mut m: robots.malla.Mesh) {
+    m.mat = 30.0
+    // Tres escalones; el piso es de losas grandes
+    for i in 0..3 {
+        let e = 0.45 * (2 - i).to_f32()
+        for s in [-1.0f32, 1.0f32] {
+            for k in 0..8 {
+                let a = -9.1 - e + (18.2 + e * 2.0) * k.to_f32() / 8.0
+                m.part = if h(k + i * 9, if s > 0.0 { 201 } else { 202 }) < 0.22 { 1.0 } else { 0.0 }
+                m.block(a + (18.2 + e * 2.0) / 16.0, i.to_f32() * 0.4 + 0.1, s * (10.6 + e), (18.2 + e * 2.0) / 8.0 - 0.015, 0.6, 1.0, 0.03)
+                let c = -10.1 - e + (20.2 + e * 2.0) * k.to_f32() / 8.0
+                m.block(s * (8.6 + e), i.to_f32() * 0.4 + 0.1, c + (20.2 + e * 2.0) / 16.0, 1.0, 0.6, (20.2 + e * 2.0) / 8.0 - 0.015, 0.03)
+            }
+        }
+    }
+    for i in 0..9 {
+        for j in 0..11 {
+            let x = -7.2 + i.to_f32() * 1.8
+            let z = -9.0 + j.to_f32() * 1.8
+            m.part = if (i + j) % 2 == 0 { 1.0 } else { 0.0 }
+            m.block(x, 1.08, z, 1.79, 0.24 + (h(i, j + 203) - 0.5) * 0.03, 1.79, 0.02)
+        }
+    }
+    m.part = 0.0
+    // Entablamento: frente y fondo, costados. Falta el tramo de la esquina caída (este, atrás)
+    let top: f32 = 7.8
+    m.xf = robots.malla.at(0.0, 0.0, 10.85)
+    beam(mut m, -8.85, 8.85, top, 1.3)
+    m.xf = robots.malla.compose(robots.malla.rot_y(std.f32.PI), robots.malla.at(0.0, 0.0, 10.85))
+    beam(mut m, -5.7, 8.85, top, 1.3)
+    m.xf = robots.malla.compose(robots.malla.rot_y(-std.f32.HALF_PI), robots.malla.at(0.0, 0.0, 8.85))
+    beam(mut m, -9.55, 9.55, top, 1.3)
+    m.xf = robots.malla.compose(robots.malla.rot_y(std.f32.HALF_PI), robots.malla.at(0.0, 0.0, 8.85))
+    beam(mut m, -10.85, 0.9, top, 1.3)
+    m.xf = robots.malla.ident()
+    // Pedazo de viga que quedó colgado, y otro en el piso
+    m.mat = 30.0
+    m.xf = robots.malla.compose(robots.malla.at(10.9, 0.55, -4.2), robots.malla.compose(robots.malla.rot_y(0.5), robots.malla.rot_x(0.35)))
+    m.block(0.0, 0.0, 0.0, 1.2, 0.8, 2.3, 0.07)
+    m.xf = robots.malla.compose(robots.malla.at(12.4, 0.3, -7.6), robots.malla.compose(robots.malla.rot_y(1.9), robots.malla.rot_z(0.3)))
+    m.block(0.0, 0.0, 0.0, 2.0, 0.85, 1.1, 0.07)
+    m.xf = robots.malla.ident()
+    // Frontones: atrás uno liso, adelante el que se ve al llegar
+    for s in [-1.0f32, 1.0f32] {
+        m.xf = robots.malla.rot_y(if s > 0.0 { 0.0 } else { std.f32.PI })
+        pediment(mut m, top + 2.08, s > 0.0)
+    }
+    m.xf = robots.malla.ident()
+    // Techo de tejas sobre el tercio de adelante, con el borde roto y las vigas a la vista
+    let y0 = top + 2.02
+    let slope: f32 = 2.55 / 9.45
+    m.mat = 32.0
+    m.part = 1.0
+    for s in [-1.0f32, 1.0f32] {
+        for i in 0..12 {
+            let a = i.to_f32() * 0.79
+            let b = a + 0.79
+            let back = 6.9 - h(i, if s > 0.0 { 211 } else { 212 }) * 2.2 + a * 0.1
+            let ya = y0 + 2.62 - a * slope
+            let yb = y0 + 2.62 - b * slope
+            let q = [p(s * a, ya, 11.2), p(s * b, yb, 11.2), p(s * b, yb, back), p(s * a, ya, back)]
+            if s > 0.0 { m.quad(q[0], q[1], q[2], q[3]) } else { m.quad(q[1], q[0], q[3], q[2]) }
+            let d = [p(s * a, ya - 0.14, back), p(s * b, yb - 0.14, back)]
+            if s > 0.0 { m.quad(d[0], d[1], q[2], q[3]); } else { m.quad(d[1], d[0], q[3], q[2]) }
+        }
+    }
+    for i in 0..11 { m.cyl(2, p(0.0, y0 + 2.7, 11.0 - i.to_f32() * 0.44), 0.17, 0.19, 0.47, 8) }
+    m.part = 0.0
+    m.mat = 6.0
+    for s in [-1.0f32, 1.0f32] {
+        for i in 0..2 {
+            let z = 9.4 - i.to_f32() * 1.7
+            if i > 2 && h(i, if s > 0.0 { 213 } else { 214 }) < 0.4 { continue }
+            m.tube(p(s * 9.1, y0 - 0.02, z), p(0.0, y0 + 2.4, z), 0.13, 0.13, 6)
+        }
+    }
+    m.tube(p(0.0, y0 + 2.35, 10.0), p(0.0, y0 + 2.35, 6.0), 0.16, 0.14, 7)
+    // Cella: hiladas grandes, puerta y borde de arriba quebrado hacia el fondo
+    for s in [-1.0f32, 1.0f32] {
+        for k in 0..9 {
+            let z = 5.55 - k.to_f32() * 1.53
+            let tall = if k < 4 { 6.6 } else { 6.4 - h(k, if s > 0.0 { 215 } else { 216 }) * 1.9 - (if s > 0.0 { (k - 4).to_f32() * 0.65 } else { 0.0 }) }
+            m.mat = 30.0
+            m.part = h(k, 217) * 0.4
+            m.block(s * 5.2, 1.2 + tall * 0.5, z, 0.8, tall, 1.525, 0.04)
+            m.part = 1.0
+            m.block(s * 5.2, 1.5, z, 0.92, 0.9, 1.53, 0.03)
+            m.mat = 36.0
+            m.part = 5.4
+            if tall > 4.7 { m.cube(s * 5.2, 5.6, z, 0.83, 0.4, 1.52) }
+        }
+        m.mat = 30.0
+        m.part = 0.0
+        m.block(s * 3.6, 4.5, 5.9, 4.0, 6.6, 0.8, 0.05)
+        m.part = 1.0
+        m.block(s * 1.75, 3.9, 6.0, 0.42, 5.4, 1.0, 0.04)
+        m.part = 0.0
+        // Hojas de bronce de la puerta, una vencida
+        m.mat = 34.0
+        m.xf = robots.malla.compose(robots.malla.at(s * 1.5, 1.25, 6.4), robots.malla.compose(robots.malla.rot_y(-s * (if s > 0.0 { 1.25 } else { 1.0 })), robots.malla.rot_z(if s > 0.0 { 0.06 } else { 0.0 })))
+        m.block(-s * 0.75, 2.4, 0.0, 1.5, 4.8, 0.12, 0.03)
+        for i in 0..4 { for j in 0..2 { m.ball(p(-s * (0.4 + j.to_f32() * 0.7), 0.7 + i.to_f32() * 1.1, 0.07), 0.11, 6) } }
+        m.xf = robots.malla.ident()
+    }
+    m.mat = 30.0
+    m.block(0.0, 7.0, 5.95, 4.2, 0.9, 0.95, 0.05)
+    for k in 0..6 {
+        let tall = 6.6 - h(k, 218) * 2.4 - (if k > 3 { 1.2 } else { 0.0 })
+        m.part = h(k, 219) * 0.4
+        m.block(-4.7 + k.to_f32() * 1.88, 1.2 + tall * 0.5, -7.1, 1.87, tall, 0.8, 0.04)
+    }
+    m.part = 0.0
+    // Estrado del dios: ahora hay una máquina
+    m.block(0.0, 1.35, -4.6, 5.0, 0.36, 4.0, 0.04)
+    m.block(0.0, 1.85, -4.6, 2.5, 0.72, 3.1, 0.04)
+}
+fn pediment(mut m: robots.malla.Mesh, y: f32, rich: bool) {
+    let w: f32 = 9.3
+    let up: f32 = 2.5
+    // Fondo pintado del tímpano
+    m.mat = 33.0
+    m.part = 0.0
+    m.tri(p(-w + 0.4, y, 10.35), p(w - 0.4, y, 10.35), p(0.0, y + up - 0.1, 10.35))
+    m.mat = 30.0
+    m.tri(p(w, y, 9.6), p(-w, y, 9.6), p(0.0, y + up, 9.6))
+    let a = (up / w).atan2(1.0)
+    let len = (w * w + up * up).sqrt()
+    for s in [-1.0f32, 1.0f32] {
+        let old = m.xf
+        m.xf = robots.malla.compose(old, robots.malla.compose(robots.malla.at(s * w * 0.5, y + up * 0.5 + 0.1, 10.55), robots.malla.rot_z(-s * a)))
+        m.block(0.0, 0.0, 0.0, len + 0.1, 0.3, 1.5, 0.03)
+        m.block(0.0, 0.2, 0.1, len + 0.3, 0.16, 1.62, 0.03)
+        m.xf = old
+        // Acróteras de bronce
+        m.mat = 34.0
+        m.part = 1.0
+        m.xf = robots.malla.compose(old, robots.malla.compose(robots.malla.at(s * (w - 0.1), y + 0.35, 10.6), robots.malla.rot_x(std.f32.HALF_PI)))
+        m.cyl(1, p(0.0, 0.0, -0.35), 0.42, 0.42, 0.12, 14)
+        m.xf = old
+        m.part = 0.0
+        m.mat = 30.0
+    }
+    m.mat = 34.0
+    m.part = 1.0
+    m.tube(p(0.0, y + up + 0.2, 10.6), p(0.0, y + up + 0.9, 10.6), 0.12, 0.08, 8)
+    for i in 0..7 {
+        let g = (i.to_f32() - 3.0) * 0.42
+        m.tube(p(0.0, y + up + 0.7, 10.6), p(g.sin() * 0.85, y + up + 0.8 + g.cos() * 0.95, 10.6), 0.05, 0.13, 6)
+    }
+    m.part = 0.0
+    if !rich { m.mat = 30.0; return }
+    // Figuras: una diosa de pie en el centro, otras sentadas y echadas hacia las puntas
+    m.mat = 30.0
+    for i in 0..9 {
+        let k = i.to_f32() - 4.0
+        let t = robots.mundo.abs(k) / 4.0
+        let s = 1.95 * (1.0 - t * 0.78)
+        let x = k * 1.72
+        let lean: f32 = if k > 0.0 { t * 0.9 } else { -t * 0.9 }
+        let old = m.xf
+        m.xf = robots.malla.compose(old, robots.malla.compose(robots.malla.at(x, y + 0.02, 10.62), robots.malla.rot_z(lean)))
+        lathe(mut m, p(0.0, 0.0, 0.0), [0.26, 0.24, 0.17, 0.23, 0.24, 0.1, 0.08], [0.0, s * 0.35, s * 0.52, s * 0.66, s * 0.78, s * 0.83, s * 0.88], 10)
+        m.ball(p(0.0, s * 0.92, 0.04), 0.14, 8)
+        m.tube(p(0.2, s * 0.74, 0.05), p(0.5, s * (0.5 + h(i, 221) * 0.5), 0.22), 0.07, 0.05, 6)
+        m.tube(p(-0.2, s * 0.74, 0.05), p(-0.48, s * (0.4 + h(i, 222) * 0.5), 0.2), 0.07, 0.05, 6)
+        m.xf = old
+    }
+}
+// ---------- Galería del ágora: módulos de 4 m, se camina por adentro ----------
+fn gallery(mut m: robots.malla.Mesh) {
+    m.mat = 30.0
+    for k in 0..4 { m.part = (k % 2).to_f32(); m.block(-1.5 + k.to_f32(), 0.14, 0.1, 0.99, 0.34, 4.8, 0.03) }
+    m.part = 0.0
+    m.mat = 31.0
+    box(mut m, -2.0, 2.0, 0.0, 4.75, -2.6, -2.05)
+    m.mat = 36.0
+    m.part = 1.9
+    box(mut m, -2.0, 2.0, 1.9, 2.3, -2.1, -2.03)
+    m.mat = 33.0
+    m.part = 0.0
+    m.quad(p(-2.0, 0.3, -2.035), p(2.0, 0.3, -2.035), p(2.0, 1.88, -2.035), p(-2.0, 1.88, -2.035))
+    m.mat = 30.0
+    box(mut m, -2.0, 2.0, 3.89, 4.24, 1.65, 2.35)
+    m.mat = 36.0
+    m.part = 4.24
+    box(mut m, -2.0, 2.0, 4.24, 4.64, 1.68, 2.32)
+    m.part = 0.0
+    m.mat = 30.0
+    box(mut m, -2.0, 2.0, 4.64, 4.78, 1.55, 2.62)
+    m.mat = 32.0
+    let r: f32 = 5.75
+    m.quad(p(-2.0, 4.72, 2.8), p(2.0, 4.72, 2.8), p(2.0, r, -0.1), p(-2.0, r, -0.1))
+    m.quad(p(2.0, 4.78, -2.8), p(-2.0, 4.78, -2.8), p(-2.0, r, -0.1), p(2.0, r, -0.1))
+    for i in 0..13 { let x = -2.0 + (i.to_f32() + 0.5) * 4.0 / 13.0; m.tri(p(x - 0.14, 4.6, 2.82), p(x + 0.14, 4.6, 2.82), p(x, 4.8, 2.82)) }
+    m.cyl(0, p(0.0, r + 0.02, -0.1), 0.14, 0.14, 4.0, 8)
+    m.mat = 6.0
+    for i in 0..4 { let x = -1.5 + i.to_f32(); m.tube(p(x, 4.62, 2.4), p(x, r - 0.12, -0.1), 0.07, 0.07, 5); m.tube(p(x, 4.62, -2.4), p(x, r - 0.12, -0.1), 0.07, 0.07, 5) }
+    m.mat = 31.0
+    for s in [-1.0f32, 1.0f32] {
+        if s > 0.0 { m.tri(p(1.99, 4.7, 2.4), p(1.99, 4.7, -2.5), p(1.99, r - 0.05, -0.1)) } else { m.tri(p(-1.99, 4.7, -2.5), p(-1.99, 4.7, 2.4), p(-1.99, r - 0.05, -0.1)) }
+    }
+}
+// ---------- Rotonda del mirador ----------
+fn rotunda(mut m: robots.malla.Mesh) {
+    m.mat = 30.0
+    m.cyl(1, p(0.0, 0.0, 0.0), 3.7, 3.7, 0.42, 40)
+    m.part = 1.0
+    m.cyl(1, p(0.0, 0.2, 0.0), 3.36, 3.36, 0.42, 40)
+    m.part = 0.0
+    m.cyl(1, p(0.0, 0.4, 0.0), 3.02, 3.02, 0.41, 40)
+    m.ring(p(0.0, 4.32, 0.0), 2.05, 2.75, 0.45, 40)
+    m.mat = 36.0
+    m.part = 4.55
+    m.ring(p(0.0, 4.75, 0.0), 2.05, 2.7, 0.4, 40)
+    m.part = 0.0
+    m.mat = 30.0
+    m.ring(p(0.0, 5.02, 0.0), 2.0, 3.0, 0.16, 40)
+    m.smooth(0.8)
+    m.mat = 32.0
+    m.part = 2.0
+    for k in 0..40 {
+        let rs = [3.1f32, 1.7, 0.22]
+        let ys = [5.1f32, 5.62, 6.3]
+        for j in 0..2 { m.quad(spin(p(0.0, 0.0, 0.0), rs[j], ys[j], k, 40), spin(p(0.0, 0.0, 0.0), rs[j], ys[j], k + 1, 40), spin(p(0.0, 0.0, 0.0), rs[j + 1], ys[j + 1], k + 1, 40), spin(p(0.0, 0.0, 0.0), rs[j + 1], ys[j + 1], k, 40)) }
+        m.tri(spin(p(0.0, 0.0, 0.0), 3.1, 4.98, k, 40), spin(p(0.0, 0.0, 0.0), 3.1, 4.98, k + 1, 40), spin(p(0.0, 0.08, 0.0), 3.14, 5.06, k, 40))
+    }
+    m.part = 0.0
+    m.mat = 34.0
+    m.part = 1.0
+    lathe(mut m, p(0.0, 6.25, 0.0), [0.26, 0.16, 0.1, 0.24, 0.3, 0.22, 0.08, 0.02], [0.0, 0.1, 0.24, 0.36, 0.52, 0.7, 0.84, 1.15], 14)
+    m.part = 0.0
+}
+// Base con vasija de bronce al pie de la gran escalera de arriba
+fn plinth(mut m: robots.malla.Mesh) {
+    m.mat = 30.0
+    m.block(0.0, 0.1, 0.0, 2.1, 0.5, 2.1, 0.05)
+    m.block(0.0, 0.95, 0.0, 1.6, 1.3, 1.6, 0.04)
+    m.mat = 36.0
+    m.part = 1.1
+    m.cube(0.0, 1.3, 0.0, 1.62, 0.4, 1.62)
+    m.part = 0.0
+    m.mat = 30.0
+    m.block(0.0, 1.68, 0.0, 1.95, 0.18, 1.95, 0.04)
+    // León echado, de bulto
+    m.mat = 34.0
+    m.part = 1.0
+    lathe(mut m, p(0.0, 1.76, 0.0), [0.34, 0.3, 0.12, 0.14, 0.5, 0.72, 0.78, 0.6, 0.55, 0.72, 0.68, 0.4, 0.0], [0.0, 0.08, 0.2, 0.32, 0.6, 0.92, 1.2, 1.5, 1.62, 1.74, 1.78, 1.6, 1.55], 20)
+    for s in [-1.0f32, 1.0f32] { m.tube(p(s * 0.55, 1.76 + 1.6, 0.0), p(s * 0.95, 1.76 + 1.45, 0.0), 0.06, 0.06, 6); m.tube(p(s * 0.95, 1.76 + 1.47, 0.0), p(s * 0.76, 1.76 + 1.05, 0.0), 0.06, 0.06, 6) }
+    m.part = 0.0
+}
+// ---------- El coloso: Atenea de bronce con lanza y escudo. Se dibuja a la mitad y se pone con escala 2 ----------
+@derive(Copy)
+struct Fold { y: f32, x: f32, z: f32, w: f32, d: f32, k: f32 }
+fn fd(y: f32, x: f32, z: f32, w: f32, d: f32, k: f32) -> Fold { Fold { y: y, x: x, z: z, w: w, d: d, k: k } }
+// Paño con pliegues: elipse ondulada por estaciones
+fn drape(mut m: robots.malla.Mesh, s: [Fold], folds: f32, n: u64) {
+    for j in 0..s.len() - 1 { for k in 0..n { m.quad(pleat(s[j], k, folds, n), pleat(s[j], k + 1, folds, n), pleat(s[j + 1], k + 1, folds, n), pleat(s[j + 1], k, folds, n)) } }
+}
+fn pleat(s: Fold, k: u64, folds: f32, n: u64) -> robots.malla.V {
+    let a = (k % n).to_f32() / n.to_f32() * std.f32.TAU
+    let r = 1.0 + s.k * ((a * folds).sin() + 0.4 * (a * (folds * 2.0 - 5.0) + 1.0).sin())
+    p(s.x + s.w * r * a.sin(), s.y, s.z + s.d * r * a.cos())
+}
+fn colossus(mut m: robots.malla.Mesh) {
+    // Pedestal
+    m.mat = 30.0
+    m.block(0.0, 0.05, 0.0, 2.3, 0.3, 2.1, 0.03)
+    m.block(0.0, 0.28, 0.0, 1.95, 0.2, 1.75, 0.02)
+    m.block(0.0, 0.68, 0.0, 1.66, 0.66, 1.46, 0.02)
+    m.mat = 36.0
+    m.part = 0.62
+    m.cube(0.0, 0.82, 0.0, 1.675, 0.4, 1.475)
+    m.part = 0.0
+    m.mat = 30.0
+    m.block(0.0, 1.06, 0.0, 1.84, 0.12, 1.64, 0.02)
+    m.mat = 34.0
+    let b = robots.malla.at(0.0, 1.12, 0.0)
+    m.xf = b
+    // Pies
+    for s in [-1.0f32, 1.0f32] { m.blob(p(s * 0.2, 0.06, 0.42 + (if s < 0.0 { 0.12 } else { 0.0 })), p(0.11, 0.08, 0.2), 0.3) }
+    // Falda, con la rodilla izquierda adelantada
+    drape(mut m, [fd(0.02, 0.0, 0.0, 0.54, 0.46, 0.075), fd(0.12, 0.0, 0.0, 0.51, 0.44, 0.085), fd(0.7, -0.01, 0.02, 0.46, 0.41, 0.075), fd(1.15, -0.03, 0.06, 0.45, 0.4, 0.055), fd(1.6, -0.02, 0.03, 0.46, 0.36, 0.05), fd(2.0, 0.0, 0.0, 0.42, 0.32, 0.03)], 13.0, 78)
+    // Sobrefalda que cae de la cintura, y el torso
+    drape(mut m, [fd(1.62, 0.0, 0.01, 0.4, 0.3, 0.02), fd(1.6, 0.0, 0.01, 0.57, 0.45, 0.075), fd(1.85, 0.0, 0.0, 0.5, 0.39, 0.06), fd(2.12, 0.0, 0.0, 0.37, 0.28, 0.02)], 11.0, 66)
+    drape(mut m, [fd(2.1, 0.0, 0.0, 0.37, 0.28, 0.02), fd(2.3, 0.0, 0.01, 0.39, 0.3, 0.02), fd(2.62, 0.0, 0.03, 0.46, 0.35, 0.015), fd(2.86, 0.0, 0.0, 0.5, 0.29, 0.0), fd(3.0, 0.0, -0.01, 0.42, 0.22, 0.0), fd(3.08, 0.0, 0.0, 0.17, 0.15, 0.0), fd(3.3, 0.0, 0.03, 0.13, 0.13, 0.0)], 9.0, 40)
+    for s in [-1.0f32, 1.0f32] { m.blob(p(s * 0.19, 2.66, 0.3), p(0.16, 0.15, 0.12), 0.0) }
+    // Égida y cinturón dorados
+    m.part = 1.0
+    drape(mut m, [fd(2.08, 0.0, 0.0, 0.4, 0.31, 0.0), fd(2.1, 0.0, 0.0, 0.43, 0.34, 0.0), fd(2.2, 0.0, 0.0, 0.43, 0.34, 0.0), fd(2.22, 0.0, 0.0, 0.38, 0.29, 0.0)], 1.0, 32)
+    drape(mut m, [fd(2.72, 0.0, 0.02, 0.5, 0.37, 0.05), fd(2.8, 0.0, 0.01, 0.53, 0.36, 0.03), fd(2.98, 0.0, 0.0, 0.46, 0.27, 0.0), fd(3.1, 0.0, 0.0, 0.2, 0.18, 0.0)], 14.0, 56)
+    m.ball(p(0.0, 2.74, 0.4), 0.1, 10)
+    m.part = 0.0
+    // Cabeza, nariz y pelo
+    m.blob(p(0.0, 3.52, 0.05), p(0.2, 0.27, 0.23), 0.12)
+    m.tube(p(0.0, 3.6, 0.26), p(0.0, 3.48, 0.31), 0.025, 0.04, 6)
+    m.blob(p(0.0, 3.4, 0.24), p(0.07, 0.025, 0.04), 0.0)
+    m.blob(p(0.0, 3.36, -0.16), p(0.2, 0.34, 0.12), 0.1)
+    for s in [-1.0f32, 1.0f32] { m.tube(p(s * 0.17, 3.45, 0.0), p(s * 0.24, 2.9, 0.18), 0.07, 0.045, 8) }
+    // Casco con visera y penacho
+    m.part = 1.0
+    m.blob(p(0.0, 3.66, 0.0), p(0.245, 0.2, 0.28), 0.08)
+    m.xf = robots.malla.compose(b, robots.malla.compose(robots.malla.at(0.0, 3.68, 0.2), robots.malla.rot_x(-0.55)))
+    m.blob(p(0.0, 0.04, 0.05), p(0.2, 0.04, 0.17), 0.2)
+    m.xf = b
+    for i in 0..12 {
+        let a = -0.55 + i.to_f32() * 0.27
+        let c = -0.55 + (i + 1).to_f32() * 0.27
+        for s in [-1.0f32, 1.0f32] {
+            let e = s * 0.045
+            let r0: f32 = 0.25
+            let r1: f32 = 0.5 - 0.012 * i.to_f32()
+            let q = [p(e, 3.66 + r0 * a.cos(), -r0 * a.sin() * 1.1), p(e, 3.66 + r0 * c.cos(), -r0 * c.sin() * 1.1), p(e, 3.66 + r1 * c.cos(), -r1 * c.sin() * 1.1), p(e, 3.66 + r1 * a.cos(), -r1 * a.sin() * 1.1)]
+            if s > 0.0 { m.quad(q[0], q[1], q[2], q[3]) } else { m.quad(q[3], q[2], q[1], q[0]); m.quad(p(-e, q[3].y, q[3].z), p(-e, q[2].y, q[2].z), q[2], q[3]) }
+        }
+    }
+    m.part = 0.0
+    // Brazo derecho en alto con la lanza
+    limb(mut m, p(-0.46, 2.88, 0.0), p(-0.84, 2.58, 0.2), 0.15, 0.115)
+    limb(mut m, p(-0.84, 2.58, 0.2), p(-0.96, 3.1, 0.46), 0.11, 0.075)
+    m.ball(p(-0.96, 3.16, 0.48), 0.1, 10)
+    m.part = 1.0
+    m.tube(p(-0.96, 0.0, 0.48), p(-0.96, 4.75, 0.48), 0.035, 0.03, 8)
+    lathe(mut m, p(-0.96, 4.7, 0.48), [0.03, 0.06, 0.12, 0.0], [0.0, 0.06, 0.2, 0.68], 4)
+    m.part = 0.0
+    // Brazo izquierdo sobre el escudo
+    limb(mut m, p(0.46, 2.88, 0.0), p(0.72, 2.3, 0.06), 0.15, 0.11)
+    limb(mut m, p(0.72, 2.3, 0.06), p(0.88, 1.98, 0.46), 0.105, 0.075)
+    m.blob(p(0.9, 1.95, 0.52), p(0.1, 0.07, 0.13), 0.2)
+    m.xf = robots.malla.compose(b, robots.malla.compose(robots.malla.at(0.86, 0.96, 0.52), robots.malla.compose(robots.malla.rot_y(0.35), robots.malla.rot_x(std.f32.HALF_PI - 0.08))))
+    lathe(mut m, p(0.0, 0.0, 0.0), [0.96, 0.94, 0.8, 0.5, 0.0], [-0.03, 0.03, 0.09, 0.17, 0.21], 40)
+    lathe(mut m, p(0.0, 0.0, 0.0), [0.0, 0.9, 0.96], [-0.02, -0.05, -0.03], 40)
+    m.part = 1.0
+    m.ring(p(0.0, 0.02, 0.0), 0.84, 0.99, 0.09, 40)
+    m.ring(p(0.0, 0.15, 0.0), 0.44, 0.5, 0.06, 30)
+    m.blob(p(0.0, 0.23, 0.0), p(0.2, 0.08, 0.2), 0.0)
+    for i in 0..14 { let g = i.to_f32() / 14.0 * std.f32.TAU; m.tube(p(g.cos() * 0.16, 0.22, g.sin() * 0.16), p((g + 0.4).cos() * 0.36, 0.2, (g + 0.4).sin() * 0.36), 0.035, 0.015, 5) }
+    m.part = 0.0
+    m.xf = robots.malla.ident()
+    m.smooth(0.45)
+}
+fn limb(mut m: robots.malla.Mesh, a: robots.malla.V, b: robots.malla.V, r0: f32, r1: f32) {
+    m.tube(a, b, r0, r1, 14)
+    m.ball(a, r0, 12)
+    m.ball(b, r1, 12)
+}
