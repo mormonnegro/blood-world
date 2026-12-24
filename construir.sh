@@ -13,5 +13,6 @@ blood build servidor.main --release -o servidor/servidor
 ls -d escenarios/*/ | xargs -n 1 basename | grep -v plantilla | xargs -P 4 -I % sh -c './escenarios/armar.sh % && node escenarios/probar.mjs % > "${TMPDIR:-/tmp}/armado/%.txt" && echo "%: todo bien" || { echo "%: FALLA"; cat "${TMPDIR:-/tmp}/armado/%.txt"; exit 1; }'
 blood test nucleo --release
 node probar.mjs &
+node probar-ritmo.mjs
 node probar-mundo.mjs
 wait

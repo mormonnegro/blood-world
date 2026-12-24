@@ -6,7 +6,6 @@ const HALF_FOV: f32 = 0.3316 // 38 grados en total
 const NX: u64 = 256
 const NZ: u64 = 264
 const YAW: f32 = 0.6
-const MAP: u32 = 2048
 const SHADOW: f32 = 27.0
 const EYES: f32 = 1.6
 
@@ -39,6 +38,8 @@ pub struct World {
     prog: [u32; 32],
     ground: u32,
     ground_n: u32,
+    ground_low: u32, // el mismo terreno con la cuarta parte de los triángulos, para la sombra en teléfonos
+    ground_low_n: u32,
     items_layout: u32,
     items_buf: u32,
     grass: u32,
@@ -103,8 +104,20 @@ pub struct World {
     eye: [f32; 3],
     last: f64,
     t: f32,
+    // Teléfonos: gráficos livianos desde el arranque, y un escalón más si igual va lento
+    lite: u32,
+    thrift: u32,
+    map: u32, // lado del mapa de sombras
+    samples: u32,
+    skip: u32, // en este cuadro la sombra del sol queda como estaba
+    beat: u32,
+    // Ritmo: suma y cantidad de cuadros medidos, y cómo estaba antes del último ajuste
     slow: f32,
     frames: u32,
+    slow_was: f32,
+    ratio_was: f32,
+    thrift_was: u32,
+    settled: u32,
     draws: u32,
     tris: u32,
     ready: u32,
@@ -125,6 +138,13 @@ pub struct World {
     stick_y: f32,
     push_x: f32,
     push_y: f32,
+    // Desde arriba con los dedos: el primero camina o toca, el segundo acerca
+    slid: u32, // el dedo ya se movió: no es un toque
+    since: f32,
+    pinch_id: u32,
+    pinch: [f32; 4], // dónde está cada uno de los dos dedos
+    spread: f32,
+    sheet: u32, // si está abierto el menú del teléfono
     film: robots.portada.Film,
     ghost: u32,
     ghost_n: u32,
@@ -157,7 +177,7 @@ fn mesh_layout(d: [f32]) -> u32 needs { robots.navegador.Gl } {
 fn programs(mut w: World) needs { robots.navegador.Gl } {
     for k in 0..robots.sombreado.COUNT {
         let vs = robots.sombreado.vertex(k)
-        let fs = robots.sombreado.fragment(k)
+        let fs = robots.sombreado.fragment(k, w.lite == 1)
         w.prog[k] = robots.navegador.Gl.program(vs, fs)
     }
 }
@@ -218,6 +238,26 @@ fn build_ground(mut w: World) needs { robots.navegador.Gl } {
     attrs(b, 2, 3, 9, 6, 0)
     robots.navegador.Gl.upload_index(robots.navegador.INDEX, robots.navegador.Gl.buffer(), idx, robots.navegador.STATIC)
     w.ground_n = off(idx.len())
+    let few = Vec.with_capacity<u32>(NX * NZ * 2)
+    let j: u64 = 0
+    while j < NZ - 1 {
+        let i: u64 = 0
+        while i < NX - 1 {
+            let right = off(std.num.min(i + 2, NX - 1) - i)
+            let a = off(j * NX + i)
+            let c = a + off((std.num.min(j + 2, NZ - 1) - j) * NX)
+            for q in [a, c, a + right, a + right, c, c + right] { few.push(q) }
+            i = i + 2
+        }
+        j = j + 2
+    }
+    w.ground_low = robots.navegador.Gl.layout()
+    robots.navegador.Gl.bind_layout(w.ground_low)
+    attrs(b, 0, 3, 9, 0, 0)
+    attrs(b, 1, 3, 9, 3, 0)
+    attrs(b, 2, 3, 9, 6, 0)
+    robots.navegador.Gl.upload_index(robots.navegador.INDEX, robots.navegador.Gl.buffer(), few, robots.navegador.STATIC)
+    w.ground_low_n = off(few.len())
     w.depth = image_f(off(NX), off(NZ), wet)
 }
 fn image_f(x: u32, y: u32, d: [f32]) -> u32 needs { robots.navegador.Gl } {
@@ -250,7 +290,7 @@ fn build_textures(mut w: World) needs { robots.navegador.Gl } {
     robots.navegador.Gl.tune(w.leaves, robots.navegador.ANISO, 4)
     let none = Vec.new<u8>()
     for k in 0..2 {
-        let size = if k == 0 { MAP } else { MAP / 2 }
+        let size = if k == 0 { w.map } else { w.map / 2 }
         let t = robots.navegador.Gl.texture(size, size, 0, robots.navegador.DEPTH24, robots.navegador.DEPTH_ONLY, robots.navegador.UINT, none)
         filter(t, robots.navegador.LINEAR, robots.navegador.CLAMP)
         robots.navegador.Gl.tune(t, robots.navegador.COMPARE, robots.navegador.COMPARE_REF)
@@ -417,6 +457,19 @@ fn build_grass(mut w: World) needs { robots.navegador.Gl } {
         for q in 0..6 { sorted[count[k] * 6 + q] = g[i + q] }
         count[k] = count[k] + 1
         i = i + 6
+    }
+    // Mezclado dentro de cada parcela: dibujar solo una parte lo ralea parejo
+    for k in 0..100 {
+        let from = w.chunk[k * 5].to_u64()
+        let n = w.chunk[k * 5 + 1].to_u64()
+        for a in 1..std.num.max(n, 1u64) {
+            let c = (robots.mundo.hash(from + a, 31) * (a + 1).to_f32()).to_u64()
+            for q in 0..6 {
+                let t = sorted[(from + a) * 6 + q]
+                sorted[(from + a) * 6 + q] = sorted[(from + c) * 6 + q]
+                sorted[(from + c) * 6 + q] = t
+            }
+        }
     }
     w.grass = robots.navegador.Gl.layout()
     robots.navegador.Gl.bind_layout(w.grass)
@@ -611,6 +664,9 @@ pub fn world_size() -> u32 { std.mem.size_of<World>().to_u32() }
 @export("world_start")
 pub fn world_start(mut ws: [World], hash: [u8]) needs { robots.navegador.Gl, robots.navegador.Page } { begin(mut ws[0], hash) }
 fn begin(mut w: World, hash: [u8]) needs { robots.navegador.Gl, robots.navegador.Page } {
+    w.lite = if param(hash, "liviano", if robots.navegador.Page.fine_pointer() == 1 { 0.0 } else { 1.0 }) > 0.5 { 1 } else { 0 }
+    w.map = if w.lite == 1 { 1024 } else { 2048 }
+    w.samples = if w.lite == 1 { 2 } else { 4 }
     programs(mut w)
     build_textures(mut w)
     build_ground(mut w)
@@ -628,7 +684,7 @@ fn begin(mut w: World, hash: [u8]) needs { robots.navegador.Gl, robots.navegador
         open_film(mut w)
         return
     }
-    robots.interfaz.show()
+    robots.interfaz.show(w.lite == 1)
     robots.interfaz.labels(false, true)
     robots.navegador.Page.value("hour", w.hour)
     if param(hash, "primera", 0.0) > 0.5 {
@@ -780,9 +836,7 @@ fn enter(mut w: World, on: bool) needs { robots.navegador.Page } {
     w.has_goal = 0
     w.held = 0
     w.turn_id = 0
-    w.stick_id = 0
-    w.push_x = 0.0
-    w.push_y = 0.0
+    drop_stick(mut w)
     w.walked = 0.0
     if on {
         w.look = w.s[3]
@@ -810,6 +864,7 @@ fn fingers(mut w: World, kind: u32, x: f32, y: f32, n: u32) needs { robots.naveg
             w.stick_id = id
             w.stick_x = x
             w.stick_y = y
+            push(mut w, x, y)
         } else {
             w.turn_id = id
             w.turn_x = x
@@ -818,18 +873,101 @@ fn fingers(mut w: World, kind: u32, x: f32, y: f32, n: u32) needs { robots.naveg
         }
     } else if kind == 2 {
         if id == w.stick_id {
-            w.push_x = (x - w.stick_x) / 60.0
-            w.push_y = (w.stick_y - y) / 60.0
+            push(mut w, x, y)
         } else if id == w.turn_id {
             gaze(mut w, x - w.turn_x, y - w.turn_y, 0.005)
             w.turn_x = x
             w.turn_y = y
         }
-    } else if id == w.stick_id {
+    } else if id == w.stick_id { drop_stick(mut w) } else if id == w.turn_id { w.turn_id = 0 }
+}
+// La palanca aparece donde se apoya el dedo. Más allá de su borde corre, y si el dedo se va lejos lo sigue
+const STICK: f32 = 44.0
+fn push(mut w: World, x: f32, y: f32) needs { robots.navegador.Page } {
+    let dx = x - w.stick_x
+    let dy = y - w.stick_y
+    let d = (dx * dx + dy * dy).sqrt()
+    let far = STICK * 1.9
+    if d > far {
+        w.stick_x = x - dx / d * far
+        w.stick_y = y - dy / d * far
+    }
+    w.push_x = (x - w.stick_x) / STICK
+    w.push_y = (w.stick_y - y) / STICK
+    robots.navegador.Page.stick(w.stick_x, w.stick_y, w.push_x, 0.0 - w.push_y, if runs(w) { 2 } else { 1 })
+}
+fn runs(w: World) -> bool { w.push_x * w.push_x + w.push_y * w.push_y > 2.2 }
+fn drop_stick(mut w: World) needs { robots.navegador.Page } {
+    w.stick_id = 0
+    w.pinch_id = 0
+    w.push_x = 0.0
+    w.push_y = 0.0
+    robots.navegador.Page.stick(0.0, 0.0, 0.0, 0.0, 0)
+}
+fn span(w: World) -> f32 {
+    let dx = w.pinch[2] - w.pinch[0]
+    let dy = w.pinch[3] - w.pinch[1]
+    high((dx * dx + dy * dy).sqrt(), 20.0)
+}
+// Dedos vistos desde arriba: deslizar camina, tocar manda a ese lugar, dos dedos acercan
+fn thumbs(mut w: World, kind: u32, x: f32, y: f32, id: u32) needs { robots.navegador.Page } {
+    if kind == 1 {
+        if w.stick_id == 0 {
+            w.stick_id = id
+            w.stick_x = x
+            w.stick_y = y
+            w.slid = 0
+            w.since = w.t
+            w.pinch[0] = x
+            w.pinch[1] = y
+        } else if w.pinch_id == 0 && (w.slid == 0 || w.t - w.since < 0.25) {
+            // Si ya venía caminando, el segundo dedo no interrumpe
+            w.pinch_id = id
+            w.pinch[2] = x
+            w.pinch[3] = y
+            w.spread = span(w)
+            w.slid = 1
+            w.push_x = 0.0
+            w.push_y = 0.0
+            robots.navegador.Page.stick(0.0, 0.0, 0.0, 0.0, 0)
+        }
+    } else if kind == 2 {
+        if id == w.stick_id {
+            w.pinch[0] = x
+            w.pinch[1] = y
+        } else if id == w.pinch_id {
+            w.pinch[2] = x
+            w.pinch[3] = y
+        } else { return }
+        if w.pinch_id != 0 {
+            let now = span(w)
+            w.zoom_goal = std.f32.clamp(w.zoom_goal * w.spread / now, 9.0, 30.0)
+            w.spread = now
+            return
+        }
+        let dx = x - w.stick_x
+        let dy = y - w.stick_y
+        if dx * dx + dy * dy > 100.0 { w.slid = 1 }
+        if w.slid == 1 {
+            w.has_goal = 0
+            push(mut w, x, y)
+        }
+    } else if id == w.stick_id || id == w.pinch_id {
+        // -10000: el navegador se quedó con el dedo, no fue un toque
+        if w.slid == 0 && x > -5000.0 {
+            w.mx = x
+            w.my = y
+            let at = pick(w)
+            goal(mut w, at)
+            if at.hit { robots.navegador.Page.stick(x, y, 0.0, 0.0, 3) }
+        }
+        let tapped = w.slid == 0
         w.stick_id = 0
+        w.pinch_id = 0
         w.push_x = 0.0
         w.push_y = 0.0
-    } else if id == w.turn_id { w.turn_id = 0 }
+        if !tapped { robots.navegador.Page.stick(0.0, 0.0, 0.0, 0.0, 0) }
+    }
 }
 fn toggle(mut w: World, pointer: bool) {
     if w.scout == 1 {
@@ -859,7 +997,8 @@ fn event(mut w: World, kind: u32, x: f32, y: f32, n: u32, text: [u8]) needs { ro
         w.mx = x
         w.my = y
     }
-    if w.first == 1 && kind < 4 { fingers(mut w, kind, x, y, n) } else if kind == 10 {
+    if kind == 1 && w.sheet == 1 { sheet(mut w, false) }
+    if w.first == 0 && kind < 4 && (n & 8) != 0 { thumbs(mut w, kind, x, y, (n >> 4) + 2) } else if w.first == 1 && kind < 4 { fingers(mut w, kind, x, y, n) } else if kind == 10 {
         if w.first == 1 { gaze(mut w, x, y, 0.0022) }
     } else if kind == 11 {
         w.locked = x.to_u32()
@@ -890,11 +1029,10 @@ fn event(mut w: World, kind: u32, x: f32, y: f32, n: u32, text: [u8]) needs { ro
     } else if kind == 7 {
         for k in 0..6 { w.keys[k] = 0 }
         w.held = 0
-        w.stick_id = 0
         w.turn_id = 0
-        w.push_x = 0.0
-        w.push_y = 0.0
+        drop_stick(mut w)
     } else if kind == 8 {
+        if is(text, "more") { sheet(mut w, w.sheet == 0) }
         if is(text, "first") { enter(mut w, w.first == 0) }
         if is(text, "scout") { toggle(mut w, false) }
         if is(text, "lamp") { w.lamp = 1 - w.lamp }
@@ -904,9 +1042,14 @@ fn event(mut w: World, kind: u32, x: f32, y: f32, n: u32, text: [u8]) needs { ro
     } else if kind == 9 { w.hour_goal = x }
     if kind != 2 && kind != 10 { robots.interfaz.labels(w.scout == 1, w.lamp == 1) }
 }
+fn sheet(mut w: World, on: bool) needs { robots.navegador.Page } {
+    w.sheet = if on { 1 } else { 0 }
+    robots.interfaz.sheet(on)
+}
 fn travel(mut w: World, on: bool) needs { robots.navegador.Page } {
     w.menu = if on { 1 } else { 0 }
     if on {
+        sheet(mut w, false)
         for k in 0..6 { w.keys[k] = 0 }
         robots.navegador.Page.lock(0)
     }
@@ -933,10 +1076,12 @@ fn walk(mut w: World, dt: f32) needs { robots.navegador.Page } {
         let n = high((a * a + b * b).sqrt(), 1.0)
         mx = (w.look.sin() * a - w.look.cos() * b) / n
         mz = (w.look.cos() * a + w.look.sin() * b) / n
-    } else if f != 0.0 || r != 0.0 {
-        let n = (f * f + r * r).sqrt()
-        mx = (-bx * f + bz * r) / n
-        mz = (-bz * f - bx * r) / n
+    } else if f != 0.0 || r != 0.0 || w.push_x != 0.0 || w.push_y != 0.0 {
+        let a = f + w.push_y
+        let b = r + w.push_x
+        let n = high((a * a + b * b).sqrt(), 1.0)
+        mx = (-bx * a + bz * b) / n
+        mz = (-bz * a - bx * b) / n
     } else {
         if w.held == 1 {
             let at = pick(w)
@@ -956,7 +1101,7 @@ fn walk(mut w: World, dt: f32) needs { robots.navegador.Page } {
             }
         }
     }
-    let run: f32 = if w.keys[4] + w.keys[5] > 0 || w.push_x * w.push_x + w.push_y * w.push_y > 2.2 { 1.0 } else { 0.0 }
+    let run: f32 = if w.keys[4] + w.keys[5] > 0 || runs(w) { 1.0 } else { 0.0 }
     let n = w.solid_n.to_u64()
     let s = w.s
     if w.first == 1 {
@@ -1095,6 +1240,8 @@ fn setup(mut w: World, dt: f32) {
     w.front[0] = front.x
     w.front[1] = front.y
     w.front[2] = front.z
+    w.beat = w.beat + 1
+    w.skip = if w.lite == 1 && w.snap == 0 && w.ready == 1 && w.beat % 2 == 1 { 1 } else { 0 }
     w.snap = 0
     let m = [0.0f32; 16]
     robots.camara.perspective(eye, front, fov(w), w.css_w / w.css_h, near, 220.0, mut m)
@@ -1104,12 +1251,12 @@ fn setup(mut w: World, dt: f32) {
     let sun = p(w.frame[68], w.frame[69], w.frame[70])
     let sr = robots.malla.unit(robots.malla.cross(p(0.0, 1.0, 0.0), sun))
     let su = robots.malla.cross(sun, sr)
-    let grid = reach * 2.0 / MAP.to_f32()
+    let grid = reach * 2.0 / w.map.to_f32()
     let a = (robots.camara.dot(at, sr) / grid).round() * grid
     let b = (robots.camara.dot(at, su) / grid).round() * grid
     let from = robots.malla.add(robots.malla.add(robots.malla.mul(sr, a), robots.malla.mul(su, b)), robots.malla.mul(sun, robots.camara.dot(at, sun) + 55.0))
     robots.camara.view(from, sr, su, robots.malla.mul(sun, -1.0), 1.0 / reach, 1.0 / reach, 2.0 / 109.0, -111.0 / 109.0, false, mut m)
-    store(mut w, 16, m)
+    if w.skip == 0 { store(mut w, 16, m) }
 
     // Faro: alumbra delante del mecánico, o debajo del dron cuando explora
     let ahead: f32 = if w.first == 1 && w.film.on == 0 { 9.0 } else { 3.4 }
@@ -1190,17 +1337,26 @@ fn open_view(mut w: World, dt: f32, flat: f32) {
         }
     }
 }
+fn big(w: World, i: u64, tiny: f32) -> bool {
+    let dx = w.items[i * 8] - w.eye[0]
+    let dy = w.items[i * 8 + 1] - w.eye[1]
+    let dz = w.items[i * 8 + 2] - w.eye[2]
+    let r = w.items[i * 8 + 7]
+    r * r > (dx * dx + dy * dy + dz * dz) * tiny * tiny
+}
 // Elige qué copias entran en cada pasada
 fn sift(mut w: World, pass: u64) {
     let m = [0.0f32; 16]
     for i in 0..16 { m[i] = w.frame[pass * 16 + i] }
+    // En teléfonos no se dibuja lo que se vería de unos pocos puntos
+    let tiny: f32 = if w.lite == 0 { 0.0 } else if w.thrift == 1 { 0.016 } else { 0.012 }
     for k in 0..KINDS {
         let n = w.vis_n.to_u64()
         let from = n
         // Las losas y las flores no hacen sombra
-        if pass == 0 || !(k == 13 || k == 22 || k == 33) {
+        if (pass == 0 || !(k == 13 || k == 22 || k == 33)) && !(pass == 1 && w.skip == 1) {
             for i in w.kind_from[k].to_u64()..w.kind_from[k + 1].to_u64() {
-                if n < 6000 && robots.camara.sees(m, w.items[i * 8], w.items[i * 8 + 1], w.items[i * 8 + 2], w.items[i * 8 + 7]) {
+                if n < 6000 && (tiny == 0.0 || k >= robots.mundo.FIRST || big(w, i, tiny)) && robots.camara.sees(m, w.items[i * 8], w.items[i * 8 + 1], w.items[i * 8 + 2], w.items[i * 8 + 7]) {
                     for q in 0..7 { w.vis[n * 8 + q] = w.items[i * 8 + q] }
                     // A la cámara le llega cortado; la sombra siempre es la del edificio entero
                     w.vis[n * 8 + 7] = if pass == 0 && k >= robots.mundo.FIRST && i - w.kind_from[robots.mundo.FIRST].to_u64() < 128 { w.items[i * 8 + 1] + w.cut[i - w.kind_from[robots.mundo.FIRST].to_u64()] } else { 1000.0 }
@@ -1261,16 +1417,17 @@ fn bodies(mut w: World, pass: u64) needs { robots.navegador.Gl } {
     if robots.camara.sees(m, robots.mundo.WRECK_X, 1.0, robots.mundo.WRECK_Z, 4.0) { body(mut w, 3, 5) }
 }
 fn shadow(mut w: World, k: u64, on: bool) needs { robots.navegador.Gl } {
-    let size = if k == 0 { MAP } else { MAP / 2 }
+    let size = if k == 0 { w.map } else { w.map / 2 }
     robots.navegador.Gl.bind_target(w.maps[k * 2 + 1])
     robots.navegador.Gl.viewport(size, size)
     robots.navegador.Gl.clear(0.0, 0.0, 0.0, 256)
     if !on { return }
     if k == 0 {
         robots.navegador.Gl.use_program(w.prog[14])
-        robots.navegador.Gl.bind_layout(w.ground)
-        robots.navegador.Gl.draw_index(robots.navegador.TRIANGLES, w.ground_n)
-        w.tris = w.tris + w.ground_n / 3
+        let n = if w.lite == 1 { w.ground_low_n } else { w.ground_n }
+        robots.navegador.Gl.bind_layout(if w.lite == 1 { w.ground_low } else { w.ground })
+        robots.navegador.Gl.draw_index(robots.navegador.TRIANGLES, n)
+        w.tris = w.tris + n / 3
     }
     let base: u64 = if k == 0 { 15 } else { 18 }
     robots.navegador.Gl.use_program(w.prog[base])
@@ -1287,6 +1444,7 @@ fn meadow(mut w: World) needs { robots.navegador.Gl } {
     robots.navegador.Gl.bind_layout(w.grass)
     for k in 0..100 {
         let n = w.chunk[k * 5 + 1]
+        if w.lite == 1 { n = (n * (if w.thrift == 1 { 0.35 } else { 0.6 })).ceil() }
         if n > 0.0 && robots.camara.sees(m, w.chunk[k * 5 + 2], w.chunk[k * 5 + 3], w.chunk[k * 5 + 4], 12.5) {
             let at = w.chunk[k * 5].to_u32() * 6
             attrs(w.grass_buf, 3, 4, 6, at, 1)
@@ -1317,8 +1475,8 @@ fn resize(mut w: World, cw: f32, ch: f32) needs { robots.navegador.Gl, robots.na
     w.w = x
     w.h = y
     robots.navegador.Page.canvas(x, y)
-    w.msaa[0] = robots.navegador.Gl.canvas_memory(x, y, robots.navegador.RGBA16F, 4)
-    w.msaa[1] = robots.navegador.Gl.canvas_memory(x, y, robots.navegador.DEPTH24, 4)
+    w.msaa[0] = robots.navegador.Gl.canvas_memory(x, y, robots.navegador.RGBA16F, w.samples)
+    w.msaa[1] = robots.navegador.Gl.canvas_memory(x, y, robots.navegador.DEPTH24, w.samples)
     w.msaa[2] = robots.navegador.Gl.target()
     robots.navegador.Gl.bind_target(w.msaa[2])
     robots.navegador.Gl.attach_memory(robots.navegador.COLOR0, w.msaa[0])
@@ -1355,13 +1513,15 @@ fn finish(mut w: World) needs { robots.navegador.Gl } {
     robots.navegador.Gl.bind_layout(w.empty)
     robots.navegador.Gl.enable(robots.navegador.DEPTH, 0)
     robots.navegador.Gl.enable(robots.navegador.BLEND, 0)
-    robots.navegador.Gl.bind_target(w.hush[1])
-    robots.navegador.Gl.viewport(level(w.w, 1), level(w.h, 1))
-    robots.navegador.Gl.use_program(w.prog[21])
-    robots.navegador.Gl.bind_texture(5, w.zbuf[0])
-    let s = fov(w).tan()
-    robots.navegador.Gl.set(w.prog[21], "uStep", s * w.css_w / w.css_h, s, 1.0 / level(w.w, 1).to_f32(), 1.0 / level(w.h, 1).to_f32())
-    draw(mut w, robots.navegador.TRIANGLES, 0, 3, 1)
+    if w.lite == 0 {
+        robots.navegador.Gl.bind_target(w.hush[1])
+        robots.navegador.Gl.viewport(level(w.w, 1), level(w.h, 1))
+        robots.navegador.Gl.use_program(w.prog[21])
+        robots.navegador.Gl.bind_texture(5, w.zbuf[0])
+        let s = fov(w).tan()
+        robots.navegador.Gl.set(w.prog[21], "uStep", s * w.css_w / w.css_h, s, 1.0 / level(w.w, 1).to_f32(), 1.0 / level(w.h, 1).to_f32())
+        draw(mut w, robots.navegador.TRIANGLES, 0, 3, 1)
+    }
     for i in 1..6 {
         robots.navegador.Gl.bind_target(w.fbo[i])
         robots.navegador.Gl.viewport(level(w.w, i), level(w.h, i))
@@ -1385,6 +1545,22 @@ fn finish(mut w: World) needs { robots.navegador.Gl } {
     let glow = 0.16 + 0.12 * w.frame[55]
     robots.navegador.Gl.bind_texture(7, w.hush[0])
     full(mut w, 13, 0, glow, 0.0, 1.0 / w.w.to_f32(), 1.0 / w.h.to_f32())
+}
+// Pasada chica solo de profundidad: con ella se calcula la sombra de contacto. En teléfonos no se hace
+fn contact(mut w: World) needs { robots.navegador.Gl } {
+    robots.navegador.Gl.bind_target(w.zbuf[1])
+    robots.navegador.Gl.viewport(level(w.w, 1), level(w.h, 1))
+    robots.navegador.Gl.clear(0.0, 0.0, 0.0, 256)
+    robots.navegador.Gl.use_program(w.prog[24])
+    bodies(mut w, 0)
+    robots.navegador.Gl.use_program(w.prog[23])
+    items(mut w, 0, false)
+    robots.navegador.Gl.use_program(w.prog[22])
+    robots.navegador.Gl.bind_layout(w.ground)
+    robots.navegador.Gl.draw_index(robots.navegador.TRIANGLES, w.ground_n)
+    robots.navegador.Gl.use_program(w.prog[25])
+    robots.navegador.Gl.bind_layout(w.empty)
+    draw(mut w, robots.navegador.TRIANGLES, 0, 6, 1)
 }
 fn render(mut w: World, dt: f32) needs { robots.navegador.Gl } {
     w.draws = 0
@@ -1415,23 +1591,10 @@ fn render(mut w: World, dt: f32) needs { robots.navegador.Gl } {
     robots.navegador.Gl.offset(1.5, 3.0)
     let sun = w.frame[72] > 0.001
     let beam = w.frame[87] > 0.01
-    shadow(mut w, 0, sun)
+    if w.skip == 0 { shadow(mut w, 0, sun) }
     shadow(mut w, 1, beam)
     robots.navegador.Gl.enable(robots.navegador.OFFSET, 0)
-    // Pasada chica solo de profundidad: con ella se calcula la sombra de contacto
-    robots.navegador.Gl.bind_target(w.zbuf[1])
-    robots.navegador.Gl.viewport(level(w.w, 1), level(w.h, 1))
-    robots.navegador.Gl.clear(0.0, 0.0, 0.0, 256)
-    robots.navegador.Gl.use_program(w.prog[24])
-    bodies(mut w, 0)
-    robots.navegador.Gl.use_program(w.prog[23])
-    items(mut w, 0, false)
-    robots.navegador.Gl.use_program(w.prog[22])
-    robots.navegador.Gl.bind_layout(w.ground)
-    robots.navegador.Gl.draw_index(robots.navegador.TRIANGLES, w.ground_n)
-    robots.navegador.Gl.use_program(w.prog[25])
-    robots.navegador.Gl.bind_layout(w.empty)
-    draw(mut w, robots.navegador.TRIANGLES, 0, 6, 1)
+    if w.lite == 0 { contact(mut w) }
     robots.navegador.Gl.bind_texture(1, w.maps[0])
     robots.navegador.Gl.bind_texture(2, w.maps[2])
 
@@ -1494,13 +1657,34 @@ fn render(mut w: World, dt: f32) needs { robots.navegador.Gl } {
     robots.navegador.Gl.write(1, 1)
     finish(mut w)
 }
+// Si va lento, afloja de a poco: primero la nitidez, en teléfonos también el detalle. Mide de a 60 cuadros
+fn pace(mut w: World, real: f32) {
+    w.frames = w.frames + 1
+    if w.frames <= 30 { return }
+    w.slow = w.slow + real
+    if w.frames < 90 { return }
+    let mean = w.slow / 60.0
+    w.frames = 0
+    w.slow = 0.0
+    if mean < 0.0215 || (w.settled == 1 && mean < 0.036) { return }
+    // Si aflojar no cambió nada, el límite es de la pantalla (30 por segundo al ahorrar batería): se vuelve atrás
+    if w.settled == 0 && w.slow_was > 0.0 && mean > w.slow_was * 0.95 && mean < 0.036 {
+        w.ratio = w.ratio_was
+        w.thrift = w.thrift_was
+        w.settled = 1
+        return
+    }
+    w.slow_was = mean
+    w.ratio_was = w.ratio
+    w.thrift_was = w.thrift
+    if w.lite == 1 && w.thrift == 0 && w.ratio < 1.2 { w.thrift = 1 } else if w.ratio > 0.7 { w.ratio = w.ratio * 0.87 }
+}
 @export("world_frame")
 pub fn world_frame(mut ws: [World], now: f64, cw: f32, ch: f32, dpr: f32, seen: u32) needs { robots.navegador.Gl, robots.navegador.Page } { tick(mut ws[0], now, cw, ch, dpr, seen) }
 fn tick(mut w: World, now: f64, cw: f32, ch: f32, dpr: f32, seen: u32) needs { robots.navegador.Gl, robots.navegador.Page } {
     if w.last == 0.0 {
         w.last = now
-        w.ratio = low(dpr, 1.6)
-        w.slow = 0.0165
+        w.ratio = low(dpr, if w.lite == 1 { 1.5 } else { 1.6 })
     }
     // Con la lista de lugares abierta no hace falta dibujar
     if w.menu == 1 {
@@ -1511,16 +1695,7 @@ fn tick(mut w: World, now: f64, cw: f32, ch: f32, dpr: f32, seen: u32) needs { r
     let dt = std.f32.clamp(real, 0.0, 0.05)
     w.last = now
     w.t = w.t + dt
-    w.frames = w.frames + 1
-    // Si va lento, baja la resolución de a poco
-    if w.frames > 90 && seen == 1 {
-        w.slow = w.slow * 0.97 + real * 0.03
-        if w.slow > 0.0215 && w.ratio > 0.7 {
-            w.ratio = w.ratio * 0.87
-            w.slow = 0.0165
-            w.frames = 30
-        }
-    }
+    if seen == 1 && real < 0.25 { pace(mut w, real) }
     resize(mut w, cw, ch)
     w.hour = w.hour + (w.hour_goal - w.hour) * low(1.0, dt * 4.0)
     if w.film.on == 1 {
@@ -1554,5 +1729,5 @@ pub fn world_bones(phase: f32, amt: f32, run: f32, mut out: [f32]) -> u32 {
 @export("world_peek")
 pub fn world_peek(ws: [World], i: u32) -> f32 {
     if i < 17 { return ws[0].s[i.to_u64()] }
-    match i { 17 => ws[0].scout.to_f32(), 18 => ws[0].lamp.to_f32(), 19 => ws[0].ratio, 20 => ws[0].draws.to_f32(), 21 => ws[0].tris.to_f32(), 22 => ws[0].hour, 23 => ws[0].has_goal.to_f32(), 24 => ws[0].ready.to_f32(), 25 => ws[0].first.to_f32(), 26 => ws[0].look, 27 => ws[0].nod, 28 => ws[0].locked.to_f32(), _ => 0.0 }
+    match i { 17 => ws[0].scout.to_f32(), 18 => ws[0].lamp.to_f32(), 19 => ws[0].ratio, 20 => ws[0].draws.to_f32(), 21 => ws[0].tris.to_f32(), 22 => ws[0].hour, 23 => ws[0].has_goal.to_f32(), 24 => ws[0].ready.to_f32(), 25 => ws[0].first.to_f32(), 26 => ws[0].look, 27 => ws[0].nod, 28 => ws[0].locked.to_f32(), 29 => ws[0].zoom_goal, 30 => ws[0].lite.to_f32(), 31 => ws[0].thrift.to_f32(), 32 => ws[0].settled.to_f32(), _ => 0.0 }
 }

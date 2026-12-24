@@ -1,0 +1,9 @@
+{
+  "name": "Blood",
+  "short_name": "Blood",
+  "start_url": "./",
+  "display": "fullscreen",
+  "background_color": "#14170f",
+  "theme_color": "#14170f",
+  "icons": [{ "src": "icono.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }]
+}

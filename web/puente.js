@@ -55,7 +55,7 @@ const env = {
   gl_bind_target: (i) => gl.bindFramebuffer(gl.FRAMEBUFFER, at(i)),
   gl_attach_texture: (point, i) => gl.framebufferTexture2D(gl.FRAMEBUFFER, point, gl.TEXTURE_2D, at(i).t, 0),
   gl_attach_memory: (point, i) => gl.framebufferRenderbuffer(gl.FRAMEBUFFER, point, gl.RENDERBUFFER, at(i)),
-  gl_resolve(from, to, w, h, bits) { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, at(from)); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, at(to)); gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, bits, gl.NEAREST); },
+  gl_resolve(from, to, w, h, bits) { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, at(from)); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, at(to)); gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, bits, gl.NEAREST); gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]); },
   gl_viewport: (w, h) => gl.viewport(0, 0, w, h),
   gl_clear(r, g, b, bits) { gl.clearColor(r, g, b, 1); gl.clear(bits); },
   gl_enable: (c, on) => (on ? gl.enable(c) : gl.disable(c)),
@@ -72,6 +72,12 @@ const env = {
   page_blur: () => document.activeElement?.blur(),
   page_lock(on) { if (!on) return document.exitPointerLock?.(); if (!document.pointerLockElement) { try { canvas.requestPointerLock?.()?.catch?.(() => {}); } catch {} } },
   page_fine_pointer: () => +matchMedia("(pointer: fine)").matches,
+  page_stick(x, y, dx, dy, state) {
+    const p = document.getElementById("stick"); if (!p) return;
+    if (state === 3) { p.className = "off"; p.getBoundingClientRect(); } // para que la marca del toque arranque de nuevo
+    p.className = ["off", "", "run", "tap"][state]; p.style.left = x + "px"; p.style.top = y + "px";
+    const k = 1 / Math.max(Math.hypot(dx, dy), 1); p.firstChild.style.transform = `translate(${dx * k * 44}px, ${dy * k * 44}px)`;
+  },
   page_sound: (on) => sound(on),
   page_volume: (x) => tracks[1]?.gain.setTargetAtTime(x, audio.currentTime, 0.15),
   page_hit: () => play(2, false),
@@ -99,17 +105,18 @@ function sound(on) {
     w.postMessage(i);
   }
 }
+const saved = (k) => { try { return localStorage[k]; } catch {} }, save = (k, v) => { try { localStorage[k] = v; } catch {} };
 // Al entrar al juego sin elegir lugar toca uno al azar, distinto del último. La portada (con data-inicio) usa siempre la ciudad
 const lucky = () => {
   if (document.body.dataset.inicio) return "centro";
-  let last; try { last = localStorage.lugar; } catch {}
+  const last = saved("lugar");
   const all = ["valle", "acropolis", "desierto", "selva", "jardin", "nieve", "volcan", "pantano", "caverna", "puerto", "centro"].filter((x) => x !== last);
   return all[Math.floor(Math.random() * all.length)];
 };
 // Cada escenario es su propio programa: juego.html?mapa=valle abre mapas/valle.wasm
 const place = new URLSearchParams(location.search).get("mapa") || lucky(), file = /^[a-z]+$/.test(place) && place !== "centro" ? `./mapas/${place}.wasm` : "./robots.wasm";
 const { instance } = await fetch(file, { cache: "no-cache" }).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error("no existe el lugar " + place + ".")))).then((b) => ((weight = b.byteLength), WebAssembly.instantiate(b, { env }))).catch((x) => fail(x.message));
-try { localStorage.lugar = place; } catch {}
+save("lugar", place);
 e = instance.exports; e.__wasm_call_ctors?.();
 world = e.blood_alloc(e.world_size(), 16) >>> 0; if (!world) fail("no alcanza la memoria.");
 u8(world, e.world_size()).fill(0);
@@ -126,11 +133,11 @@ const note = document.createElement("button"), others = new BroadcastChannel("ro
 note.style.cssText = "position:fixed;inset:0;z-index:99;width:100%;border:0;border-radius:0;padding:24px;background:#14161ae6;color:#f3ead9;font:600 18px/1.5 system-ui;cursor:pointer";
 const pause = (m) => { rest = true; document.exitPointerLock?.(); note.textContent = m; document.body.append(note); };
 others.onmessage = () => { if (!lost) pause("El juego está abierto en otra ventana. Tocá para seguir acá."); };
-note.onclick = (v) => { v.stopPropagation(); if (lost) return location.reload(); others.postMessage(1); rest = false; note.remove(); };
+note.onclick = (v) => { v.stopPropagation(); if (lost) return location.replace("?mapa=" + place); others.postMessage(1); rest = false; note.remove(); };
 canvas.addEventListener("webglcontextlost", () => { lost = true; pause("La placa de video se reinició. Tocá para volver a cargar el juego."); });
 others.postMessage(1);
 
-e.world_start(world, 1, words, put((document.body.dataset.inicio ?? "") + location.hash.slice(1)));
+e.world_start(world, 1, words, put((document.body.dataset.inicio ?? "") + (saved("graficos") ? `liviano=${saved("graficos")}&` : "") + location.hash.slice(1)));
 canvas.oncontextmenu = (v) => v.preventDefault();
 const locked = () => document.pointerLockElement === canvas, press = (v) => Math.max(v.button, 0) + (v.pointerType === "touch" ? 8 + (v.pointerId % 1e6) * 16 : 0);
 canvas.onpointerdown = (v) => { if (!v.button && !locked()) canvas.setPointerCapture(v.pointerId); tell(1, v.clientX, v.clientY, press(v)); };
@@ -149,8 +156,15 @@ if (stops.length) {
   addEventListener("scroll", scroll, { passive: true }); addEventListener("resize", scroll); scroll();
 }
 addEventListener("blur", () => tell(7));
-addEventListener("click", (v) => { const b = v.target.closest?.("button"); if (b) tell(8, 0, 0, 0, b.id); });
+addEventListener("click", (v) => { const b = v.target.closest?.("button"); if (!b) return;
+  if (b.id === "full") return void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen({ navigationUI: "hide" }).catch(() => {}));
+  // Los shaders cambian con la calidad: hay que volver a armar el mundo, en el mismo lugar
+  if (b.id === "quality") { save("graficos", e.world_peek(world, 1, 30) ? "0" : "1"); return location.assign("?mapa=" + place); }
+  tell(8, 0, 0, 0, b.id); });
+document.documentElement.classList.toggle("can", !!document.fullscreenEnabled);
+document.addEventListener("fullscreenchange", () => { const b = document.getElementById("full"); if (b) b.textContent = document.fullscreenElement ? "Salir de pantalla completa" : "Pantalla completa"; });
+document.addEventListener("gesturestart", (v) => v.preventDefault()); // el iPhone agranda la página al pellizcar
 addEventListener("input", (v) => tell(9, +v.target.value, 0, 0, v.target.id));
-(function frame(now) { requestAnimationFrame(frame); if (rest) return; e.world_frame(world, 1, now, innerWidth, innerHeight, devicePixelRatio, +(document.visibilityState === "visible")); })(performance.now());
+(function frame(now) { requestAnimationFrame(frame); if (rest) return; e.world_frame(world, 1, now, canvas.clientWidth || innerWidth, canvas.clientHeight || innerHeight, devicePixelRatio, +(document.visibilityState === "visible")); })(performance.now());
 window.__peek = (i) => e.world_peek(world, 1, i);
 window.__go = (h) => e.world_go(world, 1, words, put(h));

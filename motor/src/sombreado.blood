@@ -47,8 +47,8 @@ float grain() { return fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711
 float shade(sampler2DShadow m, mat4 vp, vec3 p, float size, float bias) {
   vec4 q = vp * vec4(p, 1.); vec3 s = q.xyz / q.w * .5 + .5; if (q.w < 0. || any(greaterThan(abs(s - .5), vec3(.5)))) return 1.;
   float sum = 0., r = grain() * 6.2832;
-  for (int i = 0; i < 7; i++) { float a = r + float(i) * 2.39996; vec2 o = vec2(cos(a), sin(a)) * sqrt((float(i) + .5) / 7.) * size; sum += textureLod(m, vec3(s.xy + o, s.z - bias), 0.); }
-  return sum / 7.;
+  for (int i = 0; i < TAPS; i++) { float a = r + float(i) * 2.39996; vec2 o = vec2(cos(a), sin(a)) * sqrt((float(i) + .5) / float(TAPS)) * size; sum += textureLod(m, vec3(s.xy + o, s.z - bias), 0.); }
+  return sum / float(TAPS);
 }
 float sunlit(vec3 p, vec3 n) { return shade(uSunMap, uSunVP, p + n * .05, .0011, .0004); }
 vec3 heaven(vec3 d, float blur) {
@@ -291,7 +291,7 @@ const GRADE_F: str = "in vec2 vUv; uniform sampler2D uFrom, uBloom, uHush; unifo
 vec3 aces(vec3 v) { v = mat3(.59719, .076, .0284, .35458, .90834, .13383, .04823, .01566, .83777) * v; vec3 a = v * (v + .0245786) - .000090537, b = v * (.983729 * v + .432951) + .238081; return clamp(mat3(1.60475, -.10208, -.00327, -.53108, 1.10813, -.07276, -.07367, -.00605, 1.07602) * (a / b), 0., 1.); }
 void main() { vec2 px = uStep.zw; vec3 c = texture(uFrom, vUv).rgb, s1 = texture(uFrom, vUv + vec2(px.x, 0.)).rgb, s2 = texture(uFrom, vUv - vec2(px.x, 0.)).rgb, s3 = texture(uFrom, vUv + vec2(0., px.y)).rgb, s4 = texture(uFrom, vUv - vec2(0., px.y)).rgb;
   c = clamp(c + (c - (s1 + s2 + s3 + s4) * .25) * .45, min(c, min(min(s1, s2), min(s3, s4))), max(c, max(max(s1, s2), max(s3, s4))));
-  float hush = 0.; for (int i = 0; i < 9; i++) hush += texture(uHush, vUv + vec2(i % 3 - 1, i / 3 - 1) * px * 2.6).r; hush /= 9.; float lum = max(c.r, max(c.g, c.b)); c *= mix(mix(vec3(1.), vec3(hush) + (1. - hush) * vec3(.1, .05, .02), .8), vec3(1.), smoothstep(1., 3., lum));
+  float hush = .88; if (TAPS > 4) { hush = 0.; for (int i = 0; i < 9; i++) hush += texture(uHush, vUv + vec2(i % 3 - 1, i / 3 - 1) * px * 2.6).r; hush /= 9.; } float lum = max(c.r, max(c.g, c.b)); c *= mix(mix(vec3(1.), vec3(hush) + (1. - hush) * vec3(.1, .05, .02), .8), vec3(1.), smoothstep(1., 3., lum));
   c = (c + texture(uBloom, vUv).rgb * uStep.x) * uExp * 1.25; vec2 p = vUv - .5; c *= 1. - dot(p, p) * mix(.75, 1.05, uNight);
   c = aces(c); float l = dot(c, vec3(.2126, .7152, .0722)); c = mix(vec3(l), c, 1.1) + vec3(0., .012, .022) * (1. - l) * .5;
   c = mix(c * 12.92, 1.055 * pow(max(c, 0.), vec3(1. / 2.4)) - .055, step(.0031308, c)); c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5) / 255.; outColor = vec4(c, 1.); }"
@@ -348,12 +348,14 @@ pub fn vertex(k: u64) -> str {
     }
     "${HEAD}${robots.lugar.PALETTE}#define VP ${vp}\n#define WATER float(${robots.mundo.WATER})\n${body}"
 }
-pub fn fragment(k: u64) -> str {
+// lite: menos muestras por sombra y sin sombra de contacto, para teléfonos
+pub fn fragment(k: u64, lite: bool) -> str {
     let body = match k {
         0 => "${GROUND_F}${robots.lugar.GROUND}${GROUND_END}", 1 => "${SOLID_F}${robots.lugar.SOLID}${SOLID_END}", 2 => "${LEAF_F}${robots.lugar.LEAF}${LEAF_END}", 3 => GRASS_F, 4 => BODY_F, 5 => BLUR_F,
         6 => "${WATER_F}${robots.lugar.WATER}${WATER_END}", 7 => FLAME_F, 8 => SHAFT_F, 9 => "${MOTE_F}${robots.lugar.MOTE_LOOK}${MOTE_F_END}", 10 => BEAM_F,
         11 => DOWN_F, 12 => UP_F, 13 => GRADE_F, 21 => HUSH_F, 26 => "${SKY_F}${robots.lugar.FAR}${SKY_END}", 27 => GHOST_F, 28 => MARK_F, 29 => CONE_F, 16 | 19 => DARK_LEAF_F, 23 => DARK_CUT_F, _ => DARK_F,
     }
     let light = if k < 11 || k >= 26 { LIGHT } else { "" }
-    "${HEAD}${robots.lugar.PALETTE}${light}${body}"
+    let taps = if lite { "4" } else { "7" }
+    "${HEAD}#define TAPS ${taps}\n${robots.lugar.PALETTE}${light}${body}"
 }

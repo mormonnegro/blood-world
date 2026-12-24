@@ -47,6 +47,8 @@ pub extern service Page {
     // 1 esconde el mouse y lo usa para mirar; 0 lo suelta
     fn lock(on: u32) = "page_lock"
     fn fine_pointer() -> u32 = "page_fine_pointer"
+    // La palanca táctil: centro, cuánto se corrió (1 = el borde) y 0 oculta, 1 camina, 2 corre, 3 marca de un toque
+    fn stick(x: f32, y: f32, dx: f32, dy: f32, state: u32) = "page_stick"
     // Para la portada: sonido, reloj en milisegundos, peso del motor en KB, preguntas al servidor
     fn sound(on: u32) = "page_sound"
     fn volume(x: f32) = "page_volume"
