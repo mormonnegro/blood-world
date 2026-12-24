@@ -99,9 +99,17 @@ function sound(on) {
     w.postMessage(i);
   }
 }
+// Al entrar al juego sin elegir lugar toca uno al azar, distinto del último. La portada (sin #app) usa siempre la ciudad
+const lucky = () => {
+  if (!document.querySelector("#app")) return "centro";
+  let last; try { last = localStorage.lugar; } catch {}
+  const all = ["valle", "acropolis", "desierto", "selva", "jardin", "nieve", "volcan", "pantano", "caverna", "puerto", "centro"].filter((x) => x !== last);
+  return all[Math.floor(Math.random() * all.length)];
+};
 // Cada escenario es su propio programa: juego.html?mapa=valle abre mapas/valle.wasm
-const place = new URLSearchParams(location.search).get("mapa") ?? "", file = /^[a-z]+$/.test(place) && place !== "centro" ? `./mapas/${place}.wasm` : "./robots.wasm";
+const place = new URLSearchParams(location.search).get("mapa") || lucky(), file = /^[a-z]+$/.test(place) && place !== "centro" ? `./mapas/${place}.wasm` : "./robots.wasm";
 const { instance } = await fetch(file, { cache: "no-cache" }).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error("no existe el lugar " + place + ".")))).then((b) => ((weight = b.byteLength), WebAssembly.instantiate(b, { env }))).catch((x) => fail(x.message));
+try { localStorage.lugar = place; } catch {}
 e = instance.exports; e.__wasm_call_ctors?.();
 world = e.blood_alloc(e.world_size(), 16) >>> 0; if (!world) fail("no alcanza la memoria.");
 u8(world, e.world_size()).fill(0);
