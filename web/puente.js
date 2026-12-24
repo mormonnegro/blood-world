@@ -99,9 +99,9 @@ function sound(on) {
     w.postMessage(i);
   }
 }
-// Al entrar al juego sin elegir lugar toca uno al azar, distinto del último. La portada (sin #app) usa siempre la ciudad
+// Al entrar al juego sin elegir lugar toca uno al azar, distinto del último. La portada (con data-inicio) usa siempre la ciudad
 const lucky = () => {
-  if (!document.querySelector("#app")) return "centro";
+  if (document.body.dataset.inicio) return "centro";
   let last; try { last = localStorage.lugar; } catch {}
   const all = ["valle", "acropolis", "desierto", "selva", "jardin", "nieve", "volcan", "pantano", "caverna", "puerto", "centro"].filter((x) => x !== last);
   return all[Math.floor(Math.random() * all.length)];
