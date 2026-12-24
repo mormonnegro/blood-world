@@ -1,11 +1,11 @@
-// El juego en enjambre.mormon.garden: un Worker de Cloudflare solo con archivos.
+// El juego en blood.mormon.garden: un Worker de Cloudflare solo con archivos.
 // Publicar: ./publicar/publicar.sh
 {
-  "name": "enjambre",
+  "name": "blood",
   "compatibility_date": "2026-12-01",
   "assets": { "directory": "./sitio" },
   // Solo el dominio propio, sin dirección *.workers.dev
   "workers_dev": false,
   "preview_urls": false,
-  "routes": [{ "pattern": "enjambre.mormon.garden", "custom_domain": true }]
+  "routes": [{ "pattern": "blood.mormon.garden", "custom_domain": true }]
 }

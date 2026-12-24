@@ -1,8 +1,8 @@
-# Último enjambre
+# Blood
 
-Un juego 3D de supervivencia que corre en el navegador, escrito en [Blood](https://github.com/anomalyco/blood). Se ve desde arriba y también se puede jugar en primera persona. Un mecánico y su dron recorren once lugares en ruinas.
+Un juego 3D de supervivencia que corre en el navegador. Se llama igual que el lenguaje en el que está escrito, [Blood](https://github.com/anomalyco/blood). Se ve desde arriba y también se puede jugar en primera persona. Un mecánico y su dron recorren once lugares en ruinas.
 
-**Jugar: https://enjambre.mormon.garden** (con `?mapa=selva` se abre un lugar directo)
+**Jugar: https://blood.mormon.garden** (con `?mapa=selva` se abre un lugar directo)
 
 | | | |
 |---|---|---|

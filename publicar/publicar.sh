@@ -1,5 +1,5 @@
 #!/bin/sh
-# Copia lo que usa el juego a publicar/sitio y lo sube a enjambre.mormon.garden.
+# Copia lo que usa el juego a publicar/sitio y lo sube a blood.mormon.garden.
 # Compilar y probar antes: ./construir.sh
 set -e
 cd "$(dirname "$0")"
