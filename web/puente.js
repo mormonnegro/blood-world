@@ -183,14 +183,34 @@ others.postMessage(1);
   advance(0.97, "Abriendo la puerta"); breath = 0; await breathe();
 }
 canvas.oncontextmenu = (v) => v.preventDefault();
-const locked = () => document.pointerLockElement === canvas, press = (v) => Math.max(v.button, 0) + (v.pointerType === "touch" ? 8 + (v.pointerId % 1e6) * 16 : 0);
+const locked = () => document.pointerLockElement === canvas;
 // La hoja de estilos decide dónde descansa la palanca (bordes curvos, cámara del teléfono); se lo cuenta a Blood
 const home = () => { const p = document.querySelector("#stick.rest"); if (p) { const r = p.getBoundingClientRect(); if (r.width) tell(14, r.x + r.width / 2, r.y + r.height / 2); } };
-canvas.addEventListener("touchmove", (v) => { if (v.cancelable) v.preventDefault(); }, { passive: false }); // que la página no se arrastre
-canvas.onpointerdown = (v) => { if (!v.button && !locked()) canvas.setPointerCapture(v.pointerId); if (v.pointerType === "touch") home(); tell(1, v.clientX, v.clientY, press(v)); };
-canvas.onpointermove = (v) => (locked() ? tell(10, v.movementX, v.movementY) : tell(2, v.clientX, v.clientY, press(v)));
-canvas.onpointerup = (v) => tell(3, v.clientX, v.clientY, press(v));
-canvas.onpointercancel = (v) => tell(3, -1e4, -1e4, press(v));
+// Los dedos van por los eventos táctiles: frenarlos desde el principio evita que el teléfono arrastre la página, vuelva atrás
+// desde el borde o abra la lupa. Cada dedo recibe un número chico que no cambia hasta que se levanta
+const fingers = [];
+const touch = (v) => {
+  if (v.cancelable) v.preventDefault();
+  if (v.type === "touchstart") home();
+  const finger = (kind, i, x, y) => tell(kind, x, y, 8 + (i + 1) * 16);
+  for (const t of v.changedTouches) {
+    let i = fingers.indexOf(t.identifier);
+    if (v.type === "touchstart") { if (i < 0) { i = fingers.findIndex((f) => f === undefined); if (i < 0) i = fingers.length; fingers[i] = t.identifier; } finger(1, i, t.clientX, t.clientY); }
+    else if (i >= 0 && v.type === "touchmove") finger(2, i, t.clientX, t.clientY);
+    else if (i >= 0) { fingers[i] = undefined; finger(3, i, v.type === "touchend" ? t.clientX : -1e4, v.type === "touchend" ? t.clientY : -1e4); }
+  }
+  // Si el teléfono se olvidó de avisar que un dedo se levantó
+  const here = [...v.touches].map((t) => t.identifier);
+  fingers.forEach((f, i) => { if (f !== undefined && !here.includes(f)) { fingers[i] = undefined; finger(3, i, -1e4, -1e4); } });
+};
+// La portada se recorre con el dedo: ahí los toques son de la página
+const paged = !!document.querySelector("[data-toma]");
+if (!paged) for (const k of ["touchstart", "touchmove", "touchend", "touchcancel"]) canvas.addEventListener(k, touch, { passive: false });
+const mouse = (f) => (v) => { if (paged || v.pointerType !== "touch") f(v); };
+canvas.onpointerdown = mouse((v) => { if (!v.button && !locked()) canvas.setPointerCapture(v.pointerId); tell(1, v.clientX, v.clientY, Math.max(v.button, 0)); });
+canvas.onpointermove = mouse((v) => (locked() ? tell(10, v.movementX, v.movementY) : tell(2, v.clientX, v.clientY)));
+canvas.onpointerup = mouse((v) => tell(3, v.clientX, v.clientY, Math.max(v.button, 0)));
+canvas.onpointercancel = mouse(() => tell(3, -1e4, -1e4));
 document.addEventListener("pointerlockchange", () => tell(11, +locked()));
 // Si la página tiene scroll, la rueda es de la página
 const stops = [...document.querySelectorAll("[data-toma]")];

@@ -109,8 +109,7 @@ pub struct World {
     thrift: u32,
     map: u32, // lado del mapa de sombras
     samples: u32,
-    skip: u32, // en este cuadro la sombra del sol queda como estaba
-    beat: u32,
+    even: f32, // duración del cuadro, suavizada
     // Ritmo: suma y cantidad de cuadros medidos, y cómo estaba antes del último ajuste
     slow: f32,
     frames: u32,
@@ -140,9 +139,11 @@ pub struct World {
     push_y: f32,
     sprint: u32,
     home: [f32; 2], // dónde descansa la palanca
-    // Desde arriba con los dedos: el primero camina o toca, el segundo acerca
+    go_x: f32, // la palanca, suavizada
+    go_y: f32,
+    // Fuera de la palanca: un dedo toca, dos acercan
     slid: u32, // el dedo ya se movió: no es un toque
-    since: f32,
+    tap_id: u32,
     pinch_id: u32,
     pinch: [f32; 4], // dónde está cada uno de los dos dedos
     spread: f32,
@@ -852,6 +853,8 @@ fn enter(mut w: World, on: bool) needs { robots.navegador.Page } {
     w.has_goal = 0
     w.held = 0
     w.turn_id = 0
+    w.tap_id = 0
+    w.pinch_id = 0
     drop_stick(mut w)
     w.walked = 0.0
     if on {
@@ -876,10 +879,9 @@ fn fingers(mut w: World, kind: u32, x: f32, y: f32, n: u32) needs { robots.naveg
         if (n & 7) == 2 {
             let at = pick(w)
             if at.hit { send(mut w, at.x, at.z) } else { send(mut w, w.s[0] + w.look.sin() * 18.0, w.s[2] + w.look.cos() * 18.0) }
-        } else if touch && x < w.css_w * 0.5 && w.stick_id == 0 {
+        } else if touch && w.stick_id == 0 && near_home(w, x, y) {
             hold_stick(mut w, id, x, y)
-            push(mut w, x, y)
-        } else {
+        } else if !touch || w.turn_id == 0 {
             w.turn_id = id
             w.turn_x = x
             w.turn_y = y
@@ -895,19 +897,19 @@ fn fingers(mut w: World, kind: u32, x: f32, y: f32, n: u32) needs { robots.naveg
         }
     } else if id == w.stick_id { drop_stick(mut w) } else if id == w.turn_id { w.turn_id = 0 }
 }
-// La palanca vive abajo a la izquierda y su base no se mueve mientras el dedo está apoyado.
-// Si el dedo cae lejos de ella, la base va a ese punto y se queda ahí. En el borde corre
+// La palanca vive abajo a la izquierda y nunca se mueve de ahí: solo la maneja el dedo que se apoya sobre ella
 const STICK: f32 = 56.0
 fn near_home(w: World, x: f32, y: f32) -> bool {
     let dx = x - w.home[0]
     let dy = y - w.home[1]
-    w.home[1] > 0.0 && dx * dx + dy * dy < 96.0 * 96.0
+    w.home[1] > 0.0 && dx * dx + dy * dy < 104.0 * 104.0
 }
-fn hold_stick(mut w: World, id: u32, x: f32, y: f32) {
-    let home = near_home(w, x, y)
+fn hold_stick(mut w: World, id: u32, x: f32, y: f32) needs { robots.navegador.Page } {
     w.stick_id = id
-    w.stick_x = if home { w.home[0] } else { x }
-    w.stick_y = if home { w.home[1] } else { y }
+    w.stick_x = w.home[0]
+    w.stick_y = w.home[1]
+    w.has_goal = 0
+    push(mut w, x, y)
 }
 fn push(mut w: World, x: f32, y: f32) needs { robots.navegador.Page } {
     let dx = x - w.stick_x
@@ -923,7 +925,6 @@ fn push(mut w: World, x: f32, y: f32) needs { robots.navegador.Page } {
 }
 fn drop_stick(mut w: World) needs { robots.navegador.Page } {
     w.stick_id = 0
-    w.pinch_id = 0
     w.push_x = 0.0
     w.push_y = 0.0
     w.sprint = 0
@@ -934,62 +935,54 @@ fn span(w: World) -> f32 {
     let dy = w.pinch[3] - w.pinch[1]
     high((dx * dx + dy * dy).sqrt(), 20.0)
 }
-// Dedos vistos desde arriba: deslizar camina, tocar manda a ese lugar, dos dedos acercan
+// Dedos vistos desde arriba: la palanca camina, tocar manda a ese lugar, dos dedos acercan. No se mezclan entre sí
 fn thumbs(mut w: World, kind: u32, x: f32, y: f32, id: u32) needs { robots.navegador.Page } {
     if kind == 1 {
-        if w.stick_id == 0 {
-            hold_stick(mut w, id, x, y)
-            w.since = w.t
+        if w.stick_id == 0 && near_home(w, x, y) { hold_stick(mut w, id, x, y) } else if w.tap_id == 0 {
+            w.tap_id = id
+            w.slid = 0
             w.pinch[0] = x
             w.pinch[1] = y
-            // Sobre la palanca responde al instante; en el resto puede ser un toque
-            w.slid = if near_home(w, x, y) { 2 } else { 0 }
-            if w.slid == 2 {
-                w.has_goal = 0
-                push(mut w, x, y)
+            w.mx = x
+            w.my = y
+            if w.pinch_id != 0 {
+                w.slid = 1
+                w.spread = span(w)
             }
-        } else if w.pinch_id == 0 && (w.slid == 0 || (w.slid == 1 && w.t - w.since < 0.25)) {
-            // Si ya venía caminando, el segundo dedo no interrumpe
+        } else if w.pinch_id == 0 {
             w.pinch_id = id
+            w.slid = 1
             w.pinch[2] = x
             w.pinch[3] = y
             w.spread = span(w)
-            w.slid = 1
-            w.push_x = 0.0
-            w.push_y = 0.0
-            robots.navegador.Page.stick(0.0, 0.0, 0.0, 0.0, 0)
         }
     } else if kind == 2 {
         if id == w.stick_id {
+            push(mut w, x, y)
+            return
+        }
+        if id == w.tap_id {
             w.pinch[0] = x
             w.pinch[1] = y
         } else if id == w.pinch_id {
             w.pinch[2] = x
             w.pinch[3] = y
         } else { return }
-        if w.pinch_id != 0 {
+        if w.pinch_id != 0 && w.tap_id != 0 {
             let now = span(w)
             w.zoom_goal = std.f32.clamp(w.zoom_goal * w.spread / now, 9.0, 30.0)
             w.spread = now
-            return
-        }
-        let dx = x - w.stick_x
-        let dy = y - w.stick_y
-        if w.slid == 0 && dx * dx + dy * dy > 144.0 { w.slid = 1 }
-        if w.slid > 0 {
-            w.has_goal = 0
-            push(mut w, x, y)
-        }
-    } else if id == w.stick_id || id == w.pinch_id {
-        // -10000: el navegador se quedó con el dedo, no fue un toque
-        if w.slid == 0 && x > -5000.0 {
-            w.mx = x
-            w.my = y
+        } else if (x - w.mx) * (x - w.mx) + (y - w.my) * (y - w.my) > 196.0 { w.slid = 1 }
+    } else if id == w.stick_id { drop_stick(mut w) } else if id == w.tap_id || id == w.pinch_id {
+        // -10000: el teléfono se quedó con el dedo, no fue un toque
+        if w.slid == 0 && x > -5000.0 && w.stick_id == 0 {
             let at = pick(w)
             goal(mut w, at)
-            if at.hit { robots.navegador.Page.stick(x, y, 0.0, 0.0, 3) }
+            if at.hit { robots.navegador.Page.stick(w.mx, w.my, 0.0, 0.0, 3) }
         }
-        drop_stick(mut w)
+        w.slid = 1
+        // Hasta que se levanten los dos no empieza otro gesto
+        if id == w.tap_id { w.tap_id = 0 } else { w.pinch_id = 0 }
     }
 }
 fn toggle(mut w: World, pointer: bool) {
@@ -1016,7 +1009,7 @@ fn event(mut w: World, kind: u32, x: f32, y: f32, n: u32, text: [u8]) needs { ro
         film_event(mut w, kind, x, y, text)
         return
     }
-    if kind == 1 || kind == 2 {
+    if (kind == 1 || kind == 2) && (n & 8) == 0 {
         w.mx = x
         w.my = y
     }
@@ -1053,6 +1046,8 @@ fn event(mut w: World, kind: u32, x: f32, y: f32, n: u32, text: [u8]) needs { ro
         for k in 0..6 { w.keys[k] = 0 }
         w.held = 0
         w.turn_id = 0
+        w.tap_id = 0
+        w.pinch_id = 0
         drop_stick(mut w)
     } else if kind == 8 {
         if is(text, "more") { sheet(mut w, w.sheet == 0) }
@@ -1092,16 +1087,19 @@ fn walk(mut w: World, dt: f32) needs { robots.navegador.Page } {
     let r = w.keys[3].to_f32() - w.keys[2].to_f32()
     let mx: f32 = 0.0
     let mz: f32 = 0.0
+    let ease = low(1.0, dt * 16.0)
+    w.go_x = if w.stick_id == 0 { 0.0 } else { w.go_x + (w.push_x - w.go_x) * ease }
+    w.go_y = if w.stick_id == 0 { 0.0 } else { w.go_y + (w.push_y - w.go_y) * ease }
     if w.first == 1 {
         // Adelante es hacia donde mira
-        let a = f + w.push_y
-        let b = r + w.push_x
+        let a = f + w.go_y
+        let b = r + w.go_x
         let n = high((a * a + b * b).sqrt(), 1.0)
         mx = (w.look.sin() * a - w.look.cos() * b) / n
         mz = (w.look.cos() * a + w.look.sin() * b) / n
-    } else if f != 0.0 || r != 0.0 || w.push_x != 0.0 || w.push_y != 0.0 {
-        let a = f + w.push_y
-        let b = r + w.push_x
+    } else if f != 0.0 || r != 0.0 || w.stick_id != 0 {
+        let a = f + w.go_y
+        let b = r + w.go_x
         let n = high((a * a + b * b).sqrt(), 1.0)
         mx = (-bx * a + bz * b) / n
         mz = (-bz * a - bx * b) / n
@@ -1230,11 +1228,11 @@ fn setup(mut w: World, dt: f32) {
     w.eye[2] = eye.z
     let front = robots.malla.unit(robots.malla.sub(p(w.focus[0], w.focus[1] + 1.0, w.focus[2]), eye))
     let near: f32 = 0.5
-    let reach = SHADOW
+    let reach = if w.lite == 1 { 22.0 } else { SHADOW }
     let at = p(w.focus[0] - 3.0, 0.0, w.focus[2] - 4.0)
     if w.first == 1 {
         near = 0.1
-        reach = 36.0
+        reach = if w.lite == 1 { 26.0 } else { 36.0 }
         front = p(w.look.sin() * w.nod.cos(), w.nod.sin(), w.look.cos() * w.nod.cos())
         // La cabeza sube con cada paso y se balancea apenas
         let step = s[5] * std.f32.TAU
@@ -1263,8 +1261,6 @@ fn setup(mut w: World, dt: f32) {
     w.front[0] = front.x
     w.front[1] = front.y
     w.front[2] = front.z
-    w.beat = w.beat + 1
-    w.skip = if w.lite == 1 && w.snap == 0 && w.ready == 1 && w.beat % 2 == 1 { 1 } else { 0 }
     w.snap = 0
     let m = [0.0f32; 16]
     robots.camara.perspective(eye, front, fov(w), w.css_w / w.css_h, near, 220.0, mut m)
@@ -1279,7 +1275,7 @@ fn setup(mut w: World, dt: f32) {
     let b = (robots.camara.dot(at, su) / grid).round() * grid
     let from = robots.malla.add(robots.malla.add(robots.malla.mul(sr, a), robots.malla.mul(su, b)), robots.malla.mul(sun, robots.camara.dot(at, sun) + 55.0))
     robots.camara.view(from, sr, su, robots.malla.mul(sun, -1.0), 1.0 / reach, 1.0 / reach, 2.0 / 109.0, -111.0 / 109.0, false, mut m)
-    if w.skip == 0 { store(mut w, 16, m) }
+    store(mut w, 16, m)
 
     // Faro: alumbra delante del mecánico, o debajo del dron cuando explora
     let ahead: f32 = if w.first == 1 && w.film.on == 0 { 9.0 } else { 3.4 }
@@ -1372,12 +1368,12 @@ fn sift(mut w: World, pass: u64) {
     let m = [0.0f32; 16]
     for i in 0..16 { m[i] = w.frame[pass * 16 + i] }
     // En teléfonos no se dibuja lo que se vería de unos pocos puntos
-    let tiny: f32 = if w.lite == 0 { 0.0 } else if w.thrift == 1 { 0.016 } else { 0.012 }
+    let tiny: f32 = if w.lite == 0 { 0.0 } else if pass > 0 { 0.03 } else if w.thrift == 1 { 0.016 } else if w.first == 1 { 0.012 } else { 0.0 }
     for k in 0..KINDS {
         let n = w.vis_n.to_u64()
         let from = n
         // Las losas y las flores no hacen sombra
-        if (pass == 0 || !(k == 13 || k == 22 || k == 33)) && !(pass == 1 && w.skip == 1) {
+        if pass == 0 || !(k == 13 || k == 22 || k == 33) {
             for i in w.kind_from[k].to_u64()..w.kind_from[k + 1].to_u64() {
                 if n < 6000 && (tiny == 0.0 || k >= robots.mundo.FIRST || big(w, i, tiny)) && robots.camara.sees(m, w.items[i * 8], w.items[i * 8 + 1], w.items[i * 8 + 2], w.items[i * 8 + 7]) {
                     for q in 0..7 { w.vis[n * 8 + q] = w.items[i * 8 + q] }
@@ -1614,7 +1610,7 @@ fn render(mut w: World, dt: f32) needs { robots.navegador.Gl } {
     robots.navegador.Gl.offset(1.5, 3.0)
     let sun = w.frame[72] > 0.001
     let beam = w.frame[87] > 0.01
-    if w.skip == 0 { shadow(mut w, 0, sun) }
+    shadow(mut w, 0, sun)
     shadow(mut w, 1, beam)
     robots.navegador.Gl.enable(robots.navegador.OFFSET, 0)
     if w.lite == 0 { contact(mut w) }
@@ -1715,7 +1711,10 @@ fn tick(mut w: World, now: f64, cw: f32, ch: f32, dpr: f32, seen: u32) needs { r
         return
     }
     let real = ((now - w.last) / 1000.0).to_f32()
-    let dt = std.f32.clamp(real, 0.0, 0.05)
+    // Los cuadros llegan a destiempo (16, 33, 16...): con la duración promedio el movimiento sale parejo
+    let raw = std.f32.clamp(real, 0.0, 0.05)
+    w.even = if w.even == 0.0 { raw } else { w.even + (raw - w.even) * 0.12 }
+    let dt = if w.lite == 1 && w.film.on == 0 { w.even } else { raw }
     w.last = now
     w.t = w.t + dt
     if seen == 1 && real < 0.25 { pace(mut w, real) }
@@ -1736,7 +1735,7 @@ fn tick(mut w: World, now: f64, cw: f32, ch: f32, dpr: f32, seen: u32) needs { r
     if w.film.on == 1 {
         if w.ready == 0 { robots.navegador.Page.class("load", "off") }
     } else if now >= w.tally {
-        robots.interfaz.memory()
+        robots.interfaz.memory(w.even)
         w.tally = now + 500.0
     }
     w.ready = 1
