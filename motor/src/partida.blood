@@ -138,6 +138,8 @@ pub struct World {
     stick_y: f32,
     push_x: f32,
     push_y: f32,
+    sprint: u32,
+    home: [f32; 2], // dónde descansa la palanca
     // Desde arriba con los dedos: el primero camina o toca, el segundo acerca
     slid: u32, // el dedo ya se movió: no es un toque
     since: f32,
@@ -875,9 +877,7 @@ fn fingers(mut w: World, kind: u32, x: f32, y: f32, n: u32) needs { robots.naveg
             let at = pick(w)
             if at.hit { send(mut w, at.x, at.z) } else { send(mut w, w.s[0] + w.look.sin() * 18.0, w.s[2] + w.look.cos() * 18.0) }
         } else if touch && x < w.css_w * 0.5 && w.stick_id == 0 {
-            w.stick_id = id
-            w.stick_x = x
-            w.stick_y = y
+            hold_stick(mut w, id, x, y)
             push(mut w, x, y)
         } else {
             w.turn_id = id
@@ -895,27 +895,38 @@ fn fingers(mut w: World, kind: u32, x: f32, y: f32, n: u32) needs { robots.naveg
         }
     } else if id == w.stick_id { drop_stick(mut w) } else if id == w.turn_id { w.turn_id = 0 }
 }
-// La palanca aparece donde se apoya el dedo. Más allá de su borde corre, y si el dedo se va lejos lo sigue
-const STICK: f32 = 44.0
+// La palanca vive abajo a la izquierda y su base no se mueve mientras el dedo está apoyado.
+// Si el dedo cae lejos de ella, la base va a ese punto y se queda ahí. En el borde corre
+const STICK: f32 = 56.0
+fn near_home(w: World, x: f32, y: f32) -> bool {
+    let dx = x - w.home[0]
+    let dy = y - w.home[1]
+    w.home[1] > 0.0 && dx * dx + dy * dy < 96.0 * 96.0
+}
+fn hold_stick(mut w: World, id: u32, x: f32, y: f32) {
+    let home = near_home(w, x, y)
+    w.stick_id = id
+    w.stick_x = if home { w.home[0] } else { x }
+    w.stick_y = if home { w.home[1] } else { y }
+}
 fn push(mut w: World, x: f32, y: f32) needs { robots.navegador.Page } {
     let dx = x - w.stick_x
     let dy = y - w.stick_y
     let d = (dx * dx + dy * dy).sqrt()
-    let far = STICK * 1.9
-    if d > far {
-        w.stick_x = x - dx / d * far
-        w.stick_y = y - dy / d * far
-    }
-    w.push_x = (x - w.stick_x) / STICK
-    w.push_y = (w.stick_y - y) / STICK
-    robots.navegador.Page.stick(w.stick_x, w.stick_y, w.push_x, 0.0 - w.push_y, if runs(w) { 2 } else { 1 })
+    // En el centro no hace nada, así el temblor del dedo no lo mueve
+    let k = std.f32.clamp((d / STICK - 0.16) / 0.7, 0.0, 1.0) / high(d, 0.01)
+    w.push_x = dx * k
+    w.push_y = 0.0 - dy * k
+    // Para dejar de correr hay que volver un poco más adentro: en el borde no titubea
+    if d > STICK * 1.05 { w.sprint = 1 } else if d < STICK * 0.85 { w.sprint = 0 }
+    robots.navegador.Page.stick(w.stick_x, w.stick_y, dx / STICK, dy / STICK, 1 + w.sprint)
 }
-fn runs(w: World) -> bool { w.push_x * w.push_x + w.push_y * w.push_y > 2.2 }
 fn drop_stick(mut w: World) needs { robots.navegador.Page } {
     w.stick_id = 0
     w.pinch_id = 0
     w.push_x = 0.0
     w.push_y = 0.0
+    w.sprint = 0
     robots.navegador.Page.stick(0.0, 0.0, 0.0, 0.0, 0)
 }
 fn span(w: World) -> f32 {
@@ -927,14 +938,17 @@ fn span(w: World) -> f32 {
 fn thumbs(mut w: World, kind: u32, x: f32, y: f32, id: u32) needs { robots.navegador.Page } {
     if kind == 1 {
         if w.stick_id == 0 {
-            w.stick_id = id
-            w.stick_x = x
-            w.stick_y = y
-            w.slid = 0
+            hold_stick(mut w, id, x, y)
             w.since = w.t
             w.pinch[0] = x
             w.pinch[1] = y
-        } else if w.pinch_id == 0 && (w.slid == 0 || w.t - w.since < 0.25) {
+            // Sobre la palanca responde al instante; en el resto puede ser un toque
+            w.slid = if near_home(w, x, y) { 2 } else { 0 }
+            if w.slid == 2 {
+                w.has_goal = 0
+                push(mut w, x, y)
+            }
+        } else if w.pinch_id == 0 && (w.slid == 0 || (w.slid == 1 && w.t - w.since < 0.25)) {
             // Si ya venía caminando, el segundo dedo no interrumpe
             w.pinch_id = id
             w.pinch[2] = x
@@ -961,8 +975,8 @@ fn thumbs(mut w: World, kind: u32, x: f32, y: f32, id: u32) needs { robots.naveg
         }
         let dx = x - w.stick_x
         let dy = y - w.stick_y
-        if dx * dx + dy * dy > 100.0 { w.slid = 1 }
-        if w.slid == 1 {
+        if w.slid == 0 && dx * dx + dy * dy > 144.0 { w.slid = 1 }
+        if w.slid > 0 {
             w.has_goal = 0
             push(mut w, x, y)
         }
@@ -975,12 +989,7 @@ fn thumbs(mut w: World, kind: u32, x: f32, y: f32, id: u32) needs { robots.naveg
             goal(mut w, at)
             if at.hit { robots.navegador.Page.stick(x, y, 0.0, 0.0, 3) }
         }
-        let tapped = w.slid == 0
-        w.stick_id = 0
-        w.pinch_id = 0
-        w.push_x = 0.0
-        w.push_y = 0.0
-        if !tapped { robots.navegador.Page.stick(0.0, 0.0, 0.0, 0.0, 0) }
+        drop_stick(mut w)
     }
 }
 fn toggle(mut w: World, pointer: bool) {
@@ -1053,8 +1062,8 @@ fn event(mut w: World, kind: u32, x: f32, y: f32, n: u32, text: [u8]) needs { ro
         if is(text, "travel") { travel(mut w, true) }
         if is(text, "stay") { travel(mut w, false) }
         robots.navegador.Page.blur()
-    } else if kind == 9 { w.hour_goal = x }
-    if kind != 2 && kind != 10 { robots.interfaz.labels(w.scout == 1, w.lamp == 1) }
+    } else if kind == 9 { w.hour_goal = x } else if kind == 14 { w.home = [x, y] }
+    if kind != 2 && kind != 10 && kind != 14 { robots.interfaz.labels(w.scout == 1, w.lamp == 1) }
 }
 fn sheet(mut w: World, on: bool) needs { robots.navegador.Page } {
     w.sheet = if on { 1 } else { 0 }
@@ -1115,7 +1124,7 @@ fn walk(mut w: World, dt: f32) needs { robots.navegador.Page } {
             }
         }
     }
-    let run: f32 = if w.keys[4] + w.keys[5] > 0 || runs(w) { 1.0 } else { 0.0 }
+    let run: f32 = if w.keys[4] + w.keys[5] > 0 || w.sprint == 1 { 1.0 } else { 0.0 }
     let n = w.solid_n.to_u64()
     let s = w.s
     if w.first == 1 {
@@ -1743,5 +1752,5 @@ pub fn world_bones(phase: f32, amt: f32, run: f32, mut out: [f32]) -> u32 {
 @export("world_peek")
 pub fn world_peek(ws: [World], i: u32) -> f32 {
     if i < 17 { return ws[0].s[i.to_u64()] }
-    match i { 17 => ws[0].scout.to_f32(), 18 => ws[0].lamp.to_f32(), 19 => ws[0].ratio, 20 => ws[0].draws.to_f32(), 21 => ws[0].tris.to_f32(), 22 => ws[0].hour, 23 => ws[0].has_goal.to_f32(), 24 => ws[0].ready.to_f32(), 25 => ws[0].first.to_f32(), 26 => ws[0].look, 27 => ws[0].nod, 28 => ws[0].locked.to_f32(), 29 => ws[0].zoom_goal, 30 => ws[0].lite.to_f32(), 31 => ws[0].thrift.to_f32(), 32 => ws[0].settled.to_f32(), _ => 0.0 }
+    match i { 17 => ws[0].scout.to_f32(), 18 => ws[0].lamp.to_f32(), 19 => ws[0].ratio, 20 => ws[0].draws.to_f32(), 21 => ws[0].tris.to_f32(), 22 => ws[0].hour, 23 => ws[0].has_goal.to_f32(), 24 => ws[0].ready.to_f32(), 25 => ws[0].first.to_f32(), 26 => ws[0].look, 27 => ws[0].nod, 28 => ws[0].locked.to_f32(), 29 => ws[0].zoom_goal, 30 => ws[0].lite.to_f32(), 31 => ws[0].thrift.to_f32(), 32 => ws[0].settled.to_f32(), 33 => ws[0].push_x, 34 => ws[0].push_y, 35 => ws[0].sprint.to_f32(), 36 => ws[0].stick_x, 37 => ws[0].stick_y, _ => 0.0 }
 }

@@ -86,10 +86,11 @@ const env = {
   page_lock(on) { if (!on) return document.exitPointerLock?.(); if (!document.pointerLockElement) { try { canvas.requestPointerLock?.()?.catch?.(() => {}); } catch {} } },
   page_fine_pointer: () => +matchMedia("(pointer: fine)").matches,
   page_stick(x, y, dx, dy, state) {
-    const p = document.getElementById("stick"); if (!p) return;
-    if (state === 3) { p.className = "off"; p.getBoundingClientRect(); } // para que la marca del toque arranque de nuevo
-    p.className = ["off", "", "run", "tap"][state]; p.style.left = x + "px"; p.style.top = y + "px";
-    const k = 1 / Math.max(Math.hypot(dx, dy), 1); p.firstChild.style.transform = `translate(${dx * k * 44}px, ${dy * k * 44}px)`;
+    const p = document.getElementById(state === 3 ? "tap" : "stick"); if (!p) return;
+    p.style.left = state ? x + "px" : ""; p.style.top = state ? y + "px" : "";
+    if (state === 3) { p.className = "off"; p.getBoundingClientRect(); p.className = ""; return; } // así la marca arranca de nuevo
+    p.className = ["rest", "", "run"][state];
+    const k = 36 / Math.max(Math.hypot(dx, dy), 1); p.firstChild.style.transform = `translate(${dx * k}px, ${dy * k}px)`;
   },
   page_sound: (on) => sound(on),
   page_volume: (x) => tracks[1]?.gain.setTargetAtTime(x, audio.currentTime, 0.15),
@@ -155,7 +156,7 @@ const words = e.blood_alloc(256, 16) >>> 0;
 const put = (s) => { const b = new TextEncoder().encode(s).subarray(0, 256); u8(words, 256).set(b); return b.length; };
 // 1 apretar, 2 mover, 3 soltar, 4 rueda, 5 tecla, 6 soltar tecla, 7 perder el foco, 8 botón de la página, 9 barra,
 // 12 a qué sección llegó el scroll, 13 respuesta del servidor (x = 1 si llegó),
-// 10 mover el mouse escondido, 11 el mouse se escondió o se soltó. En 1-3, n es el botón, más 8 y 16 por dedo si es táctil
+// 14 dónde descansa la palanca, 10 mover el mouse escondido, 11 el mouse se escondió o se soltó. En 1-3, n es el botón, más 8 y 16 por dedo si es táctil
 const tell = (kind, x = 0, y = 0, n = 0, s = "") => e.world_event(world, 1, kind, x, y, n, words, put(s));
 
 // Dos copias dibujando a la vez pueden colgar la placa de video: la última que se abre o se toca frena a las otras
@@ -183,7 +184,10 @@ others.postMessage(1);
 }
 canvas.oncontextmenu = (v) => v.preventDefault();
 const locked = () => document.pointerLockElement === canvas, press = (v) => Math.max(v.button, 0) + (v.pointerType === "touch" ? 8 + (v.pointerId % 1e6) * 16 : 0);
-canvas.onpointerdown = (v) => { if (!v.button && !locked()) canvas.setPointerCapture(v.pointerId); tell(1, v.clientX, v.clientY, press(v)); };
+// La hoja de estilos decide dónde descansa la palanca (bordes curvos, cámara del teléfono); se lo cuenta a Blood
+const home = () => { const p = document.querySelector("#stick.rest"); if (p) { const r = p.getBoundingClientRect(); if (r.width) tell(14, r.x + r.width / 2, r.y + r.height / 2); } };
+canvas.addEventListener("touchmove", (v) => { if (v.cancelable) v.preventDefault(); }, { passive: false }); // que la página no se arrastre
+canvas.onpointerdown = (v) => { if (!v.button && !locked()) canvas.setPointerCapture(v.pointerId); if (v.pointerType === "touch") home(); tell(1, v.clientX, v.clientY, press(v)); };
 canvas.onpointermove = (v) => (locked() ? tell(10, v.movementX, v.movementY) : tell(2, v.clientX, v.clientY, press(v)));
 canvas.onpointerup = (v) => tell(3, v.clientX, v.clientY, press(v));
 canvas.onpointercancel = (v) => tell(3, -1e4, -1e4, press(v));

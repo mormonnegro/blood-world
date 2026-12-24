@@ -47,7 +47,7 @@ Hace falta Blood 0.0.21, LLVM (`clang` y `wasm-ld`) y Node. Las rutas se cambian
 
 En la compu: WASD o mantener apretado para caminar, Shift para correr, clic derecho o E para mandar el dron, F para el faro, V para primera persona, M para cambiar de lugar.
 
-En el teléfono: deslizar para caminar (más lejos, corre), tocar un lugar para ir, dos dedos para acercar. Arranca con gráficos livianos y ajusta la calidad solo; se cambia en el menú.
+En el teléfono: palanca para caminar (al borde, corre), tocar un lugar para ir, dos dedos para acercar. Arranca con gráficos livianos y ajusta la calidad solo; se cambia en el menú.
 
 ## De otros
 
