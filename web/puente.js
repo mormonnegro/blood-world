@@ -1,12 +1,25 @@
 // Puente entre Blood y el navegador. No sabe nada del juego: traduce llamadas
 // a WebGL y a la página, y le avisa a Blood de cada cuadro y de cada evento.
-const canvas = document.querySelector("canvas"), gl = canvas.getContext("webgl2", { antialias: false, alpha: false, powerPreference: "high-performance" });
-const fail = (m) => { const p = document.querySelector("#load") ?? document.body; p.textContent = "No se pudo abrir el juego: " + m; throw new Error(m); };
+const canvas = document.querySelector("canvas");
+// La pantalla de carga: solo la tiene el juego, no la portada
+const cover = document.querySelector("#carga"), bar = document.querySelector("#avance"), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let shown = 0, breath = 0;
+const advance = (x, what) => {
+  if (!cover) return;
+  shown = Math.max(shown, Math.min(x, 1)); const n = Math.round(shown * 100);
+  bar.firstElementChild.style.transform = `scaleX(${shown})`; bar.setAttribute("aria-valuenow", n);
+  document.querySelector("#cuanto").textContent = n + " %"; document.querySelector("#paso").textContent = what;
+};
+// Deja que la página se dibuje, pero solo si hace rato que no puede: respirar en cada paso alargaría la carga
+const breathe = async () => { if (performance.now() - breath < 30) return; await Promise.race([new Promise((r) => requestAnimationFrame(() => setTimeout(r))), sleep(60)]); breath = performance.now(); };
+const fail = (m) => { cover?.classList.add("fallo"); const p = document.querySelector("#load") ?? document.body; p.textContent = "No se pudo abrir el juego: " + m; throw new Error(m); };
+advance(0.04, "Buscando un lugar"); await breathe();
+const gl = canvas.getContext("webgl2", { antialias: false, alpha: false, powerPreference: "high-performance" });
 if (!gl) fail("este navegador no tiene WebGL2.");
 for (const n of ["EXT_color_buffer_float", "EXT_color_buffer_half_float", "EXT_texture_filter_anisotropic"]) gl.getExtension(n);
 
 let e, world;
-const things = [null], keep = (x) => things.push(x) - 1, at = (i) => things[i >>> 0];
+const programs = [], things = [null], keep = (x) => things.push(x) - 1, at = (i) => things[i >>> 0];
 const drop = (i) => { const x = things[i]; things[i] = null; delete bytes[i]; return x; };
 // Cuánto ocupa en la placa cada textura, malla y destino que pide el juego
 const bytes = {}, texel = (f) => ({ [gl.RGBA32F]: 16, [gl.RGBA16F]: 8, [gl.R8]: 1, [gl.RG8]: 2, [gl.R16F]: 2 })[f] ?? 4;
@@ -20,7 +33,7 @@ const env = {
     const p = gl.createProgram(), parts = [shader(gl.VERTEX_SHADER, text(a, an)), shader(gl.FRAGMENT_SHADER, text(b, bn))];
     for (const s of parts) gl.attachShader(p, s);
     gl.linkProgram(p);
-    return keep({ p, parts, at: {} });
+    programs.push(p); return keep({ p, parts, at: {} });
   },
   gl_check(i) {
     const { p, parts } = at(i);
@@ -105,17 +118,35 @@ function sound(on) {
     w.postMessage(i);
   }
 }
+// Los mismos lugares y títulos que motor/src/lugares.blood (probar-pagina.mjs lo revisa): hacen falta antes de bajar el mapa
+const names = {
+  valle: "El valle de los templos", acropolis: "La acrópolis sobre el mar", desierto: "Las tumbas de arena", selva: "La ciudad bajo la selva",
+  jardin: "Los jardines del emperador", nieve: "El monasterio helado", volcan: "La forja del volcán", pantano: "La necrópolis hundida",
+  caverna: "El templo bajo tierra", puerto: "El puerto inundado", centro: "El centro de la ciudad",
+};
 const saved = (k) => { try { return localStorage[k]; } catch {} }, save = (k, v) => { try { localStorage[k] = v; } catch {} };
 // Al entrar al juego sin elegir lugar toca uno al azar, distinto del último. La portada (con data-inicio) usa siempre la ciudad
 const lucky = () => {
   if (document.body.dataset.inicio) return "centro";
   const last = saved("lugar");
-  const all = ["valle", "acropolis", "desierto", "selva", "jardin", "nieve", "volcan", "pantano", "caverna", "puerto", "centro"].filter((x) => x !== last);
+  const all = Object.keys(names).filter((x) => x !== last);
   return all[Math.floor(Math.random() * all.length)];
 };
 // Cada escenario es su propio programa: juego.html?mapa=valle abre mapas/valle.wasm
 const place = new URLSearchParams(location.search).get("mapa") || lucky(), file = /^[a-z]+$/.test(place) && place !== "centro" ? `./mapas/${place}.wasm` : "./robots.wasm";
-const { instance } = await fetch(file, { cache: "no-cache" }).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error("no existe el lugar " + place + ".")))).then((b) => ((weight = b.byteLength), WebAssembly.instantiate(b, { env }))).catch((x) => fail(x.message));
+if (cover && names[place]) {
+  document.querySelector("#titulo").textContent = names[place];
+  const photo = document.querySelector("#foto"); photo.onload = () => photo.classList.add("lista"); photo.src = `./mapas/${place}.jpg`;
+}
+// Baja de a pedazos para saber cuánto va. El tamaño que anuncia el servidor es el comprimido, así que se compara con lo que pesa un mapa
+const pull = async (r) => {
+  if (!r.body) return r.arrayBuffer();
+  const parts = []; let got = 0;
+  for (const reader = r.body.getReader(); ; ) { const { done, value } = await reader.read(); if (done) break; parts.push(value); got += value.length; advance(0.12 + 0.38 * Math.min(got / 8e5, 1), "Bajando el lugar"); }
+  return new Blob(parts).arrayBuffer();
+};
+advance(0.08, "Bajando el lugar"); await breathe();
+const { instance } = await fetch(file, { cache: "no-cache" }).then((r) => (r.ok ? pull(r) : Promise.reject(new Error("no existe el lugar " + place + ".")))).then((b) => ((weight = b.byteLength), WebAssembly.instantiate(b, { env }))).catch((x) => fail(x.message));
 save("lugar", place);
 e = instance.exports; e.__wasm_call_ctors?.();
 world = e.blood_alloc(e.world_size(), 16) >>> 0; if (!world) fail("no alcanza la memoria.");
@@ -137,7 +168,19 @@ note.onclick = (v) => { v.stopPropagation(); if (lost) return location.replace("
 canvas.addEventListener("webglcontextlost", () => { lost = true; pause("La placa de video se reinició. Tocá para volver a cargar el juego."); });
 others.postMessage(1);
 
-e.world_start(world, 1, words, put((document.body.dataset.inicio ?? "") + (saved("graficos") ? `liviano=${saved("graficos")}&` : "") + location.hash.slice(1)));
+{
+  const length = put((document.body.dataset.inicio ?? "") + (saved("graficos") ? `liviano=${saved("graficos")}&` : "") + location.hash.slice(1)), steps = e.world_steps(), later = gl.getExtension("KHR_parallel_shader_compile");
+  const linked = (p) => !later || gl.getProgramParameter(p, later.COMPLETION_STATUS_KHR);
+  for (let k = 0; k < steps; k++) {
+    // Al final van la conexión de cada programa y la apertura; antes, los pedidos a la placa y el armado del lugar
+    const before = steps - 1 - programs.length, wiring = k - before;
+    while (programs[wiring] && !linked(programs[wiring])) { advance(0.65 + 0.3 * (programs.filter(linked).length / programs.length), "Preparando la luz"); await sleep(16); breath = performance.now(); }
+    e.world_step(world, 1, k, words, length);
+    if (wiring < 0) advance(0.5 + 0.15 * ((k + 1) / before), "Armando el lugar"); else advance(0.65 + 0.3 * ((wiring + 1) / programs.length), "Preparando la luz");
+    await breathe();
+  }
+  advance(0.97, "Abriendo la puerta"); breath = 0; await breathe();
+}
 canvas.oncontextmenu = (v) => v.preventDefault();
 const locked = () => document.pointerLockElement === canvas, press = (v) => Math.max(v.button, 0) + (v.pointerType === "touch" ? 8 + (v.pointerId % 1e6) * 16 : 0);
 canvas.onpointerdown = (v) => { if (!v.button && !locked()) canvas.setPointerCapture(v.pointerId); tell(1, v.clientX, v.clientY, press(v)); };
@@ -165,6 +208,9 @@ document.documentElement.classList.toggle("can", !!document.fullscreenEnabled);
 document.addEventListener("fullscreenchange", () => { const b = document.getElementById("full"); if (b) b.textContent = document.fullscreenElement ? "Salir de pantalla completa" : "Pantalla completa"; });
 document.addEventListener("gesturestart", (v) => v.preventDefault()); // el iPhone agranda la página al pellizcar
 addEventListener("input", (v) => tell(9, +v.target.value, 0, 0, v.target.id));
-(function frame(now) { requestAnimationFrame(frame); if (rest) return; e.world_frame(world, 1, now, canvas.clientWidth || innerWidth, canvas.clientHeight || innerHeight, devicePixelRatio, +(document.visibilityState === "visible")); })(performance.now());
+// Recién se corre el telón cuando el primer cuadro ya está en la pantalla
+const reveal = () => { advance(1, "Listo"); cover.classList.add("fin"); setTimeout(() => cover.remove(), 700); };
+let curtain = cover ? 3 : 0;
+(function frame(now) { requestAnimationFrame(frame); if (curtain && !--curtain) reveal(); if (rest) return; e.world_frame(world, 1, now, canvas.clientWidth || innerWidth, canvas.clientHeight || innerHeight, devicePixelRatio, +(document.visibilityState === "visible")); })(performance.now());
 window.__peek = (i) => e.world_peek(world, 1, i);
 window.__go = (h) => e.world_go(world, 1, words, put(h));

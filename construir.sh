@@ -14,5 +14,6 @@ ls -d escenarios/*/ | xargs -n 1 basename | grep -v plantilla | xargs -P 4 -I % 
 blood test nucleo --release
 node probar.mjs &
 node probar-ritmo.mjs
+node probar-pagina.mjs
 node probar-mundo.mjs
 wait

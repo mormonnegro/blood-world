@@ -174,15 +174,8 @@ fn mesh_layout(d: [f32]) -> u32 needs { robots.navegador.Gl } {
     attrs(b, 2, 2, 8, 6, 0)
     v
 }
-fn programs(mut w: World) needs { robots.navegador.Gl } {
-    for k in 0..robots.sombreado.COUNT {
-        let vs = robots.sombreado.vertex(k)
-        let fs = robots.sombreado.fragment(k, w.lite == 1)
-        w.prog[k] = robots.navegador.Gl.program(vs, fs)
-    }
-}
-fn wire(w: World) needs { robots.navegador.Gl } {
-    for k in 0..robots.sombreado.COUNT {
+fn wire(w: World, k: u64) needs { robots.navegador.Gl } {
+    if k < robots.sombreado.COUNT {
         let q = w.prog[k]
         robots.navegador.Gl.check(q)
         robots.navegador.Gl.slot(q, "Frame", 0)
@@ -661,19 +654,40 @@ fn visit(mut w: World, hash: [u8]) needs { robots.navegador.Gl, robots.navegador
 }
 @export("world_size")
 pub fn world_size() -> u32 { std.mem.size_of<World>().to_u32() }
+// El armado va en pasos para que la página pueda mostrar cuánto falta: primero se piden los programas a la placa,
+// que los compila mientras se arma el lugar; después se conectan
+const BUILDS: u64 = 5
+@export("world_steps")
+pub fn world_steps() -> u32 { steps().to_u32() }
+fn steps() -> u64 { robots.sombreado.COUNT * 2 + BUILDS + 1 }
+@export("world_step")
+pub fn world_step(mut ws: [World], k: u32, hash: [u8]) needs { robots.navegador.Gl, robots.navegador.Page } { step(mut ws[0], k.to_u64(), hash) }
+fn step(mut w: World, k: u64, hash: [u8]) needs { robots.navegador.Gl, robots.navegador.Page } {
+    let n = robots.sombreado.COUNT
+    if k == 0 { choose(mut w, hash) }
+    if k < n {
+        let vs = robots.sombreado.vertex(k)
+        let fs = robots.sombreado.fragment(k, w.lite == 1)
+        w.prog[k] = robots.navegador.Gl.program(vs, fs)
+    } else if k < n + BUILDS {
+        match k - n {
+            0 => build_textures(mut w),
+            1 => build_ground(mut w),
+            2 => build_items(mut w),
+            3 => build_grass(mut w),
+            _ => build_bodies(mut w),
+        }
+    } else if k < n * 2 + BUILDS { wire(w, k - n - BUILDS) } else { open_up(mut w, hash) }
+}
 @export("world_start")
 pub fn world_start(mut ws: [World], hash: [u8]) needs { robots.navegador.Gl, robots.navegador.Page } { begin(mut ws[0], hash) }
-fn begin(mut w: World, hash: [u8]) needs { robots.navegador.Gl, robots.navegador.Page } {
+fn begin(mut w: World, hash: [u8]) needs { robots.navegador.Gl, robots.navegador.Page } { for k in 0..steps() { step(mut w, k, hash) } }
+fn choose(mut w: World, hash: [u8]) needs { robots.navegador.Page } {
     w.lite = if param(hash, "liviano", if robots.navegador.Page.fine_pointer() == 1 { 0.0 } else { 1.0 }) > 0.5 { 1 } else { 0 }
     w.map = if w.lite == 1 { 1024 } else { 2048 }
     w.samples = if w.lite == 1 { 2 } else { 4 }
-    programs(mut w)
-    build_textures(mut w)
-    build_ground(mut w)
-    build_items(mut w)
-    build_grass(mut w)
-    build_bodies(mut w)
-    wire(w)
+}
+fn open_up(mut w: World, hash: [u8]) needs { robots.navegador.Gl, robots.navegador.Page } {
     w.frame_buf = robots.navegador.Gl.buffer()
     robots.navegador.Gl.bind_texture(0, w.noise)
     robots.navegador.Gl.bind_texture(3, w.leaves)

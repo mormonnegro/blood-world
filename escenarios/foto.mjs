@@ -20,7 +20,7 @@ for (const m of ["Runtime.enable", "Page.enable", "Log.enable"]) await S(m); awa
 for (const x of shots) { const i = x.indexOf("="), name = x.slice(0, i), t = Date.now(); if (open) await J(`__go(${JSON.stringify(x.slice(i + 1))})`); else await S("Page.navigate", { url: `http://127.0.0.1:${srv.address().port}/juego.html?mapa=${map}#${x.slice(i + 1)}` });
   let ready = false; while (Date.now() - t < 60000 && !ready && !errs.length) { await W(150); ready = await J("!!window.__peek&&__peek(24)==1"); }
   const said = await J("document.querySelector('#load')?.textContent??''"); if (!ready || said) { bad = 1; console.log(`${name}: NO ABRIÓ`, said.slice(0, 1800), errs.slice(0, 2).join("\n").slice(0, 1500)); errs.length = 0; continue; } open = true;
-  await J("document.querySelector('#app').style.display='none';new Promise(r=>{let n=0;(function f(){++n<3?requestAnimationFrame(f):r()})()})");
+  await J("document.querySelector('#app').style.display='none';document.querySelector('#carga')?.remove();new Promise(r=>{let n=0;(function f(){++n<3?requestAnimationFrame(f):r()})()})");
   done.push(`${DIR}/${map}-${name}.png`); writeFileSync(`${DIR}/${map}-${name}.png`, Buffer.from((await S("Page.captureScreenshot")).data, "base64")); console.log(`${DIR}/${map}-${name}.png  ${await J("__peek(20)+' dibujos, '+(__peek(21)/1e6).toFixed(2)+'M triángulos'")}, ${((Date.now() - t) / 1000).toFixed(0)} s`); }
 if (done.length > 1) { spawnSync("python3", ["-c", `import sys
 from PIL import Image
