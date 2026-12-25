@@ -115,11 +115,22 @@ const PROP_V: str = "layout(location=0) in vec3 aP; layout(location=1) in vec3 a
 out vec3 vP, vN, vO; out vec2 vUv; flat out int vM; flat out float vT, vR, vCut;
 vec3 spin(vec3 p) { float c = cos(aB.y), s = sin(aB.y); p = vec3(p.x, c * p.y - s * p.z, s * p.y + c * p.z); c = cos(aA.w); s = sin(aA.w); return vec3(c * p.x + s * p.z, p.y, c * p.z - s * p.x); }
 void main() {
-  vM = int(aM.x + .5); vT = aB.z; vR = aM.y; vCut = aB.w; vO = aP; vN = spin(aN); vP = spin(aP * aB.x) + aA.xyz;
+  vM = int(aM.x + .5); vT = aB.z; vR = aM.y; vCut = aB.w; vO = aP; vN = spin(aN); vec3 at = aP; float gone = 0.;
+  // Un árbol que se tala: en el corte viene para qué lado y cuánto se inclinó; en el tono, cuánto se deshizo
+  if (vCut > 4000.) {
+    float e = vCut - 4096., d = floor(e / 8.), a = e - d * 8. - 2., g = floor(vT * .5); vCut = 1000.; vT -= g * 2.; gone = g / 64.;
+    bool cut = d < 128.; d = (cut ? d : d - 128.) * 6.2831853 / 128.; vec3 f = vec3(sin(d), 0., cos(d)), hinge = cut ? (f * .1 + vec3(0., .38, 0.)) * aB.x : vec3(0.);
+    // Lo que quedó en el tocón se cierra sobre el corte
+    if (cut && at.y < .38) at = vec3(at.xz * min(1., .25 / max(length(at.xz), .001)), .38).xzy;
+    vP = spin(at * aB.x) - hinge; float c = cos(a), s = sin(a), u = dot(vP, f), v = vP.y, nu = dot(vN, f), nv = vN.y;
+    vP += f * (c * u + s * v - u); vP.y = c * v - s * u; vN += f * (c * nu + s * nv - nu); vN.y = c * nv - s * nu; vP += hinge + aA.xyz;
+  } else vP = spin(at * aB.x) + aA.xyz;
   int k = gl_VertexID % 6; vUv = vec2(k == 0 || k == 3 || k == 5 ? 0. : 1., k == 0 || k == 1 || k == 3 ? 0. : 1.);
   float w = vM == 1 || vM == 2 || vM == 3 || vM == 26 || vM == 27 ? .5 : vM == 9 || vM == 28 ? 3. : vM == 10 || vM == 29 ? 2. : 0.;
   if (w > 0.) { float g = textureLod(uNoise, vP.xz * .017 + uTime * vec2(.028, .014), 0.).r, a = (g - .35) * w * smoothstep(.2, 4., aP.y); vec3 q = vP; vP.x += a + sin(uTime * 2.3 + q.x * 1.7 + q.y) * .02 * w; vP.z += a * .5 + cos(uTime * 1.9 + q.z * 1.9) * .02 * w; }
   gl_Position = VP * vec4(vP, 1.);
+  // Las hojas se van de a una
+  if (w > 0. && fract(sin(float(gl_VertexID / 6) * 12.9898) * 43758.547) < gone * 1.1) gl_Position = vec4(2., 2., 2., 1.);
 }"
 const SOLID_F: str = "in vec3 vP, vN, vO; flat in int vM; flat in float vT, vR, vCut;
 // Paleta: elige uno de cinco colores según el tono de la copia
@@ -337,14 +348,24 @@ const DARK_F: str = "void main() {}"
 const DARK_CUT_F: str = "in vec3 vP; flat in float vCut; void main() { if (vP.y > vCut) discard; }"
 const DARK_LEAF_F: str = "uniform sampler2DArray uLeaf; in vec2 vUv; flat in int vM; void main() { if (texture(uLeaf, vec3(vUv, vM == 2 || vM == 26 ? 0 : vM == 3 || vM == 27 ? 1 : vM == 9 || vM == 28 ? 2 : 3)).a < .42) discard; }"
 
-pub const COUNT: u64 = 30
+// Polvo (0), hojas (1) y astillas (2): dónde y tamaño; qué, cuánto se ve, giro y semilla
+const PUFF_V: str = "layout(location=3) in vec4 aA; layout(location=4) in vec4 aB; out vec2 vUv; out vec3 vP; flat out vec4 vB; void main() { vUv = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2. - 1.; vB = aB; vec2 q = vUv * aA.w; if (aB.x > .5) q *= vec2(1., .35 + .65 * abs(cos(aB.z * 1.7 + aB.w * 9.)));
+  float c = cos(aB.z), s = sin(aB.z); vec3 v = normalize(uCam - aA.xyz), u = normalize(cross(v, uRight)); vP = aA.xyz + uRight * (c * q.x - s * q.y) + u * (s * q.x + c * q.y); gl_Position = VP * vec4(vP, 1.); }"
+const PUFF_F: str = "in vec2 vUv; in vec3 vP; flat in vec4 vB; void main() {
+  vec3 light = (uSky + uSunCol * max(uSun.y, .15) * .75) / PI, col; float a = vB.y;
+  if (vB.x < .5) { float r = length(vUv), n = texture(uNoise, vUv * .13 + vB.w).r * .6 + texture(uNoise, vUv * .34 - vB.w).g * .4; a *= smoothstep(1., .15, r + (n - .45) * 1.1); col = hex(0xa39472) * light; }
+  else if (vB.x < 1.5) { if (abs(vUv.y) > (1. - vUv.x * vUv.x) * .6) discard; col = mix(hex(0x5d7a2c), hex(0x9aa548), fract(vB.w * 7.3)) * light * 1.3 * (1. - .35 * smoothstep(.08, 0., abs(vUv.y))); }
+  else { if (abs(vUv.y) > .42) discard; col = mix(hex(0xc9a062), hex(0x7a5530), fract(vB.w * 5.1)) * light * 1.3; }
+  if (a < .004) discard; outColor = vec4(mist(col, vP), a); }"
+
+pub const COUNT: u64 = 31
 // 0 terreno, 1 objetos, 2 hojas, 3 pasto, 4 figuras, 5 hélices, 6 agua, 7 fuego, 8 rayos, 9 bichitos, 10 haz,
-// 11 achicar, 12 agrandar, 13 final, 14-17 sombra del sol (terreno, objetos, hojas, figuras), 18-20 sombra del faro (sin terreno), 21 sombra de contacto, 22-25 profundidad vista desde la cámara (terreno, objetos, figuras, agua), 26 cielo, 27 siluetas, 28 marcas, 29 lo que ve el perro
+// 11 achicar, 12 agrandar, 13 final, 14-17 sombra del sol (terreno, objetos, hojas, figuras), 18-20 sombra del faro (sin terreno), 21 sombra de contacto, 22-25 profundidad vista desde la cámara (terreno, objetos, figuras, agua), 26 cielo, 27 siluetas, 28 marcas, 29 lo que ve el perro, 30 polvo y hojas
 pub fn vertex(k: u64) -> str {
     let vp = if k < 14 || k > 20 { "uVP" } else if k < 18 { "uSunVP" } else { "uLampVP" }
     let body = match k {
         0 | 14 | 22 => GROUND_V, 1 | 2 | 15 | 16 | 18 | 19 | 23 => PROP_V, 3 => "${GRASS_V}${robots.lugar.GRASS}${GRASS_END}", 4 | 5 | 17 | 20 | 24 | 27 => BODY_V, 6 | 25 => WATER_V, 7 => FLAME_V, 8 => SHAFT_V,
-        9 => "${MOTE_V}${robots.lugar.MOTE_MOVE}${MOTE_END}", 10 => BEAM_V, 26 => SKY_V, 28 => MARK_V, 29 => CONE_V, _ => FULL_V,
+        9 => "${MOTE_V}${robots.lugar.MOTE_MOVE}${MOTE_END}", 10 => BEAM_V, 26 => SKY_V, 28 => MARK_V, 29 => CONE_V, 30 => PUFF_V, _ => FULL_V,
     }
     "${HEAD}${robots.lugar.PALETTE}#define VP ${vp}\n#define WATER float(${robots.mundo.WATER})\n${body}"
 }
@@ -353,7 +374,7 @@ pub fn fragment(k: u64, lite: bool) -> str {
     let body = match k {
         0 => "${GROUND_F}${robots.lugar.GROUND}${GROUND_END}", 1 => "${SOLID_F}${robots.lugar.SOLID}${SOLID_END}", 2 => "${LEAF_F}${robots.lugar.LEAF}${LEAF_END}", 3 => GRASS_F, 4 => BODY_F, 5 => BLUR_F,
         6 => "${WATER_F}${robots.lugar.WATER}${WATER_END}", 7 => FLAME_F, 8 => SHAFT_F, 9 => "${MOTE_F}${robots.lugar.MOTE_LOOK}${MOTE_F_END}", 10 => BEAM_F,
-        11 => DOWN_F, 12 => UP_F, 13 => GRADE_F, 21 => HUSH_F, 26 => "${SKY_F}${robots.lugar.FAR}${SKY_END}", 27 => GHOST_F, 28 => MARK_F, 29 => CONE_F, 16 | 19 => DARK_LEAF_F, 23 => DARK_CUT_F, _ => DARK_F,
+        11 => DOWN_F, 12 => UP_F, 13 => GRADE_F, 21 => HUSH_F, 26 => "${SKY_F}${robots.lugar.FAR}${SKY_END}", 27 => GHOST_F, 28 => MARK_F, 29 => CONE_F, 30 => PUFF_F, 16 | 19 => DARK_LEAF_F, 23 => DARK_CUT_F, _ => DARK_F,
     }
     let light = if k < 11 || k >= 26 { LIGHT } else { "" }
     let taps = if lite { "4" } else { "7" }

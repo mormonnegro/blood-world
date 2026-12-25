@@ -105,9 +105,13 @@ function chop(p, wants) {
     for (let k = 0; k < 12 && !at; k++) { const x = to[0] + Math.sin(k / 2) * (to[2] + 0.9), z = to[1] + Math.cos(k / 2) * (to[2] + 0.9); if (p.free(Math.round(x * 2), Math.round(z * 2)) && route(p, x, z)) at = [x, z]; }
     if (!at || !go(p, ...at, 0.5)) continue;
     p.frame(); if (p.g(26) !== 5) continue;
-    const had = p.g(9), blows = p.g(16) ? 3 : 5, before = p.g(42); p.press("use");
-    for (let i = 0; i < 400 && p.g(9) === had && !p.g(5); i++) { p.frame(); tally.segundos += 1 / 60; }
-    if (p.g(9) > had) { tally.talados++; assert(p.g(9) - had <= 3); const took = (p.g(42) - before) / 60; assert(took > (blows - 1) * 0.45 && took < blows * 0.6, "tardó en talar " + took); }
+    const logs = () => Array.from({ length: 24 }, (_, i) => 512 + i * 4).filter((at) => p.g(at + 2) > 0.5), had = p.g(9), were = logs().length, blows = p.g(16) ? 3 : 5, before = p.g(42); p.press("use");
+    const wait = (n, done) => { for (let i = 0; i < n && !done() && !p.g(5); i++) { p.frame(); tally.segundos += 1 / 60; } };
+    wait(400, () => logs().length > were); if (logs().length === were) continue;
+    tally.talados++; const took = (p.g(42) - before) / 60; assert(took > (blows - 1) * 0.45 && took < blows * 0.6, "tardó en talar " + took);
+    assert.equal(p.g(9), had, "la leña fue sola a la mochila"); wait(170, () => false);
+    for (const at of logs()) if (load(p) < 12 && p.g(at + 2) > 0.5) go(p, p.g(at), p.g(at + 1), 0.8);
+    p.frame(); assert(p.g(5) || p.g(9) > had || dogs(p).some((q) => q.what >= 1 && q.what < 5), "no pudo levantar la leña");
   }
 }
 function gather(p, wants) {

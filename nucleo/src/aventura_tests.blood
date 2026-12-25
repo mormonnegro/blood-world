@@ -7,8 +7,8 @@ fn hero() -> [f32; 17] {
     robots.juego.start(mut s)
     s
 }
-fn game(solid: [f32], seed: f32, map: f32) -> [f32; 512] {
-    let g = [0.0f32; 512]
+fn game(solid: [f32], seed: f32, map: f32) -> [f32; 608] {
+    let g = [0.0f32; 608]
     robots.aventura.fresh(mut g)
     g[7] = seed
     robots.aventura.enter(mut g, solid, map)
@@ -457,11 +457,14 @@ test "guardar y abrir deja todo igual" {
         g[robots.aventura.CUTS + 4] = 400.0
         g[robots.aventura.CUTS + 5] = robots.aventura.FELLED
         g[robots.aventura.CUTS + 6] = 95.0
+        g[robots.aventura.LOGS + 8] = -12.3
+        g[robots.aventura.LOGS + 9] = 24.6
+        g[robots.aventura.LOGS + 10] = 1.0
         g[robots.aventura.CUTS] = 7.0
         g[robots.aventura.CUTS + 1] = 2.0
         let text = robots.aventura.write(g)
-        assert text.len() < 500
-        let h = [0.0f32; 512]
+        assert text.len() < 700
+        let h = [0.0f32; 608]
         assert robots.aventura.read(mut h, std.bytes.of_str(text))
         assert robots.aventura.write(h) == text
         robots.aventura.enter(mut h, solid, robots.aventura.OUT)
@@ -472,11 +475,12 @@ test "guardar y abrir deja todo igual" {
         assert h[robots.aventura.DOGS + 5] != robots.aventura.DEAD
         assert h[robots.aventura.CUTS + 4] == 400.0 && h[robots.aventura.CUTS + 5] == robots.aventura.FELLED && h[robots.aventura.CUTS + 6] == 95.0
         assert h[robots.aventura.CUTS] == 0.0
+        assert robots.mundo.abs(h[robots.aventura.LOGS + 8] + 12.3) < 0.06 && robots.mundo.abs(h[robots.aventura.LOGS + 9] - 24.6) < 0.06 && h[robots.aventura.LOGS + 10] == 1.0
         assert robots.aventura.write(h) == text
         // Otra vez el mismo mapa no regala nada; ir y volver sí reparte de nuevo
         robots.aventura.enter(mut h, solid, robots.aventura.BASE)
         robots.aventura.enter(mut h, solid, robots.aventura.OUT)
-        assert h[robots.aventura.CUTS + 4] == 0.0
+        assert h[robots.aventura.CUTS + 4] == 0.0 && h[robots.aventura.LOGS + 10] == 0.0
         assert h[43] == 0.0 && h[6] == g[6] + 1.0
     }
 }
@@ -485,7 +489,7 @@ test "una partida rota no se abre ni toca nada" {
     let g = game(solid, 1.0, robots.aventura.BASE)
     let good = robots.aventura.write(g)
     let was = g
-    for bad in ["", "hola", "NaN,1,100", "1,1,1e9,0", ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,", "${good},1", "3${good[1..]}", "${good[..(good.len() - 1)]}x", "${good[..(good.len() - 3)]}",
+    for bad in ["", "hola", "NaN,1,100", "1,1,1e9,0", ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,", "${good},1", "4${good[1..]}", "${good[..(good.len() - 1)]}x", "${good[..(good.len() - 3)]}",
         "1,1,100,30,0,0,7,12,12,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0", "1,1,900,30,0,0,7,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0", "1,1,-5,30,0,0,7,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0",
         "1,1,0,30,0,0,7,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0", "1,1,100,30,0,0,7,0,0,0,0,5,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0", "1,1,100,30,0,0,99999999999999999999,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0"] {
         assert !robots.aventura.read(mut g, std.bytes.of_str(bad))
@@ -497,7 +501,7 @@ test "una partida rota no se abre ni toca nada" {
     for i in 0..n {
         for c in ["0", "9", ",", "-", " ", "."] {
             let text = "${good[..i]}${c}${good[(i + 1)..]}"
-            let h = [0.0f32; 512]
+            let h = [0.0f32; 608]
             if robots.aventura.read(mut h, std.bytes.of_str(text)) {
                 assert h[1] > 0.0 && h[1] <= 100.0 && robots.aventura.load(h) <= 12.0
             }
@@ -547,12 +551,23 @@ fn to_tree(mut g: [f32], mut s: [f32], solid: [f32], trees: [f32]) -> u64 {
     if who < robots.aventura.MAX_TREES && travel(mut g, mut s, solid, at[0], at[1], 0.35, 0.0, true) == 0 { return robots.aventura.MAX_TREES }
     who
 }
+fn logs(g: [f32]) -> u64 {
+    let n: u64 = 0
+    for i in 0..robots.aventura.MAX_LOGS { if g[robots.aventura.LOGS + i * robots.aventura.LOG + 2] > 0.5 { n = n + 1 } }
+    n
+}
+fn is_down(g: [f32], who: u64) -> bool {
+    for k in 0..robots.aventura.MAX_CUTS {
+        let at = robots.aventura.CUTS + k * robots.aventura.CUT
+        if g[at] == who.to_f32() + 1.0 && g[at + 1] == robots.aventura.FELLED { return true }
+    }
+    false
+}
 // Golpea mirando al árbol hasta que cae. Devuelve cuántos golpes
 fn fell(mut g: [f32], mut s: [f32], solid: [f32], trees: [f32], who: u64) -> u64 {
     let n: u64 = 0
-    let was = g[9]
     for _i in 0..600 {
-        if g[9] > was || g[5] == robots.aventura.DOWN { break }
+        if is_down(g, who) || g[5] == robots.aventura.DOWN { break }
         if g[3] <= 0.0 {
             robots.aventura.hit(mut g, s, (trees[who * 3] - s[0]).atan2(trees[who * 3 + 1] - s[2]))
             n = n + 1
@@ -560,6 +575,19 @@ fn fell(mut g: [f32], mut s: [f32], solid: [f32], trees: [f32], who: u64) -> u64
         still(mut g, mut s, solid, trees)
     }
     n
+}
+// Espera a que el árbol toque el piso y pasa a buscar cada leño, caminando
+fn pick_up(mut g: [f32], mut s: [f32], solid: [f32], trees: [f32]) -> bool {
+    for _i in 0..170 { still(mut g, mut s, solid, trees) }
+    for i in 0..robots.aventura.MAX_LOGS {
+        let at = robots.aventura.LOGS + i * robots.aventura.LOG
+        if g[at + 2] < 0.5 || robots.aventura.load(g) >= 12.0 { continue }
+        let x = g[at]
+        let z = g[at + 1]
+        if travel(mut g, mut s, solid, x, z, 0.9, 0.0, true) == 0 { return false }
+        still(mut g, mut s, solid, trees)
+    }
+    true
 }
 test "talar da leña, deja el tocón y el árbol vuelve a crecer" {
     let solid = robots.noche.obstacles()
@@ -575,7 +603,12 @@ test "talar da leña, deja el tocón y el árbol vuelve a crecer" {
     still(mut g, mut s, solid, trees)
     assert g[26] == robots.aventura.AT_TREE
     assert fell(mut g, mut s, solid, trees, who) == 5
-    assert g[9] == 3.0 && g[28] == robots.aventura.SAY_GOT && g[30] == 103.0
+    // La leña no va sola a la mochila: queda en el piso, y no se levanta hasta que el árbol termina de caer
+    assert logs(g) == 3 && g[9] == 0.0
+    for _i in 0..100 { still(mut g, mut s, solid, trees) }
+    assert logs(g) == 3 && g[9] == 0.0
+    assert pick_up(mut g, mut s, solid, trees)
+    assert logs(g) == 0 && g[9] == 3.0 && g[28] == robots.aventura.SAY_GOT && g[30] > 100.0
     // Ya no está: no se ofrece ni da más leña
     still(mut g, mut s, solid, trees)
     assert !(g[26] == robots.aventura.AT_TREE && g[27] == who.to_f32())
@@ -586,17 +619,57 @@ test "talar da leña, deja el tocón y el árbol vuelve a crecer" {
     assert robots.aventura.grown(g[slot + 2]) > 0.2 && robots.aventura.grown(g[slot + 2]) < 1.0
     for _i in 0..2000 { still(mut g, mut s, solid, trees) }
     assert g[slot] == 0.0
-    // Con el banco, tres golpes; y con la mochila llena no se tala
+    // Con el banco, tres golpes
     g[16] = 1.0
-    assert robots.aventura.tree_near(g, s, trees, 1.0, 0.0, false) < robots.aventura.MAX_TREES
-    assert fell(mut g, mut s, solid, trees, who) == 3
-    g[slot] = 0.0
+    let again = to_tree(mut g, mut s, solid, trees)
+    assert again < robots.aventura.MAX_TREES && fell(mut g, mut s, solid, trees, again) == 3
+    // Con la mochila llena la leña se queda en el piso, y se levanta cuando hay lugar
     g[9] = 12.0
-    for _i in 0..4 {
-        robots.aventura.hit(mut g, s, (trees[who * 3] - s[0]).atan2(trees[who * 3 + 1] - s[2]))
-        for _k in 0..40 { still(mut g, mut s, solid, trees) }
+    assert pick_up(mut g, mut s, solid, trees)
+    assert logs(g) == 3 && g[9] == 12.0
+    g[9] = 0.0
+    assert pick_up(mut g, mut s, solid, trees)
+    assert logs(g) == 0 && g[9] == 3.0
+}
+test "los leños de cualquier árbol quedan donde se puede llegar" {
+    let solid = robots.noche.obstacles()
+    let trees = forest()
+    let g = game(solid, 1.0, robots.aventura.BASE)
+    g[41] = 0.0
+    g[16] = 1.0
+    let c = robots.mundo.spot(0)
+    let far = Vec.new<u32>()
+    let order = Vec.new<u32>()
+    robots.aventura.flood(solid, c[0], c[1], mut far, mut order)
+    let cut: u64 = 0
+    for i in 0..(trees.len() / 3) {
+        for k in 0..4 {
+            // Desde cada lado al que se puede llegar
+            let a = k.to_f32() * 1.5708 + 0.3
+            let x = trees[i * 3] + a.sin() * (trees[i * 3 + 2] + 0.6)
+            let z = trees[i * 3 + 1] + a.cos() * (trees[i * 3 + 2] + 0.6)
+            if far[robots.aventura.cell(x, z)] > 4000000 || !robots.juego.free(solid, x, z, robots.mundo.ground(x, z), 0.1) { continue }
+            let s = hero()
+            put(mut s, x, z)
+            for q in robots.aventura.CUTS..robots.aventura.SIZE { g[q] = 0.0 }
+            for _q in 0..200 {
+                if is_down(g, i) { break }
+                robots.aventura.hit(mut g, s, a + std.f32.PI)
+                robots.aventura.step(mut g, mut s, solid, trees, false, false)
+            }
+            if !is_down(g, i) { continue }
+            cut = cut + 1
+            for q in 0..robots.aventura.MAX_LOGS {
+                let at = robots.aventura.LOGS + q * robots.aventura.LOG
+                if g[at + 2] < 0.5 { continue }
+                // Alguna celda a un paso del leño tiene que ser alcanzable
+                let near = false
+                for u in 0..3 { for v in 0..3 { if far[robots.aventura.cell(g[at] + (u.to_f32() - 1.0) * 0.5, g[at + 1] + (v.to_f32() - 1.0) * 0.5)] < 4000000 { near = true } } }
+                assert near
+            }
+        }
     }
-    assert g[slot] == 0.0 && g[9] == 12.0
+    assert cut > 20
 }
 test "talar muchos seguidos no rompe nada" {
     let solid = robots.noche.obstacles()
@@ -610,20 +683,25 @@ test "talar muchos seguidos no rompe nada" {
         put(mut s, trees[i * 3] + trees[i * 3 + 2] + 0.5, trees[i * 3 + 1])
         g[9] = 0.0
         for _k in 0..200 {
-            if g[9] > 0.0 { break }
+            if is_down(g, i) { break }
             robots.aventura.hit(mut g, s, -std.f32.HALF_PI)
             robots.aventura.step(mut g, mut s, solid, trees, false, false)
         }
-        assert g[9] == 3.0
+        assert is_down(g, i) && logs(g) > 0
     }
     let text = robots.aventura.write(g)
-    assert text.len() < 500
-    let h = [0.0f32; 512]
+    assert text.len() < 700
+    let h = [0.0f32; 608]
     assert robots.aventura.read(mut h, std.bytes.of_str(text))
+    assert logs(h) == logs(g)
 }
 test "una partida de antes de los árboles se sigue abriendo" {
-    let g = [0.0f32; 512]
+    let g = [0.0f32; 608]
     assert robots.aventura.read(mut g, std.bytes.of_str("1,1,82,30,0,3,7,3,4,1,2,5,6,2,0,1,1,1,0,0,0,0,0,0,0,4,0,22,0,0,0,14"))
+    // Y una de antes de que la leña quedara en el piso
+    let h = [0.0f32; 608]
+    assert robots.aventura.read(mut h, std.bytes.of_str("2,1,100,30,0,1,7,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2130,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0"))
+    assert h[robots.aventura.CUTS] == 10.0 && h[robots.aventura.CUTS + 2] == 130.0
     assert g[1] == 82.0 && g[9] == 4.0 && g[17] == 1.0 && g[43] == 0.0
 }
 // Junta lo más cercano que sirva hasta llenar la mochila, y vuelve al campamento
@@ -633,7 +711,10 @@ fn gather(mut g: [f32], mut s: [f32], solid: [f32]) {
         let need = robots.aventura.cost(if g[16] < 0.5 { 0 } else if g[17] < 0.5 { 1 } else { 2 }, 1)
         if g[9] + g[13] >= need || robots.aventura.load(g) >= 12.0 || g[5] == robots.aventura.DOWN { break }
         let who = to_tree(mut g, mut s, solid, trees)
-        if who < robots.aventura.MAX_TREES { let _n = fell(mut g, mut s, solid, trees, who) }
+        if who < robots.aventura.MAX_TREES {
+            let _n = fell(mut g, mut s, solid, trees, who)
+            let _p = pick_up(mut g, mut s, solid, trees)
+        }
     }
     for _k in 0..40 {
         if robots.aventura.load(g) >= 12.0 || g[5] == robots.aventura.DOWN || g[1] < 35.0 { break }

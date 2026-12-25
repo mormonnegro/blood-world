@@ -2,7 +2,7 @@
 // Los materiales son los números de la paleta de figuras tal cual (ver BODY_F en sombreado.blood).
 namespace robots.aparejos
 
-pub const COUNT: u64 = 10
+pub const COUNT: u64 = 12
 
 const DARK: f32 = 1.0
 const ORANGE: f32 = 2.0
@@ -28,7 +28,7 @@ pub fn build(mut m: robots.malla.Mesh, kind: u64) {
     m.part = 0.0
     m.xf = robots.malla.ident()
     if kind == 0 { scrap(mut m) } else if kind == 1 { logs(mut m) } else if kind == 2 { coil(mut m) } else if kind == 3 { battery(mut m) }
-    else if kind == 4 { bag(mut m) } else if kind == 5 { bench(mut m) } else if kind == 6 { chest(mut m) } else if kind == 7 { station(mut m) } else if kind == 9 { stump(mut m) } else { crowbar(mut m) }
+    else if kind == 4 { bag(mut m) } else if kind == 5 { bench(mut m) } else if kind == 6 { chest(mut m) } else if kind == 7 { station(mut m) } else if kind == 9 { stump(mut m) } else if kind == 10 { billet(mut m) } else if kind == 11 { face(mut m) } else { crowbar(mut m) }
     m.xf = robots.malla.ident()
 }
 fn p(x: f32, y: f32, z: f32) -> robots.malla.V { robots.malla.v(x, y, z) }
@@ -143,6 +143,30 @@ fn stump(mut m: robots.malla.Mesh) {
     // La astilla del lado por donde cayó
     m.tube(p(0.05, 0.36, 0.2), p(0.04, 0.58, 0.225), 0.05, 0.008, 5)
     m.tube(p(-0.06, 0.36, 0.19), p(-0.07, 0.5, 0.21), 0.04, 0.008, 5)
+}
+// Un leño recién cortado y una astilla grande al lado
+fn billet(mut m: robots.malla.Mesh) {
+    for i in 0..2 {
+        let r: f32 = if i == 0 { 0.135 } else { 0.085 }
+        let half: f32 = if i == 0 { 0.4 } else { 0.27 }
+        m.xf = spun(if i == 0 { -0.03 } else { 0.21 }, r * 0.92, if i == 0 { 0.0 } else { 0.08 }, robots.malla.rot_y(if i == 0 { 0.0 } else { 0.5 }), robots.malla.rot_z(i.to_f32() * 2.0))
+        m.mat = WOOD
+        m.cyl(2, p(0.0, 0.0, 0.0), r, r * 0.93, half * 2.0, 10)
+        m.mat = OCHRE
+        disc(mut m, half + 0.004, r * 0.86, 10)
+        disc(mut m, -half - 0.004, r * 0.82, 10)
+        m.mat = TIMBER
+        disc(mut m, half + 0.008, r * 0.45, 8)
+        disc(mut m, -half - 0.008, r * 0.42, 8)
+    }
+    m.xf = robots.malla.ident()
+}
+// El corte en la base del tronco que cae. El centro va en el corte y el tronco sale para arriba
+fn face(mut m: robots.malla.Mesh) {
+    m.mat = OCHRE
+    m.cyl(1, p(0.0, -0.004, 0.0), 0.243, 0.243, 0.02, 14)
+    m.mat = TIMBER
+    m.cyl(1, p(0.01, -0.014, 0.0), 0.15, 0.15, 0.012, 12)
 }
 fn coil(mut m: robots.malla.Mesh) {
     m.mat = ORANGE

@@ -39,13 +39,16 @@ fn set_down(mut w: World, slot: u64, x: f32, z: f32, yaw: f32) needs { robots.na
     parts.push(robots.malla.ident())
     upload_pose(w.spots[slot], robots.malla.moved(robots.malla.rot_y(yaw), x, robots.mundo.ground(x, z), z), parts)
 }
-// Lugares fijos: 0-39 cosas, 40-42 construcciones, 43 mochila perdida, 44 barreta, 45-64 tocones
+// Lugares fijos: 0-39 cosas, 40-42 construcciones, 43 mochila perdida, 44 barreta, 45-64 tocones, 65-84 cortes, 85-108 leños
 const BUILT: u64 = 40
 const LOST: u64 = 43
 const BAR: u64 = 44
 const STUMPS: u64 = 45
+const FACES: u64 = 65
+const CHOPS: u64 = 85
 fn open_quest(mut w: World) needs { robots.navegador.Gl, robots.navegador.Page } {
     w.quest = 1
+    w.calm = robots.navegador.Page.calm()
     if w.loaded == 0 { robots.aventura.fresh(mut w.g) }
     if w.mark_buf == 0 { open_marks(mut w) }
     let g = w.g
@@ -218,24 +221,59 @@ fn quest_key(mut w: World, d: [u8]) needs { robots.navegador.Page } {
     if is(d, "KeyB") && play(w) { panel(mut w, if w.panel == BAG { NONE } else { BAG }) }
     if is(d, "Escape") && w.g[5] == robots.aventura.PLAY { panel(mut w, NONE) }
 }
-// Sigue golpeando hasta que el árbol cae. Para si camina, si se le viene un perro o si no entra más leña
+fn felled(g: [f32]) -> u32 {
+    let n: u32 = 0
+    for k in 0..robots.aventura.MAX_CUTS { if g[robots.aventura.CUTS + k * robots.aventura.CUT + 1] == robots.aventura.FELLED { n = n + 1 } }
+    n
+}
+// Sigue golpeando hasta que el árbol cae. Para si camina o si se le viene un perro
 fn chop_on(mut w: World) {
     if w.chopping == 0 { return }
     let here = w.g[26] == robots.aventura.AT_TREE && w.g[27] == (w.chopping - 1).to_f32()
     let moving = w.stick_id != 0 || w.has_goal == 1 || w.keys[0] + w.keys[1] + w.keys[2] + w.keys[3] > 0
-    if !here || moving || !play(w) || w.panel != NONE || (w.g[29] > 2.3 && (w.g[28] == robots.aventura.SAY_SEEN || w.g[28] == robots.aventura.SAY_FULL)) {
+    if !here || moving || !play(w) || w.panel != NONE || (w.g[29] > 2.3 && w.g[28] == robots.aventura.SAY_SEEN) {
         w.chopping = 0
         return
     }
     if w.g[3] <= 0.0 { strike(mut w) }
 }
-// Cada árbol golpeado: se sacude, cae, desaparece y vuelve a crecer
+// ---------- Talar ----------
+const GONE: f32 = 3.7 // cuándo empieza a deshacerse el árbol caído
+const FADE: f32 = 1.5
+// Hasta dónde se acuesta: sigue la pendiente del piso
+fn rest(w: World, x: f32, z: f32, a: f32, size: f32) -> f32 {
+    let far = 3.6 * size
+    1.46 - std.f32.clamp((robots.mundo.ground(x + a.sin() * far, z + a.cos() * far) - robots.mundo.ground(x, z)).atan2(far), -0.5, 0.45)
+}
+// Cuánto se inclinó a los t segundos del último golpe: cruje, se vence como un poste y rebota
+fn topple(t: f32, last: f32) -> f32 {
+    let crack: f32 = 0.5
+    if t < crack {
+        let q = t / crack
+        return 0.07 * q * q * (3.0 - 2.0 * q) + (t * 71.0).sin() * 0.0035 * (1.0 - q)
+    }
+    if t < robots.aventura.LAND {
+        let grow = ((last * 0.25).tan() / 0.0175f32.tan()).ln() / (robots.aventura.LAND - crack)
+        return 4.0 * (0.0175f32.tan() * ((t - crack) * grow).exp()).atan()
+    }
+    let q = t - robots.aventura.LAND
+    let up = (q * 8.0).sin()
+    last - high(up, -up) * 0.1 * (0.0 - q * 4.2).exp()
+}
+// Lado (128 en la vuelta) y ángulo en un solo número, como lo lee el dibujo. cut: ya se separó del tocón
+fn packed(a: f32, bend: f32, cut: bool) -> f32 {
+    let d = ((std.f32.rem_euclid(a, std.f32.TAU) / std.f32.TAU * 128.0 + 0.5).floor()) % 128.0
+    4096.0 + (if cut { d } else { d + 128.0 }) * 8.0 + bend + 2.0
+}
+// Cada árbol golpeado: se sacude, cae, se deshace y vuelve a crecer
 fn quest_trees(mut w: World) needs { robots.navegador.Gl } {
     if w.quest == 0 { return }
     for j in 0..w.trees_n.to_u64() {
-        let i = w.tree_at[j].to_u64() * 8
-        w.items[i + 4] = w.tree_was[j * 2]
-        w.items[i + 5] = w.tree_was[j * 2 + 1]
+        let q = w.tree_at[j].to_u64()
+        w.items[q * 8 + 1] = w.tree_y[j]
+        w.items[q * 8 + 4] = w.tree_was[j * 2]
+        w.items[q * 8 + 6] = w.tree_was[j * 2 + 1]
+        w.fall[q] = 0.0
     }
     for k in 0..robots.aventura.MAX_CUTS {
         let at = robots.aventura.CUTS + k * robots.aventura.CUT
@@ -243,33 +281,175 @@ fn quest_trees(mut w: World) needs { robots.navegador.Gl } {
         let j = who.to_u64()
         if j == 0 || j > w.trees_n.to_u64() { continue }
         j = j - 1
-        let i = w.tree_at[j].to_u64() * 8
+        let q = w.tree_at[j].to_u64()
+        let i = q * 8
         let size = w.tree_was[j * 2]
-        let lean = w.tree_was[j * 2 + 1]
         let t = w.g[at + 2]
-        // Se inclina hacia adelante o hacia atrás de su propio frente: el lado que quede más lejos del mecánico
-        let side: f32 = if (w.g[at + 3] - w.items[i + 3]).cos() < 0.0 { -1.0 } else { 1.0 }
+        let a = w.g[at + 3]
         if w.g[at + 1] != robots.aventura.FELLED {
-            w.items[i + 5] = lean + side * (t * 26.0).sin() * 0.05 * (0.0 - t * 5.0).exp()
+            // Cada golpe lo sacude un poco más
+            if t < 1.2 { w.fall[q] = packed(a, (t * 24.0).sin() * (0.018 + 0.006 * w.g[at + 1]) * (0.0 - t * 5.0).exp(), false) }
             continue
         }
-        if t < 2.6 {
-            // Arranca despacio y se acelera; al tocar el piso rebota apenas
-            let q = low(t / 1.25, 1.0)
-            let bounce = if t > 1.25 { ((t - 1.25) * 14.0).sin() * 0.05 * (0.0 - (t - 1.25) * 6.0).exp() } else { 0.0 }
-            w.items[i + 5] = mix(lean, side * 1.5, q * q * q) - side * bounce
-            w.items[i + 4] = size * (1.0 - std.f32.clamp((t - 2.0) / 0.6, 0.0, 1.0))
+        let x = w.items[i]
+        let z = w.items[i + 2]
+        if t < GONE + FADE {
+            let bend = topple(t, rest(w, x, z, a, size))
+            w.fall[q] = packed(a, bend, true)
+            // Se deshace: las hojas de a una y el tronco se hunde
+            let gone = std.f32.clamp((t - GONE) / FADE, 0.0, 1.0)
+            w.items[i + 1] = w.tree_y[j] - gone * gone * 1.3 * size
+            w.items[i + 6] = w.tree_was[j * 2 + 1] + (gone * 64.0).floor() * 2.0
+            // La madera clara del corte, en la punta del tronco
+            if w.spots[FACES + k] == 0 { w.spots[FACES + k] = robots.navegador.Gl.buffer() }
+            let tilt = robots.malla.compose(robots.malla.rot_y(a), robots.malla.rot_x(bend))
+            let y = w.items[i + 1] + 0.38 * size
+            let parts = Vec.new<robots.malla.Xf>()
+            parts.push(robots.malla.ident())
+            // La bisagra está un poco adelante del centro
+            let hinge = robots.malla.v(x + a.sin() * 0.1 * size, y, z + a.cos() * 0.1 * size)
+            let back = robots.malla.turn(tilt, robots.malla.v(0.0, 0.0, -0.1 * size))
+            upload_pose(w.spots[FACES + k], robots.malla.moved(scaled(tilt, size), hinge.x + back.x, hinge.y + back.y, hinge.z + back.z), parts)
         } else { w.items[i + 4] = size * robots.aventura.grown(t) }
         if w.stump[k] != who {
             w.stump[k] = who
-            let x = w.items[i]
-            let z = w.items[i + 2]
             if w.spots[STUMPS + k] == 0 { w.spots[STUMPS + k] = robots.navegador.Gl.buffer() }
             let parts = Vec.new<robots.malla.Xf>()
             parts.push(robots.malla.ident())
-            upload_pose(w.spots[STUMPS + k], robots.malla.moved(scaled(robots.malla.rot_y(w.items[i + 3]), size), x, w.items[i + 1], z), parts)
+            // La astilla del tocón queda del lado de la caída
+            upload_pose(w.spots[STUMPS + k], robots.malla.moved(scaled(robots.malla.rot_y(a), size), x, w.tree_y[j], z), parts)
         }
     }
+    // Los leños saltan al costado del tronco y quedan quietos
+    for k in 0..robots.aventura.MAX_LOGS {
+        let at = robots.aventura.LOGS + k * robots.aventura.LOG
+        let t = w.g[at + 3]
+        if w.g[at + 2] < 0.5 {
+            w.placed[k] = 0
+            continue
+        }
+        if t < 0.0 || w.placed[k] == 1 { continue }
+        if w.spots[CHOPS + k] == 0 { w.spots[CHOPS + k] = robots.navegador.Gl.buffer() }
+        let q = low(t / robots.aventura.HOP, 1.0)
+        if q >= 1.0 { w.placed[k] = 1 }
+        let x = w.g[at]
+        let z = w.g[at + 1]
+        let hop = 4.0 * q * (1.0 - q) * 0.75
+        let spin = robots.malla.compose(robots.malla.rot_y(robots.mundo.hash(k, 21) * std.f32.TAU + q * 1.5), robots.malla.rot_x((1.0 - q) * (1.0 - q) * 5.0))
+        let parts = Vec.new<robots.malla.Xf>()
+        parts.push(robots.malla.ident())
+        upload_pose(w.spots[CHOPS + k], robots.malla.moved(spin, x, robots.mundo.ground(x, z) + hop, z), parts)
+    }
+}
+// El golpe contra el piso se siente en la cámara
+fn quake(w: World) -> f32 {
+    if w.calm == 1 { return 0.0 }
+    let sum: f32 = 0.0
+    for k in 0..robots.aventura.MAX_CUTS {
+        let at = robots.aventura.CUTS + k * robots.aventura.CUT
+        let t = w.g[at + 2] - robots.aventura.LAND
+        if w.g[at] > 0.0 && w.g[at + 1] == robots.aventura.FELLED && t > 0.0 && t < 0.8 { sum = sum + (t * 52.0).sin() * 0.11 * (0.0 - t * 7.0).exp() }
+    }
+    if w.first == 1 { sum * 0.45 } else { sum }
+}
+fn puff(mut d: Vec<f32>, x: f32, y: f32, z: f32, size: f32, kind: f32, alpha: f32, spin: f32, seed: f32) { for v in [x, y, z, size, kind, alpha, spin, seed] { d.push(v) } }
+// Astillas en cada golpe, hojas que se sueltan y polvo cuando el árbol toca el piso. Todo sale del reloj de cada árbol
+fn quest_puffs(mut w: World) needs { robots.navegador.Gl } {
+    let d = Vec.new<f32>()
+    for k in 0..robots.aventura.MAX_CUTS {
+        let at = robots.aventura.CUTS + k * robots.aventura.CUT
+        let j = w.g[at].to_u64()
+        if j == 0 || j > w.trees_n.to_u64() { continue }
+        j = j - 1
+        let i = w.tree_at[j].to_u64() * 8
+        let t = w.g[at + 2]
+        let felled = w.g[at + 1] == robots.aventura.FELLED
+        if t > (if felled { 5.4f32 } else { 1.8f32 }) { continue }
+        let x = w.items[i]
+        let y = w.tree_y[j]
+        let z = w.items[i + 2]
+        let a = w.g[at + 3]
+        let size = w.tree_was[j * 2]
+        let tall = w.items[i + 7] * 0.72
+        let salt = j * 97 + (if felled { 50u64 } else { (w.g[at + 1] * 13.0).to_u64() })
+        if t < 0.7 {
+            for q in 0..9 {
+                let r1 = robots.mundo.hash(salt + q, 1)
+                let r2 = robots.mundo.hash(salt + q, 2)
+                // Saltan para el lado del mecánico
+                let b = a + std.f32.PI + (r1 - 0.5) * 2.4
+                let far = 0.25 + t * (1.2 + r2 * 1.8)
+                let h = 0.6 + t * (1.6 + r1 * 1.8) - 4.9 * t * t
+                if h > 0.0 { puff(mut d, x + b.sin() * far, y + h, z + b.cos() * far, 0.045 + 0.04 * r2, 2.0, 1.0, t * 14.0 * (r1 - 0.5) + r2 * 6.0, r2) }
+            }
+        }
+        if t < 1.7 {
+            // Con el sacudón se sueltan algunas hojas
+            for q in 0..7 {
+                let r1 = robots.mundo.hash(salt + q, 3)
+                let r2 = robots.mundo.hash(salt + q, 4)
+                let b = r1 * std.f32.TAU
+                let h = tall * (0.55 + 0.3 * r2) - t * (1.1 + r2)
+                if h > 0.0 { puff(mut d, x + b.sin() * (0.5 + r2 * 1.1) + (t * 3.0 + r1 * 9.0).sin() * 0.2, y + h, z + b.cos() * (0.5 + r2 * 1.1), 0.075, 1.0, low(1.0, (1.7 - t) * 3.0), t * 2.5 + r1 * 6.0, r2) }
+            }
+        }
+        let q0 = t - robots.aventura.LAND
+        if !felled || q0 < 0.0 { continue }
+        if q0 < 1.5 {
+            for q in 0..18 {
+                let r1 = robots.mundo.hash(salt + q, 5)
+                let r2 = robots.mundo.hash(salt + q, 6)
+                let along = tall * (0.25 + 0.75 * q.to_f32() / 17.0)
+                let side = (if q % 2 == 0 { 1.0f32 } else { -1.0f32 }) * (0.25 + (1.0 - (0.0 - q0 * 3.2).exp()) * (0.7 + r1 * 0.9))
+                let px = x + a.sin() * along + a.cos() * side
+                let pz = z + a.cos() * along - a.sin() * side
+                let grow = 0.35 + (1.0 - (0.0 - q0 * 3.0).exp()) * (0.7 + r2 * 0.5)
+                puff(mut d, px, robots.mundo.ground(px, pz) + 0.2 + q0 * 0.35, pz, grow, 0.0, 0.5 * low(1.0, q0 * 14.0) * (1.0 - q0 / 1.5) * (1.0 - q0 / 1.5), r1 * 6.0 + q0 * 0.4, r2)
+            }
+        }
+        if q0 < 2.6 {
+            for q in 0..30 {
+                let r1 = robots.mundo.hash(salt + q, 7)
+                let r2 = robots.mundo.hash(salt + q, 8)
+                let r3 = robots.mundo.hash(salt + q, 9)
+                let along = tall * (0.5 + 0.55 * r1)
+                let b = r2 * std.f32.TAU
+                let out = 0.4 + (1.0 - (0.0 - q0 * 2.4).exp()) * (0.5 + r3 * 1.5)
+                let px = x + a.sin() * along + b.sin() * out + (q0 * 3.4 + r1 * 9.0).sin() * 0.15
+                let pz = z + a.cos() * along + b.cos() * out
+                // Suben con el golpe y después planean
+                let h = high(0.05, 0.5 + (1.0 - (0.0 - q0 * 5.0).exp()) * (0.7 + r3 * 1.3) - q0 * (0.5 + 0.5 * r2))
+                puff(mut d, px, robots.mundo.ground(px, pz) + h, pz, 0.085, 1.0, low(1.0, (2.6 - q0) * 2.0), (if h > 0.06 { q0 * 4.0 * (r1 - 0.3) } else { 0.0 }) + r2 * 6.0, r3)
+            }
+        }
+        let g0 = t - GONE
+        if g0 > 0.0 && g0 < 1.7 {
+            // Las hojas que se van
+            for q in 0..16 {
+                let r1 = robots.mundo.hash(salt + q, 11)
+                let r2 = robots.mundo.hash(salt + q, 12)
+                let along = tall * (0.45 + 0.6 * r1)
+                let b = r2 * std.f32.TAU
+                let px = x + a.sin() * along + b.sin() * (0.3 + r1) + g0 * 0.35
+                let pz = z + a.cos() * along + b.cos() * (0.3 + r1) + g0 * 0.2
+                puff(mut d, px, robots.mundo.ground(px, pz) + 0.4 + r1 * 0.8 + g0 * (0.25 + 0.4 * r2), pz, 0.075, 1.0, low(low(1.0, g0 * 4.0), (1.7 - g0) * 1.5), g0 * 3.0 + r2 * 6.0, r1)
+            }
+        }
+    }
+    if d.len() == 0 { return }
+    if w.puff_buf == 0 {
+        w.puff_layout = robots.navegador.Gl.layout()
+        robots.navegador.Gl.bind_layout(w.puff_layout)
+        w.puff_buf = robots.navegador.Gl.buffer()
+        attrs(w.puff_buf, 3, 4, 8, 0, 1)
+        attrs(w.puff_buf, 4, 4, 8, 4, 1)
+    }
+    robots.navegador.Gl.upload(robots.navegador.ARRAY, w.puff_buf, d, robots.navegador.DYNAMIC)
+    robots.navegador.Gl.bind_layout(w.puff_layout)
+    robots.navegador.Gl.use_program(w.prog[30])
+    robots.navegador.Gl.blend(robots.navegador.ALPHA, robots.navegador.ONE_MINUS_ALPHA)
+    draw(mut w, 5, 0, 4, off(d.len() / 8))
+    robots.navegador.Gl.blend(robots.navegador.ONE, robots.navegador.ONE)
 }
 fn quest_tick(mut w: World, dt: f32) needs { robots.navegador.Gl, robots.navegador.Page } {
     if w.quest == 0 { return }
@@ -281,7 +461,8 @@ fn quest_tick(mut w: World, dt: f32) needs { robots.navegador.Gl, robots.navegad
     let n = w.solid_n.to_u64()
     let g = w.g
     let s = w.s
-    let had = g[9]
+    let had = felled(g)
+    let wood = g[9]
     let was = g[5]
     // Las reglas avanzan siempre de a pasos iguales
     // Con un panel abierto, afuera no pasa nada
@@ -292,8 +473,8 @@ fn quest_tick(mut w: World, dt: f32) needs { robots.navegador.Gl, robots.navegad
     }
     w.g = g
     w.s = s
-    // Cayó un árbol: se guarda ya
-    if g[9] > had { keep(mut w) }
+    // Cayó un árbol o se levantó leña: se guarda ya
+    if g[9] > wood || felled(g) != had { keep(mut w) }
     if was == robots.aventura.PLAY && g[5] == robots.aventura.DOWN {
         w.fell = 0.0
         w.has_goal = 0
@@ -375,7 +556,16 @@ fn quest_bodies(mut w: World, m: [f32; 16], pass: u64) needs { robots.navegador.
     for k in 0..robots.aventura.MAX_CUTS {
         let at = robots.aventura.CUTS + k * robots.aventura.CUT
         let j = g[at].to_u64()
-        if j > 0 && j <= w.trees_n.to_u64() && g[at + 1] == robots.aventura.FELLED && w.stump[k] == g[at] && g[at + 2] > 0.35 && g[at + 2] < robots.aventura.GROW - 12.0 { gear(mut w, m, 9, STUMPS + k, w.trees[j * 3 - 3], w.trees[j * 3 - 2], 1.0) }
+        if j > 0 && j <= w.trees_n.to_u64() && g[at + 1] == robots.aventura.FELLED && w.stump[k] == g[at] {
+            let x = w.trees[j * 3 - 3]
+            let z = w.trees[j * 3 - 2]
+            if g[at + 2] < robots.aventura.GROW - 12.0 { gear(mut w, m, 9, STUMPS + k, x, z, 1.0) }
+            if g[at + 2] < GONE + FADE && w.spots[FACES + k] != 0 { gear(mut w, m, 11, FACES + k, x, z, 1.5) }
+        }
+    }
+    for k in 0..robots.aventura.MAX_LOGS {
+        let at = robots.aventura.LOGS + k * robots.aventura.LOG
+        if g[at + 2] > 0.5 && g[at + 3] >= 0.0 && w.spots[CHOPS + k] != 0 && pass < 2 { gear(mut w, m, 10, CHOPS + k, g[at], g[at + 1], 0.9) }
     }
     if g[19] == g[0] && w.spots[LOST] != 0 { gear(mut w, m, 4, LOST, g[20], g[21], 0.8) }
     // La barreta va en la mano
@@ -437,6 +627,12 @@ fn quest_marks(mut w: World) needs { robots.navegador.Gl } {
     if g[26] == robots.aventura.AT_DOG {
         let at = robots.aventura.DOGS + g[27].to_u64() * robots.aventura.DOG
         ring(mut d, g[at], g[at + 1], 1.1, 20, -pulse)
+    }
+    for k in 0..robots.aventura.MAX_LOGS {
+        let at = robots.aventura.LOGS + k * robots.aventura.LOG
+        let dx = g[at] - w.s[0]
+        let dz = g[at + 1] - w.s[2]
+        if g[at + 2] > 0.5 && g[at + 3] > robots.aventura.HOP && dx * dx + dz * dz < 200.0 { ring(mut d, g[at], g[at + 1], 0.55, 12, -0.45) }
     }
     if g[26] == robots.aventura.AT_TREE {
         let j = g[27].to_u64()

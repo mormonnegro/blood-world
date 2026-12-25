@@ -160,11 +160,13 @@ pub struct World {
     loaded: u32, // si había una partida guardada
     panel: u32,
     raising: u32, // construcción recién hecha, más uno
-    g: [f32; 512],
+    g: [f32; 608],
     trees: [f32; 1200], // árboles que se pueden talar: x, z, radio
     trees_n: u32,
     tree_at: [u32; 400], // qué objeto es cada uno
-    tree_was: [f32; 800], // su escala e inclinación, para devolvérselas
+    tree_was: [f32; 800], // su escala y su tono, para devolvérselos
+    tree_y: [f32; 400],
+    placed: [u32; 24], // leños que ya quedaron quietos
     chopping: u32, // árbol que está talando, más uno
     stump: [f32; 20], // de qué árbol es cada tocón, más uno
     seen: [f32; 48], // lo último que mostró el tablero
@@ -172,9 +174,13 @@ pub struct World {
     fell: f32,
     saved: f32,
     down: [f32; 8],
-    gear: [u32; 10],
-    gear_n: [u32; 10],
-    spots: [u32; 65],
+    fall: [f32; 2000], // por objeto: para qué lado y cuánto se inclina un árbol que se tala (0, nada)
+    puff_layout: u32,
+    puff_buf: u32,
+    calm: u32, // pidió menos movimiento: la cámara no tiembla
+    gear: [u32; 12],
+    gear_n: [u32; 12],
+    spots: [u32; 109],
     shade: u32, // perro simple, para la sombra en teléfonos
     shade_n: u32,
 }
@@ -377,7 +383,8 @@ fn build_items(mut w: World) needs { robots.navegador.Gl } {
                     w.trees[j * 3 + 2] = list[i + 8]
                     w.tree_at[j] = off(n)
                     w.tree_was[j * 2] = o[4]
-                    w.tree_was[j * 2 + 1] = o[5]
+                    w.tree_was[j * 2 + 1] = o[6]
+                    w.tree_y[j] = o[1]
                     w.trees_n = w.trees_n + 1
                 }
                 n = n + 1
@@ -1314,6 +1321,7 @@ fn setup(mut w: World, dt: f32) {
         w.eye[1] = eye.y
         w.eye[2] = eye.z
     }
+    if w.quest == 1 { eye.y = eye.y + quake(w) }
     w.front[0] = front.x
     w.front[1] = front.y
     w.front[2] = front.z
@@ -1434,7 +1442,7 @@ fn sift(mut w: World, pass: u64) {
                 if n < 6000 && (tiny == 0.0 || k >= robots.mundo.FIRST || big(w, i, tiny)) && robots.camara.sees(m, w.items[i * 8], w.items[i * 8 + 1], w.items[i * 8 + 2], w.items[i * 8 + 7]) {
                     for q in 0..7 { w.vis[n * 8 + q] = w.items[i * 8 + q] }
                     // A la cámara le llega cortado; la sombra siempre es la del edificio entero
-                    w.vis[n * 8 + 7] = if pass == 0 && k >= robots.mundo.FIRST && i - w.kind_from[robots.mundo.FIRST].to_u64() < 128 { w.items[i * 8 + 1] + w.cut[i - w.kind_from[robots.mundo.FIRST].to_u64()] } else { 1000.0 }
+                    w.vis[n * 8 + 7] = if pass == 0 && k >= robots.mundo.FIRST && i - w.kind_from[robots.mundo.FIRST].to_u64() < 128 { w.items[i * 8 + 1] + w.cut[i - w.kind_from[robots.mundo.FIRST].to_u64()] } else if w.fall[i] > 0.0 { w.fall[i] } else { 1000.0 }
                     n = n + 1
                 }
             }
@@ -1720,6 +1728,7 @@ fn render(mut w: World, dt: f32) needs { robots.navegador.Gl } {
     robots.navegador.Gl.use_program(w.prog[7])
     let flames = w.fires_n
     draw(mut w, 5, 0, 4, flames)
+    if w.quest == 1 { quest_puffs(mut w) }
     if w.frame[75] > 0.0001 {
         robots.navegador.Gl.bind_layout(w.shaft_layout)
         robots.navegador.Gl.use_program(w.prog[8])
