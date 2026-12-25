@@ -204,7 +204,21 @@ pub struct World {
     calm: u32, // pidió menos movimiento: la cámara no tiembla
     gear: [u32; 280], // modelos ya armados (ver modelos.blood); se arman la primera vez que hacen falta
     gear_n: [u32; 280],
-    spots: [u32; 117],
+    spots: [u32; 120],
+    tips: [f32; 57], // la punta de cada arma, en el espacio de la mano
+    armed: f32, // cuánto levantó el arma que apunta o la motosierra
+    palm: [f32; 3], // dónde está su mano, y dónde estaba al tirar la última flecha
+    loosed: [f32; 3],
+    point: [f32; 3], // la punta del arma
+    lead: f32, // cuánto faltaba del tiro en el cuadro anterior
+    fx: [f32; 8], // segundos que faltan: 0 se curó, 1 descarga, 2 frenó una mordida; 3 y 4, dónde largó el humo
+    before: [f32; 8], // cómo estaba en el cuadro anterior: vida, humo, escudo, aviso, tiempo del aviso y señuelo
+    bolt: [u32; 2], // flecha y clavo
+    bolt_n: [u32; 2],
+    arm: u32, // en primera persona: el brazo y lo que lleva en la mano
+    arm_tool: u32,
+    glare_layout: u32,
+    glare_buf: u32,
     show: u32, // vitrina: 0 no, 1 el mecánico vestido, 2 una pieza sola
     show_id: u32,
     show_at: [f32; 6], // giro, altura de la cámara, centro x y z y medio alto de lo que se ve
@@ -234,7 +248,7 @@ fn mesh_layout(d: [f32]) -> u32 needs { robots.navegador.Gl } {
     v
 }
 fn wire(w: World, k: u64) needs { robots.navegador.Gl } {
-    if k < robots.sombreado.COUNT {
+    if k < PROGRAMS {
         let q = w.prog[k]
         robots.navegador.Gl.check(q)
         robots.navegador.Gl.slot(q, "Frame", 0)
@@ -601,7 +615,7 @@ fn dress(mut w: World, dt: f32) needs { robots.navegador.Gl } {
         w.cloth_on = 0
     }
     if w.quest == 1 && !alone {
-        if w.g[3] > 0.0 { robots.heroe.swing(mut bones, 1.0 - w.g[3] / robots.aventura.HIT) }
+        robots.golpes.act(mut bones, in_hand(w), blow(w), w.armed, w.t)
         if w.g[5] == robots.aventura.DOWN { robots.heroe.fall(mut bones, low(w.fell / 0.8, 1.0)) }
     }
     let root = robots.malla.moved(robots.malla.rot_y(if alone { studio(w) - 0.3 } else { w.s[3] }), w.s[0], w.s[1], w.s[2])
@@ -617,6 +631,7 @@ fn dress(mut w: World, dt: f32) needs { robots.navegador.Gl } {
         let bar = Vec.new<robots.malla.Xf>()
         bar.push(bones[8])
         upload_pose(w.spots[BAR], root, bar)
+        if w.quest == 1 { grip(mut w, robots.malla.compose(root, bones[8])) }
     }
     let now = w.now
     let old = w.old
@@ -744,18 +759,19 @@ pub fn world_size() -> u32 { std.mem.size_of<World>().to_u32() }
 // El armado va en pasos para que la página pueda mostrar cuánto falta: primero se piden los programas a la placa,
 // que los compila mientras se arma el lugar; después se conectan
 const BUILDS: u64 = 5
+const WARM: u64 = 8 // y de a ratos, los modelos de la aventura que ya se sabe que hacen falta
+const GLARE: u64 = robots.sombreado.COUNT // el programa de las luces de la pelea (golpes.blood)
+const PROGRAMS: u64 = robots.sombreado.COUNT + 1
 @export("world_steps")
 pub fn world_steps() -> u32 { steps().to_u32() }
-fn steps() -> u64 { robots.sombreado.COUNT * 2 + BUILDS + 1 }
+fn steps() -> u64 { PROGRAMS * 2 + BUILDS + WARM + 1 }
 @export("world_step")
 pub fn world_step(mut ws: [World], k: u32, hash: [u8]) needs { robots.navegador.Gl, robots.navegador.Page } { step(mut ws[0], k.to_u64(), hash) }
 fn step(mut w: World, k: u64, hash: [u8]) needs { robots.navegador.Gl, robots.navegador.Page } {
-    let n = robots.sombreado.COUNT
+    let n = PROGRAMS
     if k == 0 { choose(mut w, hash) }
     if k < n {
-        let vs = robots.sombreado.vertex(k)
-        let fs = robots.sombreado.fragment(k, w.lite == 1)
-        w.prog[k] = robots.navegador.Gl.program(vs, fs)
+        w.prog[k] = if k == GLARE { robots.navegador.Gl.program(robots.golpes.VERTEX, robots.golpes.FRAGMENT) } else { robots.navegador.Gl.program(robots.sombreado.vertex(k), robots.sombreado.fragment(k, w.lite == 1)) }
     } else if k < n + BUILDS {
         match k - n {
             0 => build_textures(mut w),
@@ -764,7 +780,7 @@ fn step(mut w: World, k: u64, hash: [u8]) needs { robots.navegador.Gl, robots.na
             3 => build_grass(mut w),
             _ => build_bodies(mut w),
         }
-    } else if k < n * 2 + BUILDS { wire(w, k - n - BUILDS) } else { open_up(mut w, hash) }
+    } else if k < n + BUILDS + WARM { if param(hash, "juego", 0.0) > 0.5 { warm(mut w) } } else if k < n * 2 + BUILDS + WARM { wire(w, k - n - BUILDS - WARM) } else { open_up(mut w, hash) }
 }
 @export("world_start")
 pub fn world_start(mut ws: [World], hash: [u8]) needs { robots.navegador.Gl, robots.navegador.Page } { begin(mut ws[0], hash) }
@@ -1250,6 +1266,10 @@ fn walk(mut w: World, dt: f32) needs { robots.navegador.Page } {
     let run: f32 = if w.keys[4] + w.keys[5] > 0 || w.sprint == 1 { 1.0 } else { 0.0 }
     let n = w.solid_n.to_u64()
     let s = w.s
+    // Más rápido o más lento, los pies siguen lo que de verdad avanza. s[4] queda como si fuera al paso de siempre: de ahí sale el ruido
+    let quick = if w.quest == 1 { std.f32.clamp(robots.aventura.speed(w.g), 0.4, 2.0) } else { 1.0 }
+    run = (quick * (4.0 + 2.6 * run) - 4.0) / 2.6
+    s[4] = s[4] * quick
     if w.first == 1 {
         // El cuerpo mira con la cámara, pero los pasos siguen su propio rumbo
         if mx * mx + mz * mz > 0.0025 { w.path = mx.atan2(mz) }
@@ -1271,6 +1291,7 @@ fn walk(mut w: World, dt: f32) needs { robots.navegador.Page } {
         if (w.path - w.look).cos() < -0.3 { s[5] = std.f32.rem_euclid(was * 2.0 - s[5], 1.0) }
         s[3] = w.look
     } else { robots.juego.step(mut s, w.solid[0..n], dt, w.t, mx, mz, run, w.scout.to_f32(), w.sx, w.sz) }
+    s[4] = s[4] / quick
     w.s = s
     if w.has_goal == 0 {
         w.stuck = 0.0
@@ -1289,7 +1310,7 @@ fn walk(mut w: World, dt: f32) needs { robots.navegador.Page } {
         }
     } else if w.t > w.dodge + 1.0 { w.tries = 0 }
     let before = w.walked
-    w.walked = w.walked + w.s[4] * dt
+    w.walked = w.walked + w.s[4] * quick * dt
     if before <= 14.0 && w.walked > 14.0 { robots.navegador.Page.class("help", "off") }
 }
 
@@ -1609,9 +1630,12 @@ fn bodies(mut w: World, pass: u64) needs { robots.navegador.Gl } {
             w.draws = w.draws + 1
         }
         if w.quest == 1 || w.show > 0 { worn(mut w) }
-    }
+    } else if w.quest == 1 { sleeve(mut w) }
     if portrait(w) { return }
-    if pass < 2 { body(mut w, 1, 1) }
+    if pass < 2 {
+        body(mut w, 1, 1)
+        if w.quest == 1 { mounted(mut w) }
+    }
     for k in 0..w.statues {
         if robots.camara.sees(m, w.statue[k * 3], w.statue[k * 3 + 1], w.statue[k * 3 + 2], 3.0) { body(mut w, 2, k + 2) }
     }
@@ -1789,7 +1813,9 @@ fn render(mut w: World, dt: f32) needs { robots.navegador.Gl } {
     robots.drones.pose(mut wings, 3, w.t, 0.0)
     let lean = robots.malla.compose(robots.malla.rot_y(w.s[11]), robots.malla.compose(robots.malla.rot_x(w.s[15]), robots.malla.rot_z(w.s[16])))
     let rig = robots.malla.moved(scaled(lean, 1.45), w.s[8], w.s[9], w.s[10])
-    upload_pose(w.pose[1], robots.malla.compose(rig, robots.malla.at(0.0, -1.15, 0.0)), wings)
+    let hull = robots.malla.compose(rig, robots.malla.at(0.0, -1.15, 0.0))
+    upload_pose(w.pose[1], hull, wings)
+    if w.quest == 1 { mount(mut w, robots.malla.compose(hull, wings[0])) }
 
     // Las sombras se dibujan sin tener sus propias texturas enchufadas
     robots.navegador.Gl.bind_texture(1, w.noise)
@@ -1864,6 +1890,7 @@ fn render(mut w: World, dt: f32) needs { robots.navegador.Gl } {
         draw(mut w, 5, 0, 4, 26)
     }
     if w.film.on == 1 { omens(mut w) } else { marks(mut w) }
+    if w.quest == 1 { glares(mut w) }
     robots.navegador.Gl.bind_layout(w.empty)
     robots.navegador.Gl.use_program(w.prog[9])
     draw(mut w, robots.navegador.POINTS, 0, 350, 1)

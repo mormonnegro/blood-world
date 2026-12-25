@@ -142,6 +142,9 @@ const names = {
   valle: "El valle de los templos", acropolis: "La acrópolis sobre el mar", desierto: "Las tumbas de arena", selva: "La ciudad bajo la selva",
   jardin: "Los jardines del emperador", nieve: "El monasterio helado", volcan: "La forja del volcán", pantano: "La necrópolis hundida",
   caverna: "El templo bajo tierra", puerto: "El puerto inundado", centro: "El centro de la ciudad",
+  castillo: "El castillo sitiado", feria: "La feria abandonada", oeste: "El pueblo del cañón", arrecife: "El mar que se secó",
+  hongos: "El bosque de los hongos gigantes", salar: "El salar de las antenas", estacion: "La estación terminal",
+  colosos: "El campo de los gigantes caídos", fiordo: "La aldea del fiordo", andes: "Las terrazas del cóndor",
 };
 const saved = (k) => { try { return localStorage[k]; } catch {} }, save = (k, v) => { try { localStorage[k] = v; } catch {} };
 // Al entrar al juego sin elegir lugar toca uno al azar, distinto del último. La portada (con data-inicio) usa siempre la ciudad

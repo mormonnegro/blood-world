@@ -1,7 +1,7 @@
-// La lista de lugares para elegir. Cada uno es otro programa: juego.html?mapa=nombre
+// La lista de lugares para elegir, en el mismo orden que catalogo.place. Cada uno es otro programa: juego.html?mapa=nombre
 namespace robots.lugares
 
-pub const COUNT: u64 = 11
+pub const COUNT: u64 = 21
 pub struct Place { id: str, title: str, about: str }
 pub fn place(i: u64) -> Place {
     match i {
@@ -15,6 +15,16 @@ pub fn place(i: u64) -> Place {
         7 => Place { id: "pantano", title: "La necrópolis hundida", about: "Tumbas bajo el agua, niebla y luces verdes." },
         8 => Place { id: "caverna", title: "El templo bajo tierra", about: "Cristales que alumbran un camino sobre el vacío." },
         9 => Place { id: "puerto", title: "El puerto inundado", about: "Un carguero partido y contenedores oxidados." },
-        _ => Place { id: "centro", title: "El centro de la ciudad", about: "La avenida, la plaza y el palacio." },
+        10 => Place { id: "centro", title: "El centro de la ciudad", about: "La avenida, la plaza y el palacio." },
+        11 => Place { id: "castillo", title: "El castillo sitiado", about: "Murallas rotas, catapultas quietas y un foso seco." },
+        12 => Place { id: "feria", title: "La feria abandonada", about: "Una rueda gigante parada y carpas sin público." },
+        13 => Place { id: "oeste", title: "El pueblo del cañón", about: "Casas de madera, un salón vacío y polvo." },
+        14 => Place { id: "arrecife", title: "El mar que se secó", about: "Barcos hundidos en la arena, entre corales." },
+        15 => Place { id: "hongos", title: "El bosque de los hongos gigantes", about: "Sombreros altos como casas y esporas en el aire." },
+        16 => Place { id: "salar", title: "El salar de las antenas", about: "Un espejo blanco que todavía espera una señal." },
+        17 => Place { id: "estacion", title: "La estación terminal", about: "Trenes dormidos bajo un techo de hierro y vidrio." },
+        18 => Place { id: "colosos", title: "El campo de los gigantes caídos", about: "Máquinas enormes que ya nadie va a levantar." },
+        19 => Place { id: "fiordo", title: "La aldea del fiordo", about: "Casas largas, barcos dragón y agua helada." },
+        _ => Place { id: "andes", title: "Las terrazas del cóndor", about: "Piedra encastrada y escalones hasta las nubes." },
     }
 }

@@ -1,0 +1,275 @@
+// Cómo se mueve el mecánico con cada arma, visto de afuera y en primera persona, y las luces de la pelea.
+// Los movimientos van encima de heroe.pose. k: por dónde va el golpe, de 0 a 1; pega en HIT_AT. armed: de 0 a 1, cuánto levantó el arma de las que se sostienen (arcos y motosierra)
+namespace robots.golpes
+
+pub const HIT_AT: f32 = 0.35
+pub const SWING: u32 = 0 // el de la barreta, en heroe.blood
+pub const SLASH: u32 = 1 // tajo
+pub const REAP: u32 = 2 // barrido a dos manos
+pub const SMASH: u32 = 3 // de arriba, a dos manos
+pub const THRUST: u32 = 4 // estocada
+pub const PUNCH: u32 = 5
+pub const SAW: u32 = 6
+pub const BOW: u32 = 7
+pub const GUN: u32 = 8 // ballesta y lanzaclavos
+pub fn style(id: u64) -> u32 {
+    match id { 77 => SLASH, 80 => SLASH, 81 => SLASH, 83 => SLASH, 87 => SLASH, 90 => SLASH, 78 => SLASH, 85 => REAP, 76 => SMASH, 82 => SMASH, 79 => THRUST, 84 => THRUST, 88 => THRUST, 86 => PUNCH, 89 => SAW, 91 => BOW, 92 => GUN, 93 => GUN, _ => SWING }
+}
+// Las que se levantan y quedan arriba un rato
+pub fn steady(id: u64) -> bool { style(id) >= SAW }
+// Color de la estela; sin luz, no deja
+pub fn wake(id: u64) -> [f32; 3] {
+    match id { 90 => [0.25f32, 1.5, 2.2], 87 => [1.7f32, 0.6, 0.18], 85 => [0.75f32, 1.1, 0.8], 77 => [0.9f32, 0.9, 0.8], 80 => [1.0f32, 0.9, 0.75], 81 => [0.85f32, 1.0, 1.15], 83 => [1.0f32, 1.05, 1.25], _ => [0.0f32, 0.0, 0.0] }
+}
+
+fn p(x: f32, y: f32, z: f32) -> robots.malla.V { robots.malla.v(x, y, z) }
+fn mix(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
+fn ramp(a: f32, b: f32, x: f32) -> f32 {
+    let t = std.f32.clamp((x - a) / (b - a), 0.0, 1.0)
+    t * t * (3.0 - 2.0 * t)
+}
+fn both(a: robots.malla.Xf, b: robots.malla.Xf) -> robots.malla.Xf { robots.malla.compose(a, b) }
+fn rx(a: f32) -> robots.malla.Xf { robots.malla.rot_x(a) }
+fn ry(a: f32) -> robots.malla.Xf { robots.malla.rot_y(a) }
+fn rz(a: f32) -> robots.malla.Xf { robots.malla.rot_z(a) }
+// Valor en k de una lista de pares momento, valor
+fn track(q: [f32], k: f32) -> f32 {
+    let i: u64 = 0
+    while i + 4 < q.len() && k > q[i + 2] { i = i + 2 }
+    mix(q[i + 1], q[i + 3], ramp(q[i], q[i + 2], k))
+}
+// Mezcla de dos orientaciones; el origen queda en el de a
+fn ease_to(a: robots.malla.Xf, b: robots.malla.Xf, k: f32) -> robots.malla.Xf {
+    let z = robots.malla.unit(robots.malla.add(robots.malla.mul(a.z, 1.0 - k), robots.malla.mul(b.z, k)))
+    let y = robots.malla.add(robots.malla.mul(a.y, 1.0 - k), robots.malla.mul(b.y, k))
+    let x = robots.malla.unit(robots.malla.cross(y, z))
+    robots.malla.Xf { x: x, y: robots.malla.cross(z, x), z: z, o: a.o }
+}
+fn parent(i: u64) -> u64 { if i == 1 { 0 } else if i == 2 { 1 } else if i < 5 { 1 } else { i - 2 } }
+
+// ---------- Visto de afuera ----------
+// up: cuánto levanta el brazo (0 colgando, 1.57 al frente); wide: cuánto lo abre; el arma apunta a up + elbow - wrist - lean - 0.35 sobre el horizonte; roll: hacia dónde va el filo
+struct Arm { up: f32, wide: f32, elbow: f32, wrist: f32, roll: f32 }
+// Cuánto doblar la muñeca para que el arma quede horizontal: en la mano ya viene 0,35 caída
+fn level(up: f32, elbow: f32, lean: f32) -> f32 { up + elbow - lean - 0.4 }
+pub fn act(mut out: Vec<robots.malla.Xf>, id: u64, k: f32, armed: f32, t: f32) {
+    let how = style(id)
+    let going = k > 0.0 && k < 1.0
+    if !going && (how < SAW || armed <= 0.001) { return }
+    if how == SWING {
+        // Aquel pega a los 0,4
+        robots.heroe.swing(mut out, if k < HIT_AT { k / HIT_AT * 0.4 } else { 0.4 + (k - HIT_AT) / (1.0 - HIT_AT) * 0.6 })
+        return
+    }
+    let on = if how >= SAW { ramp(0.0, 1.0, armed) } else { ramp(0.0, 0.13, k) * (1.0 - ramp(0.68, 1.0, k)) }
+    let twist: f32 = 0.0
+    let lean: f32 = 0.0
+    let r = Arm { up: 0.3, wide: 0.15, elbow: 0.35, wrist: 0.0, roll: 0.0 }
+    let l = Arm { up: 0.4, wide: 0.45, elbow: 0.9, wrist: 0.0, roll: 0.0 }
+    if how == SLASH {
+        twist = track([0.0f32, 0.0, 0.2, -0.75, 0.38, 0.55, 0.56, 0.8, 1.0, 0.0], k)
+        lean = track([0.0f32, 0.0, 0.2, -0.1, 0.38, 0.26, 0.56, 0.34, 1.0, 0.0], k)
+        r = Arm {
+            up: track([0.0f32, 0.3, 0.2, 2.2, 0.37, 1.3, 0.56, 0.75, 1.0, 0.2], k), wide: track([0.0f32, 0.15, 0.2, 0.85, 0.37, 0.1, 0.56, -0.7, 1.0, 0.1], k),
+            elbow: track([0.0f32, 0.35, 0.2, 1.3, 0.37, 0.15, 0.56, 0.45, 1.0, 0.3], k), wrist: track([0.0f32, 0.0, 0.2, -0.2, 0.37, 0.95, 0.56, 0.95, 1.0, 0.0], k), roll: track([0.0f32, 0.0, 0.2, 0.3, 0.37, 1.0, 0.56, 1.2, 1.0, 0.0], k),
+        }
+        l = Arm { up: track([0.0f32, 0.3, 0.2, 1.0, 0.45, -0.5, 1.0, 0.1], k), wide: 0.55, elbow: 0.8, wrist: 0.0, roll: 0.0 }
+    } else if how == REAP {
+        twist = track([0.0f32, 0.0, 0.22, -1.05, 0.4, 0.55, 0.6, 1.05, 1.0, 0.0], k)
+        lean = track([0.0f32, 0.0, 0.22, 0.12, 0.4, 0.36, 1.0, 0.0], k)
+        r = Arm { up: track([0.0f32, 0.3, 0.22, 0.8, 0.4, 1.05, 0.6, 0.95, 1.0, 0.2], k), wide: track([0.0f32, 0.15, 0.22, 0.55, 0.4, 0.05, 0.6, -0.45, 1.0, 0.1], k), elbow: track([0.0f32, 0.35, 0.22, 0.7, 0.4, 0.3, 1.0, 0.3], k), wrist: track([0.0f32, 0.0, 0.22, 1.2, 0.4, 1.0, 0.6, 1.05, 1.0, 0.0], k), roll: track([0.0f32, 0.0, 0.22, 0.9, 0.4, 1.45, 0.6, 1.5, 1.0, 0.0], k) }
+        l = Arm { up: 0.95, wide: -0.35, elbow: 0.75, wrist: 0.8, roll: 0.0 }
+    } else if how == SMASH {
+        twist = track([0.0f32, 0.0, 0.24, -0.25, 0.38, 0.15, 1.0, 0.0], k)
+        lean = track([0.0f32, 0.0, 0.24, -0.3, 0.37, 0.42, 0.6, 0.55, 1.0, 0.0], k)
+        r = Arm { up: track([0.0f32, 0.3, 0.24, 2.95, 0.37, 1.2, 0.6, 0.75, 1.0, 0.2], k), wide: track([0.0f32, 0.15, 0.24, -0.1, 0.37, -0.22, 1.0, 0.1], k), elbow: track([0.0f32, 0.35, 0.24, 1.35, 0.37, 0.12, 0.6, 0.25, 1.0, 0.3], k), wrist: track([0.0f32, 0.0, 0.24, -0.45, 0.37, 0.6, 0.6, 0.85, 1.0, 0.0], k), roll: 0.0 }
+        l = Arm { up: r.up, wide: -0.3, elbow: r.elbow + 0.15, wrist: 0.5, roll: 0.0 }
+    } else if how == THRUST {
+        twist = track([0.0f32, 0.0, 0.2, -0.6, 0.35, 0.55, 0.5, 0.5, 1.0, 0.0], k)
+        lean = track([0.0f32, 0.0, 0.2, 0.08, 0.35, 0.36, 0.5, 0.32, 1.0, 0.0], k)
+        let up = track([0.0f32, 0.2, 0.2, -0.35, 0.35, 1.25, 0.5, 1.15, 1.0, 0.2], k)
+        let elbow = track([0.0f32, 0.4, 0.2, 1.75, 0.35, 0.08, 0.5, 0.25, 1.0, 0.3], k)
+        r = Arm { up: up, wide: track([0.0f32, 0.12, 0.35, -0.1, 1.0, 0.1], k), elbow: elbow, wrist: level(up, elbow, lean), roll: 0.0 }
+        l = Arm { up: track([0.0f32, 0.3, 0.2, 1.1, 0.35, 0.7, 1.0, 0.1], k), wide: -0.15, elbow: 1.0, wrist: 0.6, roll: 0.0 }
+    } else if how == PUNCH {
+        twist = track([0.0f32, 0.0, 0.16, -0.4, 0.35, 0.75, 0.5, 0.7, 1.0, 0.0], k)
+        lean = track([0.0f32, 0.05, 0.35, 0.28, 1.0, 0.0], k)
+        r = Arm { up: track([0.0f32, 0.3, 0.16, 0.15, 0.35, 1.5, 0.5, 1.4, 1.0, 0.3], k), wide: track([0.0f32, 0.15, 0.35, -0.25, 1.0, 0.1], k), elbow: track([0.0f32, 1.2, 0.16, 2.1, 0.35, 0.05, 0.5, 0.3, 1.0, 1.0], k), wrist: 0.0, roll: 0.0 }
+        l = Arm { up: 0.75, wide: 0.05, elbow: 1.9, wrist: 0.0, roll: 0.0 }
+    } else if how == SAW {
+        let shake = (t * 97.0).sin() * 0.022
+        let push = if going { (k * std.f32.PI).sin() * 0.12 } else { 0.0 }
+        lean = 0.2 + push + shake * 0.3
+        r = Arm { up: 0.7 + push + shake, wide: -0.12 + (t * 83.0).sin() * 0.012, elbow: 0.75 - push, wrist: level(0.7, 0.75, lean) + 0.1 + (t * 71.0).sin() * 0.02, roll: shake }
+        l = Arm { up: 1.0 + push + shake, wide: -0.3, elbow: 0.55, wrist: 0.7, roll: 0.0 }
+    } else {
+        // Apunta con el arma al frente; la otra mano tira de la cuerda o sostiene
+        let kick = if going { ramp(HIT_AT - 0.03, HIT_AT + 0.05, k) * (1.0 - ramp(HIT_AT + 0.08, 0.8, k)) } else { 0.0 }
+        let pull = if going { ramp(0.04, HIT_AT - 0.06, k) * (1.0 - ramp(HIT_AT - 0.01, HIT_AT + 0.04, k)) } else { 0.0 }
+        twist = if how == BOW { 0.75 } else { 0.3 }
+        lean = 0.06 - kick * 0.06
+        let up: f32 = if how == BOW { 1.68 } else { 1.05 }
+        let elbow: f32 = if how == BOW { 0.06 } else { 0.62 + kick * (if id == 92 { 0.25 } else { 0.1 }) }
+        r = Arm { up: up + kick * 0.08, wide: -0.12, elbow: elbow, wrist: level(up, elbow, lean) + (if how == BOW { -0.12 } else { 0.0 }) - kick * 0.12, roll: 0.0 }
+        l = if how == BOW { Arm { up: 1.35 - pull * 0.05, wide: -0.55 + pull * 0.75 + kick * 0.2, elbow: 0.75 + pull * 1.5, wrist: 0.0, roll: 0.0 } } else { Arm { up: 1.05, wide: -0.42, elbow: 0.6, wrist: 0.7, roll: 0.0 } }
+    }
+    let rel = Vec.new<robots.malla.Xf>()
+    rel.push(out[0])
+    for i in 1..9 { rel.push(both(robots.heroe.inverse(out[parent(i)]), out[i])) }
+    let hard = if how >= SAW { on } else { 1.0 }
+    rel[1] = both(rel[1], both(ry(twist * hard), rx(lean * hard)))
+    // La cabeza sigue mirando al frente
+    rel[2] = both(rel[2], both(rx(-lean * 0.7 * hard), ry(-twist * 0.85 * hard)))
+    // Los que apuntan descuentan el giro del cuerpo
+    let back = if how >= SAW { ry(-twist) } else { robots.malla.ident() }
+    rel[4] = ease_to(rel[4], both(back, both(rz(-r.wide), rx(-r.up))), on)
+    rel[6] = ease_to(rel[6], both(ry(if how == BOW { 0.0 } else { 0.12 }), rx(-r.elbow)), on)
+    rel[8] = ease_to(rel[8], both(rx(r.wrist), rz(r.roll)), on)
+    rel[3] = ease_to(rel[3], both(back, both(rz(l.wide), rx(-l.up))), on * 0.95)
+    rel[5] = ease_to(rel[5], both(ry(-0.12), rx(-l.elbow)), on * 0.95)
+    rel[7] = ease_to(rel[7], rx(l.wrist), on * 0.95)
+    for i in 1..9 { out[i] = both(out[parent(i)], rel[i]) }
+}
+
+// ---------- En primera persona ----------
+// Espacio del ojo: x a la izquierda, y arriba, z adelante. Dónde está la palma y hacia dónde apunta el arma
+struct Hold { x: f32, y: f32, z: f32, yaw: f32, pitch: f32, roll: f32 }
+fn hold(id: u64, k: f32, armed: f32, t: f32) -> Hold {
+    let how = style(id)
+    if how == THRUST {
+        return Hold { x: track([0.0f32, -0.25, 0.2, -0.29, 0.35, -0.12, 0.5, -0.12, 1.0, -0.25], k), y: track([0.0f32, -0.25, 0.2, -0.24, 0.35, -0.16, 0.5, -0.17, 1.0, -0.25], k), z: track([0.0f32, 0.45, 0.2, 0.26, 0.35, 0.82, 0.5, 0.78, 1.0, 0.45], k), yaw: track([0.0f32, 0.16, 0.35, 0.16, 1.0, 0.16], k), pitch: track([0.0f32, 0.68, 0.2, 0.42, 0.35, 0.4, 0.5, 0.4, 1.0, 0.68], k), roll: 0.0 }
+    }
+    if how == PUNCH {
+        return Hold { x: track([0.0f32, -0.23, 0.16, -0.27, 0.35, -0.04, 0.5, -0.06, 1.0, -0.23], k), y: track([0.0f32, -0.24, 0.35, -0.12, 0.5, -0.13, 1.0, -0.24], k), z: track([0.0f32, 0.46, 0.16, 0.34, 0.35, 0.8, 0.5, 0.74, 1.0, 0.46], k), yaw: 0.1, pitch: 1.5, roll: track([0.0f32, 0.5, 0.35, 0.0, 1.0, 0.5], k) }
+    }
+    let on = ramp(0.0, 1.0, armed)
+    if how == SAW {
+        let push = if k > 0.0 && k < 1.0 { (k * std.f32.PI).sin() * 0.06 } else { 0.0 }
+        return Hold { x: mix(-0.26, -0.2, on) + (t * 97.0).sin() * 0.004 * on, y: mix(-0.3, -0.21, on) + (t * 83.0).sin() * 0.004 * on, z: mix(0.42, 0.5, on) + push, yaw: mix(0.2, 0.34, on), pitch: mix(0.62, 0.42, on) + (t * 71.0).sin() * 0.012 * on, roll: (t * 113.0).sin() * 0.02 * on }
+    }
+    if how >= BOW {
+        let kick = if k > 0.0 && k < 1.0 { ramp(HIT_AT - 0.03, HIT_AT + 0.05, k) * (1.0 - ramp(HIT_AT + 0.08, 0.8, k)) } else { 0.0 }
+        if how == BOW { return Hold { x: mix(-0.24, -0.03, on), y: mix(-0.3, -0.17, on), z: 0.62 + kick * 0.03, yaw: mix(0.3, 0.04, on), pitch: mix(0.62, 0.36, on) + kick * 0.05, roll: mix(0.5, 0.2, on) } }
+        return Hold { x: mix(-0.22, -0.13, on), y: mix(-0.25, -0.15, on), z: 0.5 - kick * 0.07, yaw: mix(0.2, 0.12, on), pitch: mix(0.6, 0.38, on) + kick * 0.13, roll: 0.0 }
+    }
+    if how == SMASH {
+        return Hold { x: track([0.0f32, -0.26, 0.24, -0.17, 0.36, -0.09, 0.6, -0.08, 1.0, -0.26], k), y: track([0.0f32, -0.24, 0.24, 0.13, 0.36, -0.13, 0.6, -0.25, 1.0, -0.24], k), z: track([0.0f32, 0.5, 0.24, 0.38, 0.36, 0.64, 0.6, 0.6, 1.0, 0.5], k), yaw: track([0.0f32, 0.3, 0.24, 0.1, 0.6, 0.18, 1.0, 0.3], k), pitch: track([0.0f32, 1.1, 0.24, 2.2, 0.36, 0.75, 0.6, 0.35, 1.0, 1.1], k), roll: 0.0 }
+    }
+    if how == REAP {
+        return Hold { x: track([0.0f32, -0.27, 0.22, -0.42, 0.38, -0.05, 0.6, 0.22, 1.0, -0.27], k), y: track([0.0f32, -0.28, 0.22, -0.2, 0.38, -0.22, 0.6, -0.24, 1.0, -0.28], k), z: track([0.0f32, 0.5, 0.22, 0.4, 0.38, 0.6, 0.6, 0.45, 1.0, 0.5], k), yaw: track([0.0f32, 0.3, 0.22, -0.9, 0.38, 0.15, 0.6, 1.25, 1.0, 0.3], k), pitch: track([0.0f32, 1.05, 0.22, 0.3, 0.6, 0.2, 1.0, 1.05], k), roll: track([0.0f32, 0.0, 0.22, 1.1, 0.38, 1.45, 0.6, 1.5, 1.0, 0.0], k) }
+    }
+    // Tajo; la barreta, igual
+    Hold { x: track([0.0f32, -0.27, 0.2, -0.36, 0.36, -0.07, 0.56, 0.2, 1.0, -0.27], k), y: track([0.0f32, -0.24, 0.2, 0.03, 0.36, -0.1, 0.56, -0.29, 1.0, -0.24], k), z: track([0.0f32, 0.5, 0.2, 0.42, 0.36, 0.64, 0.56, 0.5, 1.0, 0.5], k), yaw: track([0.0f32, 0.3, 0.2, -0.65, 0.36, 0.25, 0.56, 1.2, 1.0, 0.3], k), pitch: track([0.0f32, 1.0, 0.2, 1.6, 0.36, 0.3, 0.56, -0.35, 1.0, 1.0], k), roll: track([0.0f32, 0.1, 0.2, 0.3, 0.36, 1.0, 0.56, 1.2, 1.0, 0.1], k) }
+}
+const PALM_Y: f32 = -0.075
+const PALM_Z: f32 = 0.015
+// La mano (hueso 8) en el espacio del ojo
+pub fn hand(id: u64, k: f32, armed: f32, t: f32) -> robots.malla.Xf {
+    let q = hold(id, k, armed, t)
+    let r = both(ry(q.yaw), both(rx(-q.pitch), rz(q.roll)))
+    let palm = robots.malla.turn(r, p(0.0, PALM_Y, PALM_Z))
+    robots.malla.moved(r, q.x - palm.x, q.y - palm.y, q.z - palm.z)
+}
+// Los huesos con los que se dibuja al mecánico entero dejando a la vista solo el antebrazo y la mano: el resto se junta en un punto afuera del cuadro, más allá del codo
+pub fn sleeve(hand: robots.malla.Xf, mut out: Vec<robots.malla.Xf>) {
+    let wrist = hand.o
+    let elbow = p(wrist.x - 0.17, wrist.y - 0.21, wrist.z - 0.14)
+    let y = robots.malla.unit(robots.malla.sub(elbow, wrist))
+    let x = robots.malla.unit(robots.malla.cross(y, p(0.0, 0.3, 1.0)))
+    let fore = robots.malla.Xf { x: x, y: y, z: robots.malla.cross(x, y), o: robots.malla.add(wrist, robots.malla.mul(y, 0.255)) }
+    // Chico y no cero: con cero las normales no existen
+    let dot = robots.malla.Xf { x: p(0.001, 0.0, 0.0), y: p(0.0, 0.001, 0.0), z: p(0.0, 0.0, 0.001), o: robots.malla.add(fore.o, robots.malla.mul(y, 0.9)) }
+    for i in 0..robots.heroe.BONES { out.push(if i == 6 { both(fore, robots.heroe.inverse(robots.heroe.bind(6))) } else if i == 8 { both(hand, robots.heroe.inverse(robots.heroe.bind(8))) } else { dot }) }
+}
+
+// ---------- Flecha y clavo ----------
+// La punta en el origen, volando hacia +z
+pub fn arrow(mut m: robots.malla.Mesh, nail: bool) {
+    m.part = 0.0
+    m.xf = robots.malla.ident()
+    if nail {
+        m.mat = 49.0
+        m.tube(p(0.0, 0.0, -0.17), p(0.0, 0.0, -0.03), 0.009, 0.009, 6)
+        m.tube(p(0.0, 0.0, -0.03), p(0.0, 0.0, 0.0), 0.009, 0.001, 6)
+        m.cyl(2, p(0.0, 0.0, -0.175), 0.022, 0.022, 0.012, 8)
+        return
+    }
+    m.mat = 18.0
+    m.tube(p(0.0, 0.0, -0.78), p(0.0, 0.0, -0.05), 0.011, 0.011, 6)
+    m.mat = 49.0
+    m.tube(p(0.0, 0.0, -0.1), p(0.0, 0.0, -0.07), 0.012, 0.03, 4)
+    m.tube(p(0.0, 0.0, -0.07), p(0.0, 0.0, 0.0), 0.03, 0.001, 4)
+    m.mat = 22.0
+    for i in 0..3 {
+        let a = i.to_f32() * 2.0944
+        let u = p(a.sin(), a.cos(), 0.0)
+        let at = [p(u.x * 0.01, u.y * 0.01, -0.77), p(u.x * 0.055, u.y * 0.055, -0.79), p(u.x * 0.05, u.y * 0.05, -0.66), p(u.x * 0.01, u.y * 0.01, -0.6)]
+        m.quad(at[0], at[1], at[2], at[3])
+        m.quad(at[3], at[2], at[1], at[0])
+    }
+}
+
+// ---------- Luces ----------
+// Triángulos con color propio, borde suave y cuánto tapan lo de atrás: x y z, u v, rojo verde azul, tapa
+pub const VERTEX: str = "#version 300 es
+layout(location=0) in vec3 aP; layout(location=1) in vec2 aU; layout(location=2) in vec4 aC; layout(std140) uniform Frame { mat4 uVP; };
+out vec2 vU; out vec4 vC; void main() { vU = aU; vC = aC; gl_Position = uVP * vec4(aP, 1.); }"
+pub const FRAGMENT: str = "#version 300 es
+precision highp float; in vec2 vU; in vec4 vC; out vec4 outColor;
+void main() { float a = max(0., 1. - dot(vU, vU)); outColor = vC * a * a; }"
+pub const STRIDE: u64 = 9
+fn dot(mut d: Vec<f32>, a: robots.malla.V, u: f32, v: f32, c: [f32; 3], k: f32, hides: f32) { for q in [a.x, a.y, a.z, u, v, c[0] * k, c[1] * k, c[2] * k, hides * k] { d.push(q) } }
+// Una tira entre dos bordes; ka y kb, la fuerza en cada punta
+pub fn band(mut d: Vec<f32>, a0: robots.malla.V, a1: robots.malla.V, b0: robots.malla.V, b1: robots.malla.V, c: [f32; 3], ka: f32, kb: f32, hides: f32) {
+    dot(mut d, a0, 0.0, -1.0, c, ka, hides)
+    dot(mut d, a1, 0.0, 1.0, c, ka, hides)
+    dot(mut d, b0, 0.0, -1.0, c, kb, hides)
+    dot(mut d, b0, 0.0, -1.0, c, kb, hides)
+    dot(mut d, a1, 0.0, 1.0, c, ka, hides)
+    dot(mut d, b1, 0.0, 1.0, c, kb, hides)
+}
+// Un punto de luz de cara a la cámara. tall lo estira
+pub fn glow(mut d: Vec<f32>, at: robots.malla.V, right: robots.malla.V, up: robots.malla.V, size: f32, tall: f32, c: [f32; 3], k: f32, hides: f32) {
+    let x = robots.malla.mul(right, size)
+    let y = robots.malla.mul(up, size * tall)
+    let q = [robots.malla.sub(robots.malla.sub(at, x), y), robots.malla.sub(robots.malla.add(at, x), y), robots.malla.add(robots.malla.add(at, x), y), robots.malla.add(robots.malla.sub(at, x), y)]
+    for i in [0u64, 1, 2, 0, 2, 3] { dot(mut d, q[i], if i == 1 || i == 2 { 1.0 } else { -1.0 }, if i > 1 { 1.0 } else { -1.0 }, c, k, hides) }
+}
+// Un rayo recto de a hasta b, con el ancho de cara al ojo
+pub fn beam(mut d: Vec<f32>, a: robots.malla.V, b: robots.malla.V, eye: robots.malla.V, wide: f32, c: [f32; 3], ka: f32, kb: f32, hides: f32) {
+    let s = robots.malla.mul(robots.malla.unit(robots.malla.cross(robots.malla.sub(b, a), robots.malla.sub(eye, a))), wide)
+    band(mut d, robots.malla.sub(a, s), robots.malla.add(a, s), robots.malla.sub(b, s), robots.malla.add(b, s), c, ka, kb, hides)
+}
+// Un aro acostado sobre el terreno
+pub fn hoop(mut d: Vec<f32>, x: f32, z: f32, r: f32, wide: f32, lift: f32, n: u64, c: [f32; 3], k: f32, hides: f32) {
+    let old = Vec.new<robots.malla.V>()
+    for i in 0..n + 1 {
+        let a = i.to_f32() / n.to_f32() * std.f32.TAU
+        for q in [std.f32.max(r - wide, 0.0), r + wide] {
+            let px = x + a.sin() * q
+            let pz = z + a.cos() * q
+            old.push(p(px, std.f32.max(robots.mundo.ground(px, pz), robots.mundo.WATER) + lift, pz))
+        }
+    }
+    for i in 0..n { band(mut d, old[i * 2], old[i * 2 + 1], old[i * 2 + 2], old[i * 2 + 3], c, k, k, hides) }
+}
+// Una burbuja: solo se le ve el borde
+pub fn bubble(mut d: Vec<f32>, at: robots.malla.V, right: robots.malla.V, up: robots.malla.V, r: f32, wide: f32, c: [f32; 3], k: f32) {
+    let n: u64 = 36
+    let old = Vec.new<robots.malla.V>()
+    for i in 0..n + 1 {
+        let a = i.to_f32() / n.to_f32() * std.f32.TAU
+        for q in [r - wide, r + wide * 0.35] { old.push(robots.malla.add(at, robots.malla.add(robots.malla.mul(right, a.sin() * q), robots.malla.mul(up, a.cos() * q)))) }
+    }
+    for i in 0..n { band(mut d, old[i * 2], old[i * 2 + 1], old[i * 2 + 2], old[i * 2 + 3], c, k, k, 0.35) }
+}
+// Un color por clase para el detector, y para el brillo de lo raro
+pub fn tone(kind: u64) -> [f32; 3] {
+    match kind {
+        0 => [0.75f32, 0.42, 0.2], 1 => [0.55f32, 0.33, 0.14], 2 => [1.0f32, 0.4, 0.1], 3 => [0.35f32, 0.9, 0.5], 4 => [0.9f32, 0.15, 0.3], 5 => [0.55f32, 0.55, 0.52], 6 => [0.6f32, 0.68, 0.78], 7 => [0.6f32, 0.33, 0.16], 8 => [0.9f32, 0.85, 0.72],
+        9 => [1.0f32, 0.42, 0.22], 10 => [0.3f32, 0.85, 1.1], 11 => [0.5f32, 0.3, 0.75], 12 => [0.9f32, 0.85, 0.65], 13 => [0.3f32, 0.3, 0.34], 14 => [1.2f32, 0.75, 0.15], 15 => [1.0f32, 0.4, 0.38], 16 => [0.6f32, 0.95, 0.35], 17 => [0.95f32, 0.95, 1.0],
+        18 => [0.85f32, 0.65, 0.3], 19 => [0.45f32, 0.6, 0.9], 20 => [0.95f32, 0.9, 0.8], 30 => [1.4f32, 0.22, 0.1], _ => [0.6f32, 0.9, 0.6],
+    }
+}
+// Lo que brilla solo en el piso
+pub fn rare(kind: u64) -> bool { kind == 10 || kind == 14 || kind == 30 }
