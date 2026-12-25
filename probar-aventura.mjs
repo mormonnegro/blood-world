@@ -1,11 +1,21 @@
-// Un jugador automático juega la primera versión entera con los mapas ya compilados: junta, pelea, vuelve, construye,
-// se le corta la página a la mitad y sigue. Sin dibujar. Usa los mismos botones y la misma palanca que un dedo.
+// Un jugador automático juega la aventura con los mapas ya compilados: junta, pelea, vuelve, levanta talleres, se hace equipo
+// y se lo pone, sale a dos lugares distintos, se le corta la página a la mitad y sigue. Sin dibujar. Usa los mismos botones y la misma palanca que un dedo.
 import { readFileSync } from "node:fs";
 import assert from "node:assert";
 import { openWorld } from "./web/mundo.js";
 
 const BASE = 1, OUT = 2, DOGS = 64, DOG = 16, THINGS = 192, THING = 6, DEAD = 5, YAW = 0.6, HOME = [86, 700];
-const COST = [[6, 4, 0, 0], [2, 6, 0, 0], [3, 0, 4, 3]];
+// Números del catálogo (nucleo/src/catalogo.blood): lugar y materiales de lo que va a fabricar, en orden
+const SELVA = 3, PUERTO = 9, NAMES = { 0: "valle", [SELVA]: "selva", [PUERTO]: "puerto" };
+const GOALS = [
+  [301, "el cofre", SELVA, { 0: 2, 1: 6 }], [300, "el banco", SELVA, { 0: 6, 1: 4 }], [1, "el chaleco", SELVA, { 0: 8, 2: 2 }], [77, "el machete", SELVA, { 0: 4, 7: 1 }],
+  [302, "la estación", SELVA, { 0: 3, 2: 4, 3: 3 }], [304, "el telar", SELVA, { 1: 8, 2: 2, 7: 2 }], [5, "la capucha del cazador", SELVA, { 7: 5, 1: 2 }], [226, "un señuelo", SELVA, { 0: 2, 2: 1, 3: 1 }],
+  [105, "el cañón del dron", PUERTO, { 0: 6, 9: 4, 2: 4, 3: 2 }],
+];
+const KINDS = 31, OWNED = 720, WORN = 848, WHERE = 858, BOOSTS = 868, SLOTS = 976, SACK = 24;
+// Ojo: world_quest usa del 1000 al 1007 para otras cosas, así que los lugares 12 a 15 no se pueden mirar desde acá
+const inBag = (k) => k < 4 ? 8 + k : k === 4 ? 608 : 880 + k, inChest = (k) => k < 4 ? 12 + k : k === 4 ? 609 : 912 + k, every = [...Array(KINDS).keys()];
+const have = (p, k) => p.g(inBag(k)) + p.g(inChest(k)), done = (p, id) => id >= 303 ? p.g(860 + id - 300) : id >= 300 ? p.g(id - 284) : id >= 200 ? have(p, id - 200) : p.g(OWNED + id);
 const module = {}, chart = {}, woods = {};
 let partida = "", saves = 0, longest = 0;
 
@@ -45,7 +55,7 @@ async function visit(map, first, mouse = 0) {
     };
   }
   if (!woods[map]) {
-    const q = openWorld(await WebAssembly.instantiate(module[map], { env: new Proxy({}, { get: () => () => 0 }) })), l = q.scatter(), kinds = map === "valle" ? [0, 1, 2, 3, 17, 48] : [41, 44];
+    const q = openWorld(await WebAssembly.instantiate(module[map], { env: new Proxy({}, { get: () => () => 0 }) })), l = q.scatter(), kinds = map === "valle" ? [0, 1, 2, 3, 17, 48] : map === "selva" ? [41, 44] : [0, 1, 2, 3, 17];
     woods[map] = []; for (let i = 0; i < l.length; i += 9) if (kinds.includes(l[i]) && l[i + 8] > 0 && l[i + 8] < 1 && l[i + 5] > 0.6) woods[map].push([l[i + 1], l[i + 3], l[i + 8]]);
   }
   page.trees = woods[map];
@@ -70,7 +80,7 @@ function steer(p, dx, dz, run) {
 }
 const still = (p) => { if (held) p.tell(3, 0, 0, 8 + 16); held = false; };
 const dogs = (p) => Array.from({ length: p.g(41) }, (_, i) => { const at = DOGS + i * DOG; return { i, x: p.g(at), z: p.g(at + 1), what: p.g(at + 5), looted: p.g(at + 15), d: Math.hypot(p.g(at) - p.s(0), p.g(at + 1) - p.s(2)) }; });
-const load = (p) => p.g(8) + p.g(9) + p.g(10) + p.g(11) + p.g(608);
+const load = (p) => every.reduce((n, k) => n + p.g(inBag(k)), 0), FULL = 32;
 const tally = { segundos: 0, golpes: 0, tiros: 0, caidas: 0, salidas: 0, juntadas: 0, perros: 0, talados: 0 };
 // Camina hasta un punto; si se le viene un perro encima, pelea. Devuelve si llegó
 function go(p, x, z, stop, run = false) {
@@ -99,25 +109,25 @@ function go(p, x, z, stop, run = false) {
 // Tala con el botón de usar, un solo toque por árbol, hasta tener la leña que falta
 function chop(p, wants) {
   const skip = new Set();
-  while (wants(1) && load(p) < 12 && !p.g(5) && p.g(1) > 45) {
+  while (wants(1) && load(p) < FULL && !p.g(5) && p.g(1) > 45) {
     const to = p.trees.filter((t) => !skip.has(t)).sort((a, b) => Math.hypot(a[0] - p.s(0), a[1] - p.s(2)) - Math.hypot(b[0] - p.s(0), b[1] - p.s(2)))[0]; if (!to) return;
     skip.add(to); let at = null;
     for (let k = 0; k < 12 && !at; k++) { const x = to[0] + Math.sin(k / 2) * (to[2] + 0.9), z = to[1] + Math.cos(k / 2) * (to[2] + 0.9); if (p.free(Math.round(x * 2), Math.round(z * 2)) && route(p, x, z)) at = [x, z]; }
     if (!at || !go(p, ...at, 0.5)) continue;
     p.frame(); if (p.g(26) !== 5) continue;
-    const logs = () => Array.from({ length: 24 }, (_, i) => 512 + i * 4).filter((at) => p.g(at + 2) > 0.5), had = p.g(9), were = logs().length, blows = p.g(16) ? 3 : 5, before = p.g(42); p.press("use");
+    const logs = () => Array.from({ length: 24 }, (_, i) => 512 + i * 4).filter((at) => p.g(at + 2) > 0.5), had = p.g(9), were = logs().length, [pace, less] = p.g(WORN + 5) === 78 ? [0.34, 1] : [0.45, 0], blows = (p.g(16) ? 3 : 5) - less, before = p.g(42); p.press("use");
     const wait = (n, done) => { for (let i = 0; i < n && !done() && !p.g(5); i++) { p.frame(); tally.segundos += 1 / 60; } };
     wait(400, () => logs().length > were); if (logs().length === were) continue;
-    tally.talados++; const took = (p.g(42) - before) / 60; assert(took > (blows - 1) * 0.45 && took < blows * 0.6, "tardó en talar " + took);
+    tally.talados++; const took = (p.g(42) - before) / 60; assert(took > (blows - 1) * pace && took < blows * (pace + 0.15), "tardó en talar " + took);
     assert.equal(p.g(9), had, "la leña fue sola a la mochila"); wait(170, () => false);
-    for (const at of logs()) if (load(p) < 12 && p.g(at + 2) > 0.5) go(p, p.g(at), p.g(at + 1), 0.8);
+    for (const at of logs()) if (load(p) < FULL && p.g(at + 2) > 0.5) go(p, p.g(at), p.g(at + 1), 0.8);
     p.frame(); assert(p.g(5) || p.g(9) > had || dogs(p).some((q) => q.what >= 1 && q.what < 5), "no pudo levantar la leña");
   }
 }
 function gather(p, wants) {
   chop(p, wants);
   const skip = new Set();
-  while (load(p) < 12 && !p.g(5) && p.g(1) > 45) {
+  while (load(p) < FULL && !p.g(5) && p.g(1) > 45) {
     const list = [];
     for (let i = 0; i < p.g(40); i++) { const at = THINGS + i * THING; if (!p.g(at + 4) && !skip.has(i) && wants(p.g(at + 2))) list.push({ i, x: p.g(at), z: p.g(at + 1), d: Math.hypot(p.g(at) - p.s(0), p.g(at + 1) - p.s(2)) }); }
     for (const q of dogs(p)) if (q.what === DEAD && !q.looted && !skip.has(100 + q.i)) list.push({ ...q, i: 100 + q.i });
@@ -132,36 +142,48 @@ let map = "valle", p = await visit(map), cut = false;
 assert.equal(p.g(0), BASE); assert.equal(p.g(1), 100);
 for (let i = 0; i < p.g(40); i++) assert.notEqual(p.g(THINGS + i * THING + 2), 1, "hay leña tirada");
 const camp = p.landing;
-// Junta para una construcción por vez: primero el cofre
-const missing = (p, k) => { const b = [1, 0, 2].find((b) => !p.g(16 + b)); return b === undefined ? 0 : COST[b][k] - p.g(8 + k) - p.g(12 + k); };
-for (let turn = 0; turn < 30 && !(p.g(16) && p.g(17) && p.g(18)); turn++) {
+// Junta para lo que sigue en la lista, de a dos cosas, y vuelve
+const next = (p) => GOALS.filter(([id]) => !done(p, id)), missing = (p, k) => { const q = next(p).slice(0, 2); return q.length ? q.reduce((n, [, , , cost]) => n + (cost[k] ?? 0), 0) - have(p, k) : 0; };
+const seen = new Set();
+for (let turn = 0; turn < 60 && next(p).length; turn++) {
   if (p.g(0) === BASE) {
     gather(p, (k) => missing(p, k) > 0);
     if (!p.g(5)) {
       assert(go(p, ...camp, 1.2, true) || p.g(5), "no pudo volver al campamento");
       p.press("use"); p.frame(); assert.equal(p.g(1000), 1, "no abrió el campamento");
-      for (const b of [1, 0, 2]) { const had = [0, 1, 2, 3].map((k) => p.g(8 + k) + p.g(12 + k)), was = p.g(16 + b); p.press("build" + b); p.frame(); if (!was && p.g(16 + b)) { [0, 1, 2, 3].forEach((k) => assert.equal(had[k] - p.g(8 + k) - p.g(12 + k), COST[b][k], "cobró mal")); console.log(`construyó ${["el banco", "el cofre", "la estación"][b]} a los ${(tally.segundos / 60).toFixed(1)} min, con ${tally.salidas} salidas`); } }
+      for (const [id, name, , cost] of next(p)) {
+        const was = every.map((k) => have(p, k)); p.press("build" + id); p.frame();
+        if (!done(p, id)) { assert.deepEqual(every.map((k) => have(p, k)), was, "cobró sin hacer " + name); continue; }
+        assert(every.every((k) => was[k] - have(p, k) === (cost[k] ?? 0) - (id === 200 + k ? 1 : 0)), "cobró mal " + name); assert.equal(p.g(28), 3); assert.equal(p.g(30), id);
+        if (id < 200) assert(every.length && Array.from({ length: 9 }, (_, i) => p.g(WORN + i)).includes(id + 1), "no se puso " + name);
+        console.log(`hizo ${name} a los ${(tally.segundos / 60).toFixed(1)} min, con ${tally.salidas} salidas`);
+      }
       if (p.g(17)) { p.press("chest"); p.press("store"); assert.equal(load(p), 0, "no guardó todo"); }
-      if (p.g(16) && p.g(17) && p.g(18)) break;
+      if (!next(p).length) break;
       p.press("close"); for (let i = 0; i < 1800 && p.g(1) < 90; i++) { p.frame(); tally.segundos += 1 / 60; }
-      assert(p.g(1) >= 90, "el campamento no cura"); p.press("leave"); assert.equal(p.went(), "?mapa=selva&juego=1"); tally.salidas++; map = "selva";
+      assert(p.g(1) >= 90, "el campamento no cura"); const to = next(p)[0][2]; p.press("go99"); p.press("go0"); assert.equal(p.went(), null); p.press("go" + to); map = NAMES[to]; assert.equal(p.went(), `?mapa=${map}&juego=1`); tally.salidas++;
     }
   } else {
+    assert.equal(NAMES[p.g(WHERE)], map, "no sabe dónde está"); seen.add(map);
     gather(p, (k) => missing(p, k) > 0);
     if (!cut && load(p) > 3) {
       // Se cierra la página en plena salida: lo juntado sigue y no reaparece nada
       cut = true; const had = load(p); let took = 0; for (let i = 0; i < p.g(40); i++) took += p.g(THINGS + i * THING + 4);
-      p = await visit("selva"); let now = 0; for (let i = 0; i < p.g(40); i++) now += p.g(THINGS + i * THING + 4);
+      p = await visit(map); let now = 0; for (let i = 0; i < p.g(40); i++) now += p.g(THINGS + i * THING + 4);
       assert.equal(load(p), had, "al recargar cambió la mochila"); assert.equal(now, took, "al recargar reaparecieron cosas");
     }
-    if (!p.g(5) && go(p, p.landing[0], p.landing[1], 1.2, true)) { p.press("use"); p.frame(); assert.equal(p.g(1000), 3, "no ofreció volver"); p.press("back"); assert.equal(p.went(), "?mapa=valle&juego=1"); map = "valle"; }
+    if (!p.g(5) && go(p, p.landing[0], p.landing[1], 1.2, true)) { for (let i = 0; i < 4 && p.g(1000) !== 3; i++) { p.press("use"); p.frame(); } assert.equal(p.g(1000), 3, "no ofreció volver a mano " + p.g(26)); p.press("back"); assert.equal(p.went(), "?mapa=valle&juego=1"); map = "valle"; }
   }
   if (p.g(5)) { tally.caidas++; for (let i = 0; i < 120; i++) p.frame(); assert.equal(p.g(1000), 4, "no apareció el cartel de caída"); still(p); p.press("rise"); assert.equal(p.went(), "?mapa=valle&juego=1"); map = "valle"; }
-  still(p); const next = await visit(map); tally.perros = next.g(39); p = next;
+  still(p); const after = await visit(map); tally.perros = after.g(39); p = after;
 }
 console.log(Object.entries(tally).map(([k, v]) => `${k} ${Math.round(v)}`).join(" | "), "| guardó", saves, "veces, hasta", longest, "letras");
-assert(p.g(16) && p.g(17) && p.g(18), "no llegó a construir todo"); assert(cut, "no probó cortar la página"); assert(longest < 2048);
-const broken = await visit("valle"); assert.equal(broken.g(17), 1, "se perdió lo construido");
+assert.deepEqual(next(p).map((q) => q[1]), [], "no llegó a hacer todo"); assert.deepEqual([...seen].sort(), ["puerto", "selva"]); assert(cut, "no probó cortar la página"); assert(longest < 2048);
+const later = await visit("valle"); for (const [id, name] of GOALS) assert(done(later, id), "se perdió " + name);
+for (const [part, id] of [[0, 5], [1, 1], [5, 77], [8, 105]]) assert.equal(later.g(WORN + part), id + 1, "no lo tiene puesto: " + id);
+// Se saca y se pone; el arma no se saca, se cambia; y tira el señuelo
+later.press("off0"); assert.equal(later.g(WORN), 0); later.press("put5"); assert.equal(later.g(WORN), 6); assert.equal(later.g(28), 19); later.press("off5"); assert.equal(later.g(WORN + 5), 78); later.press("put75"); assert.equal(later.g(WORN + 5), 76); later.press("put6"); assert.equal(later.g(WORN + 1), 2, "se puso algo que no tiene");
+{ const from = Array.from({ length: 40 }, (_, i) => SACK + i).find((i) => later.g(SLOTS + i * 2) === 27); later.press("use26"); assert.equal(later.g(BOOSTS + 3), 0, "usó algo que está en el cofre"); go(later, ...camp, 1.2, true); later.press("use"); later.frame(); later.press("chest"); later.press("quick" + from); later.press("close"); assert.equal(later.g(906), 1); later.press("use26"); assert(later.g(BOOSTS + 3) > 11 && later.g(906) === 0, "no tiró el señuelo"); }
 // Con mouse: lo que está debajo se señala, un clic va y lo hace, y la barra levanta todo
 partida = "";
 const m = await visit("valle", false, 1), run = (n, done = () => false) => { for (let i = 0; i < n && !done(); i++) m.frame(); };
@@ -175,9 +197,9 @@ run(400, () => wood() > 0); assert.equal(wood(), 3, "el clic no taló"); run(180
 m.tell(5, 0, 0, 0, "Space"); m.frame(); assert.equal(m.g(9), 3, "la barra no levantó toda la leña"); if (loaded < 3) assert.equal(m.g(28), 11);
 m.tell(5, 0, 0, 0, "KeyI"); m.frame(); assert.equal(m.g(1000), 2, "no abrió el inventario"); m.tell(5, 0, 0, 0, "KeyI"); m.frame(); assert.equal(m.g(1000), 0);
 // Lo que suelta queda en el piso y se vuelve a levantar
-m.tell(5, 0, 0, 0, "KeyI"); m.frame(); const carried = load(m), lying = m.g(40), slot = (p, i) => [p.g(624 + i * 2) - 1, p.g(625 + i * 2)], where = (p, k) => Array.from({ length: 16 }, (_, i) => i).find((i) => slot(p, i)[0] === k);
+m.tell(5, 0, 0, 0, "KeyI"); m.frame(); const carried = load(m), lying = m.g(40), slot = (p, i) => [p.g(SLOTS + i * 2) - 1, p.g(SLOTS + 1 + i * 2)], where = (p, k) => Array.from({ length: 16 }, (_, i) => i).find((i) => slot(p, i)[0] === k);
 m.press("cell" + where(m, 1)); m.press("drop"); m.frame(); assert.equal(m.g(9), 0); assert.equal(m.g(40), lying + 1);
-m.press("side"); m.press("store"); m.press("mv0-20"); m.press("quick0"); m.frame(); assert.equal(m.g(12) + m.g(13), 0, "guardó sin cofre"); m.press("close"); m.tell(5, 0, 0, 0, "Space"); m.frame(); assert.equal(load(m), carried, "lo soltado no volvió");
+m.press("side"); m.press("store"); m.press("mv0-30"); m.press("quick0"); m.frame(); assert.equal(m.g(12) + m.g(13), 0, "guardó sin cofre"); m.press("close"); m.tell(5, 0, 0, 0, "Space"); m.frame(); assert.equal(load(m), carried, "lo soltado no volvió");
 // Una tecla de caminar corta lo que iba a hacer, y dejar apretado también: ahí quiere caminar
 click(5); m.tell(5, 0, 0, 0, "KeyW"); m.frame(); assert.equal(m.g(1003), 0, "caminar no cortó"); m.tell(6, 0, 0, 0, "KeyW"); m.frame();
 click(5, 40); assert.equal(m.g(1003), 0, "dejar apretado no camina");
@@ -195,10 +217,10 @@ const v = await visit("valle", false, 1); v.frame(); assert.equal(v.g(13), 60, "
 const at = (i) => slot(v, i), all = () => [8, 9, 10, 11, 608, 12, 13, 14, 15, 609].map((i) => v.g(i)), sum = () => all().reduce((a, b) => a + b, 0), had = sum();
 v.press("mv0-7"); assert.deepEqual([at(0), at(7)], [[-1, 0], [0, 3]], "no movió"); v.press("mv7-1"); assert.deepEqual([at(7), at(1)], [[1, 4], [0, 3]], "no cambió de lugar");
 v.press("mv1-9"); assert.deepEqual(at(1), [0, 3], "usó un lugar cerrado"); v.press("cell1"); v.press("split"); assert.deepEqual([at(1), at(0)], [[0, 2], [0, 1]], "no partió"); v.press("mv0-1"); assert.deepEqual(at(1), [0, 3], "no juntó");
-v.press("mv1-16"); assert.equal(v.g(12), 90, "tocó el cofre sin tenerlo a la vista"); v.press("side"); v.press("mv1-16"); assert.equal(v.g(12), 93); v.press("quick17"); assert.equal(v.g(13), 39, "sacó de más o de menos"); assert.equal(sum(), had, "se perdió algo");
-v.press("store"); assert.equal(load(v), 0); v.press("quick20"); assert.equal(v.g(608), 9); v.press("side"); const life = v.g(1); v.press("food"); assert(Math.abs(v.g(1) - life - 15) < 0.01, "no curó"); v.press("cell0"); v.press("act"); assert(Math.abs(v.g(1) - life - 30) < 0.01, "no curó"); assert.equal(v.g(608), 7);
-for (const [k, price] of [[3, 5], [4, 10], [5, 5], [6, 6], [7, 9]]) { const was = sum(); v.press("wear" + k); v.press("act"); assert.equal(v.g(608 + k), 1, "no fabricó " + k); assert.equal(sum(), was - price, "cobró mal " + k); v.press("act"); assert.equal(sum(), was - price, "cobró dos veces"); }
-v.press("mv0-15"); assert.equal(at(15)[0], 4, "la mochila grande no abrió lugares"); v.press("out15"); assert(v.g(608) < 7, "no soltó"); v.press("close"); v.frame(); assert.equal(v.g(1000), 0);
-for (const bad of ["mv", "mv-", "mv1-", "mv999-1", "mv1-99", "mv32-1", "quick99", "out-1", "cell", "act", "split", "drop", "build9", "wear99"]) { const was = all().join(); v.press(bad); v.frame(); assert.equal(all().join(), was, "un botón inventado cambió algo: " + bad); }
-const kept = all().join(); const u = await visit("valle"); assert.equal([8, 9, 10, 11, 608, 12, 13, 14, 15, 609].map((i) => u.g(i)).join(), kept, "al recargar cambió el inventario"); assert.equal(u.g(615), 1);
+v.press("mv1-24"); assert.equal(v.g(12), 90, "tocó el cofre sin tenerlo a la vista"); v.press("side"); v.press("mv1-24"); assert.equal(v.g(12), 93); v.press("quick25"); assert.equal(v.g(13), 39, "sacó de más o de menos"); assert.equal(sum(), had, "se perdió algo");
+v.press("store"); assert.equal(load(v), 0); v.press("quick28"); assert.equal(v.g(608), 9); v.press("side"); const life = v.g(1); v.press("eat"); assert(Math.abs(v.g(1) - life - 15) < 0.01, "no curó"); v.press("cell0"); v.press("act"); assert(Math.abs(v.g(1) - life - 30) < 0.01, "no curó"); assert.equal(v.g(608), 7);
+for (const [k, price] of [[0, 5], [1, 10], [2, 4], [3, 5], [4, 6], [102, 9]]) { const was = sum(); v.press("build" + k); assert.equal(v.g(OWNED + k), 1, "no fabricó " + k); assert.equal(sum(), was - price, "cobró mal " + k); v.press("build" + k); assert.equal(sum(), was - price, "cobró dos veces"); }
+v.press("mv0-9"); assert.equal(at(9)[0], 4, "la mochila grande no abrió lugares"); v.press("out9"); assert(v.g(608) < 7, "no soltó"); v.press("close"); v.frame(); assert.equal(v.g(1000), 0);
+for (const bad of ["mv", "mv-", "mv1-", "mv999-1", "mv1-99", "mv64-1", "quick99", "out-1", "cell", "act", "split", "drop", "build9", "build307", "build75", "put9", "put999", "off9", "off5", "use28", "go0", "wear99"]) { const was = all().join(); v.press(bad); v.frame(); assert.equal(all().join(), was, "un botón inventado cambió algo: " + bad); }
+const kept = all().join(); const u = await visit("valle"); assert.equal([8, 9, 10, 11, 608, 12, 13, 14, 15, 609].map((i) => u.g(i)).join(), kept, "al recargar cambió el inventario"); assert.equal(u.g(WORN + 7), 103);
 console.log("la aventura entera: bien");
