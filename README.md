@@ -35,7 +35,7 @@ Con Python 3 alcanza, porque los mapas ya vienen compilados:
 cd web && python3 -m http.server 8123
 ```
 
-Y abrir http://localhost:8123/juego.html. En Mac también sirve el doble clic en `jugar.command`.
+Y abrir http://localhost:8123/juego.html. En Mac también sirve el doble clic en `jugar.command`. Con `jugar-todo.command` la aventura arranca con todo desbloqueado, sin tocar la partida de siempre.
 
 ## Compilarlo
 
