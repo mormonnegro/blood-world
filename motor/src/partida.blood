@@ -221,7 +221,7 @@ pub struct World {
     glare_buf: u32,
     show: u32, // vitrina: 0 no, 1 el mecánico vestido, 2 una pieza sola
     show_id: u32,
-    show_at: [f32; 6], // giro, altura de la cámara, centro x y z y medio alto de lo que se ve
+    show_at: [f32; 7], // giro, altura de la cámara, centro x y z y medio alto de lo que se ve
     show_back: f32, // gris del fondo
     shade: u32, // perro simple, para la sombra en teléfonos
     shade_n: u32,
@@ -608,7 +608,7 @@ fn dress(mut w: World, dt: f32) needs { robots.navegador.Gl } {
     w.busy = w.busy + (w.scout.to_f32() - w.busy) * low(1.0, dt * 6.0)
     let bones = Vec.new<robots.malla.Xf>()
     let alone = portrait(w)
-    if alone { robots.heroe.pose(mut bones, w.t, 0.0, 0.0, 0.0, 0.0, 0.0) } else { robots.heroe.pose(mut bones, w.t, w.s[5], w.s[6], w.s[7], w.busy, w.bank) }
+    if alone && w.show == 1 && w.show_at[6] > 0.0 { robots.heroe.pose(mut bones, 1.0, w.show_at[6], 1.0, 1.0, 0.0, 0.0) } else if alone { robots.heroe.pose(mut bones, w.t, 0.0, 0.0, 0.0, 0.0, 0.0) } else { robots.heroe.pose(mut bones, w.t, w.s[5], w.s[6], w.s[7], w.busy, w.bank) }
     // Al cambiar de pose la tela arranca de nuevo
     if alone != (w.posed == 1) {
         w.posed = if alone { 1 } else { 0 }

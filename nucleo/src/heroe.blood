@@ -410,8 +410,8 @@ pub fn pose(mut out: Vec<robots.malla.Xf>, t: f32, phase: f32, amt: f32, run: f3
         // Mirando la consola: antebrazo izquierdo cruzado al frente y la derecha encima
         let a = mix(0.02 + air * 0.012, if i == 0 { 0.62 } else { 0.68 }, hold) * still + (sw * (0.42 + 0.42 * run) - 0.02 - 0.12 * run) * amt
         let elbow = mix(0.24, if i == 0 { 1.5 } else { 1.62 }, hold) * still + (0.42 + 1.05 * run + lag * (0.2 + 0.2 * run)) * amt
-        let wide = mix(0.17, if i == 0 { 0.1 } else { 0.2 }, hold) * still + (0.16 + 0.08 * run) * amt
-        let inward = mix(0.18, if i == 0 { 0.95 } else { 0.8 }, hold) * still + (0.22 + 0.3 * run) * amt
+        let wide = mix(0.17, if i == 0 { 0.1 } else { 0.2 }, hold) * still + (0.16 + (if i == 0 { 0.08 } else { 0.24 }) * run) * amt
+        let inward = mix(0.18, if i == 0 { 0.95 } else { 0.8 }, hold) * still + (0.22 + (if i == 0 { 0.3 } else { -0.16 }) * run) * amt
         let upper = both(chest, put(both(robots.malla.rot_z(x * wide), robots.malla.rot_x(-a)), 0.19 * x, 0.305, -0.01))
         out.push(upper)
         let fore = both(upper, put(both(robots.malla.rot_y(-x * inward), robots.malla.rot_x(-elbow)), 0.0, -ARM, 0.0))

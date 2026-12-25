@@ -429,7 +429,7 @@ fn katana(mut m: robots.malla.Mesh) {
     for i in 0..19 {
         let t = i.to_f32() / 18.0
         let c = curve(t * 0.645)
-        q.push(Cut { z: c.z, y: c.y, a: c.x, lo: mix(0.0165, 0.0135, t), hi: mix(0.0145, 0.0115, t), b: 0.0108 + 0.0034 * (i.to_f32() * 2.0).sin(), c: 0.005, t: mix(0.0038, 0.0032, t), s: 0.0012, m: 0.0055, f: if i < 15 { 0.0024 } else { 0.0 } })
+        q.push(Cut { z: c.z, y: c.y, a: c.x, lo: mix(0.0165, 0.0135, t), hi: mix(0.0145, 0.0115, t), b: 0.0108, c: 0.005, t: mix(0.0038, 0.0032, t), s: 0.0012, m: 0.0055, f: if i < 15 { 0.0024 } else { 0.0 } })
     }
     let c = curve(0.69)
     q.push(Cut { z: c.z, y: c.y, a: c.x, lo: 0.0085, hi: 0.0112, b: 0.008, c: 0.004, t: 0.0024, s: 0.001, m: 0.004, f: 0.0 })

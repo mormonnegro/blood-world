@@ -863,7 +863,7 @@ fn one(mut w: World, k: u64, pose: u32) needs { robots.navegador.Gl } {
 }
 // ---------- Vitrina: para ver los modelos y sacarles la foto del inventario (vitrina.mjs) ----------
 // #equipo=5 el mecánico con el juego 5 · suma arma=81, espalda=102 o pieza=27 (una sola cosa puesta) · #modelo=181 una pieza sola (ver modelos.blood)
-// giro (0 de frente), alto (radianes), medio (medio alto que entra), cy (centro) y fondo (gris de 0 a 1)
+// corre (momento del paso, de 0 a 1), giro (0 de frente), alto (radianes), medio (medio alto que entra), cy (centro) y fondo (gris de 0 a 1)
 fn exhibit_from(mut w: World, hash: [u8]) {
     let suit = param(hash, "equipo", 99.0)
     let model = param(hash, "modelo", 999.0)
@@ -873,7 +873,7 @@ fn exhibit_from(mut w: World, hash: [u8]) {
     w.show = if model < 999.0 { 2 } else if suit < 99.0 || piece < 999.0 || arm < 999.0 || back < 999.0 { 1 } else { 0 }
     if w.show == 0 { return }
     w.show_back = param(hash, "fondo", 0.16)
-    w.show_at = [param(hash, "giro", 0.45), param(hash, "alto", 0.12), 0.0, param(hash, "cy", 0.93), 0.0, param(hash, "medio", 1.06)]
+    w.show_at = [param(hash, "giro", 0.45), param(hash, "alto", 0.12), 0.0, param(hash, "cy", 0.93), 0.0, param(hash, "medio", 1.06), param(hash, "corre", 0.0)]
     let g = w.g
     robots.aventura.fresh(mut g)
     if suit < robots.catalogo.SETS.to_f32() { for p in 0..robots.catalogo.PIECES { g[robots.aventura.WORN + p] = suit * robots.catalogo.PIECES.to_f32() + p.to_f32() + 1.0 } }

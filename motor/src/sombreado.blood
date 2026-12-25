@@ -234,7 +234,7 @@ const int C[96] = int[](0x8f8a62, 0x25282a, 0xc26a1f, 0xffc46b, 0x171614, 0x8a8d
   0x857a66, 0x54666e, 0x57524a, 0x563a26, 0x1f1d1b, 0x2f2c28, 0x868a88, 0xc4581a, 0x24272a, 0x0d1a22, 0x7fdcff, 0xffa040, 0x7d725f, 0xb04a1e, 0x6f6e4c,
   0xe0ae3c, 0xb58a3c, 0xb0623a, 0xb4b8ba, 0x2c2e33, 0x141019, 0xff5a1e, 0x98201a, 0x1c2234, 0x6b4526, 0x382619, 0xcfc3a8, 0x5a4a3c, 0xd8ccb0, 0xd9d6cc, 0x2f5a8c, 0xa02c2a,
   0x3f6b3a, 0x6a3f86, 0xe0705a, 0xe6dcd6, 0x2fa39a, 0xb8322a, 0x6af0d0, 0xff5ad0, 0xe8e8e4, 0xd8a23a, 0x5f6f7a, 0xe8c23a, 0x8a877f, 0x7ac8ff, 0xf2eeea, 0x1c1b1a, 0x9ac43a,
-  0x4f6040, 0xb59c72, 0xd4d7d4, 0x202c48, 0x1d1f22, 0x464d36, 0x86694a, 0xc7a51f, 0xa98a58, 0xcfe04a, 0x6a5a3a, 0x565b5f, 0x596650, 0xd65f1e, 0x2c3138, 0x6c7176);
+  0x4f6040, 0xb59c72, 0xd4d7d4, 0x273554, 0x303338, 0x464d36, 0x86694a, 0xc7a51f, 0xa98a58, 0xcfe04a, 0x6a5a3a, 0x565b5f, 0x596650, 0xd65f1e, 0x414953, 0x6c7176);
 #define W vec4(.85, .3, .54, 1.)
 // aspereza, metal, valor, tipo: 0 liso, 1 metal gastado, 2 tela, 3 luz, 4 piedra, 5 ropa del mecánico, 6 equipo del mecánico
 const vec4 K[96] = vec4[](vec4(.7, .2, .62, 1.), vec4(.6, .5, 0., 0.), vec4(.6, .15, .64, 1.), vec4(1., 0., 3., 3.), vec4(.95, 0., 0., 0.), vec4(.4, .85, 0., 0.), vec4(.1, .7, 0., 0.), vec4(0.), vec4(.6, .3, .62, 1.), vec4(.8, .1, .6, 1.),
@@ -253,7 +253,7 @@ vec3 camo(int c, vec3 q, vec3 col) {
   col = mix(col, v, smoothstep(.555, .565, y)); col = mix(col, u, smoothstep(.585, .595, x)); return mix(col, w, smoothstep(.635, .645, z) * (c == 81 ? .7 : 1.)); }
 void main() {
   if (gone(vM, vO)) discard;
-  float side = abs(vO.x), cloth = vM == 31 ? uDress.x : vM == 33 ? uDress.y : (vM == 34 || vM == 36) && vO.y < .36 ? uDress.z : vM == 34 && side > .36 ? uDress.w : vM == 35 && vO.y < .08 && uDress.z > .5 ? 4. : 0.; int own = cloth > .5 ? int(cloth + .5) : vM;
+  float side = abs(vO.x), cloth = vM == 31 ? uDress.x : vM == 33 ? uDress.y : (vM == 34 || vM == 36) && vO.y < .36 ? uDress.z : vM == 34 && side > .36 ? uDress.w : vM == 34 && uDress.y > .5 ? (uDress.y > 89.5 && uDress.y < 90.5 ? 55. : abs(uDress.y - 81.) < .5 ? 86. : 84.) : vM == 35 && vO.y < .08 && uDress.z > .5 ? 4. : 0.; int own = cloth > .5 ? int(cloth + .5) : vM;
   vec3 n = normalize(vN), m = normalize(vO + .001), glow = vec3(0.), col = camo(own, vO, hex(C[own])); vec4 k = K[vM]; int kind = int(k.w + .5); float h = 0.;
   bool rock = kind == 4; vec3 a = tri(rock ? vP : vO, rock ? n : m, rock ? .21 : kind == 2 ? k.z : 2.2), b = tri(rock ? vP : vO + (kind == 1 ? 4. : 0.), rock ? n : m, rock ? .85 : kind == 2 ? 1.1 : .9);
 
@@ -262,9 +262,9 @@ void main() {
   if (vM > 30 && vM < 46) {
     // Tierra que sube desde las botas, roce en los bordes y mugre en los rincones
     vec3 q = vO, c = tri(q, m, 5.5); float dust = smoothstep(.62, .02, q.y + (a.r - .5) * .5) * .75, wear = clamp(vW.y, 0., 1.), deep = clamp(-vW.y, 0., 1.), v1 = 1. - max(dot(n, normalize(uCam - vP)), 0.);
-    if (vM == 43 || vM == 44) { if (dot(n, uCam - vP) < 0.) { n = -n; col *= .55; } dust *= .6; } if (cloth > .5) { dust *= .15; wear *= .5; }
+    if (vM == 43 || vM == 44) { if (dot(n, uCam - vP) < 0.) { n = -n; col *= .55; } dust *= .6; } if (cloth > .5) { dust *= .15; wear *= .3; deep *= .55; }
     if (kind == 5) {
-      col *= .7 + .42 * b.r + .22 * (c.g - .5); col = mix(col, col * vec3(1.7, 1.6, 1.45) + .012, wear * (k.z > 1.5 ? .85 : .55) * smoothstep(.3, .6, c.g)); col *= 1. - .5 * deep;
+      col *= cloth > .5 ? .74 + .28 * a.g + .27 * b.r : .7 + .42 * b.r + .22 * (c.g - .5); col = mix(col, col * vec3(1.7, 1.6, 1.45) + .012, wear * (k.z > 1.5 ? .85 : .55) * smoothstep(.3, .6, c.g)); col *= 1. - .5 * deep;
       col = mix(col, hex(0x8c7350) * (.7 + .5 * a.g), dust * smoothstep(.25, .7, a.g + wear * .3)); if (k.z > 1.5) k.x = mix(.5, .85, dust);
       if (vM == 32) { float band = smoothstep(.006, .002, abs(q.y - 1.322 - .055 * step(q.x, 0.) * 0. - .03 * sin(q.x * 9.)) - .008); col = mix(col, hex(0xb9b19a) * (.5 + .5 * c.g), band * smoothstep(.35, .5, b.r) * .8); }
       glow += col * v1 * v1 * v1 * (uSky * .4 + uSunCol * .035) * (1. - vW.x); n = bump(n, vP, c.g * .0018 + a.g * .0022); }
