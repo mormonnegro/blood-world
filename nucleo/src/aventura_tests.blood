@@ -7,8 +7,8 @@ fn hero() -> [f32; 17] {
     robots.juego.start(mut s)
     s
 }
-fn game(solid: [f32], seed: f32, map: f32) -> [f32; 720] {
-    let g = [0.0f32; 720]
+fn game(solid: [f32], seed: f32, map: f32) -> [f32; 1152] {
+    let g = [0.0f32; 1152]
     robots.aventura.fresh(mut g)
     g[7] = seed
     robots.aventura.enter(mut g, solid, map)
@@ -470,7 +470,7 @@ test "guardar y abrir deja todo igual" {
         g[robots.aventura.CUTS + 1] = 2.0
         let text = robots.aventura.write(g)
         assert text.len() < 1000
-        let h = [0.0f32; 720]
+        let h = [0.0f32; 1152]
         assert robots.aventura.read(mut h, std.bytes.of_str(text))
         assert robots.aventura.write(h) == text
         robots.aventura.enter(mut h, solid, robots.aventura.OUT)
@@ -509,7 +509,7 @@ test "una partida rota no se abre ni toca nada" {
     for i in 0..n {
         for c in ["0", "9", ",", "-", " ", "."] {
             let text = "${good[..i]}${c}${good[(i + 1)..]}"
-            let h = [0.0f32; 720]
+            let h = [0.0f32; 1152]
             if robots.aventura.read(mut h, std.bytes.of_str(text)) {
                 assert h[1] > 0.0 && h[1] <= 100.0 && robots.aventura.load(h) <= 80.0
             }
@@ -699,15 +699,15 @@ test "talar muchos seguidos no rompe nada" {
     }
     let text = robots.aventura.write(g)
     assert text.len() < 1000
-    let h = [0.0f32; 720]
+    let h = [0.0f32; 1152]
     assert robots.aventura.read(mut h, std.bytes.of_str(text))
     assert logs(h) == logs(g)
 }
 test "una partida de antes de los árboles se sigue abriendo" {
-    let g = [0.0f32; 720]
+    let g = [0.0f32; 1152]
     assert robots.aventura.read(mut g, std.bytes.of_str("1,1,82,30,0,3,7,3,4,1,2,5,6,2,0,1,1,1,0,0,0,0,0,0,0,4,0,22,0,0,0,14"))
     // Y una de antes de que la leña quedara en el piso
-    let h = [0.0f32; 720]
+    let h = [0.0f32; 1152]
     assert robots.aventura.read(mut h, std.bytes.of_str("2,1,100,30,0,1,7,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2130,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0"))
     assert h[robots.aventura.CUTS] == 10.0 && h[robots.aventura.CUTS + 2] == 130.0
     assert g[1] == 82.0 && g[9] == 4.0 && g[17] == 1.0 && g[43] == 0.0
@@ -989,7 +989,7 @@ test "las bayas curan y el equipo protege" {
     assert robots.aventura.steps_noise(g, true) == 6.0
 }
 test "una partida de antes de los lugares se sigue abriendo" {
-    let g = [0.0f32; 720]
+    let g = [0.0f32; 1152]
     assert robots.aventura.read(mut g, std.bytes.of_str("3,1,82,30,0,3,7,3,4,1,2,5,6,2,0,1,1,1,0,0,0,0,0,0,0,4,0,5461,0,0,0,7,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0"))
     assert g[8] == 3.0 && g[9] == 4.0 && g[13] == 6.0 && g[40] == 7.0 && sound(g)
     robots.aventura.enter(mut g, robots.noche.obstacles(), robots.aventura.BASE)

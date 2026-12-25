@@ -1,0 +1,4 @@
+// Materiales (5 a 20), provisiones (21 a 29) y el núcleo (30), como se ven en el piso.
+namespace robots.materiales
+
+pub fn build(mut m: robots.malla.Mesh, _kind: u64) { m.cube(0.0, 0.12, 0.0, 0.24, 0.24, 0.24) }

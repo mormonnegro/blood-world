@@ -219,23 +219,27 @@ void main() { gOcc = hug(vP, vec3(0., 1., 0.)) * mix(.75, 1., vY); vec3 back = v
 const BODY_V: str = "layout(location=0) in vec3 aP; layout(location=1) in vec3 aN; layout(location=2) in vec2 aM; layout(location=3) in vec4 aW; layout(location=4) in vec3 aO; layout(std140) uniform Pose { mat4 uPose[16]; };
 out vec3 vP, vN, vO; out vec2 vW; flat out int vM; void main() { mat4 m = uPose[int(aM.y + .5)]; if (aW.x > 0.) m = m * (1. - aW.x) + uPose[int(aW.y + .5)] * aW.x; vM = int(aM.x + .5); vO = dot(aO, aO) > 0. ? aO : aP; vW = vec2(aW.z, aW.w - 1.); vP = (m * vec4(aP, 1.)).xyz; vN = normalize(mat3(m) * aN); gl_Position = VP * vec4(vP, 1.); }"
 const BODY_F: str = "in vec3 vP, vN, vO; in vec2 vW; flat in int vM; uniform vec4 uStep; // uStep.x: cuánto se ilumina lo que está señalado
-const int C[46] = int[](0x8f8a62, 0x25282a, 0xc26a1f, 0xffc46b, 0x171614, 0x8a8d8c, 0x0b1418, 0, 0xb0761f, 0x50543a,
+const int C[80] = int[](0x8f8a62, 0x25282a, 0xc26a1f, 0xffc46b, 0x171614, 0x8a8d8c, 0x0b1418, 0, 0xb0761f, 0x50543a,
   0x7c7356, 0x2c2a27, 0x5e6a74, 0x151515, 0x1b1a18, 0x77706a, 0x0c1114, 0, 0x8a5c22, 0x4b4c36,
   0xb3812f, 0x26282a, 0xa33324, 0x8fe6ff, 0x241f1b, 0x8d9091, 0x0b1418, 0, 0x5b3d25, 0x4a4d38, 0xc9bca0,
-  0x857a66, 0x54666e, 0x57524a, 0x563a26, 0x1f1d1b, 0x2f2c28, 0x868a88, 0xc4581a, 0x24272a, 0x0d1a22, 0x7fdcff, 0xffa040, 0x7d725f, 0xb04a1e, 0x6f6e4c);
+  0x857a66, 0x54666e, 0x57524a, 0x563a26, 0x1f1d1b, 0x2f2c28, 0x868a88, 0xc4581a, 0x24272a, 0x0d1a22, 0x7fdcff, 0xffa040, 0x7d725f, 0xb04a1e, 0x6f6e4c,
+  0xe0ae3c, 0xb58a3c, 0xb0623a, 0xb4b8ba, 0x2c2e33, 0x141019, 0xff5a1e, 0x98201a, 0x1c2234, 0x6b4526, 0x382619, 0xcfc3a8, 0x5a4a3c, 0xd8ccb0, 0xd9d6cc, 0x2f5a8c, 0xa02c2a,
+  0x3f6b3a, 0x6a3f86, 0xe0705a, 0xe6dcd6, 0x2fa39a, 0xb8322a, 0x6af0d0, 0xff5ad0, 0xe8e8e4, 0xd8a23a, 0x5f6f7a, 0xe8c23a, 0x8a877f, 0x7ac8ff, 0xf2eeea, 0x1c1b1a, 0x9ac43a);
 #define W vec4(.85, .3, .54, 1.)
 // aspereza, metal, valor, tipo: 0 liso, 1 metal gastado, 2 tela, 3 luz, 4 piedra, 5 ropa del mecánico, 6 equipo del mecánico
-const vec4 K[46] = vec4[](vec4(.7, .2, .62, 1.), vec4(.6, .5, 0., 0.), vec4(.6, .15, .64, 1.), vec4(1., 0., 3., 3.), vec4(.95, 0., 0., 0.), vec4(.4, .85, 0., 0.), vec4(.1, .7, 0., 0.), vec4(0.), vec4(.6, .3, .62, 1.), vec4(.8, .1, .6, 1.),
+const vec4 K[80] = vec4[](vec4(.7, .2, .62, 1.), vec4(.6, .5, 0., 0.), vec4(.6, .15, .64, 1.), vec4(1., 0., 3., 3.), vec4(.95, 0., 0., 0.), vec4(.4, .85, 0., 0.), vec4(.1, .7, 0., 0.), vec4(0.), vec4(.6, .3, .62, 1.), vec4(.8, .1, .6, 1.),
   W, W, W, W, W, W, W, W, W, W,
   vec4(.9, 0., 5., 2.), vec4(.7, .3, 0., 0.), vec4(.9, 0., 5., 2.), vec4(1., 0., 2.2, 3.), vec4(.95, 0., 0., 0.), vec4(.35, .9, 0., 0.), vec4(.1, .7, 0., 0.), vec4(0.), vec4(.9, 0., 3., 2.), vec4(.9, 0., 5., 2.), vec4(.9, 0., 0., 4.),
-  vec4(.88, 0., 1., 5.), vec4(.92, 0., 1., 5.), vec4(.9, 0., 1., 5.), vec4(.55, 0., 2., 5.), vec4(.85, 0., 0., 5.), vec4(.8, 0., 0., 5.), vec4(.38, .9, .6, 6.), vec4(.5, .25, .56, 6.), vec4(.5, .1, .75, 6.), vec4(.06, .9, 0., 0.), vec4(1., 0., 1.8, 3.), vec4(1., 0., 4., 3.), vec4(.9, 0., 1., 5.), vec4(.92, 0., 1., 5.), vec4(.92, 0., 1., 5.));
+  vec4(.88, 0., 1., 5.), vec4(.92, 0., 1., 5.), vec4(.9, 0., 1., 5.), vec4(.55, 0., 2., 5.), vec4(.85, 0., 0., 5.), vec4(.8, 0., 0., 5.), vec4(.38, .9, .6, 6.), vec4(.5, .25, .56, 6.), vec4(.5, .1, .75, 6.), vec4(.06, .9, 0., 0.), vec4(1., 0., 1.8, 3.), vec4(1., 0., 4., 3.), vec4(.9, 0., 1., 5.), vec4(.92, 0., 1., 5.), vec4(.92, 0., 1., 5.),
+  vec4(.3, .95, 0., 0.), vec4(.38, .85, .72, 1.), vec4(.4, .85, .7, 1.), vec4(.28, .95, 0., 0.), vec4(.45, .8, .74, 1.), vec4(.08, .3, 0., 0.), vec4(1., 0., 2.6, 3.), vec4(.24, .1, 0., 0.), vec4(.24, .1, 0., 0.), vec4(.75, 0., 3., 2.), vec4(.75, 0., 3., 2.), vec4(.98, 0., 9., 2.), vec4(.98, 0., 9., 2.), vec4(.7, 0., 0., 0.), vec4(.92, 0., 5., 2.), vec4(.92, 0., 5., 2.), vec4(.92, 0., 5., 2.),
+  vec4(.92, 0., 5., 2.), vec4(.92, 0., 5., 2.), vec4(.7, 0., 4., 2.), vec4(.2, .3, 0., 0.), vec4(.4, .1, 0., 0.), vec4(.55, 0., 4., 2.), vec4(1., 0., 1.8, 3.), vec4(1., 0., 2., 3.), vec4(.3, 0., 0., 0.), vec4(.05, 1., 0., 0.), vec4(.4, .75, .72, 1.), vec4(.92, 0., 5., 2.), vec4(.9, 0., 6., 2.), vec4(1., 0., .9, 3.), vec4(.5, 0., 6., 2.), vec4(.9, 0., 0., 0.), vec4(.9, 0., 5., 2.));
 void main() {
   vec3 n = normalize(vN), m = normalize(vO + .001), glow = vec3(0.), col = hex(C[vM]); vec4 k = K[vM]; int kind = int(k.w + .5); float h = 0.;
   bool rock = kind == 4; vec3 a = tri(rock ? vP : vO, rock ? n : m, rock ? .21 : kind == 2 ? k.z : 2.2), b = tri(rock ? vP : vO + (kind == 1 ? 4. : 0.), rock ? n : m, rock ? .85 : kind == 2 ? 1.1 : .9);
 
   if (kind == 1) { col *= .6 + .7 * a.g; col = mix(col, hex(0x6e3d1e) * (.6 + .8 * a.g), smoothstep(k.z, k.z + .14, b.r * .65 + a.r * .35)); }
   else if (kind == 2) col *= .72 + .3 * a.g + .28 * b.r; else if (kind == 3) { glow = col * k.z; col = vec3(0.); } else if (rock) { see(vP); stone(col, h, a, b, n.y * .32, vO.y); }
-  if (vM > 30) {
+  if (vM > 30 && vM < 46) {
     // Tierra que sube desde las botas, roce en los bordes y mugre en los rincones
     vec3 q = vO, c = tri(q, m, 5.5); float dust = smoothstep(.62, .02, q.y + (a.r - .5) * .5) * .75, wear = clamp(vW.y, 0., 1.), deep = clamp(-vW.y, 0., 1.), v1 = 1. - max(dot(n, normalize(uCam - vP)), 0.);
     if (vM == 43 || vM == 44) { if (dot(n, uCam - vP) < 0.) { n = -n; col *= .55; } dust *= .6; }

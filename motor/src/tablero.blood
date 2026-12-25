@@ -177,21 +177,28 @@ fn goal_text(k: f32) -> str {
     else if k == 2.0 { "<p>Acá hay cables y baterías, y más perros.</p><p>Cuando tengas suficiente, volvé a este lugar para ir a la base. Si caés, la mochila queda tirada.</p>" }
     else { "" }
 }
+// Provisorio, hasta que el campamento muestre todo el catálogo
+fn old(i: u64) -> u64 { match i { 0 => 300, 1 => 301, 2 => 302, 3 => 0, 4 => 1, 5 => 3, 6 => 4, _ => 102 } }
+fn cost(i: u64, k: u64) -> f32 {
+    let q = robots.catalogo.price(old(i))
+    for j in 0..4 { if q[j * 2] == k.to_u32() && q[j * 2 + 1] > 0 { return q[j * 2 + 1].to_f32() } }
+    0.0
+}
 fn camp(g: [f32]) -> str {
     let works = ""
-    for i in 0..robots.aventura.WORKS {
-        if i == robots.aventura.BUILDS { works = "${works}</ul><h3 class='part'>Para llevar puesto</h3><ul>" }
+    for i in 0..8 {
+        if i == 3 { works = "${works}</ul><h3 class='part'>Para llevar puesto</h3><ul>" }
         let price = ""
         let ready = true
         for k in 0..4 {
-            let need = robots.aventura.cost(i, k)
+            let need = cost(i, k)
             if need < 1.0 { continue }
             let have = g[8 + k] + g[12 + k]
             if have < need { ready = false }
             price = "${price}<span class='${if have < need { "lack" } else { "ok" }}'>${icon(k)}<b>${count(have)}/${count(need)}</b> ${name(k)}</span>"
         }
-        let done = robots.aventura.made(g, i)
-        let end = if done { "<span class='done'>${if i < robots.aventura.BUILDS { "Construido" } else { "Puesto" }}</span>" } else { "<button id='build${i}'${if ready { " class='main'" } else { " disabled" }}>${if i < robots.aventura.BUILDS { "Construir" } else { "Fabricar" }}</button>" }
+        let done = robots.aventura.made(g, old(i))
+        let end = if done { "<span class='done'>${if i < 3 { "Construido" } else { "Puesto" }}</span>" } else { "<button id='build${old(i)}'${if ready { " class='main'" } else { " disabled" }}>${if i < 3 { "Construir" } else { "Fabricar" }}</button>" }
         works = "${works}<li>${pic(raised(i), "work")}<div><h3>${work(i)}</h3><p>${why(i)}</p>${if done { "" } else { "<p class='price'>${price}</p>" }}</div>${end}</li>"
     }
     "<section role='dialog' aria-label='Campamento'><header><h2>Campamento</h2><button id='close'>Cerrar</button></header><ul>${works}</ul><footer><button id='chest'>${if g[17] > 0.5 { "Abrir el cofre" } else { "Inventario" }}</button><button id='leave' class='main'>Salir a la selva</button></footer></section>"
@@ -215,7 +222,7 @@ const AXE: str = "<svg viewBox='0 0 24 24'><path d='M12.500 5.500l2-2 1.600 1.60
 const DOWN: str = "<svg viewBox='0 0 24 24'><path d='M10.500 2h3v9.500H18L12 18l-6-6.500h4.500zM3 19.500h18V22H3z'/></svg>"
 const CROSS: str = "<svg viewBox='0 0 24 24'><path d='M4 2.200L12 10.200l8-8L21.800 4l-8 8 8 8-1.800 1.800-8-8-8 8L2.200 20l8-8-8-8z'/></svg>"
 const LOCK: str = "<svg class='lock' viewBox='0 0 24 24'><path d='M6 10V8a6 6 0 0 1 12 0v2h1.500v11h-15V10zm2.500 0h7V8a3.500 3.500 0 0 0-7 0z'/></svg>"
-const WEAR: u32 = 40
+const WEAR: u32 = 100
 // Un lugar. Los que tienen algo se levantan; en cualquiera abierto se puede dejar
 fn cell(g: [f32], i: u64, chosen: u32) -> str {
     let k = robots.aventura.slot_kind(g, i)
@@ -232,7 +239,7 @@ fn cells(g: [f32], id: str, from: u64, chosen: u32) -> str {
 }
 // Algo que se lleva puesto; si todavía no lo hizo, la silueta
 fn wear(g: [f32], k: u64, chosen: u32, class: str) -> str {
-    let has = k == 0 || robots.aventura.made(g, k)
+    let has = k == 0 || robots.aventura.made(g, old(k))
     let name = if k == 0 { "Barreta" } else { work(k) }
     "<button class='cell ${class}${if chosen == WEAR + k.to_u32() { " on" } else { "" }}' id='wear${k}' aria-label='${name}${if has { "" } else { ", sin fabricar" }}'>${pic(if k == 0 { "barreta" } else { raised(k) }, if has { "" } else { "not" })}</button>"
 }
@@ -248,10 +255,10 @@ fn note(g: [f32], chosen: u32, near: bool, chest: bool) -> str {
     if chosen == WEAR + 1 { return "<b>Dron.</b> Dispara a los perros o los distrae. ${if g[18] > 0.5 { "Mejorado en la estación." } else { "Con la estación pega y recarga el doble." }}" }
     if chosen >= WEAR + 3 && chosen < WEAR + 8 {
         let k = (chosen - WEAR).to_u64()
-        if robots.aventura.made(g, k) { return "<b>${work(k)}.</b> ${why(k)} Si caés, no se pierde." }
+        if robots.aventura.made(g, old(k)) { return "<b>${work(k)}.</b> ${why(k)} Si caés, no se pierde." }
         let price = ""
         for q in 0..4 {
-            let need = robots.aventura.cost(k, q)
+            let need = cost(k, q)
             if need < 1.0 { continue }
             let have = robots.aventura.has(g, q) + robots.aventura.kept(g, q)
             price = "${price}<span class='${if have < need { "lack" } else { "ok" }}'>${pic(file(q), "")}<b>${count(have)}/${count(need)}</b> ${name(q)}</span> "
@@ -269,10 +276,10 @@ fn bag(g: [f32], chosen: u32, near: bool, chest: bool) -> str {
     let at = chosen.to_u64()
     let full = at < robots.aventura.PLACES && robots.aventura.slot_kind(g, at) != robots.aventura.KINDS
     let mine = full && at < robots.aventura.SACK
-    let craft = chosen >= WEAR + 3 && chosen < WEAR + 8 && !robots.aventura.made(g, (chosen - WEAR).to_u64())
+    let craft = chosen >= WEAR + 3 && chosen < WEAR + 8 && !robots.aventura.made(g, old((chosen - WEAR).to_u64()))
     // El primer botón hace lo que corresponde a lo elegido
     let act = if craft { "Fabricar" } else if chest { if full && !mine { "Sacar" } else { "Guardar" } } else { "Usar" }
-    let able = if craft { near && robots.aventura.affords(g, (chosen - WEAR).to_u64()) } else if chest { full } else { mine && robots.aventura.slot_kind(g, at) == robots.aventura.FOOD && g[1] < 100.0 }
+    let able = if craft { near && robots.aventura.affords(g, old((chosen - WEAR).to_u64())) } else if chest { full } else { mine && robots.aventura.slot_kind(g, at) == robots.aventura.FOOD && g[1] < 100.0 }
     let used: u32 = 0
     for i in 0..robots.aventura.SACK { if robots.aventura.slot_count(g, i) > 0.0 { used = used + 1 } }
     let left = "${SACK}<h2>Inventario</h2><span class='room'>${used} de ${robots.aventura.open_slots(g)} lugares</span><i class='tag' id='t0'>Bolsillos</i><i class='tag' id='t1'>Mochila</i><i class='rule'></i>${cells(g, "g0", 0, chosen)}${cells(g, "g1", 8, chosen)}<button id='act' class='do${if able { " go" } else { "" }}'${if able { "" } else { " disabled" }}>${act}</button><button id='split' class='do'${if full && robots.aventura.slot_count(g, at) > 1.0 { "" } else { " disabled" }}>Dividir</button><button id='drop' class='do'${if mine { "" } else { " disabled" }} aria-label='Soltar en el piso' title='Soltar en el piso'>${DOWN}</button><p class='note'>${note(g, chosen, near, chest)}</p>"
@@ -364,7 +371,7 @@ pub fn show(g: [f32], near: [f32], mut seen: [f32], panel: u32, chosen: u32, cam
     // Todo lo que se cuenta, en una sola suma que cambia con cualquier cosa
     let sum = [0.0f32; 2]
     for i in 8..26 { sum[0] = (sum[0] * 31.0 + g[i] * 7.0 + 1.0) % 99991.0 }
-    for i in robots.aventura.GEAR - 3..robots.aventura.SIZE { if i < robots.aventura.GAINS || i >= robots.aventura.SLOTS { sum[1] = (sum[1] * 31.0 + g[i] * 7.0 + 1.0) % 99991.0 } }
+    for i in robots.aventura.OWNED..robots.aventura.SIZE { if i < robots.aventura.GAINS || i >= robots.aventura.SLOTS { sum[1] = (sum[1] * 31.0 + g[i] * 7.0 + 1.0) % 99991.0 } }
     for i in 0..2 { if fresh(mut seen, 12 + i, sum[i]) { news = true } }
     if fresh(mut seen, 24, chosen.to_f32() + (if camp_near { 100.0 } else { 0.0 }) + (if chest { 200.0 } else { 0.0 })) { news = true }
     if fresh(mut seen, 31, life + shots * 1000.0) { news = true }

@@ -1,0 +1,4 @@
+// Armas del 75 al 84 del catálogo.
+namespace robots.armas_a
+
+pub fn build(mut m: robots.malla.Mesh, _id: u64) { m.cube(0.0, 0.0, 0.3, 0.05, 0.05, 0.6) }

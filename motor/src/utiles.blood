@@ -1,0 +1,4 @@
+// Herramientas (94 a 101), mochilas (102 a 104) y módulos del dron (105 a 110) del catálogo.
+namespace robots.utiles
+
+pub fn build(mut m: robots.malla.Mesh, _id: u64) { m.cube(0.0, 0.2, 0.0, 0.3, 0.3, 0.3) }

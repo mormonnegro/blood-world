@@ -207,7 +207,7 @@ pub fn skin(k: u64, q: robots.malla.V) -> robots.escultor.Skin {
     blend(13.0 + i, 0.0, 0.0)
 }
 // Coloca piezas en el espacio del brazo i (0 izquierdo, 1 derecho): el eje y va del hombro a la mano
-fn on_arm(i: u64, y: f32) -> robots.malla.Xf {
+pub fn on_arm(i: u64, y: f32) -> robots.malla.Xf {
     let b = bind(3 + i)
     let o = robots.malla.apply(b, p(0.0, -y, 0.0))
     robots.malla.moved(b, o.x, o.y, o.z)

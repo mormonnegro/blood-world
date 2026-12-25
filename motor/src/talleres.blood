@@ -1,0 +1,5 @@
+// Talleres: 3 forja, 4 telar, 5 cocina, 6 laboratorio.
+namespace robots.talleres
+
+pub fn bulk(_w: u64) -> [f32; 2] { [0.4f32, 0.6] }
+pub fn build(mut m: robots.malla.Mesh, _w: u64) { m.cube(0.0, 0.5, 0.0, 1.4, 1.0, 0.8) }

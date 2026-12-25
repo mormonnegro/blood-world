@@ -160,7 +160,7 @@ pub struct World {
     loaded: u32, // si había una partida guardada
     panel: u32,
     raising: u32, // construcción recién hecha, más uno
-    g: [f32; 720],
+    g: [f32; 1152],
     ping: f32, // cuándo se tocó el piso, y dónde
     ping_x: f32,
     ping_z: f32,
@@ -202,9 +202,13 @@ pub struct World {
     puff_layout: u32,
     puff_buf: u32,
     calm: u32, // pidió menos movimiento: la cámara no tiembla
-    gear: [u32; 18],
-    gear_n: [u32; 18],
-    spots: [u32; 109],
+    gear: [u32; 280], // modelos ya armados (ver modelos.blood); se arman la primera vez que hacen falta
+    gear_n: [u32; 280],
+    spots: [u32; 117],
+    show: u32, // vitrina: 0 no, 1 el mecánico vestido, 2 una pieza sola
+    show_id: u32,
+    show_at: [f32; 6], // giro, altura de la cámara, centro x y z y medio alto de lo que se ve
+    show_back: f32, // gris del fondo
     shade: u32, // perro simple, para la sombra en teléfonos
     shade_n: u32,
 }
@@ -608,7 +612,8 @@ fn dress(mut w: World, dt: f32) needs { robots.navegador.Gl } {
         world.push(robots.malla.compose(root, bones[i]))
     }
     upload_pose(w.pose[0], root, fit)
-    if w.quest == 1 {
+    if w.quest == 1 || w.show > 0 {
+        if w.spots[BAR] == 0 { w.spots[BAR] = robots.navegador.Gl.buffer() }
         let bar = Vec.new<robots.malla.Xf>()
         bar.push(bones[8])
         upload_pose(w.spots[BAR], root, bar)
@@ -707,6 +712,7 @@ fn place(mut w: World, hash: [u8]) {
     w.zoom_goal = param(hash, "zoom", 19.0)
     w.zoom = w.zoom_goal
     w.lamp = 1
+    exhibit_from(mut w, hash)
     let place = param(hash, "lugar", 0.0)
     let spot = robots.mundo.spot(std.num.min(place.to_u64(), robots.mundo.SPOTS - 1))
     let z = param(hash, "z", if place > 0.5 { spot[1] } else { 999.0 })
@@ -1327,7 +1333,7 @@ fn light(mut w: World) -> f32 {
 // ---------- Cámara y luces del cuadro ----------
 fn store(mut w: World, at: u64, m: [f32]) { for i in 0..16 { w.frame[at + i] = m[i] } }
 // Con el inventario abierto el juego está en pausa: alrededor queda la foto y se dibuja solo al mecánico, de cuerpo entero y con luz de día
-fn portrait(w: World) -> bool { w.quest == 1 && w.panel == BAG && w.still == 1 }
+fn portrait(w: World) -> bool { w.show > 0 || (w.quest == 1 && w.panel == BAG && w.still == 1) }
 // Desde dónde se lo mira: con el sol de costado
 fn studio(w: World) -> f32 { w.frame[68].atan2(w.frame[70]) + 0.75 }
 fn setup(mut w: World, dt: f32) {
@@ -1407,6 +1413,21 @@ fn setup(mut w: World, dt: f32) {
         for i in 72..75 { w.frame[i] = w.frame[i] * 0.7 }
         for i in 76..83 { if i != 79 { w.frame[i] = w.frame[i] * 1.5 } }
         for i in 0..3 { w.frame[60 + i] = [0.075f32, 0.083, 0.07][i] }
+        if w.show > 0 {
+            hole = [0.0f32, 0.0]
+            let q = w.show_at
+            let up = q[1]
+            let b = a - 0.75 + q[0]
+            at = p(hero.x + q[2], hero.y + q[3], hero.z + q[4])
+            w.lens = (q[5] / far).atan()
+            reach = high(q[5] * 1.5, 0.4)
+            eye = p(at.x + b.sin() * up.cos() * far, at.y + up.sin() * far, at.z + b.cos() * up.cos() * far)
+            front = robots.malla.unit(robots.malla.sub(at, eye))
+            w.eye[0] = eye.x
+            w.eye[1] = eye.y
+            w.eye[2] = eye.z
+            for i in 0..3 { w.frame[60 + i] = w.show_back }
+        }
     } else if w.quest == 1 { eye.y = eye.y + quake(w) }
     w.front[0] = front.x
     w.front[1] = front.y
@@ -1569,16 +1590,25 @@ fn bodies(mut w: World, pass: u64) needs { robots.navegador.Gl } {
     let m = [0.0f32; 16]
     for i in 0..16 { m[i] = w.frame[pass * 16 + i] }
     // En primera persona el mecánico no se ve a sí mismo, solo su sombra
+    if w.show == 2 {
+        exhibit(mut w)
+        return
+    }
     if pass > 0 || w.first == 0 || w.film.on == 1 || portrait(w) {
         robots.navegador.Gl.block(1, w.pose[0])
         robots.navegador.Gl.bind_layout(w.hero)
         robots.navegador.Gl.draw_index(robots.navegador.TRIANGLES, w.hero_n)
-        robots.navegador.Gl.block(1, w.pose[6])
-        robots.navegador.Gl.bind_layout(w.cloth)
-        robots.navegador.Gl.draw_index(robots.navegador.TRIANGLES, w.cloth_n)
-        w.tris = w.tris + (w.hero_n + w.cloth_n) / 3
-        w.draws = w.draws + 2
-        if w.quest == 1 { worn(mut w) }
+        w.tris = w.tris + w.hero_n / 3
+        w.draws = w.draws + 1
+        let chest = robots.aventura.worn(w.g, 1)
+        if (w.quest == 0 && w.show == 0) || !robots.catalogo.hides_cloth(chest) {
+            robots.navegador.Gl.block(1, w.pose[6])
+            robots.navegador.Gl.bind_layout(w.cloth)
+            robots.navegador.Gl.draw_index(robots.navegador.TRIANGLES, w.cloth_n)
+            w.tris = w.tris + w.cloth_n / 3
+            w.draws = w.draws + 1
+        }
+        if w.quest == 1 || w.show > 0 { worn(mut w) }
     }
     if portrait(w) { return }
     if pass < 2 { body(mut w, 1, 1) }

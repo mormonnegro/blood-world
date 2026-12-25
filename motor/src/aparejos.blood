@@ -25,7 +25,6 @@ const ROPE: f32 = 31.0
 const TIMBER: f32 = 18.0
 const PALE: f32 = 0.0
 
-pub fn base(_kind: u64) -> f32 { 0.0 }
 pub fn build(mut m: robots.malla.Mesh, kind: u64) {
     m.fine = false
     m.part = 0.0

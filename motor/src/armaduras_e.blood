@@ -1,0 +1,4 @@
+// Armaduras de obsidiana, del astronauta y del titán (12, 13 y 14). Piezas: 0 casco, 1 pecho, 2 guantes, 3 piernas, 4 botas.
+namespace robots.armaduras_e
+
+pub fn build(mut m: robots.malla.Mesh, _set: u64, piece: u64) { m.cube(0.0, 1.7 - piece.to_f32() * 0.35, 0.2, 0.1, 0.1, 0.1) }

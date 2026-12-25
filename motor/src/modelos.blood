@@ -1,0 +1,25 @@
+// Qué modelo es cada cosa. Cada número se arma la primera vez que hace falta.
+// 0-17 aparejos.blood (los de siempre) · 100 + equipo del catálogo · 220 + clase · 260 + taller
+namespace robots.modelos
+
+pub const COUNT: u64 = 280
+pub fn of_item(id: u64) -> u64 { match id { 0 => 13, 1 => 14, 3 => 15, 4 => 16, 75 => 8, 102 => 17, _ => 100 + id } }
+pub fn of_kind(k: u64) -> u64 { if k < 4 { k } else if k == 4 { robots.aparejos.BERRIES } else { 220 + k } }
+pub fn of_shop(w: u64) -> u64 { if w < 3 { 5 + w } else { 260 + w } }
+// Choque de cada taller: cuánto se separan sus dos círculos del centro (0, uno solo) y qué radio tienen
+pub fn bulk(w: u64) -> [f32; 2] { if w == 0 { [0.5f32, 0.55] } else if w == 1 { [0.35f32, 0.45] } else if w == 2 { [0.0f32, 0.95] } else { robots.talleres.bulk(w) } }
+pub fn build(mut m: robots.malla.Mesh, k: u64) {
+    if k < 100 { return robots.aparejos.build(mut m, k) }
+    m.fine = false
+    m.part = 0.0
+    m.mat = 5.0
+    m.xf = robots.malla.ident()
+    if k < 175 {
+        let set = (k - 100) / 5
+        let piece = (k - 100) % 5
+        if set < 3 { robots.armaduras_a.build(mut m, set, piece) } else if set < 6 { robots.armaduras_b.build(mut m, set, piece) } else if set < 9 { robots.armaduras_c.build(mut m, set, piece) }
+        else if set < 12 { robots.armaduras_d.build(mut m, set, piece) } else { robots.armaduras_e.build(mut m, set, piece) }
+    } else if k < 185 { robots.armas_a.build(mut m, k - 100) } else if k < 194 { robots.armas_b.build(mut m, k - 100) } else if k < 220 { robots.utiles.build(mut m, k - 100) }
+    else if k < 260 { robots.materiales.build(mut m, k - 220) } else { robots.talleres.build(mut m, k - 260) }
+    m.xf = robots.malla.ident()
+}

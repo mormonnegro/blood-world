@@ -1,0 +1,369 @@
+// Todo lo que existe en la aventura: materiales, provisiones, armaduras, armas, herramientas, mochilas, módulos del dron, talleres y lugares.
+// Solo datos: qué es, cuánto vale, qué cuesta y dónde se consigue. Las reglas que los usan están en aventura.blood; los modelos, en motor/src/modelos.blood.
+namespace robots.catalogo
+
+// ---------- Lo que se apila (materiales y provisiones) ----------
+pub const KINDS: u64 = 31
+pub const FOOD: u64 = 4
+pub const SUPPLIES: u64 = 21 // desde acá son provisiones: se fabrican y se usan
+pub const BANDAGE: u64 = 21
+pub const MEDKIT: u64 = 22
+pub const STEW: u64 = 23
+pub const MATE: u64 = 24
+pub const TONIC: u64 = 25
+pub const DECOY: u64 = 26
+pub const SMOKE: u64 = 27
+pub const SHOCK: u64 = 28
+pub const ARROWS: u64 = 29
+pub const CORE: u64 = 30 // núcleo: solo en los perros de los lugares más bravos
+// one: «1 cable»; many: «3 cables»; file: web/iconos/<file>.webp
+// Un nombre de archivo (web/iconos/<file>.webp), un título y una frase
+pub struct Words { file: str, title: str, about: str }
+pub struct Kind { file: str, title: str, one: str, many: str, about: str }
+pub fn kind(k: u64) -> Kind {
+    match k {
+        0 => Kind { file: "chatarra", title: "Chatarra", one: "chatarra", many: "chatarra", about: "Hay tirada por todos lados." },
+        1 => Kind { file: "madera", title: "Madera", one: "madera", many: "madera", about: "La dejan los árboles que talás." },
+        2 => Kind { file: "cables", title: "Cables", one: "cable", many: "cables", about: "Salen de los perros tumbados y de los lugares con máquinas." },
+        3 => Kind { file: "bateria", title: "Baterías", one: "batería", many: "baterías", about: "Todavía tienen carga." },
+        4 => Kind { file: "bayas", title: "Bayas", one: "baya", many: "bayas", about: "Cada una te devuelve 15 de vida." },
+        5 => Kind { file: "piedra", title: "Piedra", one: "piedra", many: "piedras", about: "Para la forja y para armas pesadas." },
+        6 => Kind { file: "hierro", title: "Hierro", one: "hierro", many: "hierros", about: "Lingotes viejos. Sirven para casi toda armadura." },
+        7 => Kind { file: "cuero", title: "Cuero", one: "cuero", many: "cueros", about: "Curtido y flexible: no hace ruido." },
+        8 => Kind { file: "tela", title: "Tela", one: "tela", many: "telas", about: "Carpas, velas y banderas que ya no son de nadie." },
+        9 => Kind { file: "cobre", title: "Cobre", one: "cobre", many: "cobres", about: "Caños y campanas. No se oxida." },
+        10 => Kind { file: "cristal", title: "Cristales", one: "cristal", many: "cristales", about: "Guardan luz adentro." },
+        11 => Kind { file: "obsidiana", title: "Obsidiana", one: "obsidiana", many: "obsidianas", about: "Vidrio de volcán. Corta como nada." },
+        12 => Kind { file: "hueso", title: "Huesos", one: "hueso", many: "huesos", about: "De bestias que ya no están." },
+        13 => Kind { file: "carbon", title: "Carbón", one: "carbón", many: "carbones", about: "Alimenta la forja." },
+        14 => Kind { file: "oro", title: "Oro", one: "oro", many: "oros", about: "No sirve para comprar nada, pero conduce como ninguno." },
+        15 => Kind { file: "coral", title: "Coral", one: "coral", many: "corales", about: "Duro, liviano y de otro mundo." },
+        16 => Kind { file: "esporas", title: "Esporas", one: "espora", many: "esporas", about: "Cierran heridas. Mejor no respirarlas." },
+        17 => Kind { file: "sal", title: "Sal de litio", one: "sal", many: "sales", about: "Lo que comen las baterías." },
+        18 => Kind { file: "engranajes", title: "Engranajes", one: "engranaje", many: "engranajes", about: "Todavía encajan." },
+        19 => Kind { file: "aleacion", title: "Aleación", one: "aleación", many: "aleaciones", about: "Piel de gigante. No la raya nada." },
+        20 => Kind { file: "lana", title: "Lana", one: "lana", many: "lanas", about: "Abriga y amortigua." },
+        21 => Kind { file: "vendas", title: "Vendas", one: "venda", many: "vendas", about: "Devuelve 30 de vida." },
+        22 => Kind { file: "botiquin", title: "Botiquín", one: "botiquín", many: "botiquines", about: "Devuelve toda la vida." },
+        23 => Kind { file: "guiso", title: "Guiso", one: "guiso", many: "guisos", about: "Devuelve 60 de vida y te sigue curando un minuto." },
+        24 => Kind { file: "mate", title: "Mate", one: "mate", many: "mates", about: "Caminás un cuarto más rápido durante un minuto y medio." },
+        25 => Kind { file: "tonico", title: "Tónico de piedra", one: "tónico", many: "tónicos", about: "20 de armadura durante un minuto." },
+        26 => Kind { file: "senuelo", title: "Señuelo", one: "señuelo", many: "señuelos", about: "Hace ruido 12 segundos: los perros van ahí." },
+        27 => Kind { file: "humo", title: "Bomba de humo", one: "bomba de humo", many: "bombas de humo", about: "Los perros cercanos te pierden de vista." },
+        28 => Kind { file: "descarga", title: "Descarga", one: "descarga", many: "descargas", about: "Aturde y lastima a todos los perros a 6 metros." },
+        29 => Kind { file: "flechas", title: "Flechas", one: "flecha", many: "flechas", about: "Para el arco, la ballesta y el lanzaclavos." },
+        _ => Kind { file: "nucleo", title: "Núcleo", one: "núcleo", many: "núcleos", about: "El corazón de un perro de guerra. Late." },
+    }
+}
+
+// ---------- Equipo: cada cosa tiene un número ----------
+// 0-74 armaduras (juego * 5 + pieza) · 75-93 armas · 94-101 herramientas · 102-104 mochilas · 105-110 módulos del dron
+pub const SETS: u64 = 15
+pub const PIECES: u64 = 5 // 0 casco, 1 pecho, 2 guantes, 3 piernas, 4 botas
+pub const WEAPONS: u64 = 75
+pub const TOOLS: u64 = 94
+pub const PACKS: u64 = 102
+pub const MODULES: u64 = 105
+pub const ITEMS: u64 = 111
+pub const BOWS: u64 = 91 // de acá a TOOLS, armas que tiran flechas
+pub const CROWBAR: u64 = 75 // con la que se empieza
+
+// Dónde va puesta: 0-4 las piezas de armadura, 5 arma, 6 herramienta, 7 espalda, 8 dron
+pub const WEARS: u64 = 9
+pub const WEAPON: u64 = 5
+pub const TOOL: u64 = 6
+pub const BACK: u64 = 7
+pub const MODULE: u64 = 8
+pub fn wear_of(id: u64) -> u64 { if id < WEAPONS { id % PIECES } else if id < TOOLS { WEAPON } else if id < PACKS { TOOL } else if id < MODULES { BACK } else { MODULE } }
+pub fn wear_title(w: u64) -> str {
+    match w { 0 => "Cabeza", 1 => "Pecho", 2 => "Manos", 3 => "Piernas", 4 => "Pies", 5 => "Arma", 6 => "Herramienta", 7 => "Espalda", _ => "Dron" }
+}
+
+// Lo que mejora cada cosa. Todo se suma (ver aventura.stat)
+pub const STATS: u64 = 12
+pub const ARMOR: u64 = 0 // cuánto menos duele una mordida, de cien (tope 80)
+pub const FORCE: u64 = 1 // daño del arma, por ciento de más
+pub const QUIET: u64 = 2 // ruido, por ciento de menos (tope 85)
+pub const SPEED: u64 = 3 // por ciento de más
+pub const HEAL: u64 = 4 // vida cada diez segundos
+pub const BEAM: u64 = 5 // daño del dron, por ciento de más
+pub const CHARGE: u64 = 6 // recarga del dron, por ciento más rápida
+pub const THORNS: u64 = 7 // daño que recibe el perro que muerde
+pub const HIDDEN: u64 = 8 // desde cuánto más cerca te ven, por ciento de menos (tope 60)
+pub const LUCK: u64 = 9 // de cien, cuántas veces juntás uno de más
+pub const ROOM: u64 = 10 // lugares de mochila
+pub const FELLER: u64 = 11 // golpes menos por árbol
+pub fn stat_title(s: u64) -> str {
+    match s { 0 => "armadura", 1 => "% de daño", 2 => "% menos de ruido", 3 => "% de velocidad", 4 => "de vida cada 10 s", 5 => "% de daño del dron", 6 => "% de recarga del dron", 7 => "de daño al que muerde", 8 => "% menos visible", 9 => "% de suerte", 10 => "lugares", _ => "golpes menos por árbol" }
+}
+
+// Un juego: total de armadura; qué da cada pieza y cuánto; qué da tenerlo completo y cuánto; cuánto frena cada pieza
+// a y b: los materiales del juego, el principal y el que acompaña. shop: dónde se fabrica. hard: 1 a 4, qué tan caro
+@derive(Copy)
+pub struct Set { armor: f32, each: u64, much: f32, full: u64, bonus: f32, heavy: f32, a: u64, b: u64, shop: u64, hard: u32 }
+pub fn set(i: u64) -> Set {
+    match i {
+        0 => Set { armor: 45.0, each: LUCK, much: 1.0, full: LUCK, bonus: 10.0, heavy: 0.0, a: 0, b: 2, shop: BENCH, hard: 1 },
+        1 => Set { armor: 40.0, each: QUIET, much: 8.0, full: HIDDEN, bonus: 30.0, heavy: 0.0, a: 7, b: 1, shop: LOOM, hard: 1 },
+        2 => Set { armor: 44.0, each: FORCE, much: 4.0, full: SPEED, bonus: 12.0, heavy: 0.0, a: 7, b: 9, shop: LOOM, hard: 2 },
+        3 => Set { armor: 42.0, each: LUCK, much: 5.0, full: LUCK, bonus: 25.0, heavy: 0.0, a: 8, b: 18, shop: LOOM, hard: 2 },
+        4 => Set { armor: 62.0, each: HEAL, much: 1.0, full: ARMOR, bonus: 8.0, heavy: 2.0, a: 9, b: 15, shop: FORGE, hard: 2 },
+        5 => Set { armor: 66.0, each: THORNS, much: 3.0, full: THORNS, bonus: 20.0, heavy: 2.0, a: 6, b: 8, shop: FORGE, hard: 2 },
+        6 => Set { armor: 54.0, each: FORCE, much: 5.0, full: FORCE, bonus: 25.0, heavy: 0.0, a: 6, b: 8, shop: FORGE, hard: 3 },
+        7 => Set { armor: 56.0, each: FORCE, much: 4.0, full: HEAL, bonus: 8.0, heavy: 0.0, a: 20, b: 6, shop: FORGE, hard: 2 },
+        8 => Set { armor: 48.0, each: HEAL, much: 2.0, full: HEAL, bonus: 10.0, heavy: 0.0, a: 16, b: 1, shop: LAB, hard: 3 },
+        9 => Set { armor: 46.0, each: SPEED, much: 3.0, full: QUIET, bonus: 40.0, heavy: 0.0, a: 20, b: 14, shop: LOOM, hard: 3 },
+        10 => Set { armor: 58.0, each: CHARGE, much: 6.0, full: FORCE, bonus: 20.0, heavy: 1.0, a: 18, b: 13, shop: FORGE, hard: 3 },
+        11 => Set { armor: 52.0, each: BEAM, much: 6.0, full: BEAM, bonus: 40.0, heavy: 0.0, a: 14, b: 8, shop: FORGE, hard: 3 },
+        12 => Set { armor: 62.0, each: THORNS, much: 5.0, full: THORNS, bonus: 25.0, heavy: 1.0, a: 11, b: 13, shop: FORGE, hard: 4 },
+        13 => Set { armor: 56.0, each: CHARGE, much: 8.0, full: CHARGE, bonus: 60.0, heavy: 0.0, a: 17, b: 10, shop: LAB, hard: 4 },
+        _ => Set { armor: 72.0, each: FORCE, much: 4.0, full: ARMOR, bonus: 8.0, heavy: 2.0, a: 19, b: 30, shop: FORGE, hard: 4 },
+    }
+}
+pub fn set_words(i: u64) -> Words {
+    match i {
+        0 => Words { file: "chatarra", title: "de chatarra", about: "Lo primero que se puede soldar." },
+        1 => Words { file: "cazador", title: "del cazador", about: "Cuero y hojas. Los perros te pasan al lado." },
+        2 => Words { file: "pistolero", title: "del pistolero", about: "Del pueblo del cañón, con el poncho todavía entero." },
+        3 => Words { file: "arlequin", title: "del arlequín", about: "Lo dejó el último en irse de la feria." },
+        4 => Words { file: "buzo", title: "del buzo", about: "Bronce y remaches. Pesa como un ancla." },
+        5 => Words { file: "caballero", title: "del caballero", about: "Acero de otro siglo. Muerden y se rompen los dientes." },
+        6 => Words { file: "samurai", title: "del samurái", about: "Laca y seda del palacio en otoño." },
+        7 => Words { file: "vikingo", title: "del vikingo", about: "Pieles, hierro y mal genio." },
+        8 => Words { file: "micelio", title: "de micelio", about: "Está viva. Crece con vos." },
+        9 => Words { file: "condor", title: "del cóndor", about: "Plumas y oro de las terrazas." },
+        10 => Words { file: "maquinista", title: "del maquinista", about: "Lleva su propia caldera." },
+        11 => Words { file: "faraon", title: "del faraón", about: "El dron te cree un dios." },
+        12 => Words { file: "obsidiana", title: "de obsidiana", about: "Puro filo, por dentro sigue caliente." },
+        13 => Words { file: "astronauta", title: "del astronauta", about: "Del salar, donde esperaban irse." },
+        _ => Words { file: "titan", title: "del titán", about: "Un pedazo de gigante a tu medida." },
+    }
+}
+pub fn piece_file(p: u64) -> str { match p { 0 => "casco", 1 => "pecho", 2 => "guantes", 3 => "piernas", _ => "botas" } }
+pub fn piece_title(i: u64, p: u64) -> str {
+    match p {
+        0 => match i { 1 => "Capucha", 2 => "Sombrero", 3 => "Gorro de cascabeles", 4 => "Escafandra", 5 => "Yelmo", 6 => "Kabuto", 7 => "Yelmo con cuernos", 8 => "Sombrero", 9 => "Tocado", 10 => "Gorra con antiparras", 11 => "Nemes", 14 => "Cabeza", _ => "Casco" },
+        1 => match i { 0 => "Chaleco", 1 => "Jubón", 2 => "Poncho", 3 => "Casaca", 4 => "Peto", 5 => "Coraza", 6 => "Do", 7 => "Cota", 8 => "Coraza", 9 => "Manto", 10 => "Chaleco caldera", 11 => "Pectoral", 13 => "Traje", 14 => "Torso", _ => "Coraza" },
+        2 => match i { 5 => "Guanteletes", 6 => "Kote", 7 => "Brazales", 11 => "Brazaletes", 14 => "Puños", _ => "Guantes" },
+        3 => match i { 0 => "Canilleras", 3 => "Calzas", 4 => "Quijotes", 5 => "Grebas", 6 => "Suneate", 11 => "Faldellín", _ => "Piernas" },
+        _ => match i { 0 => "Botas de goma", 3 => "Zapatos", 4 => "Zapatos de plomo", 5 => "Escarpes", 6 => "Sandalias", 9 => "Ojotas", 11 => "Sandalias", _ => "Botas" },
+    }
+}
+fn share(p: u64) -> f32 { match p { 0 => 0.22, 1 => 0.4, 2 => 0.1, 3 => 0.18, _ => 0.1 } }
+
+// Un arma: daño, alcance en metros, segundos por golpe, cuánto aturde, ruido en metros, golpes menos por árbol
+@derive(Copy)
+pub struct Arm { harm: f32, reach: f32, pace: f32, daze: f32, noise: f32, fell: f32 }
+pub fn weapon(id: u64) -> Arm {
+    match id {
+        75 => Arm { harm: 17.0, reach: 2.4, pace: 0.45, daze: 0.4, noise: 9.0, fell: 0.0 },
+        76 => Arm { harm: 24.0, reach: 2.3, pace: 0.6, daze: 0.7, noise: 11.0, fell: 0.0 },
+        77 => Arm { harm: 20.0, reach: 2.2, pace: 0.34, daze: 0.25, noise: 5.0, fell: 1.0 },
+        78 => Arm { harm: 27.0, reach: 2.4, pace: 0.5, daze: 0.6, noise: 9.0, fell: 0.0 },
+        79 => Arm { harm: 25.0, reach: 3.5, pace: 0.55, daze: 0.35, noise: 6.0, fell: 0.0 },
+        80 => Arm { harm: 32.0, reach: 2.4, pace: 0.65, daze: 0.5, noise: 10.0, fell: 2.0 },
+        81 => Arm { harm: 34.0, reach: 2.7, pace: 0.5, daze: 0.4, noise: 8.0, fell: 0.0 },
+        82 => Arm { harm: 58.0, reach: 2.5, pace: 0.95, daze: 1.2, noise: 15.0, fell: 0.0 },
+        83 => Arm { harm: 33.0, reach: 2.7, pace: 0.36, daze: 0.25, noise: 5.0, fell: 0.0 },
+        84 => Arm { harm: 36.0, reach: 3.3, pace: 0.6, daze: 0.45, noise: 7.0, fell: 0.0 },
+        85 => Arm { harm: 38.0, reach: 3.0, pace: 0.7, daze: 0.4, noise: 7.0, fell: 0.0 },
+        86 => Arm { harm: 22.0, reach: 1.9, pace: 0.26, daze: 0.35, noise: 8.0, fell: 0.0 },
+        87 => Arm { harm: 46.0, reach: 2.5, pace: 0.52, daze: 0.4, noise: 8.0, fell: 1.0 },
+        88 => Arm { harm: 26.0, reach: 2.8, pace: 0.55, daze: 1.6, noise: 6.0, fell: 0.0 },
+        89 => Arm { harm: 30.0, reach: 2.2, pace: 0.22, daze: 0.2, noise: 22.0, fell: 4.0 },
+        90 => Arm { harm: 62.0, reach: 2.8, pace: 0.42, daze: 0.5, noise: 6.0, fell: 3.0 },
+        91 => Arm { harm: 34.0, reach: 14.0, pace: 0.9, daze: 0.3, noise: 3.0, fell: 0.0 },
+        92 => Arm { harm: 62.0, reach: 16.0, pace: 1.5, daze: 0.8, noise: 5.0, fell: 0.0 },
+        _ => Arm { harm: 18.0, reach: 11.0, pace: 0.3, daze: 0.15, noise: 13.0, fell: 0.0 },
+    }
+}
+pub fn weapon_words(id: u64) -> Words {
+    match id {
+        75 => Words { file: "barreta", title: "Barreta", about: "Tu arma y tu hacha desde el primer día." },
+        76 => Words { file: "maza", title: "Maza de caño", about: "Un caño, cemento y clavos." },
+        77 => Words { file: "machete", title: "Machete", about: "Rápido y callado." },
+        78 => Words { file: "bate", title: "Bate con clavos", about: "De la feria. Premio mayor." },
+        79 => Words { file: "lanza", title: "Lanza", about: "Los mantiene lejos." },
+        80 => Words { file: "hacha", title: "Hacha de guerra", about: "También entiende de árboles." },
+        81 => Words { file: "espada", title: "Espada de caballero", about: "Pareja en todo." },
+        82 => Words { file: "martillo", title: "Martillo de forja", about: "Lento. No hace falta un segundo golpe." },
+        83 => Words { file: "katana", title: "Katana", about: "Un corte y ya está guardada." },
+        84 => Words { file: "tridente", title: "Tridente", about: "Del fondo del mar." },
+        85 => Words { file: "guadana", title: "Guadaña", about: "Alcanza a todos los que tengas adelante." },
+        86 => Words { file: "nudillos", title: "Nudilleras de vapor", about: "Pistones en los puños." },
+        87 => Words { file: "macana", title: "Macana de obsidiana", about: "Filo de volcán en madera dura." },
+        88 => Words { file: "vara", title: "Vara eléctrica", about: "Los deja temblando." },
+        89 => Words { file: "motosierra", title: "Motosierra", about: "Se oye desde el otro lado del mapa." },
+        90 => Words { file: "plasma", title: "Hoja de plasma", about: "Lo último que inventaron los gigantes." },
+        91 => Words { file: "arco", title: "Arco", about: "Callado. Gasta una flecha por tiro." },
+        92 => Words { file: "ballesta", title: "Ballesta", about: "Atraviesa chapa. Tarda en cargar." },
+        _ => Words { file: "lanzaclavos", title: "Lanzaclavos", about: "De la obra a la guerra." },
+    }
+}
+// Herramientas, mochilas y módulos: qué mejoran (stat y cuánto); lo que no entra en un stat lo hace aventura.blood según el número
+pub const LUMBER: u64 = 94 // un leño más por árbol
+pub const PICK: u64 = 95 // doble de minerales
+pub const SICKLE: u64 = 96 // doble de lo que crece
+pub const SALVAGE: u64 = 97 // doble de los perros
+pub const DETECTOR: u64 = 98 // marca lo que hay lejos
+pub const MAGNET: u64 = 99 // levanta solo lo que tenés cerca
+pub const DARK_LANTERN: u64 = 100 // el faro no te delata
+pub const WHETSTONE: u64 = 101
+@derive(Copy)
+pub struct Tool { stat: u64, much: f32, too: u64, also: f32 }
+pub fn tool(id: u64) -> Tool {
+    match id {
+        94 => Tool { stat: FELLER, much: 1.0, too: FORCE, also: 0.0 },
+        95 => Tool { stat: FORCE, much: 0.0, too: FORCE, also: 0.0 },
+        96 => Tool { stat: QUIET, much: 5.0, too: FORCE, also: 0.0 },
+        97 => Tool { stat: FORCE, much: 0.0, too: FORCE, also: 0.0 },
+        98 => Tool { stat: LUCK, much: 10.0, too: FORCE, also: 0.0 },
+        99 => Tool { stat: FORCE, much: 0.0, too: FORCE, also: 0.0 },
+        100 => Tool { stat: HIDDEN, much: 15.0, too: FORCE, also: 0.0 },
+        101 => Tool { stat: FORCE, much: 20.0, too: FORCE, also: 0.0 },
+        102 => Tool { stat: ROOM, much: 8.0, too: FORCE, also: 0.0 },
+        103 => Tool { stat: ROOM, much: 8.0, too: ARMOR, also: 8.0 },
+        104 => Tool { stat: ROOM, much: 16.0, too: FORCE, also: 0.0 },
+        105 => Tool { stat: BEAM, much: 50.0, too: FORCE, also: 0.0 },
+        106 => Tool { stat: CHARGE, much: 50.0, too: FORCE, also: 0.0 },
+        107 => Tool { stat: FORCE, much: 0.0, too: FORCE, also: 0.0 },
+        108 => Tool { stat: HEAL, much: 6.0, too: FORCE, also: 0.0 },
+        109 => Tool { stat: BEAM, much: 15.0, too: FORCE, also: 0.0 },
+        _ => Tool { stat: ARMOR, much: 5.0, too: FORCE, also: 0.0 },
+    }
+}
+pub fn tool_words(id: u64) -> Words {
+    match id {
+        94 => Words { file: "lenador", title: "Hacha de leñador", about: "Un leño más por árbol." },
+        95 => Words { file: "pico", title: "Pico", about: "Juntás el doble de minerales." },
+        96 => Words { file: "hoz", title: "Hoz", about: "Juntás el doble de bayas, esporas, lana y tela." },
+        97 => Words { file: "desguace", title: "Llaves de desguace", about: "Los perros tumbados te dan el doble." },
+        98 => Words { file: "detector", title: "Detector de metales", about: "Marca lo que hay hasta a 25 metros." },
+        99 => Words { file: "iman", title: "Imán", about: "Levanta solo lo que tengas a 3 metros." },
+        100 => Words { file: "farol", title: "Farol ciego", about: "De noche la luz no te delata." },
+        101 => Words { file: "piedra-afilar", title: "Piedra de afilar", about: "Todo lo que corta, corta más." },
+        102 => Words { file: "mochila", title: "Mochila grande", about: "El doble de bolsillos." },
+        103 => Words { file: "mochila-blindada", title: "Mochila blindada", about: "Te cubre la espalda." },
+        104 => Words { file: "mochila-expedicion", title: "Mochila de expedición", about: "Para volver con todo." },
+        105 => Words { file: "canon", title: "Cañón doble", about: "El dron pega más fuerte." },
+        106 => Words { file: "celdas", title: "Celdas de litio", about: "El dron recarga antes." },
+        107 => Words { file: "sirena", title: "Sirena", about: "El dron entretiene a los perros el doble de tiempo." },
+        108 => Words { file: "enfermero", title: "Brazo enfermero", about: "El dron te cura de a poco." },
+        109 => Words { file: "mira", title: "Mira larga", about: "El dron tira desde más lejos." },
+        _ => Words { file: "escudo", title: "Escudo de luz", about: "Frena una mordida cada 20 segundos." },
+    }
+}
+pub fn title(id: u64) -> str {
+    if id < WEAPONS { return if id == 0 || id == 1 || id == 3 || id == 4 { piece_title(0, id) } else { "${piece_title(id / PIECES, id % PIECES)} ${set_words(id / PIECES).title}" } }
+    if id < TOOLS { return weapon_words(id).title }
+    tool_words(id).title
+}
+pub fn about(id: u64) -> str { if id < WEAPONS { set_words(id / PIECES).about } else if id < TOOLS { weapon_words(id).about } else { tool_words(id).about } }
+// web/iconos/<file>.webp
+pub fn file(id: u64) -> str {
+    if id < WEAPONS { return match id { 0 => "casco", 1 => "chaleco", 3 => "canilleras", 4 => "botas", _ => "${set_words(id / PIECES).file}-${piece_file(id % PIECES)}" } }
+    if id < TOOLS { return weapon_words(id).file }
+    tool_words(id).file
+}
+// Cuánto da de cada cosa. No incluye el premio por el juego completo (Set.full)
+pub fn gives(id: u64, s: u64) -> f32 {
+    if id < WEAPONS {
+        let q = set(id / PIECES)
+        let p = id % PIECES
+        let n: f32 = 0.0
+        if s == ARMOR { n = if id < PIECES { [10.0f32, 20.0, 5.0, 10.0, 0.0][p] } else { (q.armor * share(p) + 0.5).floor() } }
+        if s == q.each { n = n + q.much }
+        if s == SPEED { n = n - q.heavy }
+        // Las botas de goma no suenan
+        if id == 4 && s == QUIET { n = n + 40.0 }
+        return n
+    }
+    if id < TOOLS { return if s == FELLER { weapon(id).fell } else { 0.0 } }
+    let t = tool(id)
+    (if t.stat == s { t.much } else { 0.0 }) + (if t.too == s { t.also } else { 0.0 })
+}
+// Los pechos cerrados tapan la tela suelta del mecánico (faldón y bufanda)
+pub fn hides_cloth(id: u64) -> bool { let i = id / PIECES
+    id < WEAPONS && id % PIECES == 1 && (i == 2 || i == 4 || i == 5 || i == 6 || i == 9 || i >= 12) }
+
+// ---------- Talleres ----------
+pub const SHOPS: u64 = 7
+pub const BENCH: u64 = 0
+pub const CHEST: u64 = 1
+pub const DOCK: u64 = 2
+pub const FORGE: u64 = 3
+pub const LOOM: u64 = 4
+pub const KITCHEN: u64 = 5
+pub const LAB: u64 = 6
+pub const NOWHERE: u64 = 9 // se hace a mano, en el campamento
+pub fn shop_title(w: u64) -> str { match w { 0 => "Banco de trabajo", 1 => "Cofre", 2 => "Estación del dron", 3 => "Forja", 4 => "Telar", 5 => "Cocina", 6 => "Laboratorio", _ => "A mano" } }
+pub fn shop_file(w: u64) -> str { match w { 0 => "banco", 1 => "cofre", 2 => "estacion", 3 => "forja", 4 => "telar", 5 => "cocina", _ => "laboratorio" } }
+pub fn shop_about(w: u64) -> str {
+    match w {
+        0 => "Tu golpe pega el doble. Acá se hacen herramientas y las primeras armas.", 1 => "Lo que guardás ahí no se pierde si caés.", 2 => "El dron pega el doble y recarga el doble de rápido. Acá se hacen sus módulos.",
+        3 => "Armaduras y armas de metal.", 4 => "Armaduras livianas y mochilas.", 5 => "Comida que cura más que las bayas.", _ => "Curas, bombas y lo que no tiene explicación.",
+    }
+}
+
+// ---------- Recetas ----------
+// Todo lo que se fabrica tiene un número de trabajo: el equipo es su mismo número; las provisiones, KIND_WORK + clase; los talleres, SHOP_WORK + taller
+pub const KIND_WORK: u64 = 200
+pub const SHOP_WORK: u64 = 300
+pub const WORK_END: u64 = 307
+pub fn valid(work: u64) -> bool { (work < ITEMS && work != CROWBAR) || (work >= KIND_WORK + SUPPLIES && work < KIND_WORK + CORE) || (work >= SHOP_WORK && work < WORK_END) }
+fn q4(a: u32, na: u32, b: u32, nb: u32, c: u32, nc: u32, d: u32, nd: u32) -> [u32; 8] { [a, na, b, nb, c, nc, d, nd] }
+fn q3(a: u32, na: u32, b: u32, nb: u32, c: u32, nc: u32) -> [u32; 8] { q4(a, na, b, nb, c, nc, 0, 0) }
+fn q2(a: u32, na: u32, b: u32, nb: u32) -> [u32; 8] { q4(a, na, b, nb, 0, 0, 0, 0) }
+// Hasta cuatro pares de clase y cantidad; cantidad 0 es que no lleva
+pub fn price(work: u64) -> [u32; 8] {
+    if work < WEAPONS {
+        let p = work % PIECES
+        if work < PIECES { return match p { 0 => q2(0, 5, 0, 0), 1 => q2(0, 8, 2, 2), 2 => q2(0, 3, 2, 1), 3 => q2(0, 4, 2, 1), _ => q3(0, 2, 1, 2, 2, 2) } }
+        let q = set(work / PIECES)
+        let main: u32 = match p { 0 => 4, 1 => 7, 2 => 2, 3 => 5, _ => 3 }
+        let side: u32 = match p { 0 => 2, 1 => 3, 2 => 1, 3 => 2, _ => 1 }
+        // Los más caros piden además algo de los lugares bravos
+        let extra = match q.hard { 1 => 0u32, 2 => 0, 3 => 10, _ => 30 }
+        let core: u32 = if q.b == 30 { 0 } else if q.hard == 3 { if p == 1 { 2 } else { 1 } } else if q.hard == 4 { 1 } else { 0 }
+        return q3(q.a.to_u32(), main + q.hard, q.b.to_u32(), if q.b == 30 { if p == 1 { 2 } else { 1 } } else { side }, extra, core)
+    }
+    match work {
+        76 => q2(0, 4, 5, 3), 77 => q2(0, 4, 7, 1), 78 => q3(1, 5, 0, 3, 18, 1), 79 => q3(1, 4, 12, 3, 7, 1), 80 => q3(1, 3, 6, 4, 7, 1), 81 => q3(6, 6, 7, 2, 13, 2),
+        82 => q3(6, 8, 5, 6, 13, 4), 83 => q4(6, 6, 8, 2, 13, 3, 14, 1), 84 => q3(9, 5, 15, 4, 12, 2), 85 => q3(1, 4, 6, 6, 12, 2), 86 => q3(18, 6, 9, 3, 13, 3), 87 => q3(11, 6, 1, 4, 7, 2),
+        88 => q3(9, 4, 2, 4, 3, 3), 89 => q4(18, 5, 6, 4, 13, 4, 3, 2), 90 => q4(19, 6, 10, 4, 30, 3, 3, 3), 91 => q3(1, 5, 7, 2, 8, 1), 92 => q3(1, 4, 6, 4, 18, 2), 93 => q4(0, 6, 18, 3, 2, 2, 3, 1),
+        94 => q3(1, 4, 0, 4, 5, 1), 95 => q3(1, 3, 0, 5, 5, 2), 96 => q3(1, 2, 0, 4, 7, 1), 97 => q2(0, 6, 2, 3), 98 => q4(0, 4, 2, 4, 3, 2, 9, 2), 99 => q3(6, 3, 9, 4, 3, 2), 100 => q3(9, 3, 8, 1, 10, 2), 101 => q3(5, 6, 17, 2, 7, 1),
+        102 => q2(1, 6, 2, 3), 103 => q3(7, 5, 6, 6, 8, 3), 104 => q4(7, 6, 8, 6, 20, 4, 18, 2),
+        105 => q4(0, 6, 9, 4, 2, 4, 3, 2), 106 => q3(17, 6, 3, 4, 2, 2), 107 => q3(9, 4, 2, 3, 18, 2), 108 => q4(16, 4, 2, 4, 3, 2, 10, 1), 109 => q3(10, 4, 9, 3, 2, 3), 110 => q4(10, 6, 14, 3, 3, 4, 30, 1),
+        221 => q2(8, 1, 4, 1), 222 => q3(8, 2, 16, 2, 4, 2), 223 => q2(4, 3, 12, 1), 224 => q2(4, 1, 1, 1), 225 => q2(5, 2, 16, 1), 226 => q3(0, 2, 2, 1, 3, 1), 227 => q2(13, 2, 8, 1), 228 => q3(3, 1, 9, 1, 17, 1), 229 => q2(1, 1, 0, 1),
+        300 => q2(0, 6, 1, 4), 301 => q2(0, 2, 1, 6), 302 => q3(0, 3, 2, 4, 3, 3), 303 => q3(5, 8, 0, 6, 1, 4), 304 => q3(1, 8, 2, 2, 7, 2), 305 => q3(5, 5, 0, 4, 1, 3), 306 => q4(9, 4, 10, 2, 2, 4, 1, 4),
+        _ => q2(0, 0, 0, 0),
+    }
+}
+// Cuántas salen de una vez
+pub fn batch(work: u64) -> f32 { if work == KIND_WORK + ARROWS { 5.0 } else if work == KIND_WORK + BANDAGE { 2.0 } else { 1.0 } }
+// En qué taller se hace
+pub fn made_at(work: u64) -> u64 {
+    if work >= SHOP_WORK { return NOWHERE }
+    // El primer equipo siempre se pudo hacer a mano
+    if work < PIECES || work == 102 { return NOWHERE }
+    if work < WEAPONS { return set(work / PIECES).shop }
+    if work < TOOLS { return if work < 80 || work == 91 { BENCH } else if work == 88 || work == 90 { LAB } else { FORGE } }
+    if work < PACKS { return BENCH }
+    if work < MODULES { return LOOM }
+    if work < ITEMS { return DOCK }
+    let k = work - KIND_WORK
+    if k == STEW || k == MATE { KITCHEN } else if k == ARROWS || k == DECOY || k == BANDAGE { NOWHERE } else { LAB }
+}
+
+// ---------- Lugares ----------
+// En el mismo orden que motor/src/lugares.blood. a y b: lo que más y lo que también se encuentra; hard: 1 a 4, qué tan bravos son los perros
+pub const PLACES: u64 = 21
+pub struct Place { id: str, a: u64, b: u64, hard: u32 }
+pub fn place(i: u64) -> Place {
+    match i {
+        0 => Place { id: "valle", a: 0, b: 5, hard: 1 }, 1 => Place { id: "acropolis", a: 5, b: 9, hard: 2 }, 2 => Place { id: "desierto", a: 14, b: 8, hard: 3 }, 3 => Place { id: "selva", a: 7, b: 2, hard: 1 }, 4 => Place { id: "jardin", a: 8, b: 6, hard: 2 }, 5 => Place { id: "nieve", a: 20, b: 10, hard: 3 },
+        6 => Place { id: "volcan", a: 11, b: 13, hard: 4 }, 7 => Place { id: "pantano", a: 12, b: 16, hard: 3 }, 8 => Place { id: "caverna", a: 10, b: 5, hard: 3 }, 9 => Place { id: "puerto", a: 9, b: 6, hard: 2 }, 10 => Place { id: "centro", a: 3, b: 2, hard: 2 },
+        11 => Place { id: "castillo", a: 6, b: 8, hard: 2 }, 12 => Place { id: "feria", a: 18, b: 8, hard: 2 }, 13 => Place { id: "oeste", a: 7, b: 9, hard: 2 }, 14 => Place { id: "arrecife", a: 15, b: 9, hard: 2 }, 15 => Place { id: "hongos", a: 16, b: 1, hard: 3 },
+        16 => Place { id: "salar", a: 17, b: 10, hard: 3 }, 17 => Place { id: "estacion", a: 13, b: 18, hard: 2 }, 18 => Place { id: "colosos", a: 19, b: 3, hard: 4 }, 19 => Place { id: "fiordo", a: 20, b: 12, hard: 2 }, _ => Place { id: "andes", a: 14, b: 20, hard: 3 },
+    }
+}

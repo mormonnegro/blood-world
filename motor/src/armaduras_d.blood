@@ -1,0 +1,4 @@
+// Armaduras del cóndor, del maquinista y del faraón (9, 10 y 11). Piezas: 0 casco, 1 pecho, 2 guantes, 3 piernas, 4 botas.
+namespace robots.armaduras_d
+
+pub fn build(mut m: robots.malla.Mesh, _set: u64, piece: u64) { m.cube(0.0, 1.7 - piece.to_f32() * 0.35, 0.2, 0.1, 0.1, 0.1) }
