@@ -106,6 +106,14 @@ const env = {
   page_ask: (p, n) => fetch(text(p, n)).then((r) => (r.ok ? r.text() : Promise.reject())).then((s) => tell(13, 1, 0, 0, s), () => tell(13)),
   page_enabled: (id, n, on) => (document.getElementById(text(id, n)).disabled = !on),
   page_cursor: (k) => (canvas.style.cursor = cursors[k] ?? ""),
+  // Con el inventario abierto, el juego queda atrás como una foto oscurecida
+  page_still: (on) => {
+    let box = document.getElementById("still");
+    if (!on) return void box?.remove();
+    if (!box) { box = Object.assign(document.createElement("div"), { id: "still" }); box.append(document.createElement("canvas")); canvas.after(box); }
+    const c = box.firstChild, d = (c.width = canvas.width, c.height = canvas.height, c.getContext("2d"));
+    d.drawImage(canvas, 0, 0); d.fillStyle = "#0c0e0a80"; d.fillRect(0, 0, c.width, c.height);
+  },
   page_calm: () => +matchMedia("(prefers-reduced-motion: reduce)").matches,
   page_memory: () => e.memory.buffer.byteLength / 1048576,
   page_save: (p, n) => { if (!gone) { save("partida", text(p, n)); save("partidaMapa", place); } },
@@ -276,7 +284,10 @@ const again = (b) => {
   if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = "¿Borrar la partida? Tocá otra vez"; setTimeout(() => { delete b.dataset.sure; b.textContent = "Empezar de nuevo"; }, 4000); return; }
   gone = rest = true; try { delete localStorage.partida; delete localStorage.partidaMapa; } catch {} location.assign("?mapa=valle&juego=1");
 };
-addEventListener("click", (v) => { const b = v.target.closest?.("button"); if (!b) return;
+addEventListener("click", (v) => { const b = v.target.closest?.("button");
+  // Tocar fuera de la ventana del inventario la cierra, salvo que recién haya soltado algo ahí
+  if (v.target.id === "panel" && v.target.className === "pack" && !moved) return tell(8, 0, 0, 0, "close");
+  if (!b) return;
   if (b.dataset.ya !== undefined && v.detail) return; // ya respondió al apoyar; sin detail es el teclado
   if (b.dataset.lleva) {
     if (moved) return void (moved = false); // recién lo soltó: no fue un clic

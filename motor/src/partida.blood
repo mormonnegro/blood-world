@@ -168,6 +168,7 @@ pub struct World {
     close_t: f32,
     chosen: u32, // qué mira del inventario: un lugar (0-31), o 40 y pico, lo que lleva puesto
     chest: u32, // al lado de la mochila se ve el cofre en vez del mecánico
+    still: u32, // el juego de atrás quedó como una foto y se dibuja solo al mecánico
     posed: u32, // el mecánico está posando para el inventario
     lens: f32,
     laid: [f32; 80], // dónde se dibujó cada cosa suelta
@@ -1325,8 +1326,8 @@ fn light(mut w: World) -> f32 {
 
 // ---------- Cámara y luces del cuadro ----------
 fn store(mut w: World, at: u64, m: [f32]) { for i in 0..16 { w.frame[at + i] = m[i] } }
-// Con el inventario abierto se dibuja solo al mecánico, de cuerpo entero y con luz de día
-fn portrait(w: World) -> bool { w.quest == 1 && w.panel == BAG }
+// Con el inventario abierto el juego está en pausa: alrededor queda la foto y se dibuja solo al mecánico, de cuerpo entero y con luz de día
+fn portrait(w: World) -> bool { w.quest == 1 && w.panel == BAG && w.still == 1 }
 // Desde dónde se lo mira: con el sol de costado
 fn studio(w: World) -> f32 { w.frame[68].atan2(w.frame[70]) + 0.75 }
 fn setup(mut w: World, dt: f32) {
@@ -1902,6 +1903,12 @@ fn tick(mut w: World, now: f64, cw: f32, ch: f32, dpr: f32, seen: u32) needs { r
     }
     setup(mut w, dt)
     render(mut w, dt)
+    // La foto se saca con el juego recién dibujado, y se va cuando ya volvió a estar abajo
+    let still: u32 = if w.quest == 1 && w.panel == BAG { 1 } else { 0 }
+    if still != w.still {
+        w.still = still
+        robots.navegador.Page.still(still)
+    }
     if w.film.on == 1 {
         if w.ready == 0 { robots.navegador.Page.class("load", "off") }
     } else if now >= w.tally {

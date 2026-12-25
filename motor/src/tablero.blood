@@ -22,7 +22,10 @@ const CSS: str = "#app.game { --bad: #e0634a; }
 [data-lleva] { cursor: grab; }
 #app.pack #status, #app.pack #bag, #app.pack #hands, #app.pack #use, #app.pack #goal, #app.pack #bar, #app.pack #more, #app.pack #help, #app.pack #memory { display: none; }
 #panel.pack { padding: 0; overflow: hidden; background: none; container-type: size; touch-action: none; user-select: none; -webkit-user-select: none; font-family: 'Avenir Next Condensed', 'Roboto Condensed', 'Arial Narrow', sans-serif-condensed, 'Avenir Next', sans-serif; }
-#panel > section.inv { --u: min(calc(100cqw / 1600), calc(100cqh / 900)); position: absolute; inset: 0; max-width: none; margin: 0; padding: 0; border-radius: 0; background: none; color: #d6d5cd; }
+#still { position: fixed; inset: 0; container-type: size; } #still canvas { object-fit: cover; -webkit-mask: linear-gradient(#000 0 0), linear-gradient(#000 0 0) center / calc(var(--wide) - 4px) calc(var(--high) - 4px) no-repeat; -webkit-mask-composite: xor; mask-composite: exclude; }
+#panel.pack, #still { --k: .6; } #panel > section.inv, #still canvas { --u: min(1px, calc(var(--k) * 100cqw / 1600), calc(var(--k) * 100cqh / 900)); --wide: calc(var(--u) * 1600); --high: calc(var(--u) * 900); }
+@media (max-width: 499px), (max-height: 499px) { #panel.pack, #still { --k: .94; } }
+#panel > section.inv { position: absolute; left: calc(50% - var(--wide) / 2); top: calc(50% - var(--high) / 2); width: var(--wide); height: var(--high); max-width: none; box-shadow: 0 0 0 1px #0006, 0 14px 50px #000a; margin: 0; padding: 0; border-radius: 0; background: none; color: #d6d5cd; }
 .inv > .back { position: absolute; inset: 0; background: linear-gradient(100deg, #4c4238, #4a493e 40%, #3f4a47 72%, #35474a); } .inv > .back.open { -webkit-mask: radial-gradient(ellipse calc(var(--u)*175) calc(var(--u)*330) at calc(50% + calc(var(--u)*307)) calc(50% + calc(var(--u)*57)), #0000 78%, #000 100%); }
 .inv > .edge { position: absolute; top: 0; bottom: 0; right: 0; width: calc(50% - calc(var(--u)*680)); background: #0003; }
 .stage { position: absolute; left: calc(50% - calc(var(--u)*800)); top: calc(50% - calc(var(--u)*450)); width: calc(var(--u)*1600); height: calc(var(--u)*900); } .stage > * { position: absolute; }
@@ -42,7 +45,7 @@ const CSS: str = "#app.game { --bad: #e0634a; }
 .stage > #wear0 { left: calc(var(--u)*794); top: calc(var(--u)*224); width: calc(var(--u)*144); height: calc(var(--u)*181); } .stage > #wear7 { left: calc(var(--u)*794); top: calc(var(--u)*434); width: calc(var(--u)*144); height: calc(var(--u)*143); } .stage > #food { left: calc(var(--u)*794); top: calc(var(--u)*608); width: calc(var(--u)*144); height: calc(var(--u)*143); } #panel .stage > .cell.r { left: calc(var(--u)*1275); width: calc(var(--u)*118); height: calc(var(--u)*118); } #wear3 { top: calc(var(--u)*224); } #wear4 { top: calc(var(--u)*363); } #wear5 { top: calc(var(--u)*497); } #wear6 { top: calc(var(--u)*631); } #panel .stage > .cell { position: absolute; }
 #panel .shutter { left: calc(var(--u)*1500); top: calc(var(--u)*40); width: calc(var(--u)*90); min-height: 0; height: calc(var(--u)*180); padding: 0; border-radius: 0; background: none; color: #c3c6c0; font: inherit; } #panel .shutter:hover { color: #fff; background: none; } .shutter svg { width: calc(var(--u)*50); height: calc(var(--u)*50); margin: 0 auto calc(var(--u)*24); } .shutter span { display: inline-block; writing-mode: vertical-rl; transform: rotate(180deg); font-size: calc(var(--u)*27); text-transform: uppercase; }
 #app.pack #say { top: 1.5%; font-size: 15px; }
-@media (max-aspect-ratio: 1/1) { #panel > section.inv { --u: min(calc(100cqw / 820), calc(100cqh / 1700)); } .inv > .edge { display: none; } .inv > .back.open { -webkit-mask: radial-gradient(ellipse calc(var(--u)*210) calc(var(--u)*330) at calc(50% + calc(var(--u)*4)) calc(50% - calc(var(--u)*320)), #0000 78%, #000 100%); } .inv > .back { background: linear-gradient(170deg, #3a4847, #3f4842 35%, #4a493e 65%, #4c4238); }
+@media (max-aspect-ratio: 1/1) { #panel > section.inv, #still canvas { --u: min(1px, calc(var(--k) * 100cqw / 820), calc(var(--k) * 100cqh / 1700)); --wide: calc(var(--u) * 820); --high: calc(var(--u) * 1700); } .inv > .edge { display: none; } .inv > .back.open { -webkit-mask: radial-gradient(ellipse calc(var(--u)*210) calc(var(--u)*330) at calc(50% + calc(var(--u)*4)) calc(50% - calc(var(--u)*320)), #0000 78%, #000 100%); } .inv > .back { background: linear-gradient(170deg, #3a4847, #3f4842 35%, #4a493e 65%, #4c4238); }
 .stage { left: calc(50% - calc(var(--u)*410)); top: calc(50% - calc(var(--u)*850)); width: calc(var(--u)*820); height: calc(var(--u)*1700); } .stage .name { left: calc(var(--u)*30); top: calc(var(--u)*30); } .stage .left { left: calc(var(--u)*480); top: calc(var(--u)*42); } .stage .pulse { left: calc(var(--u)*30); width: calc(var(--u)*653); top: calc(var(--u)*74); } .stage .row, .stage .sums { left: calc(var(--u)*30); width: calc(var(--u)*760); } .stage .row { top: calc(var(--u)*100); } .stage .sums { top: calc(var(--u)*720); }
 .stage > #wear0 { left: calc(var(--u)*30); top: calc(var(--u)*200); } .stage > #wear7 { left: calc(var(--u)*30); top: calc(var(--u)*400); } .stage > #food { left: calc(var(--u)*30); top: calc(var(--u)*560); } #panel .stage > .cell.r { left: calc(var(--u)*672); } #wear3 { top: calc(var(--u)*200); } #wear4 { top: calc(var(--u)*328); } #wear5 { top: calc(var(--u)*456); } #wear6 { top: calc(var(--u)*584); }
 #panel .shutter { left: calc(var(--u)*710); top: calc(var(--u)*15); width: calc(var(--u)*90); height: calc(var(--u)*80); } .shutter span { display: none; } .shutter svg { margin: calc(var(--u)*10) auto; }
@@ -194,11 +197,12 @@ fn camp(g: [f32]) -> str {
     "<section role='dialog' aria-label='Campamento'><header><h2>Campamento</h2><button id='close'>Cerrar</button></header><ul>${works}</ul><footer><button id='chest'>${if g[17] > 0.5 { "Abrir el cofre" } else { "Inventario" }}</button><button id='leave' class='main'>Salir a la selva</button></footer></section>"
 }
 // ---------- Inventario ----------
-// La pantalla está pensada sobre 1600 x 900 (parada, 820 x 1700) y se agranda entera hasta entrar: --u es una de esas unidades.
+// La ventana está pensada sobre 1600 x 900 (parada, 820 x 1700) y se achica entera hasta entrar con margen: --u es una de esas unidades y --k, cuánto ocupa.
 // En el medio queda un hueco por donde se ve al mecánico: el centro, de -1 a 1 como lo usa la cámara, y cuántos píxeles mide de alto
 pub fn hole(wide: f32, high: f32) -> [f32; 3] {
     let up = wide < high
-    let u = if up { std.f32.min(wide / 820.0, high / 1700.0) } else { std.f32.min(wide / 1600.0, high / 900.0) }
+    let k: f32 = if wide < 500.0 || high < 500.0 { 0.94 } else { 0.6 }
+    let u = std.f32.min(1.0, k * (if up { std.f32.min(wide / 820.0, high / 1700.0) } else { std.f32.min(wide / 1600.0, high / 900.0) }))
     let x: f32 = if up { 4.0 } else { 307.0 }
     let y: f32 = if up { -397.0 } else { 53.0 }
     [x * u * 2.0 / wide, y * u * -2.0 / high, u * (if up { 505.0f32 } else { 500.0 })]
