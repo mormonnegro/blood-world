@@ -1,6 +1,6 @@
 # Blood
 
-Un juego 3D de supervivencia que corre en el navegador. Se llama igual que el lenguaje en el que está escrito, [Blood](https://github.com/anomalyco/blood). Se ve desde arriba y también se puede jugar en primera persona. Un mecánico y su dron recorren once lugares en ruinas.
+Un juego 3D de supervivencia que corre en el navegador. Se llama igual que el lenguaje en el que está escrito, [Blood](https://github.com/anomalyco/blood). Se ve desde arriba y también se puede jugar en primera persona. Un mecánico y su dron recorren 21 lugares en ruinas.
 
 **Jugar: https://blood.mormon.garden** (al entrar toca un lugar al azar; con `?mapa=selva` se abre uno en particular)
 
@@ -9,9 +9,12 @@ Un juego 3D de supervivencia que corre en el navegador. Se llama igual que el le
 | ![](web/mapas/valle.jpg) El valle de los templos | ![](web/mapas/acropolis.jpg) La acrópolis sobre el mar | ![](web/mapas/desierto.jpg) Las tumbas de arena |
 | ![](web/mapas/selva.jpg) La ciudad bajo la selva | ![](web/mapas/jardin.jpg) Los jardines del emperador | ![](web/mapas/nieve.jpg) El monasterio helado |
 | ![](web/mapas/volcan.jpg) La forja del volcán | ![](web/mapas/pantano.jpg) La necrópolis hundida | ![](web/mapas/caverna.jpg) El templo bajo tierra |
-| ![](web/mapas/puerto.jpg) El puerto inundado | ![](web/mapas/centro.jpg) El centro de la ciudad | |
+| ![](web/mapas/puerto.jpg) El puerto inundado | ![](web/mapas/centro.jpg) El centro de la ciudad | ![](web/mapas/castillo.jpg) El castillo sitiado |
+| ![](web/mapas/feria.jpg) La feria abandonada | ![](web/mapas/oeste.jpg) El pueblo del cañón | ![](web/mapas/arrecife.jpg) El mar que se secó |
+| ![](web/mapas/hongos.jpg) El bosque de los hongos gigantes | ![](web/mapas/salar.jpg) El salar de las antenas | ![](web/mapas/estacion.jpg) La estación terminal |
+| ![](web/mapas/colosos.jpg) El campo de los gigantes caídos | ![](web/mapas/fiordo.jpg) La aldea del fiordo | ![](web/mapas/andes.jpg) Las terrazas del cóndor |
 
-Se puede pasear por los once lugares o empezar **la aventura** (primera versión): el valle es tu base y la selva, la salida. Se talan árboles, que dejan la leña en el piso y vuelven a crecer, y se juntan chatarra, cables y baterías en una mochila chica; se esquivan o se pelean los perros robot con la barreta y con el dron, y se vuelve a construir un banco de trabajo, un cofre y una estación para el dron, y a fabricar lo que se lleva puesto: casco, chaleco, canilleras, botas y una mochila grande. Las bayas curan. Si caés, la mochila queda tirada donde fue. La partida se guarda sola en el navegador.
+Se puede pasear por los 21 lugares o empezar **la aventura** (primera versión): el valle es tu base y desde ahí se sale a los otros lugares, cada uno con su dificultad y sus materiales. Se talan árboles, que dejan la leña en el piso y vuelven a crecer, y se juntan chatarra, cables y baterías en una mochila chica; se esquivan o se pelean los perros robot con la barreta y con el dron, y se vuelve a construir un banco de trabajo, un cofre y una estación para el dron, y a fabricar lo que se lleva puesto: 14 uniformes militares y de servicio (cazador, policía, bombero, soldado, químico, comando...) de cinco prendas cada uno, 18 armas, herramientas, mochilas y módulos para el dron. Las mejores armas piden materiales de los lugares más difíciles. Las bayas curan. Si caés, la mochila queda tirada donde fue. La partida se guarda sola en el navegador.
 
 ## Cómo está hecho
 
