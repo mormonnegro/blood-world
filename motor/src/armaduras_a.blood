@@ -1,4 +1,83 @@
-// Armaduras de chatarra (solo guantes), del cazador y del pistolero (juegos 0, 1 y 2). Piezas: 0 casco, 1 pecho, 2 guantes, 3 piernas, 4 botas.
+// Lo improvisado (solo guantes: el resto está en aparejos.blood), el cazador y el veterano: juegos 0, 1 y 2. Piezas: 0 casco, 1 pecho, 2 guantes, 3 piernas, 4 botas.
 namespace robots.armaduras_a
 
-pub fn build(mut m: robots.malla.Mesh, _set: u64, piece: u64) { m.cube(0.0, 1.7 - piece.to_f32() * 0.35, 0.2, 0.1, 0.1, 0.1) }
+const DARK: f32 = 1.0
+const ORANGE: f32 = 2.0
+const STEEL: f32 = 5.0
+const RUST: f32 = 8.0
+const OCHRE: f32 = 20.0
+const LEATHER: f32 = 55.0
+const HIDE: f32 = 56.0
+const PALE: f32 = 0.0
+
+pub fn build(mut m: robots.malla.Mesh, set: u64, piece: u64) {
+    if set == 0 { scrap_gloves(mut m) } else { m.cube(0.0, 1.7 - piece.to_f32() * 0.35, 0.2, 0.1, 0.1, 0.1) }
+    m.xf = robots.malla.ident()
+    m.smooth(0.7)
+}
+
+// ---------- Chatarra: guantes de soldador remendados ----------
+fn nut(mut m: robots.malla.Mesh, o: robots.malla.V, dir: robots.malla.V, r: f32) {
+    let old = m.xf
+    m.xf = robots.malla.compose(old, robots.uniformes.stand(o, dir))
+    m.cyl(1, robots.uniformes.p(0.0, 0.0, 0.0), r, r, r, 6)
+    m.mat = DARK
+    m.ball(robots.uniformes.p(0.0, r * 0.32, 0.0), r * 0.5, 5)
+    m.mat = STEEL
+    m.xf = old
+}
+fn scrap_gloves(mut m: robots.malla.Mesh) {
+    // y desde el codo: el puño abierto arriba, la muñeca abajo
+    let cuff = [-0.268f32, 0.057, -0.235, 0.0625, -0.18, 0.071, -0.1, 0.077, -0.045, 0.086, -0.012, 0.096]
+    for i in 0..2 {
+        let s = robots.uniformes.side(i)
+        let mid = s * std.f32.HALF_PI
+        robots.uniformes.hand(mut m, i, HIDE, LEATHER)
+        // Dorso: chapa naranja, protección de los nudillos y cuatro tuercas
+        let back = [-0.105f32, 0.033, 0.05, 0.0, -0.06, 0.04, 0.057, 0.0, 0.01, 0.05, 0.054, 0.0]
+        m.mat = ORANGE
+        robots.uniformes.sheet(mut m, 8, 3, false, -0.006, []) { u, v => robots.uniformes.hull(back, -0.056 + 0.066 * v, mid + (u - 0.5) * 2.1, 0.003) }
+        m.mat = STEEL
+        robots.uniformes.sheet(mut m, 8, 3, false, -0.006, []) { u, v => robots.uniformes.hull(back, -0.098 + 0.05 * v, mid + (u - 0.5) * 2.0, 0.006 + 0.004 * robots.uniformes.hump(v - 0.5, 0.3)) }
+        for f in 0..4 { nut(mut m, robots.uniformes.p(0.047 * s, -0.074, 0.034 - 0.0225 * f.to_f32()), robots.uniformes.p(s, 0.0, 0.0), 0.0105) }
+        m.mat = DARK
+        for z in [-0.03f32, 0.03f32] { m.ball(robots.uniformes.p(0.05 * s, -0.018, z), 0.005, 5) }
+
+        m.part = 5.0 + i.to_f32()
+        m.xf = robots.heroe.on_arm(i, 0.285)
+        m.mat = HIDE
+        robots.uniformes.sheet(mut m, 18, 6, true, 0.008, []) { u, v => robots.uniformes.fore(cuff, i, -0.268 + 0.256 * v, u * std.f32.TAU, 0.0025 * (v * 24.0 + 2.0 * (u * std.f32.TAU).sin()).sin()) }
+        // Ribete ocre, costura y parche cosido con alambre
+        m.mat = OCHRE
+        robots.uniformes.line(mut m, 20, 6, true) { u => robots.uniformes.thick_at(robots.uniformes.fore(cuff, i, -0.014, u * std.f32.TAU, 0.0), 0.0085) }
+        robots.uniformes.sheet(mut m, 6, 3, false, -0.004, []) { u, v => robots.uniformes.fore(cuff, i, -0.135 + 0.075 * v + 0.01 * u, -mid + (u - 0.5) * 1.3, 0.005) }
+        m.mat = DARK
+        for j in 0..5 { let y = -0.13 + 0.017 * j.to_f32()
+            for e in [-0.62f32, 0.62f32] { m.tube(robots.uniformes.fore(cuff, i, y, -mid + e * 0.8, 0.007), robots.uniformes.fore(cuff, i, y + 0.006, -mid + e * 1.25, 0.005), 0.0028, 0.0028, 4) } }
+        // Abrazadera de manguera en la muñeca, con su tornillo
+        m.mat = STEEL
+        robots.uniformes.sheet(mut m, 20, 1, true, -0.004, []) { u, v => robots.uniformes.fore(cuff, i, -0.243 + 0.02 * v, u * std.f32.TAU, 0.006) }
+        m.tube(robots.uniformes.fore(cuff, i, -0.25, 0.25, 0.012), robots.uniformes.fore(cuff, i, -0.215, 0.25, 0.012), 0.008, 0.008, 6)
+        m.mat = RUST
+        m.tube(robots.uniformes.fore(cuff, i, -0.262, 0.25, 0.012), robots.uniformes.fore(cuff, i, -0.252, 0.25, 0.012), 0.0105, 0.0105, 6)
+        if i == 1 {
+            // Dos chapas que se montan; la de arriba fue la patente de un auto
+            m.mat = STEEL
+            robots.uniformes.sheet(mut m, 9, 3, false, -0.007, []) { u, v => robots.uniformes.fore(cuff, i, -0.215 + 0.1 * v, mid + (u - 0.5) * 2.2, 0.01) }
+            m.mat = PALE
+            robots.uniformes.sheet(mut m, 9, 3, false, -0.007, []) { u, v => robots.uniformes.fore(cuff, i, -0.128 + 0.1 * v, mid + (u - 0.5) * 2.0, 0.018) }
+            m.mat = DARK
+            for j in 0..5 { let g = mid - 0.62 + 0.31 * j.to_f32()
+                m.tube(robots.uniformes.fore(cuff, i, -0.1, g, 0.019), robots.uniformes.fore(cuff, i, if j % 2 == 0 { -0.055 } else { -0.072 }, g + (if j == 3 { 0.16 } else { 0.0 }), 0.019), 0.0052, 0.0052, 4) }
+            for g in [-1.0f32, 1.0f32] { m.ball(robots.uniformes.fore(cuff, i, -0.198, mid + g * 0.85, 0.011), 0.006, 5)
+                m.ball(robots.uniformes.fore(cuff, i, -0.043, mid + g * 0.82, 0.019), 0.006, 5) }
+        } else {
+            // La consola queda a la vista: la protegen un aro y una chapa al frente
+            m.mat = ORANGE
+            robots.uniformes.sheet(mut m, 6, 4, false, -0.007, []) { u, v => robots.uniformes.fore(cuff, i, -0.205 + 0.15 * v, -0.75 + u * 1.15, 0.008) }
+            m.mat = DARK
+            for y in [-0.19f32, -0.07f32] { for g in [-0.62f32, 0.26f32] { m.ball(robots.uniformes.fore(cuff, i, y, g, 0.009), 0.006, 5) } }
+        }
+    }
+}
+

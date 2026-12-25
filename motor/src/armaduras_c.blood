@@ -1,4 +1,20 @@
-// Armaduras del samurái, del vikingo y de micelio (6, 7 y 8). Piezas: 0 casco, 1 pecho, 2 guantes, 3 piernas, 4 botas.
+// El soldado, el del desierto y el de montaña: juegos 6, 7 y 8. Piezas: 0 casco, 1 pecho, 2 guantes, 3 piernas, 4 botas.
 namespace robots.armaduras_c
 
-pub fn build(mut m: robots.malla.Mesh, _set: u64, piece: u64) { m.cube(0.0, 1.7 - piece.to_f32() * 0.35, 0.2, 0.1, 0.1, 0.1) }
+const DARK: f32 = 1.0
+
+pub fn build(mut m: robots.malla.Mesh, set: u64, piece: u64) {
+    if set == 6 { soldier(mut m, piece) } else { m.cube(0.0, 1.7 - piece.to_f32() * 0.35, 0.2, 0.1, 0.1, 0.1) }
+    m.xf = robots.malla.ident()
+    m.smooth(0.7)
+}
+fn soldier(mut m: robots.malla.Mesh, piece: u64) {
+    if piece == 0 { robots.uniformes.helmet(mut m, robots.uniformes.WOODLAND, robots.uniformes.OLIVE, [1.722, 1.625, 1.6]) }
+    else if piece == 1 {
+        robots.uniformes.vest(mut m, robots.uniformes.OLIVE, robots.uniformes.OLIVE, 1.075)
+        for a in [-0.52f32, 0.0f32, 0.52f32] { robots.uniformes.pouch(mut m, robots.uniformes.OLIVE, DARK, a, 1.15, 0.078, 0.12, 0.034) }
+        robots.uniformes.pouch(mut m, robots.uniformes.OLIVE, DARK, 0.6, 1.32, 0.06, 0.085, 0.026)
+    } else if piece == 2 { robots.uniformes.elbows(mut m, DARK, robots.uniformes.OLIVE) }
+    else if piece == 3 { robots.uniformes.knees(mut m, DARK, robots.uniformes.OLIVE) }
+    else { robots.uniformes.boots(mut m, robots.uniformes.BLACK, DARK) }
+}

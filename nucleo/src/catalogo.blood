@@ -106,48 +106,48 @@ pub fn set(i: u64) -> Set {
     match i {
         0 => Set { armor: 45.0, each: LUCK, much: 1.0, full: LUCK, bonus: 10.0, heavy: 0.0, a: 0, b: 2, shop: BENCH, hard: 1 },
         1 => Set { armor: 40.0, each: QUIET, much: 8.0, full: HIDDEN, bonus: 30.0, heavy: 0.0, a: 7, b: 1, shop: LOOM, hard: 1 },
-        2 => Set { armor: 44.0, each: FORCE, much: 4.0, full: SPEED, bonus: 12.0, heavy: 0.0, a: 7, b: 9, shop: LOOM, hard: 2 },
-        3 => Set { armor: 42.0, each: LUCK, much: 5.0, full: LUCK, bonus: 25.0, heavy: 0.0, a: 8, b: 18, shop: LOOM, hard: 2 },
-        4 => Set { armor: 62.0, each: HEAL, much: 1.0, full: ARMOR, bonus: 8.0, heavy: 2.0, a: 9, b: 15, shop: FORGE, hard: 2 },
+        2 => Set { armor: 44.0, each: FORCE, much: 4.0, full: SPEED, bonus: 12.0, heavy: 0.0, a: 8, b: 7, shop: LOOM, hard: 2 },
+        3 => Set { armor: 48.0, each: LUCK, much: 5.0, full: LUCK, bonus: 25.0, heavy: 0.0, a: 8, b: 6, shop: LOOM, hard: 2 },
+        4 => Set { armor: 58.0, each: HEAL, much: 1.0, full: ARMOR, bonus: 8.0, heavy: 1.0, a: 7, b: 9, shop: LOOM, hard: 2 },
         5 => Set { armor: 66.0, each: THORNS, much: 3.0, full: THORNS, bonus: 20.0, heavy: 2.0, a: 6, b: 8, shop: FORGE, hard: 2 },
-        6 => Set { armor: 54.0, each: FORCE, much: 5.0, full: FORCE, bonus: 25.0, heavy: 0.0, a: 6, b: 8, shop: FORGE, hard: 3 },
-        7 => Set { armor: 56.0, each: FORCE, much: 4.0, full: HEAL, bonus: 8.0, heavy: 0.0, a: 20, b: 6, shop: FORGE, hard: 2 },
-        8 => Set { armor: 48.0, each: HEAL, much: 2.0, full: HEAL, bonus: 10.0, heavy: 0.0, a: 16, b: 1, shop: LAB, hard: 3 },
-        9 => Set { armor: 46.0, each: SPEED, much: 3.0, full: QUIET, bonus: 40.0, heavy: 0.0, a: 20, b: 14, shop: LOOM, hard: 3 },
-        10 => Set { armor: 58.0, each: CHARGE, much: 6.0, full: FORCE, bonus: 20.0, heavy: 1.0, a: 18, b: 13, shop: FORGE, hard: 3 },
-        11 => Set { armor: 52.0, each: BEAM, much: 6.0, full: BEAM, bonus: 40.0, heavy: 0.0, a: 14, b: 8, shop: FORGE, hard: 3 },
-        12 => Set { armor: 62.0, each: THORNS, much: 5.0, full: THORNS, bonus: 25.0, heavy: 1.0, a: 11, b: 13, shop: FORGE, hard: 4 },
-        13 => Set { armor: 56.0, each: CHARGE, much: 8.0, full: CHARGE, bonus: 60.0, heavy: 0.0, a: 17, b: 10, shop: LAB, hard: 4 },
-        _ => Set { armor: 72.0, each: FORCE, much: 4.0, full: ARMOR, bonus: 8.0, heavy: 2.0, a: 19, b: 30, shop: FORGE, hard: 4 },
+        6 => Set { armor: 56.0, each: FORCE, much: 4.0, full: FORCE, bonus: 15.0, heavy: 0.0, a: 8, b: 6, shop: FORGE, hard: 2 },
+        7 => Set { armor: 54.0, each: FORCE, much: 5.0, full: SPEED, bonus: 15.0, heavy: 0.0, a: 8, b: 15, shop: FORGE, hard: 3 },
+        8 => Set { armor: 52.0, each: HEAL, much: 1.0, full: HEAL, bonus: 8.0, heavy: 0.0, a: 20, b: 8, shop: LOOM, hard: 2 },
+        9 => Set { armor: 42.0, each: HIDDEN, much: 5.0, full: QUIET, bonus: 40.0, heavy: 0.0, a: 20, b: 12, shop: LOOM, hard: 3 },
+        10 => Set { armor: 48.0, each: BEAM, much: 6.0, full: BEAM, bonus: 40.0, heavy: 0.0, a: 7, b: 10, shop: LOOM, hard: 3 },
+        11 => Set { armor: 50.0, each: HEAL, much: 2.0, full: HEAL, bonus: 10.0, heavy: 0.0, a: 13, b: 16, shop: LAB, hard: 3 },
+        12 => Set { armor: 72.0, each: THORNS, much: 5.0, full: ARMOR, bonus: 8.0, heavy: 3.0, a: 8, b: 11, shop: FORGE, hard: 4 },
+        13 => Set { armor: 60.0, each: CHARGE, much: 8.0, full: CHARGE, bonus: 60.0, heavy: 0.0, a: 17, b: 10, shop: LAB, hard: 4 },
+        _ => Set { armor: 74.0, each: FORCE, much: 4.0, full: FORCE, bonus: 25.0, heavy: 2.0, a: 19, b: 13, shop: FORGE, hard: 4 },
     }
 }
 pub fn set_words(i: u64) -> Words {
     match i {
         0 => Words { file: "chatarra", title: "de chatarra", about: "Lo primero que se puede soldar." },
-        1 => Words { file: "cazador", title: "del cazador", about: "Cuero y hojas. Los perros te pasan al lado." },
-        2 => Words { file: "pistolero", title: "del pistolero", about: "Del pueblo del cañón, con el poncho todavía entero." },
-        3 => Words { file: "arlequin", title: "del arlequín", about: "Lo dejó el último en irse de la feria." },
-        4 => Words { file: "buzo", title: "del buzo", about: "Bronce y remaches. Pesa como un ancla." },
-        5 => Words { file: "caballero", title: "del caballero", about: "Acero de otro siglo. Muerden y se rompen los dientes." },
-        6 => Words { file: "samurai", title: "del samurái", about: "Laca y seda del palacio en otoño." },
-        7 => Words { file: "vikingo", title: "del vikingo", about: "Pieles, hierro y mal genio." },
-        8 => Words { file: "micelio", title: "de micelio", about: "Está viva. Crece con vos." },
-        9 => Words { file: "condor", title: "del cóndor", about: "Plumas y oro de las terrazas." },
-        10 => Words { file: "maquinista", title: "del maquinista", about: "Lleva su propia caldera." },
-        11 => Words { file: "faraon", title: "del faraón", about: "El dron te cree un dios." },
-        12 => Words { file: "obsidiana", title: "de obsidiana", about: "Puro filo, por dentro sigue caliente." },
-        13 => Words { file: "astronauta", title: "del astronauta", about: "Del salar, donde esperaban irse." },
-        _ => Words { file: "titan", title: "del titán", about: "Un pedazo de gigante a tu medida." },
+        1 => Words { file: "cazador", title: "de cazador", about: "Camuflado de monte y chaleco naranja. Los perros te pasan al lado." },
+        2 => Words { file: "veterano", title: "de veterano", about: "Oliva gastado, de otra guerra." },
+        3 => Words { file: "policia", title: "de policía", about: "De la comisaría del centro. Con esto siempre encontrás algo más." },
+        4 => Words { file: "bombero", title: "de bombero", about: "Tela gruesa con bandas que brillan. Aguanta casi todo." },
+        5 => Words { file: "antimotines", title: "antimotines", about: "Pensado para que muerdan y se arrepientan." },
+        6 => Words { file: "soldado", title: "de soldado", about: "Camuflado verde, chaleco y casco. El de siempre." },
+        7 => Words { file: "desierto", title: "del desierto", about: "Color arena, con placas livianas." },
+        8 => Words { file: "montana", title: "de montaña", about: "Blanco y abrigado: el frío no te para." },
+        9 => Words { file: "francotirador", title: "de francotirador", about: "Tiras de tela y ramas. De lejos sos un arbusto." },
+        10 => Words { file: "piloto", title: "de piloto", about: "El casco habla con el dron." },
+        11 => Words { file: "quimico", title: "de químico", about: "Traje sellado: adentro no entra nada." },
+        12 => Words { file: "artificiero", title: "de artificiero", about: "Para caminar hacia la bomba. Pesa." },
+        13 => Words { file: "comando", title: "de comando", about: "Negro, callado y con visor nocturno." },
+        _ => Words { file: "blindado", title: "blindado", about: "Placas de acero de gigante, soldadas a mano." },
     }
 }
 pub fn piece_file(p: u64) -> str { match p { 0 => "casco", 1 => "pecho", 2 => "guantes", 3 => "piernas", _ => "botas" } }
 pub fn piece_title(i: u64, p: u64) -> str {
     match p {
-        0 => match i { 1 => "Capucha", 2 => "Sombrero", 3 => "Gorro de cascabeles", 4 => "Escafandra", 5 => "Yelmo", 6 => "Kabuto", 7 => "Yelmo con cuernos", 8 => "Sombrero", 9 => "Tocado", 10 => "Gorra con antiparras", 11 => "Nemes", 14 => "Cabeza", _ => "Casco" },
-        1 => match i { 0 => "Chaleco", 1 => "Jubón", 2 => "Poncho", 3 => "Casaca", 4 => "Peto", 5 => "Coraza", 6 => "Do", 7 => "Cota", 8 => "Coraza", 9 => "Manto", 10 => "Chaleco caldera", 11 => "Pectoral", 13 => "Traje", 14 => "Torso", _ => "Coraza" },
-        2 => match i { 5 => "Guanteletes", 6 => "Kote", 7 => "Brazales", 11 => "Brazaletes", 14 => "Puños", _ => "Guantes" },
-        3 => match i { 0 => "Canilleras", 3 => "Calzas", 4 => "Quijotes", 5 => "Grebas", 6 => "Suneate", 11 => "Faldellín", _ => "Piernas" },
-        _ => match i { 0 => "Botas de goma", 3 => "Zapatos", 4 => "Zapatos de plomo", 5 => "Escarpes", 6 => "Sandalias", 9 => "Ojotas", 11 => "Sandalias", _ => "Botas" },
+        0 => match i { 1 => "Gorra", 2 => "Sombrero de ala", 3 => "Gorra", 9 => "Capucha", 11 => "Máscara", _ => "Casco" },
+        1 => match i { 0 => "Chaleco", 1 => "Chaleco", 2 => "Portacargadores", 3 => "Chaleco antibalas", 4 => "Chaqueta", 5 => "Peto", 9 => "Manto", 10 => "Arnés", 11 => "Traje", 12 => "Peto", 14 => "Pechera", _ => "Chaleco antibalas" },
+        2 => match i { 5 => "Antebrazos", 12 => "Mangas", 14 => "Antebrazos", _ => "Guantes" },
+        3 => match i { 0 => "Canilleras", 5 => "Canilleras", 14 => "Musleras", _ => "Pantalón" },
+        _ => match i { 0 => "Botas de goma", 4 => "Botas de goma", 11 => "Botas de goma", _ => "Borceguíes" },
     }
 }
 fn share(p: u64) -> f32 { match p { 0 => 0.22, 1 => 0.4, 2 => 0.1, 3 => 0.18, _ => 0.1 } }
@@ -285,9 +285,8 @@ pub fn gives(id: u64, s: u64) -> f32 {
     let t = tool(id)
     (if t.stat == s { t.much } else { 0.0 }) + (if t.too == s { t.also } else { 0.0 })
 }
-// Los pechos cerrados tapan la tela suelta del mecánico (faldón y bufanda)
-pub fn hides_cloth(id: u64) -> bool { let i = id / PIECES
-    id < WEAPONS && id % PIECES == 1 && (i == 2 || i == 4 || i == 5 || i == 6 || i == 9 || i >= 12) }
+// Con uniforme no hay tela suelta (faldón y bufanda): solo queda con lo improvisado
+pub fn hides_cloth(id: u64) -> bool { id < WEAPONS && id >= PIECES && id % PIECES == 1 }
 
 // ---------- Talleres ----------
 pub const SHOPS: u64 = 7

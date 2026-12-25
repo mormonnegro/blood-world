@@ -1,0 +1,359 @@
+// Los uniformes: ropa militar y de servicio, sencilla. La campera, el pantalón, las botas y los guantes son los del mecánico con otra tela (uDress y uBare en BODY_F);
+// encima va lo justo: casco, chaleco, bolsillos y protecciones. Acá están qué tela lleva cada juego y las formas que comparten.
+namespace robots.uniformes
+
+pub const WOODLAND: f32 = 80.0
+pub const DESERT: f32 = 81.0
+pub const SNOW: f32 = 82.0
+pub const NAVY: f32 = 83.0
+pub const BLACK: f32 = 84.0
+pub const OLIVE: f32 = 85.0
+pub const COYOTE: f32 = 86.0
+pub const HAZARD: f32 = 87.0
+pub const TURNOUT: f32 = 88.0
+pub const REFLECT: f32 = 89.0
+pub const HUNT: f32 = 90.0
+pub const ARMOR: f32 = 91.0
+pub const FLIGHT: f32 = 92.0
+pub const BLAZE: f32 = 93.0
+pub const RIOT: f32 = 94.0
+pub const PLATE: f32 = 95.0
+pub const LEATHER: f32 = 55.0
+pub const RUBBER: f32 = 4.0
+pub const STEEL: f32 = 5.0
+pub const DARK: f32 = 1.0
+
+// Campera, guantes, pantalón y botas de cada juego. 0: la del mecánico
+fn fabric(set: u64) -> [f32; 4] {
+    match set {
+        0 => [0.0f32, 0.0, 0.0, 0.0],
+        1 => [HUNT, LEATHER, HUNT, LEATHER],
+        2 => [OLIVE, LEATHER, OLIVE, BLACK],
+        3 => [NAVY, BLACK, NAVY, BLACK],
+        4 => [TURNOUT, LEATHER, TURNOUT, BLACK],
+        5 => [RIOT, RIOT, RIOT, BLACK],
+        6 => [WOODLAND, BLACK, WOODLAND, BLACK],
+        7 => [DESERT, COYOTE, DESERT, COYOTE],
+        8 => [SNOW, BLACK, SNOW, BLACK],
+        9 => [WOODLAND, OLIVE, WOODLAND, OLIVE],
+        10 => [FLIGHT, OLIVE, FLIGHT, BLACK],
+        11 => [HAZARD, RUBBER, HAZARD, RUBBER],
+        12 => [OLIVE, OLIVE, OLIVE, BLACK],
+        13 => [BLACK, BLACK, BLACK, BLACK],
+        _ => [OLIVE, BLACK, OLIVE, BLACK],
+    }
+}
+fn has(id: u64) -> bool { id < robots.catalogo.WEAPONS && id >= robots.catalogo.PIECES }
+fn of(id: u64, k: u64) -> f32 { if has(id) { fabric(id / robots.catalogo.PIECES)[k] } else { 0.0 } }
+// Tela de la campera, el pantalón, las botas y los guantes según lo que lleva puesto
+pub fn cloth(on: [u64; 5]) -> [f32; 4] { [of(on[1], 0), of(on[3], 2), of(on[4], 3), of(on[2], 1)] }
+// Qué se saca de abajo: la capucha, el manto con el arnés, las rodilleras y la máscara con antiparras
+pub fn bare(on: [u64; 5]) -> [f32; 4] { [if has(on[0]) { 1.0f32 } else { 0.0 }, if has(on[1]) { 1.0 } else { 0.0 }, if has(on[3]) { 1.0 } else { 0.0 }, if has(on[0]) && closed(on[0] / robots.catalogo.PIECES) { 1.0 } else { 0.0 }] }
+// Los que tapan la cara entera o traen su propia máscara
+fn closed(set: u64) -> bool { set == 5 || set == 10 || set == 11 || set == 12 || set == 14 }
+// Una prenda sola, para su ícono: 2 casco (nada del cuerpo), 3 campera, 4 guantes, 5 pantalón, 6 botas
+pub fn only(id: u64) -> f32 { if has(id) { 2.0 + (id % robots.catalogo.PIECES).to_f32() } else { 0.0 } }
+
+// ---------- Herramientas ----------
+pub fn p(x: f32, y: f32, z: f32) -> robots.malla.V { robots.malla.v(x, y, z) }
+pub fn plus(a: robots.malla.V, b: robots.malla.V, k: f32) -> robots.malla.V { robots.malla.add(a, robots.malla.mul(b, k)) }
+pub fn mix(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
+pub fn abs(a: f32) -> f32 { std.f32.max(a, -a) }
+// Campana de ancho w alrededor de cero
+pub fn hump(x: f32, w: f32) -> f32 { (-(x * x) / (w * w)).exp() }
+pub fn frac(x: f32) -> f32 { x - x.floor() }
+pub fn side(i: u64) -> f32 { if i == 0 { 1.0 } else { -1.0 } }
+// Tabla de n columnas, la primera creciente: el valor de la columna c en x, por una curva que pasa por todos los puntos
+pub fn curve(t: [f32], n: u64, x: f32, c: u64) -> f32 {
+    let last = t.len() / n - 1
+    let i: u64 = 0
+    while i + 1 < last && x > t[(i + 1) * n] { i = i + 1 }
+    let x0 = t[i * n]
+    let h = t[(i + 1) * n] - x0
+    let k = std.f32.clamp((x - x0) / h, 0.0, 1.0)
+    let a = t[i * n + c]
+    let b = t[(i + 1) * n + c]
+    let da = if i > 0 { (b - t[(i - 1) * n + c]) / (t[(i + 1) * n] - t[(i - 1) * n]) * h } else { b - a }
+    let db = if i + 1 < last { (t[(i + 2) * n + c] - a) / (t[(i + 2) * n] - x0) * h } else { b - a }
+    let u = k * k
+    let w = u * k
+    a * (2.0 * w - 3.0 * u + 1.0) + da * (w - 2.0 * u + k) + b * (3.0 * u - 2.0 * w) + db * (w - u)
+}
+fn corner(mut m: robots.malla.Mesh, q: robots.malla.V, n: robots.malla.V) {
+    let a = robots.malla.apply(m.xf, q)
+    let b = robots.malla.turn(m.xf, n)
+    for x in [a.x, a.y, a.z, b.x, b.y, b.z, m.mat, m.part] { m.data.push(x) }
+}
+fn same(a: robots.malla.V, b: robots.malla.V) -> bool { let d = robots.malla.sub(a, b)
+    d.x * d.x + d.y * d.y + d.z * d.z < 0.00000001 }
+// Cuadrado con una normal por punta
+fn soft(mut m: robots.malla.Mesh, q: [robots.malla.V; 4], n: [robots.malla.V; 4]) {
+    if !same(q[0], q[1]) && !same(q[1], q[2]) { for i in [0u64, 1, 2] { corner(mut m, q[i], n[i]) } }
+    if !same(q[2], q[3]) && !same(q[3], q[0]) { for i in [0u64, 2, 3] { corner(mut m, q[i], n[i]) } }
+}
+// Una tela, cuero o chapa con grosor: f da el punto para u y v de 0 a 1. Afuera es u hacia la derecha y v hacia arriba.
+// closed une los dos bordes de u. thick > 0: con revés; < 0: apoyada en otra cosa, solo el canto; 0: ni eso, para volúmenes cerrados. bands: material de cada fila de v (vacío, el que está puesto)
+pub fn sheet(mut m: robots.malla.Mesh, nu: u64, nv: u64, closed: bool, thick: f32, bands: [f32], f: (f32, f32) -> robots.malla.V) {
+    let w = nu + 1
+    let q = Vec.with_capacity<robots.malla.V>(w * (nv + 1))
+    for j in 0..=nv { for i in 0..=nu { q.push(f((if closed { i % nu } else { i }).to_f32() / nu.to_f32(), j.to_f32() / nv.to_f32())) } }
+    let n = Vec.with_capacity<robots.malla.V>(w * (nv + 1))
+    let back = Vec.with_capacity<robots.malla.V>(w * (nv + 1))
+    for j in 0..=nv {
+        for i in 0..=nu {
+            let l = if i > 0 { i - 1 } else if closed { nu - 1 } else { 0 }
+            let r = if i < nu { i + 1 } else if closed { 1 } else { nu }
+            let lo = if j > 0 { j - 1 } else { 0 }
+            let hi = if j < nv { j + 1 } else { nv }
+            let along = robots.malla.sub(q[j * w + r], q[j * w + l])
+            // En una punta donde se juntan todos, la dirección la da la fila de al lado
+            if along.x * along.x + along.y * along.y + along.z * along.z < 0.0000001 { let o = if j == 0 { 1 } else { j - 1 }
+                along = robots.malla.sub(q[o * w + r], q[o * w + l]) }
+            let g = robots.malla.unit(robots.malla.cross(along, robots.malla.sub(q[hi * w + i], q[lo * w + i])))
+            n.push(g)
+            back.push(plus(q[j * w + i], g, -abs(thick)))
+        }
+    }
+    let old = m.mat
+    for j in 0..nv {
+        if bands.len() > 0 { m.mat = bands[j % bands.len()] }
+        for i in 0..nu {
+            let a = j * w + i
+            let b = a + 1
+            let c = b + w
+            let d = a + w
+            soft(mut m, [q[a], q[b], q[c], q[d]], [n[a], n[b], n[c], n[d]])
+            if thick > 0.0 { soft(mut m, [back[b], back[a], back[d], back[c]], [flip(n[b]), flip(n[a]), flip(n[d]), flip(n[c])]) }
+            if thick != 0.0 {
+                if j == 0 { m.quad(back[a], back[b], q[b], q[a]) }
+                if j == nv - 1 { m.quad(q[d], q[c], back[c], back[d]) }
+                if !closed && i == 0 { m.quad(back[a], q[a], q[d], back[d]) }
+                if !closed && i == nu - 1 { m.quad(q[b], back[b], back[c], q[c]) }
+            }
+        }
+    }
+    m.mat = old
+}
+fn flip(a: robots.malla.V) -> robots.malla.V { p(-a.x, -a.y, -a.z) }
+
+// Un punto y el grosor que tiene ahí
+@derive(Copy)
+pub struct K { q: robots.malla.V, r: f32 }
+pub fn k(x: f32, y: f32, z: f32, r: f32) -> K { K { q: p(x, y, z), r: r } }
+pub fn thick_at(q: robots.malla.V, r: f32) -> K { K { q: q, r: r } }
+// Cordón, ribete, rama o colmillo: f da centro y grosor de 0 a 1
+pub fn line(mut m: robots.malla.Mesh, steps: u64, n: u64, closed: bool, f: f32 -> K) {
+    let count = if closed { steps } else { steps + 1 }
+    let q = Vec.with_capacity<K>(count)
+    for i in 0..count { q.push(f(i.to_f32() / steps.to_f32())) }
+    let rim = Vec.with_capacity<robots.malla.V>(count * n)
+    let out = Vec.with_capacity<robots.malla.V>(count * n)
+    let x = p(1.0, 0.0, 0.0)
+    for i in 0..count {
+        let a = if i > 0 { i - 1 } else if closed { count - 1 } else { 0 }
+        let b = if i + 1 < count { i + 1 } else if closed { 0 } else { count - 1 }
+        let z = robots.malla.unit(robots.malla.sub(q[b].q, q[a].q))
+        // Arrastra la orientación de un punto al otro para que no se retuerza
+        if i == 0 { x = robots.malla.unit(robots.malla.cross(if abs(z.y) > 0.9 { p(1.0, 0.0, 0.0) } else { p(0.0, 1.0, 0.0) }, z)) }
+        else { x = robots.malla.unit(plus(x, z, -(x.x * z.x + x.y * z.y + x.z * z.z))) }
+        let y = robots.malla.cross(z, x)
+        for j in 0..n {
+            let g = j.to_f32() / n.to_f32() * std.f32.TAU
+            let d = plus(robots.malla.mul(x, g.cos()), y, g.sin())
+            out.push(d)
+            rim.push(plus(q[i].q, d, q[i].r))
+        }
+    }
+    for i in 0..(if closed { count } else { count - 1 }) {
+        let o = i * n
+        let e = (i + 1) % count * n
+        for j in 0..n {
+            let h = (j + 1) % n
+            soft(mut m, [rim[o + j], rim[o + h], rim[e + h], rim[e + j]], [out[o + j], out[o + h], out[e + h], out[e + j]])
+        }
+    }
+    if closed { return }
+    let e = (count - 1) * n
+    for j in 1..n - 1 {
+        m.tri(rim[0], rim[j + 1], rim[j])
+        m.tri(rim[e], rim[e + j], rim[e + j + 1])
+    }
+}
+// El mismo cordón, pasando suave por los puntos dados
+pub fn cord(mut m: robots.malla.Mesh, q: [K], steps: u64, n: u64) {
+    let t = Vec.new<f32>()
+    for i in 0..q.len() { for x in [i.to_f32(), q[i].q.x, q[i].q.y, q[i].q.z, q[i].r] { t.push(x) } }
+    let span = (q.len() - 1).to_f32()
+    line(mut m, steps, n, false) { u => k(curve(t, 5, u * span, 1), curve(t, 5, u * span, 2), curve(t, 5, u * span, 3), curve(t, 5, u * span, 4)) }
+}
+// Un marco con el eje y local hacia dir, apoyado en o
+pub fn stand(o: robots.malla.V, dir: robots.malla.V) -> robots.malla.Xf {
+    let y = robots.malla.unit(dir)
+    let x = robots.malla.unit(robots.malla.cross(y, if abs(y.z) > 0.8 { p(0.0, 1.0, 0.0) } else { p(0.0, 0.0, 1.0) }))
+    robots.malla.Xf { x: x, y: y, z: robots.malla.cross(x, y), o: o }
+}
+
+// ---------- Contornos del cuerpo. a: 0 mira al frente, crece hacia +x ----------
+// Columnas: y, medio ancho, medio fondo, corrimiento en z
+pub fn hull(t: [f32], y: f32, a: f32, out: f32) -> robots.malla.V { p((curve(t, 4, y, 1) + out) * a.sin(), y, (curve(t, 4, y, 2) + out) * a.cos() + curve(t, 4, y, 3)) }
+// Pierna s (+1 o -1). Columnas: y, medio ancho afuera, medio ancho adentro, medio fondo, corrimiento en z
+pub fn leg(t: [f32], s: f32, y: f32, a: f32, out: f32) -> robots.malla.V {
+    let q = a.sin()
+    let w = if q * s > 0.0 { curve(t, 5, y, 1) + out } else { curve(t, 5, y, 2) + std.f32.min(out, 0.006) }
+    p(0.097 * s + w * q, y, (curve(t, 5, y, 3) + out) * a.cos() + curve(t, 5, y, 4))
+}
+// Tubo a lo largo de z, de la punta de adelante hacia atrás; g: 0 arriba. Columnas: v, z, medio ancho, arriba, abajo
+pub fn tunnel(t: [f32], v: f32, g: f32, out: f32) -> robots.malla.V {
+    let hi = curve(t, 5, v, 3) + out
+    let lo = curve(t, 5, v, 4) - out
+    p((curve(t, 5, v, 2) + out) * g.sin(), (hi + lo) * 0.5 + (hi - lo) * 0.5 * g.cos(), curve(t, 5, v, 1))
+}
+// Suela con forma de pie, entre dos alturas
+pub fn sole(mut m: robots.malla.Mesh, x: f32, y0: f32, y1: f32, grow: f32, z0: f32, z1: f32) {
+    let n: u64 = 18
+    let at = Vec.new<robots.malla.V>()
+    for i in 0..n {
+        let g = i.to_f32() / n.to_f32() * std.f32.TAU
+        let c = g.cos()
+        at.push(p(x + g.sin() * (0.056 + grow + 0.008 * c - 0.009 * hump(c + 0.15, 0.35)), 0.0, (z0 + z1) * 0.5 + ((z1 - z0) * 0.5 + grow) * c))
+    }
+    let up = p(0.0, 1.0, 0.0)
+    for i in 0..n {
+        let a = at[i]
+        let b = at[(i + 1) % n]
+        m.quad(plus(a, up, y0), plus(b, up, y0), plus(b, up, y1), plus(a, up, y1))
+        m.tri(p(x, y1, 0.04), plus(a, up, y1), plus(b, up, y1))
+        m.tri(p(x, y0, 0.04), plus(b, up, y0), plus(a, up, y0))
+    }
+}
+// La mano entera, un poco más gorda que la de abajo: palma, cuatro dedos y pulgar. Marco: la muñeca, y hacia el hombro
+pub fn hand(mut m: robots.malla.Mesh, i: u64, skin: f32, tips: f32) {
+    let s = side(i)
+    m.part = 7.0 + i.to_f32()
+    m.xf = robots.heroe.on_arm(i, 0.54)
+    m.mat = skin
+    let t = [-0.1f32, 0.0, 0.01, 0.0, -0.094, 0.022, 0.042, 0.0, -0.07, 0.031, 0.052, 0.0, -0.03, 0.034, 0.05, 0.002, 0.01, 0.043, 0.046, 0.0, 0.05, 0.05, 0.05, 0.0]
+    sheet(mut m, 12, 6, true, 0.0, []) { u, v => hull(t, -0.1 + 0.15 * v, u * std.f32.TAU, 0.0) }
+    for f in 0..4 {
+        let z = 0.036 - f.to_f32() * 0.0235
+        let l = 0.036 - abs(f.to_f32() - 1.2) * 0.003
+        m.mat = skin
+        cord(mut m, [k(0.007 * s, -0.062, z, 0.0165), k(0.007 * s, -0.09, z, 0.0172), k(-0.002 * s, -0.076 - l, z, 0.0165)], 2, 7)
+        m.mat = tips
+        cord(mut m, [k(0.001 * s, -0.073 - l, z, 0.0155), k(-0.018 * s, -0.081 - l * 1.3, z, 0.015), k(-0.034 * s, -0.082 - l * 1.42, z, 0.0135), k(-0.041 * s, -0.082 - l * 1.4, z, 0.006)], 4, 7)
+    }
+    m.mat = skin
+    cord(mut m, [k(0.0, -0.005, 0.026, 0.021), k(-0.008 * s, -0.035, 0.05, 0.02), k(-0.019 * s, -0.06, 0.06, 0.0165), k(-0.032 * s, -0.087, 0.053, 0.014), k(-0.036 * s, -0.096, 0.05, 0.005)], 5, 7)
+}
+// Contorno del antebrazo. En el izquierdo no sube más que la pantalla de la consola
+pub fn fore(t: [f32], i: u64, y: f32, a: f32, out: f32) -> robots.malla.V {
+    let r = curve(t, 2, y, 1) + out
+    if i == 0 && a.sin() > 0.2 && y > -0.215 { r = std.f32.min(r, 0.074 / a.sin()) }
+    p(r * a.sin(), y, r * a.cos())
+}
+
+
+// ---------- Formas que comparten los uniformes ----------
+fn ease(a: f32, b: f32, x: f32) -> f32 { let t = std.f32.clamp((x - a) / (b - a), 0.0, 1.0)
+    t * t * (3.0 - 2.0 * t) }
+// Punto de un casco: a alrededor (0 al frente), v del borde (0) a la punta (1). rim: altura del borde al frente, en las orejas y atrás
+pub fn shell(rim: [f32; 3], a: f32, v: f32, out: f32) -> robots.malla.V {
+    let c = a.cos()
+    let edge = if c > 0.0 { mix(rim[1], rim[0], ease(0.25, 0.75, c)) } else { mix(rim[1], rim[2], ease(0.0, 0.8, -c)) }
+    let e0 = ((edge - 1.675) / 0.142).asin()
+    let e = mix(e0, std.f32.HALF_PI, v)
+    let lip = 0.01 * hump(v, 0.13)
+    let r = e.cos()
+    p((0.124 + out + lip) * r * a.sin(), 1.675 + (0.142 + out) * e.sin(), (0.146 + out + lip) * r * c - 0.006)
+}
+// Casco de soldado: la funda, una cinta alrededor y el barbijo
+pub fn helmet(mut m: robots.malla.Mesh, cover: f32, band: f32, rim: [f32; 3]) {
+    m.part = 2.0
+    m.mat = cover
+    sheet(mut m, 28, 9, true, 0.009, []) { u, v => shell(rim, u * std.f32.TAU, v, 0.0) }
+    m.mat = band
+    sheet(mut m, 28, 1, true, -0.004, []) { u, v => shell(rim, u * std.f32.TAU, 0.2 + 0.11 * v, 0.004) }
+    m.mat = DARK
+    for s in [-1.0f32, 1.0f32] { cord(mut m, [k(0.108 * s, rim[1] + 0.02, 0.012, 0.0055), k(0.088 * s, 1.585, 0.03, 0.0055), k(0.045 * s, 1.535, 0.062, 0.0055), k(0.0, 1.525, 0.074, 0.0055)], 8, 5) }
+}
+// Contorno del torso con la campera puesta
+pub const CHEST: [f32; 24] = [1.0, 0.172, 0.142, 0.0, 1.1, 0.184, 0.15, 0.004, 1.2, 0.203, 0.16, 0.008, 1.32, 0.217, 0.16, 0.004, 1.42, 0.196, 0.137, -0.006, 1.5, 0.15, 0.11, -0.01]
+// Borde de arriba del chaleco: escote al frente, sisa a los costados
+fn neckline(a: f32) -> f32 { let c = abs(a.sin())
+    mix(mix(1.415, 1.455, ease(0.1, 0.45, c)), 1.315, ease(0.52, 0.85, c)) }
+// Chaleco: de low para arriba, con sisa y escote, y dos tiradores
+pub fn vest(mut m: robots.malla.Mesh, skin: f32, trim: f32, low: f32) {
+    m.part = 1.0
+    m.mat = skin
+    sheet(mut m, 36, 7, true, 0.016, []) { u, v => { let a = u * std.f32.TAU
+        hull(CHEST, mix(low, neckline(a), v), a, 0.012 + 0.006 * hump(v - 0.5, 0.5)) } }
+    m.mat = trim
+    line(mut m, 48, 5, true) { u => { let a = u * std.f32.TAU
+        thick_at(hull(CHEST, neckline(a), a, 0.006), 0.0095) } }
+    line(mut m, 36, 5, true) { u => thick_at(hull(CHEST, low, u * std.f32.TAU, 0.006), 0.0095) }
+    m.mat = skin
+    for s in [-1.0f32, 1.0f32] {
+        let t = [0.0f32, 0.105, 1.425, 0.137, 0.3, 0.112, 1.5, 0.082, 0.55, 0.115, 1.522, 0.0, 0.8, 0.112, 1.49, -0.085, 1.0, 0.105, 1.42, -0.148]
+        sheet(mut m, 3, 12, false, 0.014, []) { u, v => p(curve(t, 4, v, 1) * s + (u - 0.5) * 0.066, curve(t, 4, v, 2) - 0.012 * (u - 0.5) * s, curve(t, 4, v, 3)) }
+    }
+}
+// Bolsillo con solapa apoyado en el pecho, a la altura y con el ángulo dados
+pub fn pouch(mut m: robots.malla.Mesh, skin: f32, snap: f32, a: f32, y: f32, w: f32, h: f32, d: f32) {
+    let o = hull(CHEST, y, a, 0.018)
+    let old = m.xf
+    m.part = 1.0
+    m.xf = robots.malla.compose(old, robots.malla.moved(robots.malla.rot_y(a), o.x, o.y, o.z))
+    m.mat = skin
+    m.block(0.0, 0.0, d * 0.5, w, h, d, 0.009)
+    m.block(0.0, h * 0.3, d * 0.5 + 0.003, w + 0.007, h * 0.46, d + 0.006, 0.008)
+    m.mat = snap
+    m.block(0.0, h * 0.14, d + 0.008, w * 0.22, h * 0.13, 0.006, 0.002)
+    m.xf = old
+}
+const LEG: [f32; 25] = [0.3, 0.084, 0.08, 0.092, -0.01, 0.42, 0.08, 0.076, 0.086, -0.004, 0.5, 0.082, 0.078, 0.09, 0.004, 0.6, 0.088, 0.084, 0.096, 0.002, 0.8, 0.104, 0.09, 0.114, 0.0]
+// Rodilleras: una almohadilla, su tapa y dos elásticos
+pub fn knees(mut m: robots.malla.Mesh, pad: f32, cap: f32) {
+    for i in 0..2 {
+        let s = side(i)
+        m.part = 11.0 + i.to_f32()
+        m.mat = pad
+        sheet(mut m, 10, 6, false, 0.012, []) { u, v => leg(LEG, s, mix(0.4, 0.575, v), (u - 0.5) * 2.0 * (0.82 + 0.18 * (v * std.f32.PI).sin()), 0.017) }
+        m.mat = cap
+        sheet(mut m, 8, 5, false, 0.01, []) { u, v => leg(LEG, s, mix(0.43, 0.55, v), (u - 0.5) * 1.35, 0.021 + 0.014 * (u * std.f32.PI).sin() * (v * std.f32.PI).sin()) }
+        m.mat = DARK
+        for y in [0.42f32, 0.535f32] { sheet(mut m, 14, 1, false, 0.005, []) { u, v => leg(LEG, s, y + 0.02 * v, 0.95 + u * 4.38, 0.009) } }
+    }
+}
+// Coderas
+pub fn elbows(mut m: robots.malla.Mesh, pad: f32, cap: f32) {
+    let t = [-0.3f32, 0.056, -0.2, 0.063, -0.1, 0.069, 0.0, 0.072, 0.1, 0.076]
+    for i in 0..2 {
+        let mid = -side(i) * 0.35 + std.f32.PI
+        m.part = 5.0 + i.to_f32()
+        m.xf = robots.heroe.on_arm(i, 0.285)
+        m.mat = pad
+        sheet(mut m, 9, 5, false, 0.01, []) { u, v => { let g = mid + (u - 0.5) * 2.3
+            p((curve(t, 2, -0.075 + 0.14 * v, 1) + 0.006) * g.sin(), -0.075 + 0.14 * v, (curve(t, 2, -0.075 + 0.14 * v, 1) + 0.006) * g.cos()) } }
+        m.mat = cap
+        sheet(mut m, 7, 4, false, 0.008, []) { u, v => { let g = mid + (u - 0.5) * 1.5
+            let r = 0.079 + 0.009 * (u * std.f32.PI).sin() * (v * std.f32.PI).sin()
+            p(r * g.sin(), -0.05 + 0.09 * v, r * g.cos()) } }
+    }
+    m.xf = robots.malla.ident()
+}
+// Borceguíes: los del mecánico con otro cuero; encima, los cordones, un cuello acolchado y la suela
+pub fn boots(mut m: robots.malla.Mesh, trim: f32, lace: f32) {
+    let t = [0.1f32, 0.058, 0.056, 0.072, -0.012, 0.2, 0.063, 0.062, 0.073, -0.008, 0.3, 0.074, 0.072, 0.083, -0.01, 0.4, 0.076, 0.074, 0.085, -0.01]
+    for i in 0..2 {
+        let s = side(i)
+        m.part = 11.0 + i.to_f32()
+        m.mat = trim
+        line(mut m, 20, 6, true) { u => thick_at(leg(t, s, 0.312, u * std.f32.TAU, 0.0), 0.011) }
+        m.mat = lace
+        for j in 0..5 { let y = 0.16 + 0.03 * j.to_f32()
+            cord(mut m, [thick_at(leg(t, s, y, -0.4, 0.002), 0.0045), thick_at(leg(t, s, y + 0.012, 0.0, 0.006), 0.0045), thick_at(leg(t, s, y, 0.4, 0.002), 0.0045)], 4, 4) }
+        m.part = 13.0 + i.to_f32()
+        m.mat = RUBBER
+        sole(mut m, 0.097 * s, 0.0, 0.03, 0.004, -0.1, 0.19)
+    }
+}

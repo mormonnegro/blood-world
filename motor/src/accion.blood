@@ -777,6 +777,11 @@ fn gear(mut w: World, m: [f32; 16], k: u64, slot: u64, x: f32, z: f32, r: f32) n
 }
 // Qué modelo es cada clase de cosa suelta
 fn mesh_of(kind: f32) -> u64 { robots.modelos.of_kind(kind.to_u64()) }
+// La ropa que lleva cambia la tela del mecánico (ver uniformes.blood). Se apaga apenas se dibujó: otras cosas usan los mismos materiales
+fn uniform(mut w: World, prog: u64, d: [f32; 4], b: [f32; 4]) needs { robots.navegador.Gl } {
+    robots.navegador.Gl.set(w.prog[prog], "uDress", d[0], d[1], d[2], d[3])
+    robots.navegador.Gl.set(w.prog[prog], "uBare", b[0], b[1], b[2], b[3])
+}
 // Lo que fabricó y lleva puesto: sigue a los mismos huesos que el cuerpo
 fn worn(mut w: World) needs { robots.navegador.Gl } {
     for part in 0..robots.catalogo.WEARS {
@@ -832,12 +837,27 @@ fn exhibit_from(mut w: World, hash: [u8]) {
     for k in 0..3 { w.show_at[2 + k] = (lo[k] + hi[k]) * 0.5 }
     w.show_at[1] = param(hash, "alto", 0.45)
     w.show_at[5] = param(hash, "medio", size * 0.46)
+    // De la ropa se ve también la tela: el cuadro es el de la prenda entera (de los guantes, uno)
+    if robots.uniformes.only(garment(w)) > 2.5 {
+        let q = [[0.0f32, 1.21, 0.0, 0.44], [0.42, 1.0, 0.0, 0.3], [0.0, 0.58, 0.0, 0.5], [0.0, 0.17, 0.04, 0.25]][garment(w) % robots.catalogo.PIECES - 1]
+        for k in 0..3 { w.show_at[2 + k] = q[k] }
+        w.show_at[5] = param(hash, "medio", q[3])
+    }
 }
-fn exhibit(mut w: World) needs { robots.navegador.Gl } {
+fn garment(w: World) -> u64 { if w.show_id >= 100 { w.show_id.to_u64() - 100 } else { robots.catalogo.ITEMS } }
+fn exhibit(mut w: World, prog: u64) needs { robots.navegador.Gl } {
     if w.spots[STAND] == 0 { w.spots[STAND] = robots.navegador.Gl.buffer() }
     let parts = Vec.new<robots.malla.Xf>()
     for i in 0..16 { parts.push(robots.malla.ident()) }
     upload_pose(w.spots[STAND], robots.malla.at(w.s[0], w.s[1], w.s[2]), parts)
+    let id = garment(w)
+    if robots.uniformes.only(id) > 2.5 {
+        uniform(mut w, prog, robots.uniformes.cloth([id; 5]), [robots.uniformes.only(id), 0.0, 0.0, 0.0])
+        robots.navegador.Gl.block(1, w.spots[STAND])
+        robots.navegador.Gl.bind_layout(w.hero)
+        robots.navegador.Gl.draw_index(robots.navegador.TRIANGLES, w.hero_n)
+        uniform(mut w, prog, [0.0f32; 4], [0.0f32; 4])
+    }
     one(mut w, w.show_id.to_u64(), w.spots[STAND])
 }
 fn quest_bodies(mut w: World, m: [f32; 16], pass: u64) needs { robots.navegador.Gl } {
