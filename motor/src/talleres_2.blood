@@ -1,0 +1,514 @@
+// Cocina y laboratorio, con las formas de talleres.blood
+namespace robots.talleres
+
+const CLAY: f32 = 31.0
+const TILE: f32 = 44.0
+const LIME: f32 = 79.0
+const GLASS: f32 = 76.0
+const PEARL: f32 = 66.0
+const SALT: f32 = 77.0
+const YELLOW: f32 = 74.0
+const TEAL: f32 = 69.0
+const PINK: f32 = 70.0
+const TOADSTOOL: f32 = 68.0
+
+// ---------- Cocina ----------
+fn kitchen(mut m: robots.malla.Mesh) {
+    // Fogón de barro alisado a mano, con zócalo y borde de teja
+    m.mat = CLAY
+    swell(mut m, [s(0.0, 0.42, -0.06, 0.58, 0.46, 0.55), s(0.07, 0.42, -0.06, 0.57, 0.45, 0.55), s(0.13, 0.42, -0.06, 0.52, 0.4, 0.55), s(0.45, 0.42, -0.07, 0.49, 0.37, 0.55), s(0.68, 0.42, -0.06, 0.51, 0.39, 0.55)], 24)
+    m.mat = TILE
+    swell(mut m, [s(0.67, 0.42, -0.06, 0.5, 0.38, 0.6), s(0.69, 0.42, -0.06, 0.55, 0.43, 0.6), s(0.76, 0.42, -0.06, 0.555, 0.435, 0.6), s(0.78, 0.42, -0.06, 0.53, 0.41, 0.6)], 24)
+    m.mat = BLACK
+    plank(mut m, 0.42, 0.785, -0.02, 0.88, 0.03, 0.56, 0.01)
+    firebox(mut m, robots.malla.at(0.4, 0.0, 0.3), 0.19, 0.3)
+    firebox(mut m, turned(0.9, 0.0, -0.02, std.f32.HALF_PI), 0.12, 0.26)
+    // Leña que entra por la boca
+    for i in 0..3 {
+        let x = 0.31 + 0.09 * i.to_f32()
+        log(mut m, p(x + 0.03, 0.21, 0.33), p(x + 0.07 * (i.to_f32() - 1.0), 0.16 - 0.03 * (i % 2).to_f32(), 0.56), 0.04)
+    }
+    chimney(mut m)
+    pot(mut m)
+    kettle(mut m)
+    larder(mut m)
+    counter(mut m)
+}
+fn log(mut m: robots.malla.Mesh, a: robots.malla.V, b: robots.malla.V, r: f32) {
+    m.mat = WOOD
+    rod(mut m, a, b, r, r * 0.94, 7)
+    m.mat = OCHRE
+    rod(mut m, mix(a, b, 0.97), mix(a, b, 1.012), r * 0.76, r * 0.74, 6)
+}
+// Boca de fuego sobre la cara que mira a +z de `at`
+fn firebox(mut m: robots.malla.Mesh, at: robots.malla.Xf, r: f32, y: f32) {
+    m.xf = at
+    m.mat = COAL
+    vault(mut m, p(0.0, y, 0.0), 0.12, r, 0.02, 0.1, 8)
+    m.mat = CLAY
+    let q = Vec.new<robots.malla.V>()
+    q.push(p(r + 0.035, 0.1, 0.07))
+    for i in 0..=8 {
+        let a = i.to_f32() / 8.0 * std.f32.PI
+        q.push(p((r + 0.035) * a.cos(), y + (r + 0.035) * a.sin(), 0.07))
+    }
+    q.push(p(-r - 0.035, 0.1, 0.07))
+    hose(mut m, q, 0.055, 0.055, 7, false)
+    embers(mut m, p(0.0, 0.13, 0.08), r * 0.78, 0.04, 9, 0.05)
+    m.mat = EMBER
+    flame(mut m, p(-r * 0.35, 0.16, 0.06), r * 0.36, r * 1.35, 0.02)
+    flame(mut m, p(r * 0.4, 0.16, 0.06), r * 0.32, r * 1.05, -0.02)
+    m.mat = LAMP
+    flame(mut m, p(0.0, 0.16, 0.08), r * 0.26, r * 0.9, 0.01)
+    m.xf = robots.malla.ident()
+}
+fn chimney(mut m: robots.malla.Mesh) {
+    m.mat = CLAY
+    swell(mut m, [s(0.7, 0.36, -0.36, 0.34, 0.16, 0.5), s(0.95, 0.36, -0.37, 0.3, 0.15, 0.5), s(1.25, 0.36, -0.4, 0.19, 0.13, 0.4), s(1.55, 0.36, -0.41, 0.15, 0.12, 0.3), s(1.92, 0.36, -0.41, 0.135, 0.115, 0.3)], 18)
+    m.mat = TILE
+    swell(mut m, [s(1.9, 0.36, -0.41, 0.13, 0.11, 0.3), s(1.92, 0.36, -0.41, 0.165, 0.14, 0.3), s(1.98, 0.36, -0.41, 0.165, 0.14, 0.3), s(2.0, 0.36, -0.41, 0.14, 0.12, 0.3)], 18)
+    // Tejas a dos aguas y el hollín
+    m.mat = COAL
+    plank(mut m, 0.36, 2.02, -0.41, 0.2, 0.05, 0.16, 0.01)
+    m.mat = TILE
+    for x in [-1.0f32, 1.0f32] {
+        plank(mut m, 0.36 + 0.11 * x, 2.07, -0.41, 0.035, 0.16, 0.2, 0.008)
+        m.xf = spun(0.36 + 0.085 * x, 2.185, -0.41, robots.malla.rot_z(-0.6 * x), robots.malla.ident())
+        plank(mut m, 0.0, 0.0, 0.0, 0.24, 0.03, 0.3, 0.01)
+        m.xf = robots.malla.ident()
+    }
+    // Del costado cuelgan la sartén de cobre y otra ristra
+    m.mat = COPPER
+    m.cyl(0, p(0.56, 1.3, -0.44), 0.095, 0.105, 0.03, 14)
+    m.mat = BLACK
+    rod(mut m, p(0.565, 1.39, -0.44), p(0.52, 1.62, -0.44), 0.014, 0.011, 5)
+    m.mat = TIMBER
+    rod(mut m, p(0.42, 1.72, -0.32), p(0.58, 1.75, -0.26), 0.016, 0.014, 6)
+    chilies(mut m, 0.555, 1.75, -0.27)
+}
+fn chilies(mut m: robots.malla.Mesh, x: f32, y: f32, z: f32) {
+    m.mat = ROPE
+    rod(mut m, p(x, y, z), p(x, y - 0.42, z), 0.01, 0.008, 5)
+    for i in 0..15 {
+        let a = i.to_f32() * 2.4
+        let h = y - 0.03 - 0.027 * i.to_f32()
+        m.mat = if i % 5 == 3 { ORANGE } else { CRIMSON }
+        m.pipe(p(x + a.sin() * 0.072, h - 0.08, z + a.cos() * 0.06), p(x + a.sin() * 0.012, h, z + a.cos() * 0.012), 0.002, 0.022, 5)
+    }
+}
+// Olla de hierro con locro, cucharón y vapor
+fn pot(mut m: robots.malla.Mesh) {
+    let c = p(0.2, 0.8, 0.0)
+    m.mat = EMBER
+    m.cyl(1, p(c.x, 0.806, c.z), 0.17, 0.17, 0.02, 16)
+    m.mat = BLACK
+    band(mut m, p(c.x, 0.812, c.z), 0.165, 0.2, 0.03, 16)
+    for i in 0..3 {
+        let a = i.to_f32() * 2.094 + 0.5
+        rod(mut m, p(c.x + a.sin() * 0.19, 0.8, c.z + a.cos() * 0.19), p(c.x + a.sin() * 0.16, 0.92, c.z + a.cos() * 0.16), 0.018, 0.028, 5)
+    }
+    lathe(mut m, p(c.x, 0.86, c.z), [p(0.0, 0.0, 0.0), p(0.13, 0.01, 0.0), p(0.22, 0.07, 0.0), p(0.252, 0.16, 0.0), p(0.235, 0.26, 0.0), p(0.215, 0.3, 0.0), p(0.245, 0.33, 0.0), p(0.245, 0.35, 0.0), p(0.205, 0.35, 0.0), p(0.2, 0.28, 0.0), p(0.21, 0.24, 0.0)], 20)
+    m.mat = BRIGHT
+    band(mut m, p(c.x, 1.05, c.z), 0.244, 0.258, 0.022, 20)
+    m.mat = OCHRE
+    m.cyl(1, p(c.x, 1.135, c.z), 0.212, 0.212, 0.02, 18)
+    for i in 0..9 {
+        let a = i.to_f32() * 2.4
+        let r = 0.05 + 0.013 * i.to_f32()
+        m.mat = [LEAF, BONE, CRIMSON][i % 3]
+        m.ball(p(c.x + a.sin() * r, 1.147, c.z + a.cos() * r), 0.024 + 0.008 * dice(i, 3.0), 6)
+    }
+    m.mat = IRON
+    for x in [-1.0f32, 1.0f32] { hose(mut m, bent([p(c.x + 0.23 * x, 1.12, c.z - 0.07), p(c.x + 0.31 * x, 1.13, c.z - 0.05), p(c.x + 0.31 * x, 1.13, c.z + 0.05), p(c.x + 0.23 * x, 1.12, c.z + 0.07)]), 0.014, 0.014, 5, false) }
+    m.mat = TIMBER
+    rod(mut m, p(c.x + 0.05, 1.12, c.z + 0.06), p(c.x + 0.27, 1.5, c.z + 0.12), 0.02, 0.017, 6)
+    m.mat = SALT
+    for i in 0..3 {
+        let a = i.to_f32() * 2.1 + 0.6
+        wisp(mut m, p(c.x + 0.1 * a.sin(), 1.15, c.z + 0.09 * a.cos()), 0.036, 0.36 + 0.09 * i.to_f32(), a)
+    }
+}
+fn kettle(mut m: robots.malla.Mesh) {
+    let c = p(0.68, 0.8, 0.06)
+    m.mat = EMBER
+    m.cyl(1, p(c.x, 0.806, c.z), 0.1, 0.1, 0.02, 14)
+    m.mat = BLACK
+    band(mut m, p(c.x, 0.812, c.z), 0.1, 0.13, 0.03, 14)
+    // Enlozada, con el fondo tiznado
+    lathe(mut m, p(c.x, 0.83, c.z), [p(0.0, 0.0, 0.0), p(0.125, 0.0, 0.0), p(0.143, 0.03, 0.0)], 16)
+    m.mat = 53.0
+    lathe(mut m, p(c.x, 0.83, c.z), [p(0.143, 0.03, 0.0), p(0.148, 0.08, 0.0), p(0.12, 0.17, 0.0), p(0.075, 0.21, 0.0), p(0.07, 0.225, 0.0), p(0.03, 0.245, 0.0), p(0.0, 0.25, 0.0)], 16)
+    hose(mut m, bent([p(c.x + 0.09, 0.9, c.z + 0.07), p(c.x + 0.17, 0.95, c.z + 0.12), p(c.x + 0.19, 1.03, c.z + 0.14), p(c.x + 0.23, 1.07, c.z + 0.17)]), 0.034, 0.016, 7, false)
+    m.mat = BRIGHT
+    band(mut m, p(c.x, 1.046, c.z), 0.066, 0.078, 0.014, 14)
+    m.mat = BLACK
+    m.ball(p(c.x, 1.095, c.z), 0.022, 7)
+    m.mat = BRIGHT
+    hose(mut m, bent([p(c.x - 0.09, 1.0, c.z - 0.06), p(c.x - 0.1, 1.16, c.z - 0.07), p(c.x, 1.23, c.z), p(c.x + 0.1, 1.16, c.z + 0.07), p(c.x + 0.09, 1.0, c.z + 0.06)]), 0.01, 0.01, 5, false)
+    m.mat = TIMBER
+    rod(mut m, p(c.x - 0.06, 1.222, c.z - 0.042), p(c.x + 0.06, 1.222, c.z + 0.042), 0.02, 0.02, 7)
+    m.mat = SALT
+    wisp(mut m, p(c.x + 0.24, 1.08, c.z + 0.18), 0.02, 0.24, 1.0)
+}
+// Estantes, barral y todo lo que cuelga
+fn larder(mut m: robots.malla.Mesh) {
+    m.mat = WOOD
+    for x in [-0.97f32, 0.06f32] { for z in [-0.5f32, -0.3f32] { plank(mut m, x, if z < -0.4 { 1.03 } else { 0.72 }, z, 0.06, if z < -0.4 { 2.06 } else { 1.44 }, 0.055, 0.01) } }
+    plank(mut m, -0.455, 1.18, -0.4, 1.1, 0.04, 0.27, 0.01)
+    plank(mut m, -0.455, 1.56, -0.42, 1.1, 0.04, 0.22, 0.01)
+    m.mat = ORANGE
+    plank(mut m, -0.455, 1.155, -0.262, 1.1, 0.055, 0.016, 0.005)
+    m.mat = TIMBER
+    rod(mut m, p(-1.06, 2.0, -0.42), p(0.16, 2.0, -0.42), 0.028, 0.026, 7)
+    // Frascos, latas y platos
+    for i in 0..5 {
+        let x = -0.86 + 0.17 * i.to_f32()
+        m.mat = [RED, YELLOW, LEAF, TILE, BONE][i]
+        let h = 0.13 + 0.05 * dice(i, 4.0)
+        lathe(mut m, p(x, 1.2, -0.4), [p(0.05, 0.0, 0.0), p(0.06, 0.02, 0.0), p(0.06, h - 0.02, 0.0), p(0.045, h, 0.0)], 8)
+        m.mat = if i % 2 == 0 { COPPER } else { TIMBER }
+        lathe(mut m, p(x, 1.2 + h, -0.4), [p(0.052, 0.0, 0.0), p(0.052, 0.024, 0.0), p(0.0, 0.03, 0.0)], 8)
+    }
+    for i in 0..3 {
+        m.mat = if i == 1 { BLUE } else { SALT }
+        m.xf = spun(-0.82 + 0.19 * i.to_f32(), 1.67, -0.45, robots.malla.rot_x(-1.4), robots.malla.ident())
+        lathe(mut m, p(0.0, 0.0, 0.0), [p(0.0, -0.008, 0.0), p(0.055, -0.006, 0.0), p(0.095, 0.02, 0.0), p(0.09, 0.026, 0.0), p(0.05, 0.004, 0.0), p(0.0, 0.002, 0.0)], 11)
+        m.xf = robots.malla.ident()
+    }
+    m.mat = GREEN
+    plank(mut m, -0.22, 1.66, -0.42, 0.15, 0.15, 0.12, 0.015)
+    m.mat = ORANGE
+    plank(mut m, -0.22, 1.66, -0.42, 0.154, 0.05, 0.124, 0.015)
+    m.mat = COPPER
+    lathe(mut m, p(-0.03, 1.58, -0.42), [p(0.05, 0.0, 0.0), p(0.06, 0.12, 0.0), p(0.05, 0.12, 0.0), p(0.04, 0.02, 0.0), p(0.0, 0.02, 0.0)], 10)
+    // Ristras: ajos, ajíes, maíz y hierbas
+    for i in 0..8 {
+        m.mat = SALT
+        let y = 1.88 - 0.055 * i.to_f32()
+        let x = -0.9 + 0.036 * (i % 2).to_f32()
+        lathe(mut m, p(x, y - 0.03, -0.3 - 0.02 * (i % 3).to_f32()), [p(0.0, 0.0, 0.0), p(0.036, 0.018, 0.0), p(0.03, 0.045, 0.0), p(0.006, 0.075, 0.0)], 6)
+    }
+    m.mat = ROPE
+    rod(mut m, p(-0.88, 2.0, -0.4), p(-0.88, 1.4, -0.33), 0.012, 0.01, 5)
+    for x in [-0.62f32, -0.18f32] {
+        rod(mut m, p(x, 2.0, -0.42), p(x, 1.86, -0.34), 0.01, 0.01, 4)
+        chilies(mut m, x, 1.88, -0.33)
+    }
+    for i in 0..4 {
+        let x = -0.46 + 0.055 * i.to_f32()
+        m.mat = YELLOW
+        rod(mut m, p(x, 1.87, -0.37), p(x + 0.015 * (i.to_f32() - 1.5), 1.67, -0.33), 0.02, 0.032, 7)
+        m.mat = BONE
+        rod(mut m, p(x, 1.86, -0.37), p(-0.38, 2.02, -0.41), 0.024, 0.006, 5)
+    }
+    for i in 0..7 {
+        let a = i.to_f32() * 0.9
+        m.mat = if i % 3 == 0 { GREEN } else { LEAF }
+        rod(mut m, p(0.0, 1.95, -0.38), p(a.sin() * 0.07, 1.6 + 0.02 * (i % 3).to_f32(), -0.35 + a.cos() * 0.05), 0.012, 0.035, 4)
+    }
+    m.mat = ROPE
+    band(mut m, p(0.0, 1.9, -0.375), 0.012, 0.03, 0.03, 8)
+}
+// Mesada con la tabla, la verdura y el mate
+fn counter(mut m: robots.malla.Mesh) {
+    m.mat = WOOD
+    for i in 0..3 { plank(mut m, -0.6, 0.76, -0.17 + 0.235 * i.to_f32(), 0.88 - 0.03 * (i % 2).to_f32(), 0.06, 0.228, 0.012) }
+    for x in [-0.96f32, -0.24f32] { plank(mut m, x, 0.37, 0.36, 0.075, 0.74, 0.075, 0.01) }
+    plank(mut m, -0.6, 0.66, 0.36, 0.7, 0.08, 0.04, 0.008)
+    plank(mut m, -0.6, 0.2, -0.02, 0.76, 0.035, 0.6, 0.008)
+    for x in [-0.96f32, -0.24f32] { plank(mut m, x, 0.2, 0.03, 0.05, 0.06, 0.66, 0.008) }
+    // Repasador colgado
+    m.mat = WHITE
+    plank(mut m, -0.42, 0.63, 0.395, 0.2, 0.3, 0.014, 0.005)
+    m.mat = CRIMSON
+    for y in [0.54f32, 0.59f32] { plank(mut m, -0.42, y, 0.395, 0.203, 0.022, 0.018, 0.005) }
+    m.xf = turned(-0.6, 0.79, 0.16, 0.18)
+    m.mat = TIMBER
+    plank(mut m, 0.0, 0.018, 0.0, 0.42, 0.034, 0.27, 0.012)
+    plank(mut m, -0.27, 0.018, 0.0, 0.14, 0.03, 0.07, 0.012)
+    // Cuchilla y zanahorias, una en rodajas
+    m.mat = BRIGHT
+    plank(mut m, 0.05, 0.04, 0.085, 0.24, 0.008, 0.06, 0.003)
+    m.mat = DARK
+    rod(mut m, p(0.16, 0.042, 0.095), p(0.28, 0.046, 0.1), 0.014, 0.017, 6)
+    m.mat = ORANGE
+    for i in 0..4 { lathe(mut m, p(-0.14 + 0.05 * i.to_f32(), 0.036, 0.02 * (i % 2).to_f32()), [p(0.029, 0.0, 0.0), p(0.027, 0.018, 0.0), p(0.0, 0.018, 0.0)], 7) }
+    for i in 0..2 {
+        m.mat = ORANGE
+        rod(mut m, p(0.14, 0.065, -0.03 - 0.06 * i.to_f32()), p(-0.08, 0.05, -0.07 - 0.03 * i.to_f32()), 0.032, 0.006, 7)
+        m.mat = LEAF
+        for k in 0..3 { rod(mut m, p(0.14, 0.065, -0.03 - 0.06 * i.to_f32()), p(0.25, 0.075 + 0.02 * k.to_f32(), -0.06 + 0.04 * (k.to_f32() - 1.0) - 0.06 * i.to_f32()), 0.008, 0.016, 4) }
+    }
+    m.xf = robots.malla.ident()
+    // Zapallo
+    for i in 0..9 {
+        let a = i.to_f32() / 9.0 * std.f32.TAU
+        m.mat = if i % 2 == 0 { ORANGE } else { TILE }
+        swell(mut m, [s(0.8, -0.86 + a.sin() * 0.03, -0.1 + a.cos() * 0.03, 0.02, 0.02, 0.0), s(0.83, -0.86 + a.sin() * 0.065, -0.1 + a.cos() * 0.065, 0.042, 0.042, 0.0), s(0.89, -0.86 + a.sin() * 0.078, -0.1 + a.cos() * 0.078, 0.046, 0.046, 0.0), s(0.95, -0.86 + a.sin() * 0.055, -0.1 + a.cos() * 0.055, 0.036, 0.036, 0.0), s(0.965, -0.86 + a.sin() * 0.03, -0.1 + a.cos() * 0.03, 0.01, 0.01, 0.0)], 6)
+    }
+    m.mat = LEAF
+    rod(mut m, p(-0.86, 0.94, -0.1), p(-0.84, 1.02, -0.08), 0.018, 0.012, 5)
+    // El mate, con la bombilla
+    let c = p(-0.27, 0.79, -0.08)
+    m.mat = HIDE
+    lathe(mut m, c, [p(0.025, 0.0, 0.0), p(0.05, 0.03, 0.0), p(0.052, 0.07, 0.0), p(0.04, 0.105, 0.0), p(0.03, 0.105, 0.0), p(0.03, 0.095, 0.0)], 12)
+    m.mat = BRIGHT
+    band(mut m, p(c.x, c.y + 0.103, c.z), 0.032, 0.045, 0.014, 12)
+    rod(mut m, p(c.x, c.y + 0.08, c.z), p(c.x + 0.05, c.y + 0.2, c.z + 0.03), 0.007, 0.007, 5)
+    m.mat = LEAF
+    m.cyl(1, p(c.x, c.y + 0.093, c.z), 0.034, 0.034, 0.012, 10)
+    // Abajo: bolsa de harina y cajón de papas
+    m.mat = WHITE
+    swell(mut m, [s(0.21, -0.78, 0.0, 0.13, 0.12, 0.4), s(0.27, -0.78, 0.0, 0.16, 0.15, 0.4), s(0.4, -0.78, 0.0, 0.145, 0.14, 0.3), s(0.5, -0.78, 0.0, 0.07, 0.07, 0.1), s(0.53, -0.78, 0.0, 0.045, 0.045, 0.0), s(0.59, -0.775, 0.01, 0.08, 0.07, 0.0)], 14)
+    m.mat = CRIMSON
+    band(mut m, p(-0.78, 0.53, 0.0), 0.04, 0.058, 0.025, 10)
+    m.mat = OCHRE
+    for z in [-0.14f32, 0.16f32] { for y in [0.255f32, 0.35f32] { plank(mut m, -0.43, y, z, 0.32, 0.08, 0.02, 0.006) } }
+    for x in [-0.58f32, -0.28f32] { for y in [0.255f32, 0.35f32] { plank(mut m, x, y, 0.01, 0.02, 0.08, 0.3, 0.006) } }
+    m.mat = 58.0
+    for i in 0..8 { m.ball(p(-0.53 + 0.1 * (i % 3).to_f32(), 0.35 + 0.04 * dice(i, 2.0), -0.08 + 0.09 * (i / 3).to_f32()), 0.052, 6) }
+}
+
+// ---------- Laboratorio ----------
+fn lab(mut m: robots.malla.Mesh) {
+    // Dos ficheros de chapa y una puerta vieja de mesada
+    for x in [-0.68f32, 0.68f32] {
+        m.mat = GREEN
+        plank(mut m, x, 0.41, -0.03, 0.54, 0.7, 0.72, 0.02)
+        m.mat = IRON
+        plank(mut m, x, 0.05, -0.03, 0.5, 0.08, 0.66, 0.012)
+        for i in 0..3 {
+            let y = 0.19 + 0.22 * i.to_f32()
+            // Uno quedó abierto, con papeles
+            let out: f32 = if x > 0.0 && i == 2 { 0.1 } else { 0.0 }
+            m.mat = if i == 1 && x < 0.0 { ORANGE } else { GREEN }
+            plank(mut m, x, y, 0.335 + out * 0.5, 0.48, 0.195, 0.03 + out, 0.012)
+            m.mat = BRIGHT
+            plank(mut m, x, y + 0.03, 0.365 + out, 0.15, 0.02, 0.03, 0.006)
+            m.mat = BONE
+            plank(mut m, x, y - 0.03, 0.353 + out, 0.1, 0.045, 0.008, 0.002)
+        }
+    }
+    m.mat = BONE
+    plank(mut m, 0.62, 0.72, 0.38, 0.2, 0.06, 0.07, 0.004)
+    m.mat = WOOD
+    plank(mut m, 0.0, 0.8, -0.02, 2.04, 0.07, 0.9, 0.018)
+    m.mat = COPPER
+    for x in [-1.0f32, 1.0f32] { plank(mut m, x, 0.8, -0.02, 0.06, 0.08, 0.91, 0.012) }
+    m.mat = SLATE
+    plank(mut m, -0.08, 0.838, 0.0, 0.92, 0.02, 0.74, 0.006)
+    still(mut m)
+    coil(mut m)
+    cloche(mut m)
+    notes(mut m)
+    // Damajuana en su canasto, que recibe por una manguera
+    m.mat = ROPE
+    for i in 0..4 { hoop(mut m, p(0.02, 0.03 + 0.045 * i.to_f32(), 0.1), 0.17 + 0.012 * (i.to_f32() * 0.9).sin(), 0.027, 12, 4) }
+    m.mat = TEAL
+    lathe(mut m, p(0.02, 0.02, 0.1), [p(0.14, 0.0, 0.0), p(0.165, 0.12, 0.0), p(0.165, 0.22, 0.0), p(0.12, 0.33, 0.0)], 14)
+    m.mat = GLASS
+    lathe(mut m, p(0.02, 0.02, 0.1), [p(0.12, 0.33, 0.0), p(0.05, 0.4, 0.0), p(0.04, 0.47, 0.0), p(0.052, 0.48, 0.0), p(0.05, 0.5, 0.0), p(0.0, 0.5, 0.0)], 14)
+    m.mat = RUBBER
+    hose(mut m, bent([p(0.02, 0.5, 0.1), p(0.04, 0.62, 0.16), p(0.08, 0.66, 0.38), p(0.05, 0.8, 0.46), p(-0.03, 0.88, 0.4), p(-0.06, 0.87, 0.3)]), 0.017, 0.017, 6, false)
+}
+// Frasco: líquido que brilla hasta `fill`, vidrio arriba y corcho. `neck` es qué parte del radio tiene el cuello
+fn flask(mut m: robots.malla.Mesh, c: robots.malla.V, r: f32, h: f32, neck: f32, ball: bool, mat: f32) {
+    let n = r * neck
+    m.mat = mat
+    if ball { lathe(mut m, c, [p(0.0, 0.0, 0.0), p(r * 0.5, 0.0, 0.0), p(r * 0.92, h * 0.17, 0.0), p(r, h * 0.31, 0.0), p(r * 0.97, h * 0.38, 0.0)], 12) } else { lathe(mut m, c, [p(0.0, 0.0, 0.0), p(r * 0.94, 0.0, 0.0), p(r, h * 0.05, 0.0), p(r * 0.68 + n * 0.32, h * 0.32, 0.0)], 12) }
+    m.mat = PEARL
+    if ball { lathe(mut m, c, [p(r * 0.97, h * 0.38, 0.0), p(r * 0.8, h * 0.52, 0.0), p(n, h * 0.63, 0.0), p(n, h * 0.95, 0.0), p(n * 1.35, h, 0.0), p(n * 0.8, h, 0.0)], 12) } else { lathe(mut m, c, [p(r * 0.68 + n * 0.32, h * 0.32, 0.0), p(n, h * 0.7, 0.0), p(n, h * 0.95, 0.0), p(n * 1.35, h, 0.0), p(n * 0.8, h, 0.0)], 12) }
+    m.mat = TIMBER
+    lathe(mut m, c, [p(n * 0.9, h * 0.98, 0.0), p(n * 1.1, h * 1.1, 0.0), p(0.0, h * 1.11, 0.0)], 8)
+}
+// Alambique: caldera sobre el mechero, capitel, cuello de cisne y serpentín
+fn still(mut m: robots.malla.Mesh) {
+    let c = p(0.1, 0.0, -0.14)
+    m.mat = BLACK
+    band(mut m, p(c.x, 1.03, c.z), 0.13, 0.16, 0.025, 14)
+    for i in 0..3 {
+        let a = i.to_f32() * 2.094
+        rod(mut m, p(c.x + a.sin() * 0.2, 0.845, c.z + a.cos() * 0.2), p(c.x + a.sin() * 0.145, 1.03, c.z + a.cos() * 0.145), 0.014, 0.014, 5)
+    }
+    m.mat = 47.0
+    m.cyl(1, p(c.x, 0.87, c.z), 0.06, 0.04, 0.05, 10)
+    m.mat = EMBER
+    flame(mut m, p(c.x, 0.895, c.z), 0.045, 0.14, 0.0)
+    m.mat = COPPER
+    lathe(mut m, p(c.x, 1.01, c.z), [p(0.0, 0.0, 0.0), p(0.12, 0.01, 0.0), p(0.2, 0.08, 0.0), p(0.225, 0.17, 0.0), p(0.195, 0.27, 0.0), p(0.12, 0.33, 0.0), p(0.09, 0.36, 0.0), p(0.085, 0.4, 0.0), p(0.14, 0.45, 0.0), p(0.15, 0.51, 0.0), p(0.11, 0.59, 0.0), p(0.05, 0.64, 0.0), p(0.0, 0.65, 0.0)], 20)
+    m.mat = 47.0
+    band(mut m, p(c.x, 1.18, c.z), 0.215, 0.235, 0.03, 20)
+    band(mut m, p(c.x, 1.385, c.z), 0.08, 0.108, 0.035, 16)
+    studs(mut m, p(c.x, 1.41, c.z), 0.098, 6, 0.011)
+    // Manómetro
+    m.cyl(2, p(c.x + 0.1, 1.2, c.z + 0.215), 0.055, 0.055, 0.03, 10)
+    m.mat = SALT
+    m.cyl(2, p(c.x + 0.1, 1.2, c.z + 0.232), 0.043, 0.043, 0.008, 9)
+    m.mat = CRIMSON
+    rod(mut m, p(c.x + 0.1, 1.2, c.z + 0.24), p(c.x + 0.125, 1.225, c.z + 0.24), 0.005, 0.003, 4)
+    m.mat = COPPER
+    let e = p(-0.36, 0.0, 0.06)
+    hose(mut m, bent([p(c.x, 1.62, c.z), p(c.x - 0.04, 1.75, c.z + 0.01), p(c.x - 0.18, 1.77, c.z + 0.07), p(c.x - 0.34, 1.62, c.z + 0.13), p(e.x + 0.02, 1.48, e.z), p(e.x, 1.4, e.z)]), 0.05, 0.024, 8, false)
+    // Refrigerante de vidrio con el serpentín por fuera
+    m.mat = GLASS
+    m.cyl(1, p(e.x, 1.2, e.z), 0.075, 0.075, 0.34, 12)
+    m.mat = 47.0
+    for y in [1.03f32, 1.38f32] { m.cyl(1, p(e.x, y, e.z), 0.095, 0.095, 0.04, 12) }
+    m.mat = COPPER
+    let q = Vec.new<robots.malla.V>()
+    for i in 0..41 {
+        let a = i.to_f32() / 10.0 * std.f32.TAU
+        q.push(p(e.x + a.sin() * 0.11, 1.35 - 0.0072 * i.to_f32(), e.z + a.cos() * 0.11))
+    }
+    q.push(p(e.x + 0.05, 1.04, e.z + 0.16))
+    q.push(p(e.x + 0.02, 1.0, e.z + 0.2))
+    hose(mut m, q, 0.016, 0.016, 5, false)
+    m.mat = BLACK
+    rod(mut m, p(e.x - 0.13, 0.84, e.z - 0.1), p(e.x - 0.13, 1.45, e.z - 0.1), 0.014, 0.012, 6)
+    plank(mut m, e.x - 0.1, 0.855, e.z - 0.06, 0.16, 0.02, 0.18, 0.006)
+    rod(mut m, p(e.x - 0.13, 1.2, e.z - 0.1), p(e.x - 0.03, 1.2, e.z - 0.03), 0.012, 0.012, 5)
+    flask(mut m, p(e.x + 0.02, 0.845, e.z + 0.21), 0.085, 0.19, 0.3, true, TEAL)
+    flask(mut m, p(-0.08, 0.845, 0.25), 0.075, 0.2, 0.32, false, LAMP)
+    flask(mut m, p(0.42, 0.845, -0.3), 0.1, 0.3, 0.3, false, PINK)
+}
+// Bobina: base con la espira plana, columna bobinada, toroide y la descarga
+fn coil(mut m: robots.malla.Mesh) {
+    let c = p(-0.76, 0.0, -0.2)
+    m.mat = DARK
+    m.cyl(1, p(c.x, 0.87, c.z), 0.2, 0.19, 0.07, 16)
+    m.mat = COPPER
+    for i in 0..2 { hoop(mut m, p(c.x, 0.925 + 0.02 * i.to_f32(), c.z), 0.13 + 0.035 * i.to_f32(), 0.012, 16, 4) }
+    let q = Vec.new<robots.malla.V>()
+    for i in 0..13 {
+        q.push(p(0.064, 0.054 * i.to_f32(), 0.0))
+        q.push(p(0.08, 0.054 * i.to_f32() + 0.027, 0.0))
+    }
+    lathe(mut m, p(c.x, 0.95, c.z), q, 10)
+    m.mat = BONE
+    for y in [0.94f32, 1.64f32] { m.cyl(1, p(c.x, y, c.z), 0.09, 0.09, 0.03, 12) }
+    m.mat = BRIGHT
+    m.cyl(1, p(c.x, 1.72, c.z), 0.03, 0.03, 0.16, 8)
+    hoop(mut m, p(c.x, 1.83, c.z), 0.135, 0.062, 18, 8)
+    m.cyl(1, p(c.x, 1.83, c.z), 0.1, 0.1, 0.03, 12)
+    m.ball(p(c.x, 1.93, c.z), 0.045, 10)
+    m.mat = 23.0
+    for i in 0..4 {
+        let a = i.to_f32() * 1.7 + 0.5
+        let bolt = Vec.new<robots.malla.V>()
+        for k in 0..6 {
+            let t = k.to_f32() / 5.0
+            let r = 0.18 + 0.2 * t
+            let w = 0.09 * (dice(k + i * 6, 3.0) - 0.5)
+            bolt.push(p(c.x + (a + w * 3.0).sin() * r, 1.85 + 0.2 * t + w, c.z + (a + w * 3.0).cos() * r * 0.8))
+        }
+        hose(mut m, bolt, 0.011, 0.002, 4, false)
+    }
+    m.mat = RED
+    hose(mut m, bent([p(c.x + 0.17, 0.87, c.z + 0.1), p(c.x + 0.24, 0.85, c.z + 0.22), p(c.x + 0.12, 0.85, c.z + 0.4), p(c.x - 0.08, 0.85, c.z + 0.42)]), 0.013, 0.013, 5, false)
+    // Llave de cuchilla
+    m.mat = DARK
+    plank(mut m, c.x - 0.1, 0.85, c.z + 0.44, 0.16, 0.03, 0.12, 0.008)
+    m.mat = COPPER
+    rod(mut m, p(c.x - 0.1, 0.86, c.z + 0.4), p(c.x - 0.1, 0.96, c.z + 0.47), 0.012, 0.01, 5)
+    m.mat = RED
+    m.ball(p(c.x - 0.1, 0.975, c.z + 0.48), 0.024, 7)
+}
+// Hongos bajo la campana: el vidrio se dibuja con sus nervios, para que se vea adentro
+fn cloche(mut m: robots.malla.Mesh) {
+    let c = p(0.5, 0.835, 0.1)
+    m.mat = TIMBER
+    lathe(mut m, c, [p(0.19, 0.0, 0.0), p(0.2, 0.015, 0.0), p(0.19, 0.04, 0.0), p(0.0, 0.04, 0.0)], 18)
+    m.mat = GREEN
+    swell(mut m, [s(c.y + 0.03, c.x, c.z, 0.15, 0.15, 0.0), s(c.y + 0.07, c.x, c.z, 0.11, 0.11, 0.0), s(c.y + 0.085, c.x, c.z, 0.04, 0.04, 0.0)], 12)
+    for i in 0..5 {
+        let a = i.to_f32() * 1.35
+        let r = [0.0f32, 0.085, 0.09, 0.08, 0.095][i]
+        let h = [0.2f32, 0.11, 0.14, 0.08, 0.1][i]
+        let w = [0.075f32, 0.045, 0.05, 0.036, 0.04][i]
+        let q = p(c.x + a.sin() * r, c.y + 0.06, c.z + a.cos() * r)
+        m.mat = BONE
+        m.pipe(q, p(q.x, q.y + h, q.z), w * 0.32, w * 0.22, 7)
+        m.mat = TEAL
+        lathe(mut m, p(q.x, q.y + h, q.z), [p(w * 0.2, -0.004, 0.0), p(w * 0.86, 0.0, 0.0)], 10)
+        m.mat = if i == 2 { 64.0 } else { TOADSTOOL }
+        lathe(mut m, p(q.x, q.y + h, q.z), [p(w * 0.8, 0.004, 0.0), p(w, 0.0, 0.0), p(w * 0.9, w * 0.4, 0.0), p(w * 0.5, w * 0.75, 0.0), p(0.0, w * 0.85, 0.0)], 10)
+        m.mat = SALT
+        for k in 0..3 {
+            let b = k.to_f32() * 2.1 + a
+            m.ball(p(q.x + b.sin() * w * 0.66, q.y + h + w * 0.6, q.z + b.cos() * w * 0.66), w * 0.13, 5)
+        }
+    }
+    m.mat = GLASS
+    hoop(mut m, p(c.x, c.y + 0.05, c.z), 0.17, 0.011, 18, 4)
+    hoop(mut m, p(c.x, c.y + 0.26, c.z), 0.165, 0.006, 18, 3)
+    for i in 0..6 {
+        let a = i.to_f32() / 6.0 * std.f32.TAU
+        let q = Vec.new<robots.malla.V>()
+        q.push(p(c.x + a.sin() * 0.17, c.y + 0.05, c.z + a.cos() * 0.17))
+        for k in 0..6 {
+            let b = k.to_f32() / 5.0 * 1.45
+            q.push(p(c.x + a.sin() * 0.165 * b.cos(), c.y + 0.26 + 0.15 * b.sin(), c.z + a.cos() * 0.165 * b.cos()))
+        }
+        hose(mut m, q, 0.0065, 0.0065, 3, false)
+    }
+    m.mat = 47.0
+    m.cyl(1, p(c.x, c.y + 0.415, c.z), 0.035, 0.025, 0.02, 10)
+    m.ball(p(c.x, c.y + 0.445, c.z), 0.026, 8)
+}
+// Gradilla, libros y el pizarrón con el perro dibujado
+fn notes(mut m: robots.malla.Mesh) {
+    let base = turned(0.24, 0.835, 0.32, 0.1)
+    m.xf = base
+    m.mat = TIMBER
+    for y in [0.02f32, 0.09f32] { plank(mut m, 0.0, y, 0.0, 0.34, 0.016, 0.07, 0.005) }
+    for x in [-0.16f32, 0.16f32] { plank(mut m, x, 0.055, 0.0, 0.018, 0.11, 0.075, 0.005) }
+    for i in 0..5 {
+        let x = -0.12 + 0.06 * i.to_f32()
+        m.mat = [PINK, LAMP, TEAL, LIME, 23.0][i]
+        lathe(mut m, p(x, 0.03, 0.0), [p(0.0, 0.0, 0.0), p(0.018, 0.012, 0.0), p(0.018, 0.095, 0.0)], 6)
+        m.mat = PEARL
+        lathe(mut m, p(x, 0.03, 0.0), [p(0.018, 0.095, 0.0), p(0.018, 0.13, 0.0), p(0.023, 0.14, 0.0), p(0.0, 0.135, 0.0)], 6)
+    }
+    // Pila de libros y uno abierto
+    for i in 0..4 {
+        m.xf = turned(0.82, 0.865 + 0.052 * i.to_f32(), -0.27, 0.25 * (i.to_f32() * 2.1).sin())
+        m.mat = [53.0f32, 54.0, 63.0, 20.0][i]
+        for y in [-0.021f32, 0.021f32] { plank(mut m, 0.0, y, 0.0, 0.28 - 0.02 * i.to_f32(), 0.01, 0.2, 0.003) }
+        plank(mut m, -0.135 + 0.01 * i.to_f32(), 0.0, 0.0, 0.014, 0.05, 0.2, 0.005)
+        m.mat = BONE
+        plank(mut m, 0.0, 0.0, 0.0, 0.25 - 0.02 * i.to_f32(), 0.036, 0.185, 0.003)
+    }
+    m.xf = turned(0.83, 0.84, 0.18, 1.1)
+    m.mat = HIDE
+    plank(mut m, 0.0, 0.006, 0.0, 0.36, 0.012, 0.25, 0.004)
+    m.mat = BONE
+    for x in [-1.0f32, 1.0f32] {
+        m.xf = robots.malla.compose(turned(0.83, 0.84, 0.18, 1.1), robots.malla.moved(robots.malla.rot_z(0.1 * x), 0.085 * x, 0.025, 0.0))
+        plank(mut m, 0.0, 0.0, 0.0, 0.165, 0.022, 0.23, 0.006)
+        m.mat = DARK
+        for i in 0..4 {
+            let z = -0.075 + 0.045 * i.to_f32()
+            m.quad(p(-0.055, 0.0125, z + 0.005), p(0.055, 0.0125, z + 0.005), p(0.055, 0.0125, z - 0.005), p(-0.055, 0.0125, z - 0.005))
+        }
+        m.mat = BONE
+    }
+    // Pizarrón
+    m.xf = robots.malla.moved(robots.malla.rot_x(-0.1), 0.52, 0.84, -0.4)
+    m.mat = TIMBER
+    for x in [-0.33f32, 0.33f32] { plank(mut m, x, 0.4, 0.0, 0.04, 0.8, 0.04, 0.008) }
+    for y in [0.24f32, 0.76f32] { plank(mut m, 0.0, y, 0.0, 0.7, 0.04, 0.045, 0.008) }
+    m.mat = COAL
+    plank(mut m, 0.0, 0.5, 0.0, 0.64, 0.5, 0.02, 0.004)
+    m.mat = SALT
+    let z: f32 = 0.014
+    let q = [p(-0.2, 0.4, z), p(-0.2, 0.55, z), p(0.05, 0.55, z), p(0.09, 0.62, z), p(0.2, 0.62, z), p(0.2, 0.54, z), p(0.1, 0.53, z), p(0.05, 0.47, z), p(0.05, 0.4, z)]
+    for i in 0..8 { m.pipe(q[i], q[i + 1], 0.007, 0.007, 4) }
+    m.pipe(p(-0.2, 0.47, z), p(0.05, 0.47, z), 0.007, 0.007, 4)
+    m.pipe(p(-0.2, 0.55, z), p(-0.27, 0.63, z), 0.007, 0.007, 4)
+    m.mat = PINK
+    m.ball(p(0.16, 0.585, z), 0.012, 6)
+    m.mat = YELLOW
+    m.pipe(p(0.16, 0.52, z), p(0.25, 0.4, z), 0.006, 0.006, 4)
+    for i in 0..3 { plank(mut m, 0.24, 0.36 - 0.035 * i.to_f32(), z, 0.1 - 0.02 * i.to_f32(), 0.01, 0.006, 0.002) }
+    m.xf = robots.malla.ident()
+}
