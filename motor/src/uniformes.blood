@@ -341,19 +341,22 @@ pub fn elbows(mut m: robots.malla.Mesh, pad: f32, cap: f32) {
     }
     m.xf = robots.malla.ident()
 }
-// Borceguíes: los del mecánico con otro cuero; encima, los cordones, un cuello acolchado y la suela
-pub fn boots(mut m: robots.malla.Mesh, trim: f32, lace: f32) {
-    let t = [0.1f32, 0.058, 0.056, 0.072, -0.012, 0.2, 0.063, 0.062, 0.073, -0.008, 0.3, 0.074, 0.072, 0.083, -0.01, 0.4, 0.076, 0.074, 0.085, -0.01]
+// Borceguíes: los del mecánico con otro cuero; encima una caña que tapa el pantalón, los cordones y la suela
+pub fn laced(mut m: robots.malla.Mesh, skin: f32, trim: f32, lace: f32) {
+    let t = [0.1f32, 0.058, 0.056, 0.072, -0.012, 0.17, 0.064, 0.062, 0.076, -0.01, 0.225, 0.08, 0.074, 0.09, -0.01, 0.3, 0.088, 0.08, 0.099, -0.01]
     for i in 0..2 {
         let s = side(i)
         m.part = 11.0 + i.to_f32()
+        m.mat = skin
+        sheet(mut m, 20, 5, true, 0.006, []) { u, v => leg(t, s, 0.165 + 0.107 * v, u * std.f32.TAU, 0.0) }
         m.mat = trim
-        line(mut m, 20, 6, true) { u => thick_at(leg(t, s, 0.312, u * std.f32.TAU, 0.0), 0.011) }
+        line(mut m, 20, 6, true) { u => thick_at(leg(t, s, 0.272, u * std.f32.TAU, 0.0), 0.009) }
         m.mat = lace
-        for j in 0..5 { let y = 0.16 + 0.03 * j.to_f32()
-            cord(mut m, [thick_at(leg(t, s, y, -0.4, 0.002), 0.0045), thick_at(leg(t, s, y + 0.012, 0.0, 0.006), 0.0045), thick_at(leg(t, s, y, 0.4, 0.002), 0.0045)], 4, 4) }
+        for j in 0..5 { let y = 0.17 + 0.0195 * j.to_f32()
+            cord(mut m, [thick_at(leg(t, s, y, -0.4, 0.001), 0.0045), thick_at(leg(t, s, y + 0.012, 0.0, 0.003), 0.0045), thick_at(leg(t, s, y, 0.4, 0.001), 0.0045)], 4, 4) }
         m.part = 13.0 + i.to_f32()
         m.mat = RUBBER
         sole(mut m, 0.097 * s, 0.0, 0.03, 0.004, -0.1, 0.19)
     }
 }
+pub fn boots(mut m: robots.malla.Mesh, skin: f32, lace: f32) { laced(mut m, skin, skin, lace) }

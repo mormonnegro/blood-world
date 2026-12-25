@@ -124,25 +124,7 @@ fn hunter(mut m: robots.malla.Mesh, piece: u64) {
             m.part = 11.0 + i.to_f32()
             robots.uniformes.sheet(mut m, 10, 6, false, -0.012, []) { u, v => robots.uniformes.leg(robots.uniformes.LEG, robots.uniformes.side(i), 0.41 + 0.15 * v, (u - 0.5) * 1.75 * (0.72 + 0.28 * std.f32.max((v * std.f32.PI).sin(), 0.0).sqrt()), 0.009) }
         }
-    } else { laced(mut m, LEATHER, HIDE, OCHRE) }
-}
-// Borceguí de caña alta: el cuero tapa el pantalón hasta el cuello, con los cordones encima
-fn laced(mut m: robots.malla.Mesh, skin: f32, trim: f32, lace: f32) {
-    let t = [0.1f32, 0.058, 0.056, 0.072, -0.012, 0.17, 0.064, 0.062, 0.076, -0.01, 0.225, 0.08, 0.074, 0.09, -0.01, 0.3, 0.088, 0.08, 0.099, -0.01]
-    for i in 0..2 {
-        let s = robots.uniformes.side(i)
-        m.part = 11.0 + i.to_f32()
-        m.mat = skin
-        robots.uniformes.sheet(mut m, 20, 5, true, 0.006, []) { u, v => robots.uniformes.leg(t, s, 0.165 + 0.107 * v, u * std.f32.TAU, 0.0) }
-        m.mat = trim
-        robots.uniformes.line(mut m, 20, 6, true) { u => robots.uniformes.thick_at(robots.uniformes.leg(t, s, 0.272, u * std.f32.TAU, 0.0), 0.009) }
-        m.mat = lace
-        for j in 0..5 { let y = 0.17 + 0.0195 * j.to_f32()
-            robots.uniformes.cord(mut m, [robots.uniformes.thick_at(robots.uniformes.leg(t, s, y, -0.4, 0.001), 0.0045), robots.uniformes.thick_at(robots.uniformes.leg(t, s, y + 0.012, 0.0, 0.003), 0.0045), robots.uniformes.thick_at(robots.uniformes.leg(t, s, y, 0.4, 0.001), 0.0045)], 4, 4) }
-        m.part = 13.0 + i.to_f32()
-        m.mat = robots.uniformes.RUBBER
-        robots.uniformes.sole(mut m, 0.097 * s, 0.0, 0.03, 0.004, -0.1, 0.19)
-    }
+    } else { robots.uniformes.laced(mut m, LEATHER, HIDE, OCHRE) }
 }
 // Copa de gorra o sombrero: a alrededor, v del borde a la punta. Columnas: v, alto, medio ancho, medio fondo. tilt: cuánto sube el borde al frente y baja atrás
 fn crown(t: [f32], tilt: f32, a: f32, v: f32, out: f32) -> robots.malla.V {
@@ -180,7 +162,7 @@ fn veteran(mut m: robots.malla.Mesh, piece: u64) {
     } else if piece == 1 { webbing(mut m) }
     else if piece == 2 { robots.uniformes.elbows(mut m, DARK, robots.uniformes.OLIVE) }
     else if piece == 3 { robots.uniformes.knees(mut m, DARK, robots.uniformes.OLIVE) }
-    else { laced(mut m, robots.uniformes.BLACK, robots.uniformes.BLACK, DARK) }
+    else { robots.uniformes.laced(mut m, robots.uniformes.BLACK, robots.uniformes.BLACK, DARK) }
 }
 // Punto del torso a x del centro; way: 1 al frente, -1 en la espalda
 fn torso(x: f32, y: f32, way: f32, out: f32) -> robots.malla.V {
