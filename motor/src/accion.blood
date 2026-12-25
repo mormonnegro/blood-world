@@ -48,7 +48,6 @@ const FACES: u64 = 65
 const CHOPS: u64 = 85
 fn open_quest(mut w: World) needs { robots.navegador.Gl, robots.navegador.Page } {
     w.quest = 1
-    w.calm = robots.navegador.Page.calm()
     w.fine = robots.navegador.Page.fine_pointer()
     let c = robots.mundo.spot(0)
     w.camp = [c[0], c[1]]
@@ -61,7 +60,6 @@ fn open_quest(mut w: World) needs { robots.navegador.Gl, robots.navegador.Page }
         }
     }
     if w.loaded == 0 { robots.aventura.fresh(mut w.g) }
-    if w.mark_buf == 0 { open_marks(mut w) }
     let g = w.g
     let n = w.solid_n.to_u64()
     robots.aventura.enter(mut g, w.solid[0..n], if home() { robots.aventura.BASE } else { robots.aventura.OUT })
@@ -868,12 +866,11 @@ fn ring(mut d: Vec<f32>, x: f32, z: f32, r: f32, n: u64, k: f32) {
         let q = i.to_f32() / n.to_f32() * std.f32.TAU
         let ax = x + q.cos() * r
         let az = z + q.sin() * r
-        for v in [ax, robots.mundo.ground(ax, az) + 0.07, az, k] { d.push(v) }
+        for v in [ax, high(robots.mundo.ground(ax, az), robots.mundo.WATER) + 0.07, az, k] { d.push(v) }
     }
 }
 // Marcas de luz en el piso: hasta dónde ve cada perro, qué se puede juntar y por dónde fue el tiro
-fn quest_marks(mut w: World) needs { robots.navegador.Gl } {
-    let d = Vec.new<f32>()
+fn quest_marks(w: World, mut d: Vec<f32>) {
     let g = w.g
     let pulse = 0.75 + 0.25 * (w.t * 4.0).sin()
     let reach = robots.aventura.AROUND * robots.aventura.AROUND
@@ -950,6 +947,24 @@ fn quest_marks(mut w: World) needs { robots.navegador.Gl } {
             for v in [mix(g[32], g[35], q), mix(g[33], g[36], q), mix(g[34], g[37], q), k * 1.6] { d.push(v) }
         }
     }
+}
+// Adónde lo mandaste con un clic: un aro que se cierra sobre el lugar y queda hasta que llega
+fn goal_mark(w: World, mut d: Vec<f32>) {
+    let t = w.t - w.ping
+    let going = w.has_goal == 1 && w.job == 0
+    if w.first == 1 || (!going && t > 0.5) { return }
+    let k = if going { 1.4 } else { 1.4 * (1.0 - t / 0.5) }
+    ring(mut d, w.ping_x, w.ping_z, 0.42, 14, 0.0 - k)
+    ring(mut d, w.ping_x, w.ping_z, 0.0, 1, 0.0 - k)
+    if t < 0.4 && w.calm == 0 {
+        let q = 1.0 - t / 0.4
+        ring(mut d, w.ping_x, w.ping_z, 0.42 + q * q * 0.9, 26, 0.0 - 1.4 * (1.0 - q * 0.6))
+    }
+}
+fn marks(mut w: World) needs { robots.navegador.Gl } {
+    let d = Vec.new<f32>()
+    goal_mark(w, mut d)
+    if w.quest == 1 { quest_marks(w, mut d) }
     if d.len() == 0 { return }
     robots.navegador.Gl.upload(robots.navegador.ARRAY, w.mark_buf, d, robots.navegador.DYNAMIC)
     robots.navegador.Gl.bind_layout(w.mark_layout)

@@ -181,6 +181,8 @@ click(5); m.tell(5, 0, 0, 0, "KeyW"); m.frame(); assert.equal(m.g(1003), 0, "cam
 click(5, 40); assert.equal(m.g(1003), 0, "dejar apretado no camina");
 // En el teléfono, lo mismo con un toque
 { const at = seek(5); assert(at); run(30); const q = seek(5); m.tell(1, ...q, 8 + 16); m.frame(); m.tell(3, ...q, 8 + 16); m.frame(); assert(m.g(1003) === 5 || m.g(1004) > 0, "el toque no mandó a talar"); }
+// Un clic en el piso, donde sea, termina: llega o para, pero no queda empujando
+for (const at of [[60, 300], [330, 300], [195, 560], [330, 560], [60, 560]]) { m.tell(2, ...at); m.frame(); if (m.g(1001)) continue; m.tell(1, ...at, 0); m.tell(3, ...at, 0); assert.equal(m.s(23), 1); run(1200, () => !m.s(23)); assert.equal(m.s(23), 0, "sigue empujando hacia " + at); }
 // Una cosa suelta: se acerca hasta verla y le hace clic
 const thing = Array.from({ length: m.g(40) }, (_, i) => THINGS + i * THING).filter((at) => !m.g(at + 4)).sort((a, b) => Math.hypot(m.g(a) - m.s(0), m.g(a + 1) - m.s(2)) - Math.hypot(m.g(b) - m.s(0), m.g(b + 1) - m.s(2)))[0];
 if (go(m, m.g(thing), m.g(thing + 1), 5)) { const had = load(m); click(1); run(400, () => load(m) > had); assert(load(m) > had, "el clic no levantó la cosa"); }

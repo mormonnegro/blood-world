@@ -161,6 +161,11 @@ pub struct World {
     panel: u32,
     raising: u32, // construcción recién hecha, más uno
     g: [f32; 608],
+    ping: f32, // cuándo se tocó el piso, y dónde
+    ping_x: f32,
+    ping_z: f32,
+    close: f32, // lo más cerca que estuvo de donde va, y cuándo
+    close_t: f32,
     camp: [f32; 2], // la fogata del campamento, o el lugar de llegada
     fine: u32, // hay mouse: lo que se puede usar se ilumina al pasarle por encima
     hot: u32, // qué está señalando (ver Aim) y cuál
@@ -762,6 +767,9 @@ fn open_up(mut w: World, hash: [u8]) needs { robots.navegador.Gl, robots.navegad
         open_film(mut w)
         return
     }
+    open_marks(mut w)
+    w.ping = -9.0
+    w.calm = robots.navegador.Page.calm()
     robots.interfaz.show(w.lite == 1)
     robots.interfaz.labels(false, true)
     robots.navegador.Page.value("hour", w.hour)
@@ -1053,8 +1061,7 @@ fn thumbs(mut w: World, kind: u32, x: f32, y: f32, id: u32) needs { robots.naveg
         // -10000: el teléfono se quedó con el dedo, no fue un toque
         if w.slid == 0 && x > -5000.0 && w.stick_id == 0 {
             let at = pick(w)
-            if !slap(mut w, at) && !order(mut w, 1.35) { goal(mut w, at) }
-            if at.hit && w.has_goal == 1 { robots.navegador.Page.stick(w.mx, w.my, 0.0, 0.0, 3) }
+            if !slap(mut w, at) && !order(mut w, 1.35) { send_to(mut w, at) }
         }
         w.slid = 1
         // Hasta que se levanten los dos no empieza otro gesto
@@ -1102,7 +1109,7 @@ fn event(mut w: World, kind: u32, x: f32, y: f32, n: u32, text: [u8]) needs { ro
         } else if (n & 7) == 0 {
             if !slap(mut w, at) {
                 w.held = 1
-                if !order(mut w, 1.0) { goal(mut w, at) }
+                if !order(mut w, 1.0) { send_to(mut w, at) }
             }
         }
     } else if kind == 3 { w.held = 0 } else if kind == 4 { w.zoom_goal = std.f32.clamp(w.zoom_goal * (y * 0.001).exp(), 9.0, 30.0) } else if kind == 5 {
@@ -1153,12 +1160,21 @@ fn travel(mut w: World, on: bool) needs { robots.navegador.Page } {
     }
     robots.interfaz.travel(on)
 }
+// Un clic en el piso: va y deja la marca
+fn send_to(mut w: World, at: Spot) {
+    goal(mut w, at)
+    if at.hit { w.ping = w.t }
+}
 fn goal(mut w: World, at: Spot) {
     w.job = 0
     if at.hit {
         w.has_goal = 1
         w.gx = at.x
         w.gz = at.z
+        w.ping_x = at.x
+        w.ping_z = at.z
+        w.close = 999.0
+        w.close_t = w.t
     }
 }
 fn walk(mut w: World, dt: f32) needs { robots.navegador.Page } {
@@ -1193,7 +1209,13 @@ fn walk(mut w: World, dt: f32) needs { robots.navegador.Page } {
             let dx = w.gx - w.s[0]
             let dz = w.gz - w.s[2]
             let d = (dx * dx + dz * dz).sqrt()
-            if d < 0.25 && w.job == 0 { w.has_goal = 0 } else {
+            if d < w.close - 0.05 {
+                w.close = d
+                w.close_t = w.t
+            }
+            // Si ya no se acerca, hasta acá llegó: hay algo en el medio
+            let over = w.t - w.close_t > (if d < 1.5 { 0.5f32 } else { 3.0f32 })
+            if w.job == 0 && (d < 0.25 || over) { w.has_goal = 0 } else {
                 // Si está rodeando un obstáculo, se desvía a un lado
                 let tries = w.tries.to_f32()
                 let a = if w.t < w.dodge { (if w.tries % 2 == 1 { 1.0f32 } else { -1.0f32 }) * (1.2 + tries * 0.3) } else { 0.0 }
@@ -1758,7 +1780,7 @@ fn render(mut w: World, dt: f32) needs { robots.navegador.Gl } {
         robots.navegador.Gl.use_program(w.prog[8])
         draw(mut w, 5, 0, 4, 26)
     }
-    if w.film.on == 1 { omens(mut w) } else if w.quest == 1 { quest_marks(mut w) }
+    if w.film.on == 1 { omens(mut w) } else { marks(mut w) }
     robots.navegador.Gl.bind_layout(w.empty)
     robots.navegador.Gl.use_program(w.prog[9])
     draw(mut w, robots.navegador.POINTS, 0, 350, 1)

@@ -93,9 +93,8 @@ const env = {
   page_lock(on) { if (!on) return document.exitPointerLock?.(); if (!document.pointerLockElement) { try { canvas.requestPointerLock?.()?.catch?.(() => {}); } catch {} } },
   page_fine_pointer: () => +matchMedia("(pointer: fine)").matches,
   page_stick(x, y, dx, dy, state) {
-    const p = document.getElementById(state === 3 ? "tap" : "stick"); if (!p) return;
+    const p = document.getElementById("stick"); if (!p) return;
     p.style.left = state ? x + "px" : ""; p.style.top = state ? y + "px" : "";
-    if (state === 3) { p.className = "off"; p.getBoundingClientRect(); p.className = ""; return; } // así la marca arranca de nuevo
     p.className = ["rest", "", "run"][state];
     const k = 36 / Math.max(Math.hypot(dx, dy), 1); p.firstChild.style.transform = `translate(${dx * k}px, ${dy * k}px)`;
   },
