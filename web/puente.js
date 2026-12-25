@@ -18,6 +18,25 @@ const gl = canvas.getContext("webgl2", { antialias: false, alpha: false, powerPr
 if (!gl) fail("este navegador no tiene WebGL2.");
 for (const n of ["EXT_color_buffer_float", "EXT_color_buffer_half_float", "EXT_texture_filter_anisotropic"]) gl.getExtension(n);
 
+// Un dibujo que falta se cambia por sus iniciales, y no se vuelve a pedir
+const missing = new Set(), stand = (i) => {
+  const src = i.getAttribute("src"), name = /iconos\/([a-z-]+)/.exec(src)?.[1] ?? "", short = name.split("-").map((x) => x[0]).join("").slice(0, 2).toUpperCase();
+  i.classList.add("falta"); i.src = "data:image/svg+xml," + encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='160' height='${name ? 160 : 90}'>${name ? `<rect x='14' y='14' width='132' height='132' rx='18' fill='none' stroke='#c9c9c0' stroke-width='5'/><text x='80' y='102' font-family='sans-serif' font-size='62' font-weight='600' fill='#c9c9c0' text-anchor='middle'>${short}</text>` : "<rect width='160' height='90' fill='#2b3027'/>"}</svg>`);
+};
+addEventListener("error", (v) => { const i = v.target; if (i.tagName !== "IMG" || i.src.startsWith("data:")) return; missing.add(i.getAttribute("src")); stand(i); }, true);
+// Rearma un pedazo de página sin perder dónde estaba el foco ni cuánto se había corrido cada lista (data-queda)
+let aim = "";
+const refill = (box, html) => {
+  const was = aim || (box.contains(document.activeElement) ? document.activeElement.id : ""), rolls = [...box.querySelectorAll("[data-queda]")].map((x) => [x.id, x.scrollTop, x.scrollLeft]);
+  box.innerHTML = html; aim = "";
+  for (const [id, y, x] of rolls) { const b = document.getElementById(id); if (b) { b.scrollTop = y; b.scrollLeft = x; } }
+  for (const b of box.querySelectorAll("[data-queda] [aria-pressed=true]")) b.scrollIntoView({ block: "nearest", inline: "nearest" });
+  for (const i of box.querySelectorAll("img")) if (missing.has(i.getAttribute("src"))) stand(i);
+  // Si el botón ya no está o quedó apagado, sigue en lo elegido
+  if (was) for (const b of [document.getElementById(was), box.querySelector("[data-queda] [aria-pressed=true]"), box.querySelector("[aria-pressed=true]")]) { b?.focus({ preventScroll: true }); if (box.contains(document.activeElement)) break; }
+  if (box.id === "panel" && !box.contains(document.activeElement)) box.querySelector("[role$=dialog]")?.focus({ preventScroll: true });
+};
+
 let e, world;
 const programs = [], things = [null], keep = (x) => things.push(x) - 1, at = (i) => things[i >>> 0];
 const drop = (i) => { const x = things[i]; things[i] = null; delete bytes[i]; return x; };
@@ -85,11 +104,12 @@ const env = {
   gl_draw: (mode, first, count, times) => gl.drawArraysInstanced(mode, first, count, times),
   gl_draw_index: (mode, count) => gl.drawElements(mode, count, gl.UNSIGNED_INT, 0),
   page_canvas(w, h) { canvas.width = w; canvas.height = h; },
-  page_html: (id, n, p, m) => (document.getElementById(text(id, n)).innerHTML = text(p, m)),
+  page_html: (id, n, p, m) => refill(document.getElementById(text(id, n)), text(p, m)),
   page_text: (id, n, p, m) => (document.getElementById(text(id, n)).textContent = text(p, m)),
   page_class: (id, n, p, m) => (document.getElementById(text(id, n)).className = text(p, m)),
   page_value: (id, n, x) => (document.getElementById(text(id, n)).value = x),
-  page_blur: () => document.activeElement?.blur(),
+  // En un panel el foco se queda: se sigue con el teclado
+  page_blur: () => { const b = document.activeElement; if (!b?.closest("#panel")) b?.blur(); },
   page_lock(on) { if (!on) return document.exitPointerLock?.(); if (!document.pointerLockElement) { try { canvas.requestPointerLock?.()?.catch?.(() => {}); } catch {} } },
   page_fine_pointer: () => +matchMedia("(pointer: fine)").matches,
   page_stick(x, y, dx, dy, state) {
@@ -238,7 +258,27 @@ document.addEventListener("pointerlockchange", () => tell(11, +locked()));
 // Si la página tiene scroll, la rueda es de la página
 const stops = [...document.querySelectorAll("[data-toma]")];
 if (!stops.length) canvas.addEventListener("wheel", (v) => { v.preventDefault(); tell(4, v.deltaX, v.deltaY); }, { passive: false });
-addEventListener("keydown", (v) => { if (/^(Space|Enter)$/.test(v.code) && /^(BUTTON|A)$/.test(v.target.tagName)) return; // ahí la tecla aprieta el botón
+// Con un panel abierto, las flechas pasan al botón más cercano de ese lado; con Shift, llevan lo de un lugar de la mochila al de al lado
+const steer = (v) => {
+  const box = document.getElementById("panel"), way = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[v.code];
+  if (!way || !box || box.classList.contains("off")) return false;
+  v.preventDefault();
+  const from = document.activeElement, inside = from !== box.querySelector("[role$=dialog]") && box.contains(from), load = v.shiftKey && from.dataset?.lleva;
+  if (!inside) { box.querySelector("[aria-pressed=true], button:enabled")?.focus(); return true; }
+  const a = from.getBoundingClientRect(); let best, least = 1e9;
+  for (const b of box.querySelectorAll(load ? "[data-celda]" : "button:enabled")) {
+    const r = b.getBoundingClientRect(); if (b === from || !r.width) continue;
+    // Cuánto hay hasta el borde de ese lado, y cuánto se corre para el costado: primero, los de la misma fila o columna
+    const far = way[0] ? (way[0] > 0 ? r.left - a.right : a.left - r.right) : way[1] > 0 ? r.top - a.bottom : a.top - r.bottom;
+    const side = way[0] ? (r.top >= a.bottom || r.bottom <= a.top ? 60 : 0) + Math.abs(r.top + r.height / 2 - a.top - a.height / 2) * 0.3 : (r.left >= a.right || r.right <= a.left ? 60 : 0) + Math.abs(r.left + r.width / 2 - a.left - a.width / 2) * 0.3;
+    const score = far + side * 5;
+    if (far > -4 && score < least) { least = score; best = b; }
+  }
+  if (!best) return true;
+  if (load) { aim = "cell" + best.dataset.celda; tell(8, 0, 0, 0, `mv${load}-${best.dataset.celda}`); } else best.focus();
+  return true;
+};
+addEventListener("keydown", (v) => { if (steer(v)) return; if (/^(Space|Enter)$/.test(v.code) && /^(BUTTON|A)$/.test(v.target.tagName)) return; // ahí la tecla aprieta el botón
   if (!v.repeat && !v.metaKey && !v.ctrlKey) tell(5, 0, 0, +(v.target.tagName === "INPUT"), v.code); });
 addEventListener("keyup", (v) => tell(6, 0, 0, 0, v.code));
 if (stops.length) {
