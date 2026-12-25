@@ -8,12 +8,12 @@ pub const SLASH: u32 = 1 // tajo
 pub const REAP: u32 = 2 // barrido a dos manos
 pub const SMASH: u32 = 3 // de arriba, a dos manos
 pub const THRUST: u32 = 4 // estocada
-pub const PUNCH: u32 = 5
+pub const STAB: u32 = 5
 pub const SAW: u32 = 6
 pub const BOW: u32 = 7
 pub const GUN: u32 = 8 // ballesta y lanzaclavos
 pub fn style(id: u64) -> u32 {
-    match id { 77 => SLASH, 80 => SLASH, 81 => SLASH, 83 => SLASH, 87 => SLASH, 90 => SLASH, 78 => SLASH, 85 => REAP, 76 => SMASH, 82 => SMASH, 79 => THRUST, 84 => THRUST, 88 => THRUST, 86 => PUNCH, 89 => SAW, 91 => BOW, 92 => GUN, 93 => GUN, _ => SWING }
+    match id { 77 => SLASH, 80 => SLASH, 81 => SLASH, 83 => SLASH, 87 => SLASH, 90 => SLASH, 78 => SLASH, 85 => REAP, 76 => SMASH, 82 => SMASH, 79 => THRUST, 84 => THRUST, 88 => THRUST, 86 => STAB, 89 => SAW, 91 => BOW, 92 => GUN, 93 => GUN, _ => SWING }
 }
 // Las que se levantan y quedan arriba un rato
 pub fn steady(id: u64) -> bool { style(id) >= SAW }
@@ -91,11 +91,13 @@ pub fn act(mut out: Vec<robots.malla.Xf>, id: u64, k: f32, armed: f32, t: f32) {
         let elbow = track([0.0f32, 0.4, 0.2, 1.75, 0.35, 0.08, 0.5, 0.25, 1.0, 0.3], k)
         r = Arm { up: up, wide: track([0.0f32, 0.12, 0.35, -0.1, 1.0, 0.1], k), elbow: elbow, wrist: level(up, elbow, lean), roll: 0.0 }
         l = Arm { up: track([0.0f32, 0.3, 0.2, 1.1, 0.35, 0.7, 1.0, 0.1], k), wide: -0.15, elbow: 1.0, wrist: 0.6, roll: 0.0 }
-    } else if how == PUNCH {
-        twist = track([0.0f32, 0.0, 0.16, -0.4, 0.35, 0.75, 0.5, 0.7, 1.0, 0.0], k)
-        lean = track([0.0f32, 0.05, 0.35, 0.28, 1.0, 0.0], k)
-        r = Arm { up: track([0.0f32, 0.3, 0.16, 0.15, 0.35, 1.5, 0.5, 1.4, 1.0, 0.3], k), wide: track([0.0f32, 0.15, 0.35, -0.25, 1.0, 0.1], k), elbow: track([0.0f32, 1.2, 0.16, 2.1, 0.35, 0.05, 0.5, 0.3, 1.0, 1.0], k), wrist: 0.0, roll: 0.0 }
-        l = Arm { up: 0.75, wide: 0.05, elbow: 1.9, wrist: 0.0, roll: 0.0 }
+    } else if how == STAB {
+        twist = track([0.0f32, 0.0, 0.16, -0.35, 0.35, 0.6, 0.48, 0.5, 1.0, 0.0], k)
+        lean = track([0.0f32, 0.05, 0.35, 0.3, 1.0, 0.0], k)
+        let up = track([0.0f32, 0.3, 0.16, 0.0, 0.35, 1.2, 0.48, 1.05, 1.0, 0.25], k)
+        let elbow = track([0.0f32, 0.9, 0.16, 1.9, 0.35, 0.12, 0.48, 0.5, 1.0, 0.8], k)
+        r = Arm { up: up, wide: track([0.0f32, 0.15, 0.35, -0.2, 1.0, 0.1], k), elbow: elbow, wrist: level(up, elbow, lean), roll: 0.0 }
+        l = Arm { up: 0.75, wide: 0.05, elbow: 1.7, wrist: 0.0, roll: 0.0 }
     } else if how == SAW {
         let shake = (t * 97.0).sin() * 0.022
         let push = if going { (k * std.f32.PI).sin() * 0.12 } else { 0.0 }
@@ -139,8 +141,8 @@ fn hold(id: u64, k: f32, armed: f32, t: f32) -> Hold {
     if how == THRUST {
         return Hold { x: track([0.0f32, -0.25, 0.2, -0.29, 0.35, -0.12, 0.5, -0.12, 1.0, -0.25], k), y: track([0.0f32, -0.25, 0.2, -0.24, 0.35, -0.16, 0.5, -0.17, 1.0, -0.25], k), z: track([0.0f32, 0.45, 0.2, 0.26, 0.35, 0.82, 0.5, 0.78, 1.0, 0.45], k), yaw: track([0.0f32, 0.16, 0.35, 0.16, 1.0, 0.16], k), pitch: track([0.0f32, 0.68, 0.2, 0.42, 0.35, 0.4, 0.5, 0.4, 1.0, 0.68], k), roll: 0.0 }
     }
-    if how == PUNCH {
-        return Hold { x: track([0.0f32, -0.23, 0.16, -0.27, 0.35, -0.04, 0.5, -0.06, 1.0, -0.23], k), y: track([0.0f32, -0.24, 0.35, -0.12, 0.5, -0.13, 1.0, -0.24], k), z: track([0.0f32, 0.46, 0.16, 0.34, 0.35, 0.8, 0.5, 0.74, 1.0, 0.46], k), yaw: 0.1, pitch: 1.5, roll: track([0.0f32, 0.5, 0.35, 0.0, 1.0, 0.5], k) }
+    if how == STAB {
+        return Hold { x: track([0.0f32, -0.25, 0.16, -0.28, 0.35, -0.08, 0.48, -0.1, 1.0, -0.25], k), y: track([0.0f32, -0.23, 0.16, -0.22, 0.35, -0.13, 0.48, -0.15, 1.0, -0.23], k), z: track([0.0f32, 0.48, 0.16, 0.34, 0.35, 0.8, 0.48, 0.7, 1.0, 0.48], k), yaw: track([0.0f32, 0.35, 0.35, 0.12, 1.0, 0.35], k), pitch: track([0.0f32, 0.9, 0.16, 0.6, 0.35, 0.38, 0.48, 0.42, 1.0, 0.9], k), roll: track([0.0f32, 0.0, 0.35, 0.5, 1.0, 0.0], k) }
     }
     let on = ramp(0.0, 1.0, armed)
     if how == SAW {

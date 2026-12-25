@@ -1635,7 +1635,7 @@ fn bodies(mut w: World, pass: u64) needs { robots.navegador.Gl } {
             w.draws = w.draws + 1
         }
         if w.quest == 1 || w.show > 0 { worn(mut w) }
-    } else if w.quest == 1 { sleeve(mut w) }
+    } else if w.quest == 1 { sleeve(mut w, if w.glowing == 1 { 4 } else { 24 }) }
     if portrait(w) { return }
     if pass < 2 {
         body(mut w, 1, 1)

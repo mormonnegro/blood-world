@@ -133,9 +133,3 @@ fn quest_key(mut w: World, d: [u8]) needs { robots.navegador.Page } {
     }
     if is(d, "Escape") && w.g[5] == robots.aventura.PLAY { panel(mut w, NONE) }
 }
-// SACAR AL JUNTAR LAS RAMAS: la de verdad está en accion.blood (la hace motor)
-fn depart(mut w: World, place: u64) needs { robots.navegador.Page } {
-    if place >= robots.catalogo.PLACES || (place == 0) == home() { return }
-    keep(mut w)
-    robots.navegador.Page.go("?mapa=${robots.catalogo.place(place).id}&juego=1")
-}

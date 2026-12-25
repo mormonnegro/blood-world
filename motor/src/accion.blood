@@ -1180,13 +1180,17 @@ fn grip(mut w: World, outside: robots.malla.Xf) needs { robots.navegador.Gl } {
     if w.g[31] > w.lead { w.loosed = w.palm }
     w.lead = w.g[31]
 }
-fn sleeve(mut w: World) needs { robots.navegador.Gl } {
+fn sleeve(mut w: World, prog: u64) needs { robots.navegador.Gl } {
     if w.g[5] == robots.aventura.DOWN { return }
+    // La manga y el guante, de la tela que lleva puesta
+    let on = [robots.aventura.worn(w.g, 0), robots.aventura.worn(w.g, 1), robots.aventura.worn(w.g, 2), robots.aventura.worn(w.g, 3), robots.aventura.worn(w.g, 4)]
+    uniform(mut w, prog, robots.uniformes.cloth(on), robots.uniformes.bare(on))
     robots.navegador.Gl.block(1, w.arm)
     robots.navegador.Gl.bind_layout(w.hero)
     robots.navegador.Gl.draw_index(robots.navegador.TRIANGLES, w.hero_n)
     w.tris = w.tris + w.hero_n / 3
     w.draws = w.draws + 1
+    uniform(mut w, prog, [0.0f32; 4], [0.0f32; 4])
     let gloves = robots.aventura.worn(w.g, 2)
     if gloves < robots.catalogo.ITEMS { one(mut w, robots.modelos.of_item(gloves), w.arm) }
     one(mut w, robots.modelos.of_item(in_hand(w)), w.arm_tool)
