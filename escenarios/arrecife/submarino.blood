@@ -1,0 +1,188 @@
+// El submarino nuclear: varado de costado sobre el arrecife, con la cubierta de misiles y la torre hacia el sur y la hélice colgando al este.
+// x va de la proa (-) a la popa (+). mundo.blood repite centro y giro; lugar.blood repite SINK, PITCH y ROLL para pintarlo en las medidas del casco.
+namespace robots.lugar
+
+const SINK: f32 = 5.2 // altura del eje en el centro
+const PITCH: f32 = 0.06
+const ROLL: f32 = 1.3
+const R: f32 = 3.6
+
+fn afloat() -> robots.malla.Xf { robots.malla.compose(robots.malla.at(0.0, SINK, 0.0), robots.malla.compose(robots.malla.rot_z(-PITCH), robots.malla.rot_x(ROLL))) }
+fn girth(x: f32) -> f32 {
+    if x < -20.0 { let u = std.f32.clamp((-20.0 - x) / 9.4, 0.0, 1.0); R * (1.0 - u.pow(2.3)).pow(0.55) }
+    else if x > 9.0 { let u = std.f32.clamp((x - 9.0) / 18.4, 0.0, 1.0); mix(R, 0.42, u * u * (1.6 - 0.6 * u)) }
+    else { R }
+}
+// Punto del casco: a es el ángulo desde la cubierta; arriba lleva la joroba de los misiles
+fn skin(x: f32, a: f32, less: f32) -> robots.malla.V {
+    let c = robots.mundo.abs(a)
+    let hump = 0.5 * wave(0.62, 0.36, c) * wave(-8.0, -5.0, x) * wave(15.5, 11.0, x)
+    let r = std.f32.max(girth(x) - less, 0.0) + (if less > 0.0 { 0.0 } else { hump })
+    p(x, r * a.cos(), r * a.sin())
+}
+fn submarine(mut m: robots.malla.Mesh) {
+    m.xf = afloat()
+    let base = m.xf
+    // Casco
+    m.mat = 54.0
+    let g = Vec.new<robots.malla.V>()
+    let xs = [-29.4f32, -29.2, -28.6, -27.6, -26.2, -24.4, -22.0, -20.0, -17.0, -14.0, -11.0, -8.0, -7.0, -6.0, -5.0, -2.0, 1.0, 4.0, 7.0, 9.0, 11.0, 12.2, 13.4, 14.6, 16.0, 18.0, 20.0, 22.0, 24.0, 25.6, 27.0]
+    for x in xs { for i in 0..40 {
+        // Más vueltas cerca de la cubierta, donde está la joroba
+        let t = i.to_f32() / 40.0 * 2.0 - 1.0
+        g.push(skin(x, (t * 0.62 + t * t * t * 0.38) * std.f32.PI, 0.0))
+    } }
+    sheet(mut m, g, 40, true, 0.0, 0.0)
+    wound(mut m)
+    m.xf = base
+    hatches(mut m)
+    sail(mut m)
+    m.xf = base
+    // Timones en cruz
+    m.mat = 54.0
+    for k in 0..4 {
+        m.xf = robots.malla.compose(base, robots.malla.rot_x(k.to_f32() * std.f32.HALF_PI))
+        let q = Vec.new<robots.malla.V>()
+        for f in [[0.6f32, 20.4, 24.6, 0.24], [2.4, 21.3, 24.7, 0.18], [3.9, 22.2, 24.6, 0.12], [4.0, 22.6, 24.2, 0.02]] { blade(mut q, f[0], f[1], f[2], f[3]) }
+        sheet(mut m, q, 10, true, 0.0, 0.0)
+        cap(mut m, q, 10)
+    }
+    m.xf = base
+    propeller(mut m)
+    home(mut m)
+}
+// Sección de ala a la altura y, de la nariz x0 a la cola x1, con medio espesor w
+fn blade(mut q: Vec<robots.malla.V>, y: f32, x0: f32, x1: f32, w: f32) {
+    for k in [[0.0f32, 0.0], [0.08, 0.62], [0.3, 1.0], [0.6, 0.82], [0.88, 0.3], [1.0, 0.0], [0.88, -0.3], [0.6, -0.82], [0.3, -1.0], [0.08, -0.62]] { q.push(p(mix(x0, x1, k[0]), y, k[1] * w)) }
+}
+// Tapa plana sobre la última vuelta de una grilla
+fn cap(mut m: robots.malla.Mesh, g: [robots.malla.V], w: u64) {
+    let at = g.len() - w
+    for i in 1..w - 1 { m.tri(g[at], g[at + i], g[at + i + 1]) }
+}
+// La herida: el casco se cala en el sombreado y atrás se ven cuadernas, cubiertas y caños
+fn wound(mut m: robots.malla.Mesh) {
+    let base = m.xf
+    m.mat = 56.0
+    let g = Vec.new<robots.malla.V>()
+    for x in [-25.0f32, -22.0, -19.0, -15.4] { for i in 0..18 { g.push(skin(x, -1.2 - i.to_f32() / 17.0 * 4.55, 0.5)) } }
+    sheet(mut m, g, 18, false, 0.0, 0.0)
+    for k in 0..8 {
+        let x = -24.4 + k.to_f32() * 1.24
+        let c = Vec.new<robots.malla.V>()
+        for i in 0..11 { c.push(skin(x, -1.5 + i.to_f32() * 0.24, 0.34)) }
+        vine(mut m, c, taper(0.12, 0.12, 10), 4, 1.0, 0.2, 0.2)
+    }
+    m.part = 0.2
+    for y in [-0.9f32, 1.2f32] { m.cube(-20.2, y, -0.2, 9.4, 0.12, 5.6) }
+    for x in [-24.8f32, -15.6f32] { m.cyl(0, p(x, 0.0, 0.0), 3.0, 3.0, 0.14, 18) }
+    m.mat = 53.0
+    for q in [[2.35f32, 0.9, 0.13], [2.1, -1.3, 0.1], [0.2, 1.9, 0.16], [2.55, -0.2, 0.07]] { m.tube(p(-24.6, q[0], q[1]), p(-15.8, q[0] - 0.1, q[1]), q[2], q[2], 7) }
+    m.mat = 56.0
+    for k in 0..4 { m.part = 0.5; m.block(-23.2 + k.to_f32() * 2.1, 1.75, 0.9 - 0.2 * k.to_f32(), 1.3, 1.0, 0.8, 0.05); m.part = 0.9; m.cube(-23.2 + k.to_f32() * 2.1, 1.95, 1.32 - 0.2 * k.to_f32(), 0.9, 0.3, 0.04) }
+    m.mat = 57.0
+    for x in [-22.6f32, -18.0f32] { m.ball(p(x, 2.75, -0.8), 0.14, 7) }
+    // Chapas dobladas hacia afuera
+    m.mat = 53.0
+    m.part = 0.0
+    for i in 0..13 {
+        let a = i.to_f32() / 13.0 * std.f32.TAU
+        let c = skin(-20.0 + 3.3 * a.cos(), -0.3 + 0.52 * a.sin(), 0.02)
+        let n = robots.malla.unit(p(0.0, c.y, c.z))
+        let s = p(-a.sin() * 0.42, a.cos() * 0.3 * n.z, -a.cos() * 0.3 * n.y)
+        let t = robots.malla.add(c, robots.malla.add(robots.malla.mul(n, 0.2 + h(i, 221) * 0.4), p(a.cos() * 0.45, 0.0, 0.0)))
+        m.tri(robots.malla.sub(c, s), robots.malla.add(c, s), t)
+        m.tri(robots.malla.add(c, s), robots.malla.sub(c, s), t)
+    }
+    m.xf = base
+}
+// Dos filas de silos: algunos quedaron abiertos y todavía alumbran
+fn hatches(mut m: robots.malla.Mesh) {
+    let base = m.xf
+    for i in 0..6 { for s in [-1.0f32, 1.0f32] {
+        let x = -4.0 + i.to_f32() * 2.75
+        let a = s * 0.27
+        let c = skin(x, a, 0.0)
+        let n = h(i, if s > 0.0 { 231 } else { 232 })
+        m.xf = robots.malla.compose(base, robots.malla.compose(robots.malla.at(c.x, c.y - 0.05, c.z), robots.malla.rot_x(a)))
+        let lid = m.xf
+        m.mat = 53.0
+        m.part = 0.0
+        m.ring(p(0.0, 0.03, 0.0), 0.78, 0.98, 0.2, 18)
+        if n < 0.46 {
+            m.mat = 56.0
+            m.part = 0.95
+            m.cyl(1, p(0.0, 0.03, 0.0), 0.8, 0.8, 0.06, 16)
+            m.xf = robots.malla.compose(lid, robots.malla.compose(robots.malla.at(-0.95, 0.1, 0.0), robots.malla.rot_z(1.75)))
+            m.mat = 54.0
+            m.part = 0.0
+            m.cyl(1, p(0.95, 0.0, 0.0), 0.9, 0.86, 0.26, 18)
+        } else {
+            m.mat = 54.0
+            m.cyl(1, p(0.0, 0.1, 0.0), 0.8, 0.74, 0.16, 18)
+        }
+    } }
+    m.xf = base
+    // Bitas, barandilla y escotilla de la dotación
+    m.mat = 53.0
+    m.part = 0.0
+    for x in [-6.6f32, 14.6f32, 17.4f32] { for s in [-1.0f32, 1.0f32] { let c = skin(x, s * 0.2, 0.0); m.tube(p(x, c.y - 0.1, c.z), p(x, c.y + 0.35, c.z), 0.12, 0.15, 8) } }
+    let e = skin(-18.0, 0.0, 0.0)
+    m.cyl(1, p(-17.0, e.y + 0.06, 0.0), 0.5, 0.46, 0.2, 14)
+}
+fn sail(mut m: robots.malla.Mesh) {
+    let base = m.xf
+    m.mat = 59.0
+    let q = Vec.new<robots.malla.V>()
+    for f in [[3.0f32, -15.6, -8.0, 1.0], [3.7, -15.2, -8.4, 0.9], [5.4, -15.0, -8.7, 0.86], [7.0, -14.8, -8.9, 0.8], [7.3, -14.6, -9.1, 0.66], [7.4, -14.2, -9.6, 0.4]] { blade(mut q, f[0], f[1], f[2], f[3]) }
+    sheet(mut m, q, 10, true, 0.0, 0.0)
+    cap(mut m, q, 10)
+    // Planos de la torre
+    m.mat = 54.0
+    for s in [-1.0f32, 1.0f32] {
+        m.xf = robots.malla.compose(base, robots.malla.compose(robots.malla.at(0.0, 5.7, 0.0), robots.malla.rot_x(s * std.f32.HALF_PI)))
+        let w = Vec.new<robots.malla.V>()
+        for f in [[0.4f32, -13.8, -11.4, 0.2], [2.4, -13.4, -11.5, 0.14], [3.7, -13.0, -11.6, 0.09], [3.8, -12.8, -11.8, 0.02]] { blade(mut w, f[0], f[1], f[2], f[3]) }
+        sheet(mut m, w, 10, true, 0.0, 0.0)
+        cap(mut m, w, 10)
+    }
+    m.xf = base
+    // Periscopios, radar y antenas
+    m.mat = 53.0
+    for f in [[-13.4f32, 9.4, 0.13, 0.1], [-12.6, 8.7, 0.17, 0.0], [-11.7, 9.9, 0.1, -0.1], [-10.8, 8.4, 0.22, 0.0]] { m.tube(p(f[0], 7.1, f[3]), p(f[0], f[1], f[3]), f[2], f[2] * 0.8, 9) }
+    m.block(-13.4, 9.5, 0.1, 0.34, 0.4, 0.3, 0.05)
+    m.block(-12.6, 8.9, 0.0, 0.3, 0.3, 1.5, 0.05)
+    m.ball(p(-10.8, 8.6, 0.0), 0.3, 10)
+    m.mat = 56.0
+    m.part = 0.9
+    for k in 0..4 { let z = -0.42 + k.to_f32() * 0.28; m.cube(-14.78 + 1.2 * z * z, 6.5, z, 0.08, 0.3, 0.2) }
+    m.mat = 57.0
+    m.ball(p(-9.2, 7.35, 0.0), 0.16, 8)
+}
+fn propeller(mut m: robots.malla.Mesh) {
+    let base = m.xf
+    m.mat = 55.0
+    m.part = 0.2
+    let x: f32 = 27.7
+    m.cyl(0, p(x, 0.0, 0.0), 0.46, 0.4, 1.3, 16)
+    m.cyl(0, p(x + 1.05, 0.0, 0.0), 0.4, 0.08, 0.9, 16)
+    // Siete palas curvadas como cimitarras
+    for k in 0..7 {
+        m.xf = robots.malla.compose(base, robots.malla.compose(robots.malla.at(x, 0.0, 0.0), robots.malla.rot_x(k.to_f32() * 0.8976)))
+        let q = Vec.new<robots.malla.V>()
+        for j in 0..9 {
+            let t = j.to_f32() / 8.0
+            let r = 0.35 + 2.45 * t
+            let skew = 0.95 * t * t - 0.16 * (t * 3.14).sin()
+            let wide = (0.2 + 0.36 * (t * 2.75 + 0.3).sin()) * (if j == 8 { 0.25 } else { 1.0 })
+            let twist = mix(1.05, 0.42, t)
+            for i in 0..5 {
+                let c = (i.to_f32() / 4.0 - 0.5) * 2.0 * wide * 1.5
+                let a = skew + c * twist.cos() / std.f32.max(r, 0.8)
+                q.push(p(c * twist.sin() + 0.05 * (1.0 - (i.to_f32() / 2.0 - 1.0) * (i.to_f32() / 2.0 - 1.0)), r * a.cos(), r * a.sin()))
+            }
+        }
+        both(mut m, q, 5, 0.0, 1.0, 0.07)
+    }
+    m.xf = base
+}

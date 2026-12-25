@@ -1,0 +1,365 @@
+// El mar que se secó: jardines de coral en el fondo vacío, un galeón partido, el esqueleto de una ballena y, al norte, un submarino volcado sobre el arrecife. Sale de fórmulas: el mismo mapa en cada partida.
+namespace robots.mundo
+
+pub const WATER: f32 = -0.9 // las piletas que quedaron
+pub const CAMP: f32 = 36.0
+pub const FIRST: u64 = 56 // desde qué tipo son edificios (se cortan cuando tapan al mecánico). No tocar.
+// El robot derribado: pisó una mina
+pub const WRECK_X: f32 = 21.4
+pub const WRECK_Z: f32 = -18.6
+
+const SHELF: f32 = 3.6 // alto del arrecife donde quedó el submarino
+const RAMP: f32 = -3.0 // por dónde se sube
+pub const WHALE_X: f32 = 4.6
+pub const WHALE_Z: f32 = 2.0
+// Submarino: centro, giro y caída hacia la popa (submarino.blood repite estas medidas)
+const SUB_X: f32 = 2.0
+const SUB_Z: f32 = -50.4
+const SUB_YAW: f32 = -0.163
+// Galeón: popa y proa
+const POOP_X: f32 = -30.6
+const POOP_Z: f32 = 15.6
+const PROW_X: f32 = -31.4
+const PROW_Z: f32 = -6.6
+
+fn far(x: f32, z: f32) -> f32 { (x * x + z * z).sqrt() }
+fn seg(x: f32, z: f32, ax: f32, az: f32, bx: f32, bz: f32) -> f32 {
+    let dx = bx - ax
+    let dz = bz - az
+    let t = std.f32.clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0.0, 1.0)
+    far(x - ax - dx * t, z - az - dz * t)
+}
+// Recorrido de sur (+z) a norte (-z): esquiva la calavera, entra entre las costillas y sube al arrecife
+pub fn path_x(z: f32) -> f32 {
+    let south = 2.0 - 3.4 * bump(z, 18.5, 5.5)
+    let inside = WHALE_X * sm(13.5, 7.5, z) - south * sm(13.5, 7.5, z)
+    let north = (RAMP - WHALE_X) * sm(-8.0, -24.0, z)
+    south + inside + north
+}
+// Metros hasta el borde de lo pisado; negativo adentro
+fn route(x: f32, z: f32) -> f32 {
+    let d = if z < 40.0 && z > -45.0 { abs(x - path_x(z)) - 1.8 } else { 99.0 }
+    d = low(d, seg(x, z, -0.6, 24.0, -23.0, 5.0) - 1.6)
+    d = low(d, seg(x, z, -23.0, 5.0, -24.6, -21.0) - 1.6)
+    d = low(d, seg(x, z, -24.6, -21.0, RAMP, -25.0) - 1.5)
+    d = low(d, seg(x, z, 2.0, 27.0, 17.6, 4.4) - 1.6)
+    d = low(d, seg(x, z, 17.6, 4.4, 22.0, -15.0) - 1.6)
+    d = low(d, seg(x, z, 22.0, -15.0, 24.4, -36.6) - 1.6)
+    d = low(d, seg(x, z, 22.0, -15.0, RAMP, -23.0) - 1.5)
+    d = low(d, seg(x, z, 2.0, 34.0, -23.0, 36.0) - 1.4)
+    d = low(d, seg(x, z, 2.0, 34.0, 25.0, 33.0) - 1.4)
+    d = low(d, seg(x, z, -28.0, -40.0, 8.0, -39.6) - 1.8)
+    // Claros
+    d = low(d, far(x - 2.0, z - CAMP + 0.6) - 6.4)
+    d = low(d, far((x + 26.0) * 0.8, z - 4.6) - 5.0)
+    d = low(d, far(x - 19.0, z - 3.6) - 3.6)
+    d = low(d, far(x + 25.0, z + 21.0) - 3.8)
+    d = low(d, far(x - 22.0, z + 16.6) - 5.0)
+    d = low(d, far(x - 24.4, z + 36.6) - 3.6)
+    d = low(d, far(x + 22.0, z - 36.0) - 3.6)
+    d = low(d, far(x - 25.0, z - 33.0) - 3.6)
+    low(d, far((x + 1.0) * 0.6, z + 41.0) - 3.4)
+}
+// Metros hasta la orilla del hueco de una pileta; negativo adentro
+fn pool(x: f32, z: f32) -> f32 {
+    let w = (noise(x * 0.3, z * 0.3) - 0.5) * 2.6 + (noise(x * 0.9, z * 0.9) - 0.5) * 0.8
+    let a = far((x - 28.0) * 0.72, z - 8.6) - 5.6
+    let b = far(x - 31.4, (z + 5.6) * 0.8) - 3.6
+    let c = far((x - 31.0) * 0.7, z + 43.4) - 4.6
+    let d = far((x + 12.6) * 0.8, z - 28.4) - 3.0
+    let e = far(x + 13.4, (z + 9.0) * 0.8) - 3.4
+    low(low(low(a, b), low(c, d)), e) + w
+}
+// Cuánto manda el arrecife alto, de 0 a 1
+fn shelf(x: f32, z: f32) -> f32 {
+    let w = (noise(x * 0.17, z * 0.17) - 0.5) * 5.0 + (noise(x * 0.6 + 3.0, z * 0.6) - 0.5) * 1.8
+    sm(-1.3, 1.3, low(-33.4 - z + w, 13.0 - x + w * 0.7))
+}
+fn ramp(x: f32, z: f32) -> f32 { (1.0 - sm(2.3, 4.4, abs(x - RAMP))) * sm(-40.0, -38.0, z) }
+// Dónde hay arrecife vivo en vez de arena, de 0 a 1. Al piso le llega en vI.y
+pub fn slope(x: f32, z: f32) -> f32 {
+    let n = fbm(x * 0.1 + 23.0, z * 0.1 + 4.0)
+    let k = sm(0.5, 0.6, n + 0.16 * sm(36.0, 46.0, abs(x)) + 0.12 * sm(44.0, 52.0, z) + 0.05 * shelf(x, z))
+    let rim = bump(pool(x, z), 1.0, 1.2) * sm(0.42, 0.6, noise(x * 0.35 + 9.0, z * 0.35))
+    high(k, rim) * sm(0.2, 1.8, route(x, z))
+}
+pub fn relief(x: f32, z: f32) -> f32 {
+    let dune = 0.3 + (fbm(x * 0.07 + 5.0, z * 0.07) - 0.5) * 1.3 + 0.12 * (x * 0.16 + z * 0.34 + noise(x * 0.12, z * 0.12) * 5.0).sin()
+    // Donde se apoyan las cosas grandes, parejo
+    let flat = high(sm(9.0, 6.0, far((x + 31.0) * 1.1, (z - 5.0) * 0.42)), sm(6.5, 4.0, far(x - WHALE_X, (z - WHALE_Z) * 0.36)))
+    let base = dune + (0.22 - dune) * flat
+    let k = slope(x, z)
+    if k > 0.0 { base = base + k * (0.18 + 0.42 * noise(x * 0.5, z * 0.5)) * (1.0 - flat) }
+    // Las piletas
+    let q = pool(x, z)
+    if q < 1.6 { base = base + (-2.3 + noise(x * 0.4, z * 0.4) * 0.5 - base) * sm(1.5, -2.6, q) }
+    if z < -24.0 {
+        let s = shelf(x, z)
+        let r = ramp(x, z)
+        let up = SHELF * (s + (std.f32.clamp((-27.0 - z) / 10.0, 0.0, 1.0) - s) * r)
+        base = base + up - base * 0.55 * s
+        // El cerro donde se clavó la proa, y el fondo del norte
+        base = base + 6.5 * sm(15.0, 4.0, far((x + 32.0) * 0.8, z + 60.0)) * s + 7.0 * sm(-56.0, -67.0, z + noise(x * 0.2, 4.0) * 5.0)
+    }
+    let w = (fbm(x * 0.12, z * 0.12) - 0.5) * 9.0
+    if x < -36.0 { base = base + 9.5 * sm(-41.0, -61.0, x + w) }
+    base + 1.6 * sm(44.0, 60.0, x + w) + 1.6 * sm(53.0, 62.0, z + w * 0.5)
+}
+// Altura caminable: el relieve
+pub fn ground(x: f32, z: f32) -> f32 { relief(x, z) }
+// 0 a 1: arena pisada. Le llega a suelo() en vI.x
+pub fn trail(x: f32, z: f32) -> f32 { sm(0.9, -0.7, route(x, z) + (noise(x * 0.8, z * 0.8) - 0.5) * 1.6) }
+
+// ---------- Tipos 56 a 63: acá son cosas chicas que nunca tapan; lo grande va del 40 al 55 y se vuelve transparente cuando tapa ----------
+@derive(Copy)
+pub struct Size { w: f32, d: f32, h: f32 } // medio ancho, medio fondo, alto
+pub fn size(_kind: u64) -> Size { Size { w: 0.1, d: 0.1, h: 0.6 } }
+fn box(x: f32, z: f32, cx: f32, cz: f32, yaw: f32, w: f32, d: f32) -> f32 {
+    let dx = x - cx
+    let dz = z - cz
+    high(abs(dx * yaw.cos() - dz * yaw.sin()) - w, abs(dx * yaw.sin() + dz * yaw.cos()) - d)
+}
+// Metros a lo largo del submarino (la popa es +) y a lo ancho (el sur es +)
+fn along(x: f32, z: f32) -> f32 { (x - SUB_X) * SUB_YAW.cos() - (z - SUB_Z) * SUB_YAW.sin() }
+fn aside(x: f32, z: f32) -> f32 { (x - SUB_X) * SUB_YAW.sin() + (z - SUB_Z) * SUB_YAW.cos() }
+fn hull(x: f32, z: f32) -> f32 {
+    let u = along(x, z)
+    far(high(high(u - 9.0, -26.0 - u), 0.0), aside(x, z)) - 3.4
+}
+// Distancia a la pared más cercana, negativa adentro
+pub fn wall(x: f32, z: f32) -> f32 {
+    low(hull(x, z), low(box(x, z, POOP_X, POOP_Z, 0.0, 3.7, 6.5), box(x, z, PROW_X, PROW_Z, 0.0, 4.0, 5.6)))
+}
+// Lo que el dron tiene que sobrevolar
+pub fn roof(x: f32, z: f32) -> f32 {
+    let g = ground(x, z)
+    if hull(x, z) < 0.15 { return high(g, 10.0) }
+    if box(x, z, POOP_X, POOP_Z, 0.0, 3.7, 6.5) < 0.15 { return high(g, 10.0) }
+    if box(x, z, PROW_X, PROW_Z, 0.0, 4.0, 5.6) < 0.15 { return high(g, 6.0) }
+    g
+}
+// Hasta dónde se puede caminar
+pub fn walkable(x: f32, z: f32, r: f32) -> bool {
+    if z > 50.0 || z < -53.0 || x > 40.0 || x < -39.0 { return false }
+    // Atrás del submarino no se pasa
+    if aside(x, z) < 1.0 { return false }
+    if ground(x, z) < WATER - 0.2 { return false }
+    wall(x, z) > r
+}
+// Choques de las piezas propias largas (40 a 55): cuántos círculos en fila, cada cuántos metros, a lo ancho (x) o a lo largo (z)
+pub fn span(kind: u64) -> Row {
+    if kind == 40 { Row { n: 2, gap: 0.7, across: true } } else if kind == 57 { Row { n: 3, gap: 0.9, across: true } } else { Row { n: 1, gap: 0.0, across: true } }
+}
+
+// ---------- Objetos ----------
+// Un choque sin dibujo (un papel de un centímetro)
+fn block(mut o: Vec<f32>, x: f32, z: f32, r: f32) { put(mut o, 13.0, x, z, 0.0, 0.0, 0.01, 0.0, r) }
+fn tone(mut o: Vec<f32>, t: f32) {
+    let n = o.len()
+    o[n - 2] = std.f32.clamp(t, 0.0, 0.99)
+}
+// ¿Se puede apoyar algo de radio r sin tocar otra cosa ni lo pisado?
+fn clear(o: Vec<f32>, x: f32, z: f32, r: f32) -> bool {
+    if route(x, z) < r + 0.2 || wall(x, z) < r + 0.7 { return false }
+    if far(x - WRECK_X, z - WRECK_Z) < r + 2.0 { return false }
+    apart(o, x, z, r)
+}
+fn apart(o: Vec<f32>, x: f32, z: f32, r: f32) -> bool {
+    let i: u64 = 0
+    while i < o.len() {
+        let k = o[i]
+        let own: f32 = if k == 53.0 { 5.0 } else if k == 40.0 { o[i + 5] * 0.8 } else if k > 40.5 && k < 45.0 { o[i + 5] * 0.85 } else { o[i + 8] }
+        if own > 0.0 && k != 54.0 && k != 50.0 {
+            let dx = x - o[i + 1]
+            let dz = z - o[i + 3]
+            if dx * dx + dz * dz < (r + own) * (r + own) { return false }
+        }
+        i = i + 9
+    }
+    true
+}
+// Medusas: x, altura sobre el piso, z, tamaño. lugar.blood repite la lista: alumbran lo que tienen cerca
+pub const JELLIES: u64 = 12
+pub fn jellies() -> [f32; 48] {
+    [
+        9.0f32, 0.6, 24.0, 1.0, -9.4, 0.4, 25.0, 1.2, -19.4, 0.8, -1.6, 0.9, 9.6, 0.7, -8.0, 1.1, 26.0, 0.5, 13.4, 1.3, 33.0, 0.8, -3.0, 0.9,
+        -27.6, 0.6, -26.4, 1.2, 14.8, 0.5, -22.4, 0.9, -17.6, 0.7, -40.4, 1.1, 9.6, 0.9, -41.4, 1.0, 30.6, 0.2, -38.6, 1.2, -25.0, 0.5, 40.4, 1.1,
+    ]
+}
+
+pub fn scatter(mut o: Vec<f32>) {
+    landmarks(mut o)
+    camp(mut o)
+    galleon(mut o)
+    whale(mut o)
+    pools(mut o)
+    mines(mut o)
+    summit(mut o)
+    timbers(mut o)
+    garden(mut o)
+    let j = jellies()
+    for i in 0..JELLIES { put_at(mut o, 49.0, j[i * 4], high(relief(j[i * 4], j[i * 4 + 2]), WATER) + j[i * 4 + 1], j[i * 4 + 2], i.to_f32() * 1.7, j[i * 4 + 3], 0.0, 0.0); tone(mut o, 0.1 + (i % 3).to_f32() * 0.2) }
+}
+fn landmarks(mut o: Vec<f32>) {
+    put_at(mut o, 54.0, SUB_X, 0.0, SUB_Z, SUB_YAW, 1.0, 0.0, 0.0)
+    put_at(mut o, 51.0, POOP_X, 0.0, POOP_Z, 0.0, 1.0, 0.0, 0.0)
+    put_at(mut o, 52.0, PROW_X, 0.0, PROW_Z, 0.0, 1.0, 0.0, 0.0)
+    put_at(mut o, 50.0, WHALE_X, 0.1, WHALE_Z, 0.0, 1.0, 0.0, 0.0)
+}
+fn camp(mut o: Vec<f32>) {
+    put(mut o, 20.0, 3.4, CAMP + 0.6, 0.0, 0.0, 1.0, 0.0, 0.55)
+    put(mut o, 19.0, -1.6, CAMP + 2.4, 0.04, 0.9, 1.0, 0.0, 1.35)
+    put(mut o, 21.0, 6.4, CAMP + 2.4, 0.02, 0.5, 0.9, 0.0, 0.7)
+    put(mut o, 21.0, -3.6, CAMP - 0.8, 0.02, 2.1, 0.8, 0.0, 0.6)
+    put(mut o, 60.0, 5.6, CAMP + 3.6, 0.05, 0.4, 1.0, 0.0, 0.3)
+    put(mut o, 60.0, 4.9, CAMP + 4.1, 0.1, 2.4, 0.85, 0.12, 0.3)
+    put(mut o, 57.0, 9.4, 29.6, 0.1, 0.5, 1.0, 0.0, 0.5)
+    put(mut o, 15.0, -8.6, 33.0, 0.12, 0.9, 1.0, 0.03, 1.2)
+    put(mut o, 61.0, -5.4, 30.4, 0.05, 0.4, 1.0, 0.0, 0.7)
+}
+fn galleon(mut o: Vec<f32>) {
+    put(mut o, 53.0, -21.4, 12.8, 0.0, 0.42, 1.0, 0.0, 0.0)
+    for k in 0..7 { block(mut o, -21.4 + (0.42f32).sin() * (k.to_f32() - 3.0) * 1.7, 12.8 + (0.42f32).cos() * (k.to_f32() - 3.0) * 1.7, 0.42) }
+    for q in [[-29.0f32, 6.4, 1.1, 0.0], [-27.6, 0.4, 2.7, 0.1], [-33.6, 3.0, 0.3, 0.0], [-24.4, -4.4, 1.9, 0.0], [-25.4, 22.6, 0.8, 0.0]] { put(mut o, 62.0, q[0], q[1], 0.05, q[2], 1.0, q[3], 0.6) }
+    for q in [[-30.6f32, 4.2, 0.3], [-30.0, 3.4, 2.2], [-31.2, 3.3, 4.0], [-22.6, -1.8, 1.0], [-26.4, 9.2, 5.0], [-35.2, 5.6, 1.4]] { put(mut o, 60.0, q[0], q[1], 0.08, q[2], 0.9 + 0.2 * hash(lattice(q[0] * 9.0), 4), (hash(lattice(q[1] * 9.0), 8) - 0.4) * 0.3, 0.3) }
+    put(mut o, 21.0, -33.4, 6.2, 0.1, 0.7, 1.0, 0.1, 0.7)
+    put(mut o, 61.0, -22.2, 1.6, 0.05, 1.4, 1.0, 0.0, 0.7)
+    put(mut o, 61.0, -25.6, 9.4, 0.05, 2.4, 0.9, 0.0, 0.65)
+    put(mut o, 57.0, -25.2, -10.6, 0.1, 1.3, 1.1, 0.0, 0.5)
+    put(mut o, 14.0, -21.4, -17.4, 0.0, 0.0, 1.0, 0.0, 0.42)
+}
+// Pies de las costillas, calavera y cola (el dibujo está en restos.blood)
+fn whale(mut o: Vec<f32>) {
+    for i in 0..9 { for s in [-1.0f32, 1.0f32] {
+        if i == 1 && s < 0.0 { continue }
+        block(mut o, WHALE_X + s * 2.35, WHALE_Z + 6.4 - i.to_f32() * 1.65, 0.24)
+    } }
+    for q in [[0.0f32, 9.4, 1.5], [0.0, 11.4, 1.35], [0.0, 13.2, 1.0], [0.0, 14.8, 0.7], [-1.7, 10.8, 0.6], [1.7, 10.8, 0.6], [1.6, -14.6, 0.5], [2.3, -16.0, 0.5], [3.0, -17.4, 0.45]] { block(mut o, WHALE_X + q[0], WHALE_Z + q[1], q[2]) }
+    put(mut o, 61.0, WHALE_X - 4.6, WHALE_Z - 10.6, 0.05, 0.6, 1.0, 0.0, 0.7)
+    put(mut o, 61.0, WHALE_X + 4.4, WHALE_Z + 7.6, 0.05, 2.0, 0.9, 0.0, 0.65)
+}
+fn pools(mut o: Vec<f32>) {
+    for q in [[23.0f32, 15.0, 0.6, 1.5], [24.6, 1.4, 3.6, 1.2], [36.4, 12.8, 4.4, 1.7], [27.0, -9.6, 2.6, 1.1], [-16.6, 25.4, 0.9, 1.1], [-9.6, -5.2, 5.0, 1.3], [35.0, -36.4, 5.2, 1.4], [-8.4, 31.2, 4.0, 0.8]] { put(mut o, 58.0, q[0], q[1], 0.12, q[2], q[3], 0.0, q[3] * 0.85) }
+    put(mut o, 14.0, 21.4, -0.6, 0.0, 0.0, 1.0, 0.0, 0.42)
+    put(mut o, 61.0, 15.0, 7.0, 0.05, 0.3, 1.0, 0.0, 0.7)
+    put(mut o, 61.0, 28.4, 30.2, 0.05, 1.3, 1.0, 0.0, 0.7)
+    put(mut o, 61.0, -24.8, 32.4, 0.05, 4.3, 1.0, 0.0, 0.7)
+}
+fn mines(mut o: Vec<f32>) {
+    for q in [[25.8f32, -21.4, 1.0], [17.2, -20.0, 1.15], [27.6, -14.6, 0.95], [18.6, -10.8, 1.0], [30.6, -19.4, 1.1], [20.2, -25.6, 1.05], [12.6, -14.0, 0.9], [29.4, -28.6, 1.1], [15.8, 13.0, 1.0], [36.0, 2.0, 1.1], [-14.6, -16.0, 1.0]] { put(mut o, 63.0, q[0], q[1], 0.22 * q[2], q[0] * 2.3, q[2], (hash(lattice(q[0]), 3) - 0.5) * 0.7, 0.8 * q[2]) }
+    put(mut o, 56.0, 25.2, -13.0, 0.03, 0.5, 1.12, 0.0, 0.45)
+    for q in [[26.8f32, -12.0, 0.2, 0.05], [27.4, -12.6, 1.4, 0.3], [26.4, -11.4, 3.0, 0.0], [18.8, -14.0, 2.0, 0.4]] { put(mut o, 60.0, q[0], q[1], 0.12, q[2], 1.0, q[3], 0.3) }
+    put(mut o, 61.0, 19.4, -21.6, 0.05, 0.0, 1.0, 0.0, 0.7)
+    put(mut o, 14.0, 27.4, -33.0, 0.0, 0.0, 1.0, 0.0, 0.42)
+    put(mut o, 57.0, 30.0, -24.6, 0.1, 2.6, 1.15, 0.0, 0.5)
+}
+fn summit(mut o: Vec<f32>) {
+    put(mut o, 15.0, RAMP + 5.4, -28.4, 0.1, -0.3, 1.0, 0.0, 1.2)
+    put(mut o, 15.0, RAMP - 5.6, -28.0, 0.1, 0.4, 1.0, 0.0, 1.2)
+    put(mut o, 61.0, RAMP - 3.6, -36.2, 0.05, 0.4, 1.1, 0.0, 0.75)
+    put(mut o, 61.0, RAMP + 4.0, -36.8, 0.05, 2.4, 1.1, 0.0, 0.75)
+    put(mut o, 61.0, 8.0, -36.4, 0.05, 3.4, 1.0, 0.0, 0.7)
+    put(mut o, 61.0, -20.0, -36.8, 0.05, 1.4, 1.0, 0.0, 0.7)
+    put(mut o, 61.0, 20.6, -33.6, 0.05, 1.0, 1.0, 0.0, 0.7)
+    put(mut o, 63.0, -15.4, -37.0, 0.2, 1.0, 1.0, 0.3, 0.8)
+    put(mut o, 58.0, -31.6, -36.2, 0.12, 0.8, 1.5, 0.0, 1.3)
+}
+// Para talar: corales muertos por todos lados y algas leñosas en el bosque del noroeste
+fn timbers(mut o: Vec<f32>) {
+    for i in 0..34 {
+        for j in 0..42 {
+            let x = -38.0 + (i.to_f32() + hash(i + 210, j)) * 2.3
+            let z = -46.0 + (j.to_f32() + hash(i, j + 210)) * 2.3
+            let e = hash(i + 230, j)
+            let wood = sm(17.0, 9.0, far(x + 27.0, (z + 23.0) * 1.1))
+            let lone = 0.055 + 0.1 * sm(0.55, 0.7, noise(x * 0.12 + 70.0, z * 0.12))
+            if e > lone + wood * 0.42 || pool(x, z) < 1.0 || far(x - WHALE_X, (z - 13.0) * 0.6) < 5.6 || !clear(o, x, z, 0.9) { continue }
+            let f = hash(i, j + 230)
+            let kind: f32 = if f < wood * 0.85 { 46.0 } else if f * 7.0 - (f * 7.0).floor() < 0.5 { 45.0 } else { 55.0 }
+            put(mut o, kind, x, z, 0.06, f * 40.0, 0.78 + hash(i + 250, j) * 0.45, (f - 0.5) * 0.12, 0.38)
+        }
+    }
+}
+// El coral crece en manchas: cada especie manda en su zona y comparte color con las vecinas
+fn garden(mut o: Vec<f32>) {
+    for i in 0..60 {
+        for j in 0..62 {
+            let a = hash(i + 300, j)
+            let b = hash(i, j + 300)
+            let c = hash(i + 320, j)
+            let e = hash(i, j + 320)
+            let x = -63.0 + (i.to_f32() + a) * 2.1
+            let z = -66.0 + (j.to_f32() + b) * 2.1
+            let out = x < -40.0 || x > 41.0 || z > 51.0 || z < -56.0
+            let q = pool(x, z)
+            let k = slope(x, z)
+            let hue = noise(x * 0.09 + 31.0, z * 0.09 + 8.0) * 1.3 - 0.15 + (e - 0.5) * 0.3
+            let zone = noise(x * 0.14 + 90.0, z * 0.14)
+            let yaw = e * std.f32.TAU
+            if q < 0.4 {
+                if q > -1.0 && c < 0.24 { put(mut o, 4.0, x, z, 0.1, yaw, 0.25 + a * 0.4, 0.0, 0.0) }
+                continue
+            }
+            if out {
+                // El fondo: poco y grande
+                if c > (if z < -58.0 { 0.5 } else { 0.27 }) { continue }
+                let s = (1.5 + a * 1.5) * (if c > 0.25 && c < 0.31 { 0.6 } else { 1.0 })
+                put(mut o, if c < 0.1 { 42.0 } else if c < 0.17 { 44.0 } else if c < 0.25 { 40.0 } else if c < 0.31 { 43.0 } else if c < 0.33 { 45.0 } else if c < 0.345 { 47.0 } else { 41.0 }, x, z, 0.15, if c > 0.17 && c < 0.25 { (e - 0.5) * 1.6 } else { yaw }, s, 0.0, 0.0)
+                tone(mut o, hue)
+                continue
+            }
+            let cliff = shelf(x, z)
+            let lip = cliff > 0.04 && cliff < 0.97 && ramp(x, z) < 0.1
+            if lip && c < 0.75 {
+                // Tapa el corte del arrecife con repisas, abanicos y piedras
+                if route(x, z) < 0.4 || wall(x, z) < 0.8 { continue }
+                if c < 0.27 { put(mut o, 44.0, x, z, 0.2, yaw, 1.0 + a * 0.7, 0.0, 0.0) } else if c < 0.5 { put(mut o, 4.0, x, z, 0.4, yaw, 0.7 + a * 0.6, (e - 0.5) * 0.5, 0.0) } else if c < 0.64 { put(mut o, 40.0, x, z, 0.1, (e - 0.5) * 1.4 + 0.5, 0.9 + a * 0.6, 0.0, 0.0) } else { put(mut o, 43.0, x, z, 0.1, yaw, 0.8 + a * 0.6, 0.0, 0.0) }
+                tone(mut o, hue)
+                continue
+            }
+            let rich = 0.075 + 0.46 * k
+            if c < rich {
+                let f = c / rich
+                let s = 0.62 + a * 0.62
+                let r = s * 0.7
+                if !clear(o, x, z, r) { continue }
+                let kind: f32 = if f > 0.86 { 48.0 } else if zone + (f - 0.4) * 0.35 < 0.34 { 42.0 } else if zone + (f - 0.4) * 0.35 < 0.47 { 41.0 } else if zone + (f - 0.4) * 0.35 < 0.58 { 40.0 } else if zone + (f - 0.4) * 0.35 < 0.7 { 43.0 } else { 44.0 }
+                put(mut o, kind, x, z, 0.08, if kind == 40.0 { 0.55 + (e - 0.5) * 1.5 } else { yaw }, if kind == 48.0 { 0.7 + a * 0.4 } else { s * 1.12 }, (b - 0.5) * 0.16, if kind == 40.0 { 0.28 } else { r * 0.86 })
+                tone(mut o, hue)
+            }
+            else if c < rich + 0.1 {
+                // Algas blandas, en matas
+                if zone > 0.52 && route(x, z) > 0.5 && wall(x, z) > 0.9 && apart(o, x, z, 0.3) { put(mut o, 47.0, x, z, 0.05, yaw, 0.55 + a * 0.55, 0.0, 0.0) }
+            }
+            else if c < rich + 0.16 { let s = 0.24 + a * 0.5
+                if clear(o, x, z, s) { put(mut o, 4.0, x, z, 0.2 * s, yaw, s, (a - 0.5) * 0.4, s * 0.9) } }
+            else if c > 0.965 { if wall(x, z) > 0.8 { put(mut o, 59.0, x, z, 0.0, yaw, 0.7 + a * 0.7, 0.0, 0.0) } }
+            else if c > 0.9 { if route(x, z) > 0.2 && wall(x, z) > 0.8 { put(mut o, 22.0, x, z, 0.0, yaw, 1.0 + a * 0.6, 0.0, 0.0) } }
+            else if c > 0.85 { if route(x, z) > 0.3 && wall(x, z) > 0.6 { put(mut o, 7.0, x, z, 0.03, yaw, 0.6 + a * 0.6, 0.0, 0.0) } }
+        }
+    }
+}
+// Pradera marina: x, y, z, giro, escala, tinte
+pub fn grass(mut o: Vec<f32>) {
+    for i in 0..300 {
+        for j in 0..330 {
+            let x = -52.0 + (i.to_f32() + hash(i, j + 500)) * 0.35
+            let z = -56.0 + (j.to_f32() + hash(i + 500, j)) * 0.335
+            let m = fbm(x * 0.13 + 60.0, z * 0.13)
+            let k = sm(0.5, 0.62, m)
+            if hash(i + 900, j + 900) > k * 0.92 { continue }
+            if route(x, z) < 0.3 + noise(x * 1.5, z * 1.5) || pool(x, z) < 1.3 || wall(x, z) < 0.2 || slope(x, z) > 0.5 { continue }
+            if z < -24.0 && shelf(x, z) > 0.03 && shelf(x, z) < 0.97 { continue }
+            for q in [x, relief(x, z) - 0.03, z, hash(i + 31, j) * std.f32.TAU, 0.55 + k * 0.6 + hash(i, j + 77) * 0.45, m * 0.7 + hash(i + 5, j + 7) * 0.3] { o.push(q) }
+        }
+    }
+}
+// Los lugares del recorrido; el 0 es donde arranca la partida
+pub const SPOTS: u64 = 8
+pub fn spot(i: u64) -> [f32; 2] {
+    if i == 0 { [2.0f32, CAMP - 3.0] } else if i == 1 { [WHALE_X, WHALE_Z] } else if i == 2 { [-25.0f32, 4.6] } else if i == 3 { [19.0f32, 3.6] } else if i == 4 { [-25.0f32, -21.0] } else if i == 5 { [22.4f32, -15.4] } else if i == 6 { [-1.0f32, -40.6] } else { [24.4f32, -36.6] }
+}
+// Por dónde caen los rayos de sol: 26 puntos
+pub fn ray(i: u64) -> [f32; 2] { [(hash(i, 71) - 0.5) * 64.0, (hash(i, 72) - 0.5) * 86.0] }
+// Piezas propias (de la 40 en adelante) que se pueden talar: los dos corales muertos y el alga leñosa
+pub fn timber(kind: u64) -> bool { kind == 45 || kind == 46 || kind == 55 }
