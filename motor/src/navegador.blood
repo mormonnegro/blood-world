@@ -44,6 +44,9 @@ pub extern service Page {
     fn class(id: [u8], d: [u8]) = "page_class"
     fn value(id: [u8], x: f32) = "page_value"
     fn blur() = "page_blur"
+    // La aventura: guarda la partida en el aparato y cambia de mapa ("?mapa=selva&juego=1")
+    fn save(d: [u8]) = "page_save"
+    fn go(url: [u8]) = "page_go"
     // 1 esconde el mouse y lo usa para mirar; 0 lo suelta
     fn lock(on: u32) = "page_lock"
     fn fine_pointer() -> u32 = "page_fine_pointer"

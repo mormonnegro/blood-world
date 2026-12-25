@@ -328,7 +328,7 @@ const GHOST_F: str = "in vec3 vP, vN, vO; in vec2 vW; flat in int vM; uniform ve
 void main() { float e = 1. - abs(dot(normalize(vN), normalize(uCam - vP))), l = .75 + .25 * sin(vP.y * 60. - uTime * 5.); outColor = vec4(hex(0x8fd0ff) * (e * e * 1.1 + .05) * l * uStep.x, 1.); }"
 // Marcas en el piso: por dónde van a pasar el perro (positivas) y el mecánico (negativas)
 const MARK_V: str = "layout(location=3) in vec4 aA; out vec2 vUv; out float vS; void main() { vUv = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2. - 1.; vS = aA.w; gl_Position = VP * vec4(aA.xyz + vec3(vUv.x, 0., vUv.y) * .13, 1.); }"
-const MARK_F: str = "in vec2 vUv; in float vS; void main() { outColor = vec4((vS > 0. ? hex(0x8fd0ff) : hex(0xffa860)) * smoothstep(1., .6, length(vUv)) * abs(vS) * 1.6, 1.); }"
+const MARK_F: str = "in vec2 vUv; in float vS; void main() { float k = vS < -1.5 ? -vS - 1. : abs(vS), a = smoothstep(1., .6, length(vUv)) * min(k, 1.); outColor = vec4((vS > 0. ? hex(0x8fd0ff) : vS < -1.5 ? hex(0xff3a1c) : hex(0xffa860)) * smoothstep(1., .6, length(vUv)) * k * 1.6, a); }"
 // Lo que alcanza a ver el perro. uStep: x, z, giro, fuerza; en negativo si te está siguiendo
 const CONE_V: str = "uniform vec4 uStep; out float vR; void main() { int k = gl_VertexID % 3, i = gl_VertexID / 3; float a = uStep.z + mix(-.902, .902, float(i + (k == 2 ? 1 : 0)) / 28.); vR = k == 0 ? 0. : 1.; gl_Position = VP * vec4(uStep.x + sin(a) * vR * 11., .22, uStep.y + cos(a) * vR * 11., 1.); }"
 const CONE_F: str = "uniform vec4 uStep; in float vR; void main() { outColor = vec4((uStep.w < 0. ? hex(0xff5a30) : hex(0x8fd0ff)) * (.07 + .22 * smoothstep(.98, 1., vR)) * (1. - .55 * vR) * abs(uStep.w), 1.); }"

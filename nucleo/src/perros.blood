@@ -340,3 +340,67 @@ pub fn pose(mut out: Vec<robots.malla.Xf>, model: u32, style: u32, t: f32, phase
     }
     for q in shins { out.push(q) }
 }
+
+// ---------- Mordida y caída: se aplican encima de pose, para el perro que patrulla (modelo 1, estilo 3) ----------
+fn soft(a: f32, b: f32, x: f32) -> f32 {
+    let k = std.f32.clamp((x - a) / (b - a), 0.0, 1.0)
+    k * k * (3.0 - 2.0 * k)
+}
+// Se agazapa hasta 0.6 y salta a morder: el tarascón es en 0.84. Termina en la pose de siempre
+pub fn lunge(mut out: Vec<robots.malla.Xf>, k: f32) {
+    if k <= 0.0 || k >= 1.0 { return }
+    let s = spec(1, 3)
+    let low = soft(0.0, 0.5, k) * (1.0 - soft(0.66, 0.8, k))
+    let jump = soft(0.68, 0.84, k) * (1.0 - soft(0.88, 1.0, k))
+    let old = out[0]
+    let shift = robots.malla.rot_x(0.2 * low - 0.2 * jump)
+    let body = robots.malla.moved(robots.malla.compose(old, shift), old.o.x, old.o.y - 0.17 * low + 0.04 * jump, old.o.z - 0.15 * low + 0.3 * jump)
+    let head = robots.malla.compose(back(old), out[1])
+    let back = robots.malla.compose(back(old), out[2])
+    out[0] = body
+    // La cabeza deja de pasear: mira a la presa, tiembla un poco y se tira para adelante
+    let calm = robots.malla.moved(robots.malla.rot_x(-0.3 * low + 0.35 * jump), head.o.x, head.o.y + 0.03 * low, head.o.z + 0.045 * jump)
+    out[1] = robots.malla.compose(body, if low + jump > 0.5 { calm } else { near(head, calm, (low + jump) * 2.0) })
+    out[2] = robots.malla.compose(body, back)
+    for i in 0..4 {
+        let sx: f32 = if i % 2 == 0 { 1.0 } else { -1.0 }
+        let sz: f32 = if i < 2 { 1.0 } else { -1.0 }
+        // El pie se queda donde estaba; los de adelante saltan
+        let foot = robots.malla.apply(out[7 + i], robots.malla.v(0.0, -s.l2, 0.0))
+        let lead: f32 = if i < 2 { jump } else { 0.0 }
+        let hip = robots.malla.apply(body, robots.malla.v(s.hx * sx, 0.0, s.hz * sz))
+        let ty = foot.y + 0.2 * lead
+        let tz = foot.z + 0.42 * lead
+        let dz = tz - hip.z
+        let dy = hip.y - ty
+        let d = std.f32.min((dz * dz + dy * dy).sqrt(), (s.l1 + s.l2) * 0.998)
+        let inner = std.f32.clamp((s.l1 * s.l1 + d * d - s.l2 * s.l2) / (2.0 * s.l1 * d), -1.0, 1.0)
+        let a = dz.atan2(dy) - inner.acos()
+        let knee = robots.malla.v(hip.x, hip.y - s.l1 * a.cos(), hip.z + s.l1 * a.sin())
+        let b = (tz - knee.z).atan2(knee.y - ty)
+        out[3 + i] = robots.malla.moved(robots.malla.rot_x(-a), hip.x, hip.y, hip.z)
+        out[7 + i] = robots.malla.moved(robots.malla.rot_x(-b), knee.x, knee.y, knee.z)
+    }
+}
+// Inversa de una orientación con su origen
+fn back(m: robots.malla.Xf) -> robots.malla.Xf {
+    let r = robots.malla.Xf { x: robots.malla.v(m.x.x, m.y.x, m.z.x), y: robots.malla.v(m.x.y, m.y.y, m.z.y), z: robots.malla.v(m.x.z, m.y.z, m.z.z), o: robots.malla.v(0.0, 0.0, 0.0) }
+    let o = robots.malla.turn(r, m.o)
+    robots.malla.moved(r, -o.x, -o.y, -o.z)
+}
+fn near(a: robots.malla.Xf, b: robots.malla.Xf, k: f32) -> robots.malla.Xf {
+    let z = robots.malla.unit(robots.malla.add(robots.malla.mul(a.z, 1.0 - k), robots.malla.mul(b.z, k)))
+    let y = robots.malla.add(robots.malla.mul(a.y, 1.0 - k), robots.malla.mul(b.y, k))
+    let x = robots.malla.unit(robots.malla.cross(y, z))
+    robots.malla.Xf { x: x, y: robots.malla.cross(z, x), z: z, o: robots.malla.add(robots.malla.mul(a.o, 1.0 - k), robots.malla.mul(b.o, k)) }
+}
+// Tumba al perro sobre un costado: va entre la raíz y el cuerpo. Se tambalea, cae y rebota apenas
+pub fn drop(k: f32) -> robots.malla.Xf {
+    let q = std.f32.clamp(k, 0.0, 1.0)
+    let go = std.f32.clamp((q - 0.12) / 0.6, 0.0, 1.0)
+    let hop = std.f32.max(((q - 0.72) / 0.28 * std.f32.PI).sin(), 0.0) * (if q > 0.72 { 0.09 } else { 0.0 })
+    let sway = (q * 26.0).sin() * 0.05 * (1.0 - go)  * soft(0.0, 0.06, q)
+    let a = 1.5 * go * go - hop + sway
+    // Gira sobre el borde de las patas y termina apoyado en el flanco
+    robots.malla.moved(robots.malla.rot_z(a), 0.3 * go, 0.27 * go * go, 0.0)
+}

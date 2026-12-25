@@ -155,6 +155,22 @@ pub struct World {
     mark_buf: u32,
     menu: u32, // si está abierta la lista de lugares
     tally: f64, // cuándo toca actualizar el cartel de memoria
+    // La aventura (ver accion.blood)
+    quest: u32,
+    loaded: u32, // si había una partida guardada
+    panel: u32,
+    raising: u32, // construcción recién hecha, más uno
+    g: [f32; 432],
+    seen: [f32; 48], // lo último que mostró el tablero
+    due: f32,
+    fell: f32,
+    saved: f32,
+    down: [f32; 8],
+    gear: [u32; 9],
+    gear_n: [u32; 9],
+    spots: [u32; 45],
+    shade: u32, // perro simple, para la sombra en teléfonos
+    shade_n: u32,
 }
 fn p(x: f32, y: f32, z: f32) -> robots.malla.V { robots.malla.v(x, y, z) }
 fn low(a: f32, b: f32) -> f32 { std.f32.min(a, b) }
@@ -527,6 +543,10 @@ fn dress(mut w: World, dt: f32) needs { robots.navegador.Gl } {
     w.busy = w.busy + (w.scout.to_f32() - w.busy) * low(1.0, dt * 6.0)
     let bones = Vec.new<robots.malla.Xf>()
     robots.heroe.pose(mut bones, w.t, w.s[5], w.s[6], w.s[7], w.busy, w.bank)
+    if w.quest == 1 {
+        if w.g[3] > 0.0 { robots.heroe.swing(mut bones, 1.0 - w.g[3] / robots.aventura.HIT) }
+        if w.g[5] == robots.aventura.DOWN { robots.heroe.fall(mut bones, low(w.fell / 0.8, 1.0)) }
+    }
     let root = robots.malla.moved(robots.malla.rot_y(w.s[3]), w.s[0], w.s[1], w.s[2])
     let fit = Vec.new<robots.malla.Xf>()
     let world = Vec.new<robots.malla.Xf>()
@@ -535,6 +555,11 @@ fn dress(mut w: World, dt: f32) needs { robots.navegador.Gl } {
         world.push(robots.malla.compose(root, bones[i]))
     }
     upload_pose(w.pose[0], root, fit)
+    if w.quest == 1 {
+        let bar = Vec.new<robots.malla.Xf>()
+        bar.push(bones[8])
+        upload_pose(w.spots[BAR], root, bar)
+    }
     let now = w.now
     let old = w.old
     if w.cloth_on == 0 {
@@ -704,6 +729,7 @@ fn open_up(mut w: World, hash: [u8]) needs { robots.navegador.Gl, robots.navegad
     robots.interfaz.show(w.lite == 1)
     robots.interfaz.labels(false, true)
     robots.navegador.Page.value("hour", w.hour)
+    if param(hash, "juego", 0.0) > 0.5 { open_quest(mut w) }
     if param(hash, "primera", 0.0) > 0.5 {
         enter(mut w, true)
         w.look = param(hash, "mira", w.look)
@@ -723,6 +749,9 @@ fn open_film(mut w: World) needs { robots.navegador.Gl, robots.navegador.Page } 
     paint(m, 10.0, false, mut d, false)
     w.ghost_n = off(d.len() / 8)
     w.ghost = mesh_layout(d)
+    open_marks(mut w)
+}
+fn open_marks(mut w: World) needs { robots.navegador.Gl } {
     w.mark_layout = robots.navegador.Gl.layout()
     robots.navegador.Gl.bind_layout(w.mark_layout)
     w.mark_buf = robots.navegador.Gl.buffer()
@@ -885,7 +914,10 @@ fn fingers(mut w: World, kind: u32, x: f32, y: f32, n: u32) needs { robots.naveg
             w.turn_id = id
             w.turn_x = x
             w.turn_y = y
-            if !touch { robots.navegador.Page.lock(1) }
+            if !touch {
+                if w.quest == 1 && w.locked == 1 && (n & 7) == 0 { strike(mut w) }
+                robots.navegador.Page.lock(1)
+            }
         }
     } else if kind == 2 {
         if id == w.stick_id {
@@ -977,8 +1009,8 @@ fn thumbs(mut w: World, kind: u32, x: f32, y: f32, id: u32) needs { robots.naveg
         // -10000: el teléfono se quedó con el dedo, no fue un toque
         if w.slid == 0 && x > -5000.0 && w.stick_id == 0 {
             let at = pick(w)
-            goal(mut w, at)
-            if at.hit { robots.navegador.Page.stick(w.mx, w.my, 0.0, 0.0, 3) }
+            if slap(mut w, at) { w.slid = 1 } else { goal(mut w, at) }
+            if at.hit && w.has_goal == 1 { robots.navegador.Page.stick(w.mx, w.my, 0.0, 0.0, 3) }
         }
         w.slid = 1
         // Hasta que se levanten los dos no empieza otro gesto
@@ -1024,8 +1056,10 @@ fn event(mut w: World, kind: u32, x: f32, y: f32, n: u32, text: [u8]) needs { ro
         if (n & 7) == 2 {
             if at.hit { send(mut w, at.x, at.z) }
         } else if (n & 7) == 0 {
-            w.held = 1
-            goal(mut w, at)
+            if !slap(mut w, at) {
+                w.held = 1
+                goal(mut w, at)
+            }
         }
     } else if kind == 3 { w.held = 0 } else if kind == 4 { w.zoom_goal = std.f32.clamp(w.zoom_goal * (y * 0.001).exp(), 9.0, 30.0) } else if kind == 5 {
         let k = key_slot(text)
@@ -1034,11 +1068,12 @@ fn event(mut w: World, kind: u32, x: f32, y: f32, n: u32, text: [u8]) needs { ro
             w.keys[k] = 1
             if k < 4 { w.has_goal = 0 }
         }
-        if is(text, "KeyE") { toggle(mut w, robots.navegador.Page.fine_pointer() == 1) }
+        if w.quest == 1 { quest_key(mut w, text) }
+        if is(text, if w.quest == 1 { "KeyQ" } else { "KeyE" }) { toggle(mut w, robots.navegador.Page.fine_pointer() == 1) }
         if is(text, "KeyF") { w.lamp = 1 - w.lamp }
         if is(text, "KeyV") { enter(mut w, w.first == 0) }
-        if is(text, "KeyM") { travel(mut w, w.menu == 0) }
-        if is(text, "Escape") { travel(mut w, false) }
+        if is(text, "KeyM") && w.quest == 0 { travel(mut w, w.menu == 0) }
+        if is(text, "Escape") && w.quest == 0 { travel(mut w, false) }
     } else if kind == 6 {
         let k = key_slot(text)
         if k < 6 { w.keys[k] = 0 }
@@ -1056,6 +1091,7 @@ fn event(mut w: World, kind: u32, x: f32, y: f32, n: u32, text: [u8]) needs { ro
         if is(text, "lamp") { w.lamp = 1 - w.lamp }
         if is(text, "travel") { travel(mut w, true) }
         if is(text, "stay") { travel(mut w, false) }
+        quest_button(mut w, text)
         robots.navegador.Page.blur()
     } else if kind == 9 { w.hour_goal = x } else if kind == 14 { w.home = [x, y] }
     if kind != 2 && kind != 10 && kind != 14 { robots.interfaz.labels(w.scout == 1, w.lamp == 1) }
@@ -1121,6 +1157,10 @@ fn walk(mut w: World, dt: f32) needs { robots.navegador.Page } {
                 mz = (dz * a.cos() - dx * a.sin()) * k
             }
         }
+    }
+    if w.quest == 1 && w.g[5] == robots.aventura.DOWN {
+        mx = 0.0
+        mz = 0.0
     }
     let run: f32 = if w.keys[4] + w.keys[5] > 0 || w.sprint == 1 { 1.0 } else { 0.0 }
     let n = w.solid_n.to_u64()
@@ -1433,6 +1473,7 @@ fn bodies(mut w: World, pass: u64) needs { robots.navegador.Gl } {
         if robots.camara.sees(m, w.statue[k * 3], w.statue[k * 3 + 1], w.statue[k * 3 + 2], 3.0) { body(mut w, 2, k + 2) }
     }
     if w.film.on == 1 && robots.camara.sees(m, w.film.show[17], 0.8, w.film.show[18], 2.0) { body(mut w, 3, 7) }
+    quest_bodies(mut w, m, pass)
     if robots.camara.sees(m, robots.mundo.WRECK_X, 1.0, robots.mundo.WRECK_Z, 4.0) { body(mut w, 3, 5) }
 }
 fn shadow(mut w: World, k: u64, on: bool) needs { robots.navegador.Gl } {
@@ -1594,6 +1635,8 @@ fn render(mut w: World, dt: f32) needs { robots.navegador.Gl } {
         let a = w.film.show
         dog_pose(mut w, 7, a, 3)
     }
+    quest_fall(mut w, dt)
+    quest_poses(mut w)
     let wings = Vec.new<robots.malla.Xf>()
     robots.drones.pose(mut wings, 3, w.t, 0.0)
     let lean = robots.malla.compose(robots.malla.rot_y(w.s[11]), robots.malla.compose(robots.malla.rot_x(w.s[15]), robots.malla.rot_z(w.s[16])))
@@ -1665,7 +1708,7 @@ fn render(mut w: World, dt: f32) needs { robots.navegador.Gl } {
         robots.navegador.Gl.use_program(w.prog[8])
         draw(mut w, 5, 0, 4, 26)
     }
-    if w.film.on == 1 { omens(mut w) }
+    if w.film.on == 1 { omens(mut w) } else if w.quest == 1 { quest_marks(mut w) }
     robots.navegador.Gl.bind_layout(w.empty)
     robots.navegador.Gl.use_program(w.prog[9])
     draw(mut w, robots.navegador.POINTS, 0, 350, 1)
@@ -1729,7 +1772,10 @@ fn tick(mut w: World, now: f64, cw: f32, ch: f32, dpr: f32, seen: u32) needs { r
         for i in 0..17 { w.s[i] = w.film.show[i] }
         w.hour_goal = shot(w).hour
         if w.ready == 0 { w.hour = w.hour_goal }
-    } else { walk(mut w, dt) }
+    } else {
+        walk(mut w, dt)
+        quest_tick(mut w, dt)
+    }
     setup(mut w, dt)
     render(mut w, dt)
     if w.film.on == 1 {
@@ -1740,6 +1786,20 @@ fn tick(mut w: World, now: f64, cw: f32, ch: f32, dpr: f32, seen: u32) needs { r
     }
     w.ready = 1
 }
+// La partida guardada, antes de armar el mundo
+@export("world_load")
+pub fn world_load(mut ws: [World], text: [u8]) -> u32 {
+    let g = ws[0].g
+    let ok = robots.aventura.read(mut g, text)
+    if ok {
+        ws[0].g = g
+        ws[0].loaded = 1
+    }
+    ws[0].loaded
+}
+// Para las pruebas: el estado de la aventura
+@export("world_quest")
+pub fn world_quest(ws: [World], i: u32) -> f32 { if i == 1000 { ws[0].panel.to_f32() } else { ws[0].g[i.to_u64()] } }
 // Para las pruebas: huesos del mecánico en un momento del paso, como matrices
 @export("world_bones")
 pub fn world_bones(phase: f32, amt: f32, run: f32, mut out: [f32]) -> u32 {

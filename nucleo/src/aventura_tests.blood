@@ -1,0 +1,558 @@
+// La aventura, jugada por un robot. Vale para cualquier mapa: no usa ningún lugar fijo.
+namespace robots.aventura_tests
+
+fn dist(ax: f32, az: f32, bx: f32, bz: f32) -> f32 { ((ax - bx) * (ax - bx) + (az - bz) * (az - bz)).sqrt() }
+fn hero() -> [f32; 17] {
+    let s = [0.0f32; 17]
+    robots.juego.start(mut s)
+    s
+}
+fn game(solid: [f32], seed: f32, map: f32) -> [f32; 432] {
+    let g = [0.0f32; 432]
+    robots.aventura.fresh(mut g)
+    g[7] = seed
+    robots.aventura.enter(mut g, solid, map)
+    g
+}
+fn tick(mut g: [f32], mut s: [f32], solid: [f32], mx: f32, mz: f32, run: f32) {
+    robots.juego.step(mut s, solid, robots.aventura.DT, g[42] * robots.aventura.DT, mx, mz, run, 0.0, 0.0, 0.0)
+    robots.aventura.step(mut g, mut s, solid, false, false)
+}
+fn put(mut s: [f32], x: f32, z: f32) {
+    s[0] = x
+    s[2] = z
+    s[1] = robots.mundo.ground(x, z)
+    s[8] = x
+    s[9] = s[1] + 2.5
+    s[10] = z
+}
+fn same(a: [f32], b: [f32]) -> bool {
+    for i in 0..robots.aventura.SIZE { if a[i].to_bits() != b[i].to_bits() { return false } }
+    true
+}
+// Deja un solo perro en pie, a cierta distancia del mecánico y mirándolo. Los otros quedan tumbados
+fn duel(mut g: [f32], s: [f32], solid: [f32], many: u64, away: f32) {
+    let put: u64 = 0
+    for i in 0..6 {
+        let d = robots.aventura.DOGS + i * robots.aventura.DOG
+        g[d + 5] = robots.aventura.DEAD
+        for k in 0..24 {
+            if put == many { break }
+            let a = k.to_f32() * 0.262 + i.to_f32()
+            let x = s[0] + a.sin() * away
+            let z = s[2] + a.cos() * away
+            if !robots.juego.free(solid, x, z, robots.mundo.ground(x, z), 0.1) { continue }
+            g[d] = x
+            g[d + 1] = z
+            g[d + 2] = (s[0] - x).atan2(s[2] - z)
+            g[d + 5] = robots.aventura.CHASE
+            g[d + 8] = 0.0
+            g[d + 11] = 0.0
+            put = put + 1
+            break
+        }
+    }
+}
+// Camina hasta un punto por donde se puede. Devuelve los pasos que tardó, o 0 si no llegó. fight: pelea si lo persiguen
+fn travel(mut g: [f32], mut s: [f32], solid: [f32], x: f32, z: f32, near: f32, run: f32, fight: bool) -> u64 {
+    let far = Vec.new<u32>()
+    let order = Vec.new<u32>()
+    robots.aventura.flood(solid, x, z, mut far, mut order)
+    let slow = false
+    let wx = s[0]
+    let wz = s[2]
+    for i in 1..9000 {
+        if dist(s[0], s[2], x, z) < near { return i }
+        if g[5] == robots.aventura.DOWN { return 0 }
+        if fight && brawl(mut g, mut s, solid) { continue }
+        // Baja por la pendiente de pasos, mirando tres celdas adelante
+        let c = robots.aventura.cell(s[0], s[2])
+        // Si casi no avanzó en el último medio segundo, de a una celda
+        if i % 30 == 0 {
+            slow = dist(s[0], s[2], wx, wz) < 0.8
+            wx = s[0]
+            wz = s[2]
+        }
+        for _k in 0..(if slow { 1u64 } else { 4u64 }) {
+            let best = c
+            for a in 0..3 {
+                for b in 0..3 {
+                    let q = c + a + b * robots.aventura.WIDE - 1 - robots.aventura.WIDE
+                    if far[q] < far[best] { best = q }
+                }
+            }
+            c = best
+        }
+        let dx = robots.aventura.cell_x(c) - s[0]
+        let dz = robots.aventura.cell_z(c) - s[2]
+        // Arrimado a una esquina: medio segundo para cualquier lado, como haría una persona
+        if slow && i / 30 % 3 == 2 {
+            let a = robots.mundo.hash(i / 30, 8) * std.f32.TAU
+            dx = a.sin()
+            dz = a.cos()
+        }
+        let d = (dx * dx + dz * dz).sqrt() + 0.001
+        tick(mut g, mut s, solid, dx / d, dz / d, run)
+    }
+    0
+}
+// Un paso de pelea de alguien que juega con cuidado: dispara de lejos, pega de cerca y se aparta cuando el perro se agazapa
+fn brawl(mut g: [f32], mut s: [f32], solid: [f32]) -> bool {
+    let who: u64 = 99
+    let best: f32 = 9.0
+    for i in 0..g[41].to_u64() {
+        let d = robots.aventura.DOGS + i * robots.aventura.DOG
+        if g[d + 5] != robots.aventura.CHASE && g[d + 5] != robots.aventura.BITE && g[d + 5] != robots.aventura.STUNNED { continue }
+        let q = dist(g[d], g[d + 1], s[0], s[2])
+        if q < best {
+            best = q
+            who = i
+        }
+    }
+    if who == 99 { return false }
+    let d = robots.aventura.DOGS + who * robots.aventura.DOG
+    let x = (g[d] - s[0]) / (best + 0.001)
+    let z = (g[d + 1] - s[2]) / (best + 0.001)
+    if g[4] >= 1.0 { robots.aventura.shoot(mut g, s) }
+    // Reacciona 0,2 s después de que se agazapa
+    if g[d + 5] == robots.aventura.BITE && g[d + 11] > 0.2 && g[d + 11] < robots.aventura.WARN { tick(mut g, mut s, solid, z * 0.8 - x * 0.6, -x * 0.8 - z * 0.6, 1.0) } else {
+        if best < 2.1 { robots.aventura.hit(mut g, s, x.atan2(z)) }
+        tick(mut g, mut s, solid, if best > 2.0 { x } else { 0.0 }, if best > 2.0 { z } else { 0.0 }, 0.0)
+    }
+    true
+}
+
+test "con las mismas órdenes pasa lo mismo" {
+    let solid = robots.noche.obstacles()
+    let a = game(solid, 3.0, robots.aventura.OUT)
+    let b = game(solid, 3.0, robots.aventura.OUT)
+    let c = game(solid, 4.0, robots.aventura.OUT)
+    assert same(a, b)
+    assert !same(a, c)
+    let s = hero()
+    let t = hero()
+    for i in 0..3000 {
+        let w = (i / 200).to_f32() * 1.7
+        if i % 90 == 0 {
+            robots.aventura.hit(mut a, s, w)
+            robots.aventura.hit(mut b, t, w)
+        }
+        tick(mut a, mut s, solid, w.sin(), w.cos(), 1.0)
+        tick(mut b, mut t, solid, w.sin(), w.cos(), 1.0)
+    }
+    assert same(a, b)
+}
+test "se llega caminando a todas las cosas" {
+    let solid = robots.noche.obstacles()
+    for map in [robots.aventura.BASE, robots.aventura.OUT] {
+        for seed in 0..2 {
+            let g = game(solid, seed.to_f32() * 13.0 + 1.0, map)
+            let n = g[40].to_u64()
+            g[41] = 0.0 // sin perros
+            let s = hero()
+            for i in 0..n {
+                let at = robots.aventura.THINGS + i * robots.aventura.THING
+                for k in 0..i { assert dist(g[at], g[at + 1], g[robots.aventura.THINGS + k * robots.aventura.THING], g[robots.aventura.THINGS + k * robots.aventura.THING + 1]) > 1.9 }
+                for k in 0..3 {
+                    let q = robots.aventura.plot(k)
+                    assert dist(g[at], g[at + 1], q[0], q[1]) > 1.9
+                }
+                let x = g[at]
+                let z = g[at + 1]
+                let took = travel(mut g, mut s, solid, x, z, 1.5, 1.0, false)
+                assert took > 0
+                tick(mut g, mut s, solid, 0.0, 0.0, 0.0)
+                assert g[26] == robots.aventura.AT_THING
+            }
+        }
+    }
+}
+// Solo vale para un mapa que sirva de base (la ciudad y el valle)
+test "las construcciones caben y no tapan el paso" {
+    let solid = robots.noche.obstacles()
+    for k in 0..3 {
+        let q = robots.aventura.plot(k)
+        let i: u64 = 0
+        while i + 2 < solid.len() {
+            assert dist(q[0], q[1], solid[i], solid[i + 1]) - solid[i + 2] > 0.8
+            i = i + 3
+        }
+    }
+}
+test "los perros nacen lejos y rondan sin trabarse" {
+    let solid = robots.noche.obstacles()
+    let camp = robots.mundo.spot(0)
+    for seed in 0..4 {
+        for map in [robots.aventura.BASE, robots.aventura.OUT] {
+            let g = game(solid, seed.to_f32() + 1.0, map)
+            let n = g[41].to_u64()
+            let s = hero()
+            let was = [0.0f32; 16]
+            for i in 0..n {
+                let d = robots.aventura.DOGS + i * robots.aventura.DOG
+                assert dist(g[d], g[d + 1], camp[0], camp[1]) >= 17.0
+            }
+            // El mecánico no está: nadie lo ve ni lo oye
+            put(mut s, 500.0, 500.0)
+            for k in 0..10800 {
+                if k % 900 == 0 {
+                    for i in 0..n {
+                        // En quince segundos cada uno tiene que haber caminado
+                        assert k == 0 || was[i * 2] > 0.0
+                        was[i * 2] = 0.0
+                    }
+                }
+                let old = [0.0f32; 16]
+                for i in 0..n {
+                    old[i * 2] = g[robots.aventura.DOGS + i * robots.aventura.DOG]
+                    old[i * 2 + 1] = g[robots.aventura.DOGS + i * robots.aventura.DOG + 1]
+                }
+                robots.aventura.step(mut g, mut s, solid, false, false)
+                for i in 0..n {
+                    let d = robots.aventura.DOGS + i * robots.aventura.DOG
+                    was[i * 2] = was[i * 2] + dist(g[d], g[d + 1], old[i * 2], old[i * 2 + 1])
+                    assert robots.mundo.walkable(g[d], g[d + 1], 0.2)
+                    for j in 0..i { assert dist(g[d], g[d + 1], g[robots.aventura.DOGS + j * robots.aventura.DOG], g[robots.aventura.DOGS + j * robots.aventura.DOG + 1]) > 0.6 }
+                }
+            }
+        }
+    }
+}
+// Pelea quieto y a los golpes. Devuelve la vida que queda
+fn mash(solid: [f32], seed: u64, many: u64) -> f32 {
+    let g = game(solid, seed.to_f32(), robots.aventura.OUT)
+    let s = hero()
+    duel(mut g, s, solid, many, 6.0)
+    for _i in 0..2400 {
+        let best: f32 = 99.0
+        let aim: f32 = 0.0
+        for i in 0..6 {
+            let d = robots.aventura.DOGS + i * robots.aventura.DOG
+            let q = dist(g[d], g[d + 1], s[0], s[2])
+            if g[d + 5] != robots.aventura.DEAD && q < best {
+                best = q
+                aim = (g[d] - s[0]).atan2(g[d + 1] - s[2])
+            }
+        }
+        if best < 2.2 { robots.aventura.hit(mut g, s, aim) }
+        tick(mut g, mut s, solid, 0.0, 0.0, 0.0)
+    }
+    g[1]
+}
+test "un perro solo se gana jugando bien, tres juntos no" {
+    let solid = robots.noche.obstacles()
+    let careful: f32 = 0.0
+    let sloppy: f32 = 0.0
+    let lost: u64 = 0
+    for seed in 1..13 {
+        let g = game(solid, seed.to_f32(), robots.aventura.OUT)
+        let s = hero()
+        duel(mut g, s, solid, 1, 6.0)
+        for _i in 0..2400 { if !brawl(mut g, mut s, solid) { tick(mut g, mut s, solid, 0.0, 0.0, 0.0) } }
+        assert g[39] == 1.0
+        careful = careful + g[1]
+        sloppy = sloppy + mash(solid, seed, 1)
+        if mash(solid, seed, 3) <= 0.0 { lost = lost + 1 }
+    }
+    assert careful / 12.0 > 70.0
+    assert sloppy < careful - 120.0
+    assert lost >= 10
+}
+test "corriendo se escapa; caminando no" {
+    let solid = robots.noche.obstacles()
+    for run in [1.0f32, 0.0f32] {
+        let away: u64 = 0
+        let hurt: u64 = 0
+        for seed in 1..9 {
+            let g = game(solid, seed.to_f32(), robots.aventura.OUT)
+            let s = hero()
+            duel(mut g, s, solid, 1, 5.0)
+            let spot = robots.mundo.spot(1 + seed % 3)
+            let _k = travel(mut g, mut s, solid, spot[0], spot[1], 2.5, run, false)
+            if g[1] == 100.0 { away = away + 1 }
+            if g[1] < 100.0 { hurt = hurt + 1 }
+        }
+        if run > 0.5 { assert away >= 6 } else { assert hurt >= 5 }
+    }
+}
+test "el que se corre a tiempo no recibe la mordida" {
+    let solid = robots.noche.obstacles()
+    for dodge in [true, false] {
+        let g = game(solid, 2.0, robots.aventura.OUT)
+        let s = hero()
+        duel(mut g, s, solid, 1, 3.0)
+        for i in 0..6 {
+            let d = robots.aventura.DOGS + i * robots.aventura.DOG
+            if g[d + 5] == robots.aventura.DEAD { continue }
+            for _k in 0..240 {
+                if g[d + 5] == robots.aventura.BITE { break }
+                tick(mut g, mut s, solid, 0.0, 0.0, 0.0)
+            }
+            assert g[d + 5] == robots.aventura.BITE
+            while g[d + 11] < robots.aventura.WARN + 0.05 {
+                let q = dist(g[d], g[d + 1], s[0], s[2])
+                // Tarda un quinto de segundo en reaccionar
+                let k: f32 = if dodge && g[d + 11] > 0.15 { 1.0 / q } else { 0.0 }
+                // Para el costado
+                let mx = (s[2] - g[d + 1]) * k
+                let mz = (g[d] - s[0]) * k
+                tick(mut g, mut s, solid, mx, mz, 1.0)
+            }
+        }
+        assert (g[1] == 100.0) == dodge
+    }
+}
+test "el dron distrae" {
+    let solid = robots.noche.obstacles()
+    let came: u64 = 0
+    let bored: u64 = 0
+    for seed in 1..9 {
+        let g = game(solid, seed.to_f32(), robots.aventura.OUT)
+        let s = hero()
+        let d = robots.aventura.DOGS
+        put(mut s, 500.0, 500.0)
+        // El dron, clavado a unos metros de donde está el perro
+        let x = g[d] + 5.0
+        let z = g[d + 1] + 5.0
+        let near: f32 = 99.0
+        let left: f32 = 0.0
+        for i in 0..1500 {
+            s[8] = x
+            s[10] = z
+            s[9] = robots.mundo.ground(x, z) + 3.0
+            robots.aventura.step(mut g, mut s, solid, true, false)
+            if i < 480 { near = std.f32.min(near, dist(g[d], g[d + 1], x, z)) }
+            if i == 300 { assert g[d + 5] == robots.aventura.CURIOUS }
+            if i > 700 { left = std.f32.max(left, dist(g[d], g[d + 1], x, z)) }
+        }
+        if near < 3.0 { came = came + 1 }
+        if left > 4.0 { bored = bored + 1 }
+    }
+    assert came >= 5
+    assert bored >= 5
+}
+test "quieto no te oyen; corriendo sí" {
+    let solid = robots.noche.obstacles()
+    let g = game(solid, 1.0, robots.aventura.OUT)
+    let d = robots.aventura.DOGS
+    for noisy in [false, true] {
+        let s = hero()
+        // Justo detrás del perro, a siete metros
+        g[d + 5] = robots.aventura.PATROL
+        g[d + 11] = -5.0
+        g[d + 8] = 99.0
+        put(mut s, g[d] - g[d + 2].sin() * 7.0, g[d + 1] - g[d + 2].cos() * 7.0)
+        for i in 1..6 { g[robots.aventura.DOGS + i * robots.aventura.DOG + 5] = robots.aventura.DEAD }
+        s[4] = if noisy { 6.0 } else { 0.0 }
+        for _k in 0..20 { robots.aventura.step(mut g, mut s, solid, false, false) }
+        assert (g[d + 5] == robots.aventura.CURIOUS) == noisy
+    }
+}
+test "caer deja la mochila y se la puede ir a buscar" {
+    let solid = robots.noche.obstacles()
+    let g = game(solid, 5.0, robots.aventura.OUT)
+    let s = hero()
+    let spot = robots.mundo.spot(1)
+    g[41] = 0.0
+    assert travel(mut g, mut s, solid, spot[0], spot[1], 3.0, 1.0, false) > 0
+    g[41] = 6.0
+    g[8] = 3.0
+    g[10] = 4.0
+    g[11] = 1.0
+    duel(mut g, s, solid, 3, 4.0)
+    for _i in 0..3000 { if g[5] == robots.aventura.PLAY { tick(mut g, mut s, solid, 0.0, 0.0, 0.0) } }
+    assert g[5] == robots.aventura.DOWN && g[1] == 0.0
+    assert g[19] == robots.aventura.OUT && g[22] == 3.0 && g[24] == 4.0 && g[25] == 1.0
+    assert robots.aventura.load(g) == 0.0
+    // Caído no hace nada
+    assert !robots.aventura.grab(mut g)
+    robots.aventura.rise(mut g)
+    robots.aventura.enter(mut g, solid, robots.aventura.BASE)
+    assert g[1] == 100.0 && g[5] == robots.aventura.PLAY && g[19] == robots.aventura.OUT
+    robots.aventura.enter(mut g, solid, robots.aventura.OUT)
+    let t = hero()
+    g[41] = 0.0
+    g[40] = 0.0
+    g[8] = 9.0
+    let x = g[20]
+    let z = g[21]
+    assert travel(mut g, mut t, solid, x, z, 1.0, 1.0, false) > 0
+    tick(mut g, mut t, solid, 0.0, 0.0, 0.0)
+    assert g[26] == robots.aventura.AT_BAG
+    // Entran tres; el resto sigue ahí
+    assert robots.aventura.grab(mut g)
+    assert robots.aventura.load(g) == 12.0 && g[19] == robots.aventura.OUT
+    for k in 0..4 { for _i in 0..12 { robots.aventura.drop(mut g, k) } }
+    assert robots.aventura.load(g) == 0.0
+    tick(mut g, mut t, solid, 0.0, 0.0, 0.0)
+    assert robots.aventura.grab(mut g)
+    assert robots.aventura.load(g) == 5.0 && g[19] == 0.0
+}
+test "construir gasta lo justo y el cofre guarda" {
+    let solid = robots.noche.obstacles()
+    let g = game(solid, 1.0, robots.aventura.BASE)
+    g[8] = 5.0
+    g[9] = 4.0
+    assert !robots.aventura.build(mut g, 0)
+    assert g[28] == robots.aventura.SAY_SHORT && g[8] == 5.0
+    robots.aventura.store(mut g) // sin cofre no guarda
+    assert g[8] == 5.0
+    g[8] = 7.0
+    assert robots.aventura.build(mut g, 0)
+    assert g[8] == 1.0 && g[9] == 0.0 && g[16] == 1.0
+    assert !robots.aventura.build(mut g, 0)
+    g[8] = 2.0
+    g[9] = 10.0
+    assert robots.aventura.build(mut g, 1)
+    assert g[8] == 0.0 && g[9] == 4.0
+    robots.aventura.store(mut g)
+    assert g[9] == 0.0 && g[13] == 4.0
+    robots.aventura.take(mut g, 1)
+    assert g[9] == 1.0 && g[13] == 3.0
+    // Paga entre la mochila y el cofre
+    g[8] = 1.0
+    g[12] = 9.0
+    g[14] = 5.0
+    g[11] = 3.0
+    assert robots.aventura.build(mut g, 2)
+    assert g[8] == 0.0 && g[12] == 7.0 && g[14] == 1.0 && g[11] == 0.0
+    // Afuera no se construye
+    let o = game(solid, 1.0, robots.aventura.OUT)
+    o[8] = 12.0
+    assert !robots.aventura.build(mut o, 0)
+}
+test "el campamento cura" {
+    let solid = robots.noche.obstacles()
+    let g = game(solid, 1.0, robots.aventura.BASE)
+    let s = hero()
+    g[1] = 20.0
+    for _i in 0..900 { tick(mut g, mut s, solid, 0.0, 0.0, 0.0) }
+    assert g[1] == 100.0
+    assert g[26] == robots.aventura.AT_CAMP
+}
+test "guardar y abrir deja todo igual" {
+    let solid = robots.noche.obstacles()
+    for seed in 1..5 {
+        let g = game(solid, seed.to_f32(), robots.aventura.OUT)
+        let s = hero()
+        // Junta algunas cosas, una a medias, y tumba un perro
+        g[41] = 0.0
+        for i in 0..5 {
+            let at = robots.aventura.THINGS + i * 5 * robots.aventura.THING
+            let x = g[at]
+            let z = g[at + 1]
+            assert travel(mut g, mut s, solid, x, z, 1.0, 1.0, false) > 0
+            tick(mut g, mut s, solid, 0.0, 0.0, 0.0)
+            assert robots.aventura.grab(mut g)
+        }
+        g[45] = 258.0
+        g[19] = 2.0
+        g[20] = -12.34
+        g[21] = 7.0
+        g[23] = 5.0
+        g[17] = 1.0
+        g[13] = 321.0
+        g[1] = 63.0
+        let text = robots.aventura.write(g)
+        assert text.len() < 400
+        let h = [0.0f32; 432]
+        assert robots.aventura.read(mut h, std.bytes.of_str(text))
+        assert robots.aventura.write(h) == text
+        robots.aventura.enter(mut h, solid, robots.aventura.OUT)
+        assert h[6] == g[6] && h[1] == 63.0
+        for k in 8..26 { assert robots.mundo.abs(g[k] - h[k]) < 0.06 }
+        for i in 0..(g[40].to_u64() * robots.aventura.THING) { assert g[robots.aventura.THINGS + i] == h[robots.aventura.THINGS + i] }
+        assert h[robots.aventura.DOGS + robots.aventura.DOG + 5] == robots.aventura.DEAD
+        assert h[robots.aventura.DOGS + 5] != robots.aventura.DEAD
+        assert robots.aventura.write(h) == text
+        // Otra vez el mismo mapa no regala nada; ir y volver sí reparte de nuevo
+        robots.aventura.enter(mut h, solid, robots.aventura.BASE)
+        robots.aventura.enter(mut h, solid, robots.aventura.OUT)
+        assert h[43] == 0.0 && h[6] == g[6] + 1.0
+    }
+}
+test "una partida rota no se abre ni toca nada" {
+    let solid = robots.noche.obstacles()
+    let g = game(solid, 1.0, robots.aventura.BASE)
+    let good = robots.aventura.write(g)
+    let was = g
+    for bad in ["", "hola", "NaN,1,100", "1,1,1e9,0", ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,", "${good},1", "2${good[1..]}", "${good[..(good.len() - 1)]}x", "${good[..(good.len() - 3)]}",
+        "1,1,100,30,0,0,7,12,12,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0", "1,1,900,30,0,0,7,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0", "1,1,-5,30,0,0,7,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0",
+        "1,1,0,30,0,0,7,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0", "1,1,100,30,0,0,7,0,0,0,0,5,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0", "1,1,100,30,0,0,99999999999999999999,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0"] {
+        assert !robots.aventura.read(mut g, std.bytes.of_str(bad))
+        assert same(g, was)
+    }
+    assert robots.aventura.read(mut g, std.bytes.of_str(good))
+    // Cambiar cualquier letra por otra: o no abre, o abre algo que se puede volver a guardar
+    let n = good.len()
+    for i in 0..n {
+        for c in ["0", "9", ",", "-", " ", "."] {
+            let text = "${good[..i]}${c}${good[(i + 1)..]}"
+            let h = [0.0f32; 432]
+            if robots.aventura.read(mut h, std.bytes.of_str(text)) {
+                assert h[1] > 0.0 && h[1] <= 100.0 && robots.aventura.load(h) <= 12.0
+            }
+        }
+    }
+}
+// Junta lo más cercano que sirva hasta llenar la mochila, y vuelve al campamento
+fn gather(mut g: [f32], mut s: [f32], solid: [f32]) {
+    for _k in 0..40 {
+        if robots.aventura.load(g) >= 12.0 || g[5] == robots.aventura.DOWN || g[1] < 35.0 { break }
+        let who: u64 = 99
+        let best: f32 = 999.0
+        for i in 0..g[40].to_u64() {
+            let at = robots.aventura.THINGS + i * robots.aventura.THING
+            let what = g[at + 2].to_u64()
+            if g[at + 4] > 0.5 { continue }
+            // Junta para una sola construcción por vez
+            let need = robots.aventura.cost(if g[16] < 0.5 { 0 } else if g[17] < 0.5 { 1 } else { 2 }, what)
+            if g[8 + what] + g[12 + what] >= need { continue }
+            let d = dist(g[at], g[at + 1], s[0], s[2])
+            if d < best {
+                best = d
+                who = i
+            }
+        }
+        if who == 99 { break }
+        let at = robots.aventura.THINGS + who * robots.aventura.THING
+        let x = g[at]
+        let z = g[at + 1]
+        let _t = travel(mut g, mut s, solid, x, z, 1.2, 0.0, true)
+        tick(mut g, mut s, solid, 0.0, 0.0, 0.0)
+        let _g = robots.aventura.grab(mut g)
+    }
+    let c = robots.mundo.spot(0)
+    let _t = travel(mut g, mut s, solid, c[0], c[1], 2.0, 1.0, false)
+}
+test "un jugador automático construye las tres cosas" {
+    let solid = robots.noche.obstacles()
+    let trips: f32 = 0.0
+    let first: u64 = 0
+    for seed in 1..4 {
+        let g = game(solid, seed.to_f32() * 7.0, robots.aventura.BASE)
+        for round in 0..12 {
+            if g[16] + g[17] + g[18] == 3.0 { break }
+            let s = hero()
+            robots.aventura.enter(mut g, solid, robots.aventura.BASE)
+            gather(mut g, mut s, solid)
+            for _k in 0..600 { tick(mut g, mut s, solid, 0.0, 0.0, 0.0) }
+            for b in [0u64, 1, 2] { let _b = robots.aventura.build(mut g, b) }
+            robots.aventura.store(mut g)
+            // Lo que falta de la base, una vuelta más
+            gather(mut g, mut s, solid)
+            for b in [0u64, 1, 2] { let _b = robots.aventura.build(mut g, b) }
+            robots.aventura.store(mut g)
+            if round == 0 && g[16] + g[17] > 0.0 { first = first + 1 }
+            if g[16] + g[17] + g[18] == 3.0 { break }
+            let t = hero()
+            robots.aventura.enter(mut g, solid, robots.aventura.OUT)
+            gather(mut g, mut t, solid)
+            if g[5] == robots.aventura.DOWN { robots.aventura.rise(mut g) }
+        }
+        assert g[16] == 1.0 && g[17] == 1.0 && g[18] == 1.0
+        trips = trips + g[6]
+    }
+    assert first == 3
+    assert trips / 3.0 >= 1.0 && trips / 3.0 <= 4.5
+}

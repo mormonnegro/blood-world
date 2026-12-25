@@ -1,0 +1,212 @@
+// El tablero de la aventura: vida, tiros, mochila, avisos y paneles. Lee el estado (ver aventura) y toca la página solo cuando algo cambió.
+namespace robots.tablero
+
+// Lo último que se mostró de cada cosa, más uno: en cero todavía no se mostró nada
+pub const SEEN: u64 = 48
+
+const CSS: str = "#app.game { --bad: #e0634a; }
+#app.game #play, #app.game #travel, #app.game #time { display: none; }
+#app.game #more { display: block; position: fixed; top: 16px; right: 16px; z-index: 3; }
+#app.game #sheet { display: none; } #app.game #sheet.open { display: grid; gap: 8px; position: fixed; top: 68px; right: 16px; width: 300px; background: #1c1f1a; border-radius: 6px; padding: 12px; z-index: 3; }
+#app.game #sheet button, #app.game #sheet a { background: #2b3027; width: 100%; padding: 0 12px; text-align: left; } #app.game #sheet button:hover, #app.game #sheet a:hover { background: #3a4034; }
+#app.game #sheet a { display: flex; align-items: center; min-height: 44px; border-radius: 6px; color: inherit; text-decoration: none; } #app.game #quality { display: block; }
+#app.game #memory { position: static; background: none; padding: 4px; }
+#app.game #bar { left: auto; justify-content: flex-end; } #app.game #help { top: 136px; max-width: 440px; }
+#status { position: fixed; top: 16px; left: 16px; width: 252px; background: var(--panel); border-radius: 6px; padding: 10px 14px 4px; display: grid; gap: 6px; pointer-events: none; }
+#status > div { display: flex; align-items: center; gap: 10px; } #status span { flex: none; } #life b { flex: 1; height: 8px; border-radius: 4px; background: #efe6d226; overflow: hidden; } #life i { display: block; height: 100%; border-radius: 4px; background: #a9b87a; }
+#life em { flex: none; min-width: 26px; text-align: right; font-style: normal; font-variant-numeric: tabular-nums; } #life.low i { background: var(--bad); } #life.low em { color: var(--bad); }
+#row { justify-content: space-between; } #shots { display: flex; align-items: center; gap: 5px; } #shots i { width: 9px; height: 16px; border-radius: 3px; background: #efe6d226; } #shots.s1 i:nth-of-type(-n+1), #shots.s2 i:nth-of-type(-n+2), #shots.s3 i { background: var(--accent); } #shots span { margin-right: 4px; }
+#bag { pointer-events: auto; white-space: nowrap; background: none; padding: 0 0 0 10px; margin-right: -4px; font-variant-numeric: tabular-nums; } #bag:hover { background: none; color: var(--accent); } #bag.full { color: var(--accent); }
+#hands { position: fixed; left: 16px; bottom: 16px; display: flex; gap: 8px; } #hands kbd, #use kbd { font: inherit; font-size: 13px; color: var(--soft); margin-left: 8px; padding: 1px 6px; border-radius: 4px; background: #efe6d21f; }
+#use { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); background: var(--accent); color: #1c1f1a; font-weight: 600; } #use:hover { background: #f0b659; } #use kbd { color: inherit; background: #1c1f1a26; } #use.off { display: none; }
+#say { position: fixed; left: 50%; top: 22%; transform: translateX(-50%); z-index: 6; width: max-content; max-width: calc(100vw - 32px); background: #1c1f1a; border-radius: 6px; padding: 10px 16px; text-align: center; pointer-events: none; } #say.off { display: none; } #say.a { animation: say1 .18s ease-out; } #say.b { animation: say2 .18s ease-out; } #say.warn { color: #ffb39f; }
+@keyframes say1 { from { opacity: 0; translate: 0 6px; } } @keyframes say2 { from { opacity: 0; translate: 0 6px; } }
+#hurt { position: fixed; inset: 0; pointer-events: none; opacity: 0; box-shadow: inset 0 0 90px 24px #c2351c; } #hurt.a { animation: hurt1 .6s ease-out; } #hurt.b { animation: hurt2 .6s ease-out; } @keyframes hurt1 { from { opacity: .9; } } @keyframes hurt2 { from { opacity: .9; } }
+#goal { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); width: min(440px, calc(100vw - 560px)); margin: 0; background: var(--panel); border-radius: 6px; padding: 10px 14px; pointer-events: none; } #goal p { margin: 0; } #goal p + p { margin-top: 6px; color: var(--soft); } #goal.off { display: none; }
+#panel { position: fixed; inset: 0; z-index: 4; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; background: #0c0e0ab3; padding: 32px 16px; display: flex; } #panel.off { display: none; }
+#panel > section { overflow: clip; margin: auto; width: 100%; max-width: 620px; background: #1c1f1a; border-radius: 10px; padding: 20px 24px 24px; } #panel header { display: flex; align-items: center; justify-content: space-between; gap: 16px; } #panel h2 { margin: 0; font-size: 26px; line-height: 1.2; font-weight: 600; } #panel h3 { margin: 0; font-size: 17px; font-weight: 600; }
+#panel p { margin: 4px 0 0; color: var(--soft); } #panel p.lack { color: #ffb39f; } #panel button { background: #2f352a; } #panel button:hover:enabled { background: #3d4437; } #panel button:disabled { color: #8d8672; background: #252922; cursor: default; }
+#panel button.main { background: var(--accent); color: #1c1f1a; font-weight: 600; } #panel button.main:hover:enabled { background: #f0b659; } #panel button.wide { width: 100%; min-height: 52px; margin-top: 20px; }
+#panel ul { list-style: none; margin: 16px 0 0; padding: 0; } #panel li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-top: 1px solid #efe6d21f; } #panel li button { flex: none; } #panel li > span { flex: 1; } #panel li b { font-variant-numeric: tabular-nums; font-weight: 600; } #panel .done { color: #b9c78c; flex: none; }
+#panel #leave { position: sticky; bottom: 0; box-shadow: 0 0 0 16px #1c1f1a, 0 40px 0 16px #1c1f1a; }
+#stock { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 16px 0 0; } #stock div { background: #252922; border-radius: 6px; padding: 8px 10px; } #stock dt { color: var(--soft); font-size: 14px; } #stock dd { margin: 0; font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; } #panel h3.apart { margin-top: 24px; } #panel h3.apart + ul { margin-top: 8px; }
+[data-hold] { filter: brightness(1.5); }
+@media (max-width: 980px) { #goal { top: 124px; left: 16px; transform: none; width: 320px; } #app.game #help { top: 260px; } }
+@media (max-width: 760px) { #app.game #bar { bottom: 68px; } #use { bottom: 132px; } }
+@media (pointer: coarse) { #app.game #more { top: var(--t); right: var(--r); } #app.game #sheet.open { top: calc(var(--t) + 52px); right: var(--r); width: min(300px, calc(100vw - 24px)); max-height: calc(100% - var(--t) - 64px); overflow-y: auto; }
+#app.game #help { display: none; } #status { top: var(--t); left: var(--l); width: 214px; padding: 8px 12px 0; font-size: 15px; gap: 2px; }
+#goal { top: calc(var(--t) + 92px); left: var(--l); right: var(--r); width: auto; max-width: 420px; transform: none; font-size: 15px; } #say { top: calc(var(--t) + 104px); }
+#hands { left: auto; right: var(--r); bottom: var(--b); align-items: flex-end; flex-direction: row-reverse; gap: 12px; } #hands button { padding: 0; border-radius: 50%; } #hit { width: 84px; height: 84px; font-size: 17px; font-weight: 600; } #shoot { width: 64px; height: 64px; font-size: 15px; }
+#use { left: auto; right: var(--r); bottom: calc(var(--b) + 96px); transform: none; width: 164px; min-height: 52px; padding: 4px 10px; line-height: 1.15; border-radius: 26px; }
+#app.game #bar { right: var(--r); bottom: calc(var(--b) + 160px); flex-direction: row; gap: 10px; } #app.game #bar .act { width: 48px; height: 48px; font-size: 13px; }
+#panel { padding: var(--t) var(--r) var(--b) var(--l); } #panel > section { padding: 16px; } #panel h2 { font-size: 22px; } }
+@media (pointer: coarse) and (max-height: 480px) { #goal { top: calc(var(--t) + 88px); max-width: 300px; font-size: 14px; } #goal p + p { margin-top: 3px; } #say { top: var(--t); } }"
+const BODY: str = "<i id='hurt'></i><div id='status'><div id='life'></div><div id='row'><div id='shots' role='img'><span>Tiros</span><i></i><i></i><i></i></div><button id='bag' data-ya></button></div></div>
+<div id='goal' class='off'></div><button id='use' class='off' data-ya></button>
+<div id='hands'><button id='hit' data-ya>Golpe<kbd class='keys'>J</kbd></button><button id='shoot' data-ya>Tiro<kbd class='keys'>K</kbd></button></div>
+<div id='panel' class='off'></div><div id='say' class='off' role='status'></div>"
+
+pub fn open(home: bool) needs { robots.navegador.Page } {
+    robots.navegador.Page.html("game", "<style>${CSS}</style>${BODY}")
+    robots.navegador.Page.class("app", if home { "game home" } else { "game" })
+}
+// ¿Cambió? Y lo anota
+fn fresh(mut seen: [f32], i: u64, x: f32) -> bool {
+    if seen[i] == x + 1.0 { return false }
+    seen[i] = x + 1.0
+    true
+}
+fn name(what: u64) -> str { if what == 0 { "chatarra" } else if what == 1 { "madera" } else if what == 2 { "cables" } else { "baterías" } }
+fn title(what: u64) -> str { if what == 0 { "Chatarra" } else if what == 1 { "Madera" } else if what == 2 { "Cables" } else { "Baterías" } }
+// «3 de madera», «1 cable», «2 baterías»
+fn some(what: u64, n: u32) -> str {
+    if what < 2 { "${n} de ${name(what)}" } else if n == 1 { if what == 2 { "1 cable" } else { "1 batería" } } else { "${n} ${name(what)}" }
+}
+fn list(n: [u32; 4]) -> str {
+    let kinds: u32 = 0
+    for k in 0..4 { if n[k] > 0 { kinds = kinds + 1 } }
+    let out = ""
+    let at: u32 = 0
+    for k in 0..4 {
+        if n[k] > 0 {
+            let link = if at == 0 { "" } else if at + 1 == kinds { " y " } else { ", " }
+            out = "${out}${link}${some(k, n[k])}"
+            at = at + 1
+        }
+    }
+    out
+}
+fn work(which: u64) -> str { if which == 0 { "Banco de trabajo" } else if which == 1 { "Cofre" } else { "Estación del dron" } }
+fn why(which: u64) -> str { if which == 0 { "Tu golpe pega el doble." } else if which == 1 { "Lo que guardás ahí no se pierde si caés." } else { "El dron pega el doble y recarga el doble de rápido." } }
+fn place(map: f32) -> str { if map == robots.aventura.BASE { "el valle" } else { "la selva" } }
+fn count(x: f32) -> u32 { std.f32.max(x, 0.0).to_u32() }
+
+fn use_text(g: [f32]) -> str {
+    let at = g[26]
+    if at == robots.aventura.AT_THING { "Juntar ${name(g[robots.aventura.THINGS + g[27].to_u64() * robots.aventura.THING + 2].to_u64())}" }
+    else if at == robots.aventura.AT_DOG { "Revisar el perro" }
+    else if at == robots.aventura.AT_BAG { "Recuperar tu mochila" }
+    else if g[0] == robots.aventura.BASE { "Campamento" } else { "Volver a la base" }
+}
+fn say_text(code: f32, x: f32) -> str {
+    if code == robots.aventura.SAY_GOT {
+        let n = count(x)
+        "Juntaste ${some((n / 100).to_u64(), n % 100)}"
+    }
+    else if code == robots.aventura.SAY_FULL { "La mochila está llena" }
+    else if code == robots.aventura.SAY_BUILT { if x == 0.0 { "Listo el banco de trabajo" } else if x == 1.0 { "Listo el cofre" } else { "Lista la estación del dron" } }
+    else if code == robots.aventura.SAY_SHORT { "No te alcanza para construir eso" }
+    else if code == robots.aventura.SAY_BAG { "Recuperaste tu mochila" }
+    else if code == robots.aventura.SAY_SEEN { "Te vio un perro" }
+    else if code == robots.aventura.SAY_EMPTY { "El dron está recargando los tiros" }
+    else if code == robots.aventura.SAY_DOG { "Tumbaste un perro. Revisalo" }
+    else if code == robots.aventura.SAY_NONE { "El dron no ve ningún perro cerca" }
+    else { "Guardaste todo en el cofre" }
+}
+// Los primeros minutos: qué hacer en la base, y qué hacer en la primera salida. Se va apenas juntás algo
+fn goal(g: [f32]) -> f32 {
+    if robots.aventura.load(g) > 0.0 || g[39] > 0.0 || g[42] > 3600.0 || g[19] > 0.0 { return 0.0 }
+    if g[16] + g[17] + g[18] + g[12] + g[13] + g[14] + g[15] == 0.0 && g[0] == robots.aventura.BASE && g[6] == 0.0 { return 1.0 }
+    if g[0] == robots.aventura.OUT && g[6] == 1.0 { return 2.0 }
+    0.0
+}
+fn goal_text(k: f32) -> str {
+    if k == 1.0 { "<p>Juntá madera y chatarra, y volvé al campamento a construir.</p><p>Los perros atacan si te ven. Golpealos, o mandá el dron lejos para distraerlos.</p>" }
+    else if k == 2.0 { "<p>Acá hay cables y baterías, y más perros.</p><p>Cuando tengas suficiente, volvé a este lugar para ir a la base. Si caés, la mochila queda tirada.</p>" }
+    else { "" }
+}
+fn camp(g: [f32]) -> str {
+    let have = ""
+    for k in 0..4 { have = "${have}<div><dt>${title(k)}</dt><dd>${count(g[8 + k] + g[12 + k])}</dd></div>" }
+    let works = ""
+    for i in 0..robots.aventura.BUILDS {
+        let price = [0u32; 4]
+        let lack = [0u32; 4]
+        let total: u32 = 0
+        for k in 0..4 {
+            price[k] = count(robots.aventura.cost(i, k))
+            lack[k] = count(robots.aventura.cost(i, k) - g[8 + k] - g[12 + k])
+            total = total + lack[k]
+        }
+        let done = g[16 + i] > 0.5
+        let state = if done { "" } else if total == 0 { "<p>Cuesta ${list(price)}.</p>" } else { "<p>Cuesta ${list(price)}.</p><p class='lack'>Te ${if total == 1 { "falta" } else { "faltan" }} ${list(lack)}.</p>" }
+        let end = if done { "<span class='done'>Construido</span>" } else { "<button id='build${i}'${if total == 0 { " class='main'" } else { " disabled" }}>Construir</button>" }
+        works = "${works}<li><div><h3>${work(i)}</h3><p>${why(i)}</p>${state}</div>${end}</li>"
+    }
+    let chest = ""
+    if g[17] > 0.5 {
+        let room = robots.aventura.load(g) < robots.aventura.ROOM
+        for k in 0..4 { chest = "${chest}<li><span>${title(k)}</span><b>${count(g[12 + k])}</b><button id='take${k}'${if room && g[12 + k] > 0.0 { "" } else { " disabled" }} aria-label='Sacar: ${name(k)}'>Sacar uno</button></li>" }
+        chest = "<h3 class='apart'>En el cofre</h3><ul>${chest}</ul><button id='store' class='wide'${if robots.aventura.load(g) > 0.0 { "" } else { " disabled" }}>Guardar toda la mochila</button>"
+    }
+    "<section role='dialog' aria-label='Campamento'><header><h2>Campamento</h2><button id='close'>Cerrar</button></header><dl id='stock'>${have}</dl><ul>${works}</ul>${chest}<button id='leave' class='main wide'>Salir a la selva</button></section>"
+}
+fn bag(g: [f32]) -> str {
+    let rows = ""
+    for k in 0..4 { rows = "${rows}<li><span>${title(k)}</span><b>${count(g[8 + k])}</b><button id='drop${k}'${if g[8 + k] > 0.0 { "" } else { " disabled" }} aria-label='Tirar: ${name(k)}'>Tirar uno</button></li>" }
+    "<section role='dialog' aria-label='Mochila'><header><h2>Mochila</h2><button id='close'>Cerrar</button></header><p>Llevás ${count(robots.aventura.load(g))} de ${count(robots.aventura.ROOM)}. Lo que tirás se pierde.</p><ul>${rows}</ul></section>"
+}
+fn home_text(g: [f32]) -> str {
+    let n = [0u32; 4]
+    for k in 0..4 { n[k] = count(g[8 + k]) }
+    let what = if robots.aventura.load(g) > 0.0 { "Te llevás ${list(n)}." } else { "Tenés la mochila vacía." }
+    "<section role='dialog' aria-label='Volver a la base'><header><h2>¿Volver a la base?</h2></header><p>${what}</p><button id='back' class='main wide'>Volver a la base</button><button id='close' class='wide'>Seguir acá</button></section>"
+}
+fn fall(g: [f32]) -> str {
+    let what = if g[19] > 0.0 { "Tu mochila quedó en ${place(g[19])}. Podés ir a buscarla." } else { "No llevabas nada en la mochila." }
+    "<section role='alertdialog' aria-label='Te tumbaron'><header><h2>Te tumbaron</h2></header><p>${what}</p><button id='rise' class='main wide'>Volver al campamento</button></section>"
+}
+
+pub fn show(g: [f32], mut seen: [f32], panel: u32) needs { robots.navegador.Page } {
+    // La vida se redondea para arriba: con 0 a la vista ya caíste
+    let life = std.f32.max(g[1], 0.0).ceil()
+    if fresh(mut seen, 0, life) {
+        robots.navegador.Page.html("life", "<span>Vida</span><b><i style='width:${count(life)}%'></i></b><em>${count(life)}</em>")
+        robots.navegador.Page.class("life", if life <= 30.0 { "low" } else { "" })
+    }
+    let shots = g[4].floor()
+    if fresh(mut seen, 1, shots) { robots.navegador.Page.class("shots", if shots < 1.0 { "s0" } else if shots < 2.0 { "s1" } else if shots < 3.0 { "s2" } else { "s3" }) }
+    let load = robots.aventura.load(g)
+    if fresh(mut seen, 2, load) {
+        robots.navegador.Page.text("bag", "Mochila ${count(load)}/${count(robots.aventura.ROOM)}")
+        robots.navegador.Page.class("bag", if load >= robots.aventura.ROOM { "full" } else { "" })
+    }
+    // A mano. El tipo de cosa cambia el texto aunque el código sea el mismo
+    let what = if g[26] == robots.aventura.AT_THING { g[robots.aventura.THINGS + g[27].to_u64() * robots.aventura.THING + 2] } else { 0.0 }
+    if fresh(mut seen, 3, g[26] * 10.0 + what) {
+        if g[26] > 0.0 { robots.navegador.Page.html("use", "${use_text(g)}<kbd class='keys'>E</kbd>") }
+        robots.navegador.Page.class("use", if g[26] > 0.0 { "" } else { "off" })
+    }
+    // Avisos: el reloj que sube quiere decir que es uno nuevo, aunque diga lo mismo
+    let left = if g[28] > 0.0 { std.f32.max(g[29], 0.0) } else { 0.0 }
+    if left > 0.0 && (left > seen[4] || seen[5] != g[28] || seen[6] != g[30]) {
+        if seen[5] != g[28] || seen[6] != g[30] { robots.navegador.Page.text("say", say_text(g[28], g[30])) }
+        seen[7] = 1.0 - seen[7]
+        let warn = g[28] == robots.aventura.SAY_SEEN
+        robots.navegador.Page.class("say", if seen[7] > 0.5 { if warn { "a warn" } else { "a" } } else if warn { "b warn" } else { "b" })
+        seen[5] = g[28]
+        seen[6] = g[30]
+    } else if left == 0.0 && seen[4] > 0.0 { robots.navegador.Page.class("say", "off") }
+    seen[4] = left
+    if g[38] > seen[8] {
+        seen[9] = 1.0 - seen[9]
+        robots.navegador.Page.class("hurt", if seen[9] > 0.5 { "a" } else { "b" })
+    }
+    seen[8] = g[38]
+    let tip = goal(g)
+    if fresh(mut seen, 10, tip) {
+        robots.navegador.Page.html("goal", goal_text(tip))
+        robots.navegador.Page.class("goal", if tip > 0.0 { "" } else { "off" })
+    }
+    // Paneles: se rearman si cambia algo de lo que cuentan
+    let other = fresh(mut seen, 11, panel.to_f32())
+    if panel == 0 {
+        if other { robots.navegador.Page.class("panel", "off") }
+        return
+    }
+    let news = other
+    for i in 0..12 { if fresh(mut seen, 12 + i, g[8 + i]) { news = true } }
+    if !news { return }
+    robots.navegador.Page.html("panel", if panel == 1 { camp(g) } else if panel == 2 { bag(g) } else if panel == 3 { home_text(g) } else { fall(g) })
+    if other { robots.navegador.Page.class("panel", "") }
+}

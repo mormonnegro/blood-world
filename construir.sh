@@ -16,4 +16,5 @@ node probar.mjs &
 node probar-ritmo.mjs
 node probar-pagina.mjs
 node probar-mundo.mjs
+node probar-aventura.mjs
 wait

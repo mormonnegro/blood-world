@@ -1,0 +1,382 @@
+// La aventura en pantalla: atiende sus botones, la hace avanzar y dibuja perros, cosas y construcciones.
+// Las reglas están en nucleo/src/aventura.blood; los carteles y paneles, en tablero.blood.
+namespace robots.partida
+
+const NONE: u32 = 0
+const CAMP: u32 = 1
+const BAG: u32 = 2
+const BACK: u32 = 3
+const FELL: u32 = 4
+
+pub fn home() -> bool { robots.lugar.NAME == "valle" }
+fn away() -> str { if home() { "?mapa=selva&juego=1" } else { "?mapa=valle&juego=1" } }
+fn play(w: World) -> bool { w.quest == 1 && w.g[5] == robots.aventura.PLAY }
+// De día el faro no te delata
+fn bright(w: World) -> bool { w.lamp == 1 && w.hour > 0.6 }
+fn keep(mut w: World) needs { robots.navegador.Page } {
+    robots.navegador.Page.save(robots.aventura.write(w.g))
+    w.saved = w.t
+}
+fn wall_in(mut w: World, x: f32, z: f32, r: f32) {
+    let n = w.solid_n.to_u64()
+    if n + 3 > w.solid.len() { return }
+    w.solid[n] = x
+    w.solid[n + 1] = z
+    w.solid[n + 2] = r
+    w.solid_n = w.solid_n + 3
+}
+fn thing_mesh(mut w: World, k: u64) needs { robots.navegador.Gl } {
+    let m = robots.malla.Mesh.new()
+    robots.aparejos.build(mut m, k)
+    let d = Vec.new<f32>()
+    paint(m, robots.aparejos.base(k), false, mut d, false)
+    w.gear_n[k] = off(d.len() / 8)
+    w.gear[k] = mesh_layout(d)
+}
+fn set_down(mut w: World, slot: u64, x: f32, z: f32, yaw: f32) needs { robots.navegador.Gl } {
+    if w.spots[slot] == 0 { w.spots[slot] = robots.navegador.Gl.buffer() }
+    let parts = Vec.new<robots.malla.Xf>()
+    parts.push(robots.malla.ident())
+    upload_pose(w.spots[slot], robots.malla.moved(robots.malla.rot_y(yaw), x, robots.mundo.ground(x, z), z), parts)
+}
+// Lugares fijos: 0-39 cosas, 40-42 construcciones, 43 mochila perdida, 44 barreta
+const BUILT: u64 = 40
+const LOST: u64 = 43
+const BAR: u64 = 44
+fn open_quest(mut w: World) needs { robots.navegador.Gl, robots.navegador.Page } {
+    w.quest = 1
+    if w.loaded == 0 { robots.aventura.fresh(mut w.g) }
+    if w.mark_buf == 0 { open_marks(mut w) }
+    let g = w.g
+    let n = w.solid_n.to_u64()
+    robots.aventura.enter(mut g, w.solid[0..n], if home() { robots.aventura.BASE } else { robots.aventura.OUT })
+    w.g = g
+    for k in 0..robots.aparejos.COUNT { thing_mesh(mut w, k) }
+    if w.lite == 1 {
+        let m = robots.malla.Mesh.new()
+        robots.model_into(mut m, 1, 2)
+        let d = Vec.new<f32>()
+        paint(m, 10.0, false, mut d, false)
+        w.shade_n = off(d.len() / 8)
+        w.shade = mesh_layout(d)
+    }
+    for i in 0..g[40].to_u64() {
+        let at = robots.aventura.THINGS + i * robots.aventura.THING
+        set_down(mut w, i, g[at], g[at + 1], g[at + 5])
+    }
+    if home() { for k in 0..robots.aventura.BUILDS { raise(mut w, k) } }
+    if g[19] == g[0] { set_down(mut w, LOST, g[20], g[21], 0.7) }
+    w.spots[BAR] = robots.navegador.Gl.buffer()
+    for i in 0..w.seen.len() { w.seen[i] = 0.0 }
+    w.panel = if g[5] == robots.aventura.DOWN { FELL } else { NONE }
+    robots.tablero.open(home())
+    keep(mut w)
+}
+fn raise(mut w: World, k: u64) needs { robots.navegador.Gl } {
+    if w.g[16 + k] < 0.5 { return }
+    let q = robots.aventura.plot(k)
+    set_down(mut w, BUILT + k, q[0], q[1], q[2])
+    // Banco y cofre son largos: chocan con dos círculos
+    let half: f32 = if k == 0 { 0.5 } else if k == 1 { 0.35 } else { 0.0 }
+    let r: f32 = if k == 0 { 0.55 } else if k == 1 { 0.45 } else { 0.95 }
+    wall_in(mut w, q[0] + q[2].cos() * half, q[1] - q[2].sin() * half, r)
+    if half > 0.0 { wall_in(mut w, q[0] - q[2].cos() * half, q[1] + q[2].sin() * half, r) }
+    // Si estaba parado justo ahí, se corre
+    let dx = w.s[0] - q[0]
+    let dz = w.s[2] - q[1]
+    if dx * dx + dz * dz < 2.0 {
+        let c = robots.mundo.spot(0)
+        w.s[0] = c[0]
+        w.s[2] = c[1]
+        w.s[1] = robots.mundo.ground(c[0], c[1])
+    }
+}
+// El perro vivo más cercano a un punto, o 99
+fn foe(w: World, x: f32, z: f32, reach: f32) -> u64 {
+    let best = reach * reach
+    let who: u64 = 99
+    for i in 0..w.g[41].to_u64() {
+        let at = robots.aventura.DOGS + i * robots.aventura.DOG
+        let dx = w.g[at] - x
+        let dz = w.g[at + 1] - z
+        if w.g[at + 5] != robots.aventura.DEAD && dx * dx + dz * dz < best {
+            best = dx * dx + dz * dz
+            who = i
+        }
+    }
+    who
+}
+fn strike(mut w: World) {
+    if !play(w) || w.g[3] > 0.0 { return }
+    // Visto de arriba se da vuelta solo hacia el perro que tiene encima
+    let who = foe(w, w.s[0], w.s[2], 3.2)
+    if w.first == 0 && who != 99 {
+        let at = robots.aventura.DOGS + who * robots.aventura.DOG
+        w.s[3] = (w.g[at] - w.s[0]).atan2(w.g[at + 1] - w.s[2])
+        w.has_goal = 0
+    }
+    let g = w.g
+    robots.aventura.hit(mut g, w.s, w.s[3])
+    w.g = g
+}
+fn fire(mut w: World) {
+    if !play(w) { return }
+    let g = w.g
+    robots.aventura.shoot(mut g, w.s)
+    w.g = g
+}
+// Tocar un perro que está al alcance es pegarle
+fn slap(mut w: World, at: Spot) -> bool {
+    if w.quest == 0 || !at.hit || foe(w, at.x, at.z, 1.7) == 99 { return false }
+    if foe(w, w.s[0], w.s[2], 2.6) == 99 { return false }
+    strike(mut w)
+    true
+}
+fn panel(mut w: World, k: u32) needs { robots.navegador.Page } {
+    w.panel = k
+    if k == NONE { return }
+    sheet(mut w, false)
+    for i in 0..6 { w.keys[i] = 0 }
+    w.has_goal = 0
+    w.held = 0
+    drop_stick(mut w)
+    if w.first == 1 { robots.navegador.Page.lock(0) }
+}
+fn use_it(mut w: World) needs { robots.navegador.Page } {
+    if !play(w) { return }
+    if w.g[26] == robots.aventura.AT_CAMP {
+        panel(mut w, if home() { CAMP } else { BACK })
+        return
+    }
+    let g = w.g
+    let done = robots.aventura.grab(mut g)
+    w.g = g
+    if done { keep(mut w) }
+}
+fn digit(d: [u8], word: str) -> u64 {
+    let n = word.len()
+    if d.len() != n + 1 { return 9 }
+    for i in 0..n { if d[i] != word.byte(i) { return 9 } }
+    if d[n] < 48u8 || d[n] > 51u8 { return 9 }
+    (d[n] - 48u8).to_u64()
+}
+fn quest_button(mut w: World, d: [u8]) needs { robots.navegador.Page } {
+    if w.quest == 0 { return }
+    if is(d, "rise") && w.g[5] == robots.aventura.DOWN {
+        let g = w.g
+        robots.aventura.rise(mut g)
+        w.g = g
+        keep(mut w)
+        robots.navegador.Page.go("?mapa=valle&juego=1")
+        return
+    }
+    if !play(w) { return }
+    if is(d, "hit") { strike(mut w) }
+    if is(d, "shoot") { fire(mut w) }
+    if is(d, "use") { use_it(mut w) }
+    if is(d, "bag") { panel(mut w, if w.panel == BAG { NONE } else { BAG }) }
+    if is(d, "close") { panel(mut w, NONE) }
+    if (is(d, "leave") && home()) || (is(d, "back") && !home()) {
+        // Solo desde el lugar de salida
+        if w.g[26] != robots.aventura.AT_CAMP { return }
+        keep(mut w)
+        robots.navegador.Page.go(away())
+        return
+    }
+    let g = w.g
+    let camp = w.g[26] == robots.aventura.AT_CAMP && home()
+    let which = digit(d, "build")
+    let made = which < 3 && camp && robots.aventura.build(mut g, which)
+    if camp && is(d, "store") { robots.aventura.store(mut g) }
+    let t = digit(d, "take")
+    if camp && t < 4 { robots.aventura.take(mut g, t) }
+    let q = digit(d, "drop")
+    if q < 4 { robots.aventura.drop(mut g, q) }
+    w.g = g
+    // Lo nuevo se levanta en el próximo cuadro, que es el que puede dibujar
+    if made { w.raising = off(which) + 1 }
+    if made || is(d, "store") || t < 4 || q < 4 { keep(mut w) }
+}
+fn quest_key(mut w: World, d: [u8]) needs { robots.navegador.Page } {
+    if is(d, "KeyJ") { strike(mut w) }
+    if is(d, "KeyK") { fire(mut w) }
+    if is(d, "KeyE") || is(d, "Space") { if w.panel == NONE { use_it(mut w) } }
+    if is(d, "KeyB") && play(w) { panel(mut w, if w.panel == BAG { NONE } else { BAG }) }
+    if is(d, "Escape") && w.g[5] == robots.aventura.PLAY { panel(mut w, NONE) }
+}
+fn quest_tick(mut w: World, dt: f32) needs { robots.navegador.Gl, robots.navegador.Page } {
+    if w.quest == 0 { return }
+    if w.raising > 0 {
+        raise(mut w, w.raising.to_u64() - 1)
+        w.raising = 0
+    }
+    let n = w.solid_n.to_u64()
+    let g = w.g
+    let s = w.s
+    let had = g[19]
+    let was = g[5]
+    // Las reglas avanzan siempre de a pasos iguales
+    // Con un panel abierto, afuera no pasa nada
+    w.due = if w.panel == NONE || w.panel == FELL { low(w.due + dt, 0.1) } else { 0.0 }
+    while w.due >= robots.aventura.DT {
+        robots.aventura.step(mut g, mut s, w.solid[0..n], w.scout == 1, bright(w))
+        w.due = w.due - robots.aventura.DT
+    }
+    w.g = g
+    w.s = s
+    if was == robots.aventura.PLAY && g[5] == robots.aventura.DOWN {
+        w.fell = 0.0
+        w.has_goal = 0
+        w.held = 0
+        w.scout = 0
+        set_down(mut w, LOST, g[20], g[21], 0.7)
+        panel(mut w, NONE)
+        keep(mut w)
+    }
+    if g[5] == robots.aventura.DOWN {
+        w.fell = w.fell + dt
+        if w.fell > 1.4 { w.panel = FELL }
+    } else if (w.panel == CAMP || w.panel == BACK) && g[26] != robots.aventura.AT_CAMP { w.panel = NONE }
+    else if w.t - w.saved > 6.0 || w.t < w.saved { keep(mut w) }
+    let seen = w.seen
+    robots.tablero.show(w.g, mut seen, w.panel)
+    w.seen = seen
+}
+// ---------- Dibujo ----------
+fn quest_poses(mut w: World) needs { robots.navegador.Gl } {
+    if w.quest == 0 { return }
+    for i in 0..w.g[41].to_u64() {
+        let at = robots.aventura.DOGS + i * robots.aventura.DOG
+        let x = w.g[at]
+        let z = w.g[at + 1]
+        let what = w.g[at + 5]
+        let clock = w.g[at + 11]
+        let parts = Vec.new<robots.malla.Xf>()
+        let alive = what != robots.aventura.DEAD
+        robots.perros.pose(mut parts, 1, 3, if alive { w.t + i.to_f32() * 3.7 } else { i.to_f32() }, w.g[at + 4], if alive { w.g[at + 9] } else { 0.0 })
+        if what == robots.aventura.BITE { robots.perros.lunge(mut parts, if clock <= robots.aventura.WARN { 0.84 * robots.aventura.bite(clock) } else { 1.0 - 0.16 * robots.aventura.bite(clock) }) }
+        let root = robots.malla.moved(scaled(robots.malla.rot_y(w.g[at + 2]), robots.noche.SCALE), x, robots.mundo.ground(x, z), z)
+        if !alive { root = robots.malla.compose(root, robots.perros.drop(low(w.down[i], 1.0))) }
+        upload_pose(w.pose[8 + i], root, parts)
+    }
+}
+// Cuánto hace que cayó cada perro, para la caída
+fn quest_fall(mut w: World, dt: f32) {
+    if w.quest == 0 { return }
+    for i in 0..w.g[41].to_u64() {
+        let dead = w.g[robots.aventura.DOGS + i * robots.aventura.DOG + 5] == robots.aventura.DEAD
+        w.down[i] = if dead { low(w.down[i] + dt * 2.4, 1.0) } else { 0.0 }
+    }
+}
+fn gear(mut w: World, m: [f32; 16], k: u64, slot: u64, x: f32, z: f32, r: f32) needs { robots.navegador.Gl } {
+    if !robots.camara.sees(m, x, robots.mundo.ground(x, z) + r * 0.5, z, r) { return }
+    robots.navegador.Gl.block(1, w.spots[slot])
+    robots.navegador.Gl.bind_layout(w.gear[k])
+    let n = w.gear_n[k]
+    draw(mut w, robots.navegador.TRIANGLES, 0, n, 1)
+}
+fn quest_bodies(mut w: World, m: [f32; 16], pass: u64) needs { robots.navegador.Gl } {
+    if w.quest == 0 { return }
+    let g = w.g
+    for i in 0..g[41].to_u64() {
+        let at = robots.aventura.DOGS + i * robots.aventura.DOG
+        if robots.camara.sees(m, g[at], robots.mundo.ground(g[at], g[at + 1]) + 0.8, g[at + 1], 1.6) {
+            if pass > 0 && w.lite == 1 {
+                robots.navegador.Gl.block(1, w.pose[8 + i])
+                robots.navegador.Gl.bind_layout(w.shade)
+                let n = w.shade_n
+                draw(mut w, robots.navegador.TRIANGLES, 0, n, 1)
+            } else { body(mut w, 3, 8 + i) }
+        }
+    }
+    for i in 0..g[40].to_u64() {
+        let at = robots.aventura.THINGS + i * robots.aventura.THING
+        // Las cosas chicas no hacen sombra del faro
+        if g[at + 4] < 0.5 && pass < 2 { gear(mut w, m, g[at + 2].to_u64(), i, g[at], g[at + 1], 0.6) }
+    }
+    if home() {
+        for k in 0..robots.aventura.BUILDS {
+            if g[16 + k] > 0.5 && w.spots[BUILT + k] != 0 {
+                let q = robots.aventura.plot(k)
+                gear(mut w, m, 5 + k, BUILT + k, q[0], q[1], 2.2)
+            }
+        }
+    }
+    if g[19] == g[0] && w.spots[LOST] != 0 { gear(mut w, m, 4, LOST, g[20], g[21], 0.8) }
+    // La barreta va en la mano
+    gear(mut w, m, 8, BAR, w.s[0], w.s[2], 2.0)
+}
+fn ring(mut d: Vec<f32>, x: f32, z: f32, r: f32, n: u64, k: f32) {
+    for i in 0..n {
+        let q = i.to_f32() / n.to_f32() * std.f32.TAU
+        let ax = x + q.cos() * r
+        let az = z + q.sin() * r
+        for v in [ax, robots.mundo.ground(ax, az) + 0.07, az, k] { d.push(v) }
+    }
+}
+// Marcas de luz en el piso: hasta dónde ve cada perro, qué se puede juntar y por dónde fue el tiro
+fn quest_marks(mut w: World) needs { robots.navegador.Gl } {
+    let d = Vec.new<f32>()
+    let g = w.g
+    let pulse = 0.75 + 0.25 * (w.t * 4.0).sin()
+    for i in 0..g[41].to_u64() {
+        let at = robots.aventura.DOGS + i * robots.aventura.DOG
+        let x = g[at]
+        let z = g[at + 1]
+        let what = g[at + 5]
+        let dx = x - w.s[0]
+        let dz = z - w.s[2]
+        if what == robots.aventura.DEAD || dx * dx + dz * dz > 900.0 { continue }
+        if what == robots.aventura.STUNNED {
+            ring(mut d, x, z, 0.8, 12, 0.5)
+            continue
+        }
+        let angry = what == robots.aventura.CHASE || what == robots.aventura.BITE
+        // Celeste tranquilo, naranja si te busca
+        let k: f32 = if angry { -2.0 } else if what == robots.aventura.CURIOUS { -0.45 } else { 0.42 }
+        let far = robots.aventura.sight(bright(w))
+        for j in 0..25 {
+            let a = g[at + 2] + (j.to_f32() / 24.0 - 0.5) * 1.8
+            let ax = x + a.sin() * far
+            let az = z + a.cos() * far
+            for v in [ax, robots.mundo.ground(ax, az) + 0.08, az, k] { d.push(v) }
+        }
+        for j in 1..14 {
+            for side in [-0.9f32, 0.9f32] {
+                let a = g[at + 2] + side
+                let r = far * j.to_f32() / 14.0
+                let ax = x + a.sin() * r
+                let az = z + a.cos() * r
+                for v in [ax, robots.mundo.ground(ax, az) + 0.08, az, if angry { -1.7 } else { k * 0.6 }] { d.push(v) }
+            }
+        }
+        if what == robots.aventura.BITE { ring(mut d, x, z, 1.1, 18, -2.2) }
+    }
+    for i in 0..g[40].to_u64() {
+        let at = robots.aventura.THINGS + i * robots.aventura.THING
+        let dx = g[at] - w.s[0]
+        let dz = g[at + 1] - w.s[2]
+        let here = g[26] == robots.aventura.AT_THING && g[27] == i.to_f32()
+        if g[at + 4] < 0.5 && dx * dx + dz * dz < 200.0 { ring(mut d, g[at], g[at + 1], 0.62, 14, if here { -pulse } else { -0.28 }) }
+    }
+    if g[26] == robots.aventura.AT_DOG {
+        let at = robots.aventura.DOGS + g[27].to_u64() * robots.aventura.DOG
+        ring(mut d, g[at], g[at + 1], 1.1, 20, -pulse)
+    }
+    if g[19] == g[0] { ring(mut d, g[20], g[21], 0.9, 20, pulse) }
+    if g[31] > 0.0 {
+        let k = g[31] / robots.aventura.TRACE
+        for j in 0..40 {
+            let q = j.to_f32() / 39.0
+            for v in [mix(g[32], g[35], q), mix(g[33], g[36], q), mix(g[34], g[37], q), k * 1.6] { d.push(v) }
+        }
+    }
+    if d.len() == 0 { return }
+    robots.navegador.Gl.upload(robots.navegador.ARRAY, w.mark_buf, d, robots.navegador.DYNAMIC)
+    robots.navegador.Gl.bind_layout(w.mark_layout)
+    robots.navegador.Gl.use_program(w.prog[28])
+    // Tapan el piso en vez de sumarle luz: así se ven también a pleno sol
+    robots.navegador.Gl.blend(robots.navegador.ONE, robots.navegador.ONE_MINUS_ALPHA)
+    draw(mut w, 5, 0, 4, off(d.len() / 4))
+    robots.navegador.Gl.blend(robots.navegador.ONE, robots.navegador.ONE)
+}

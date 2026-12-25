@@ -1,0 +1,140 @@
+// Un jugador automático juega la primera versión entera con los mapas ya compilados: junta, pelea, vuelve, construye,
+// se le corta la página a la mitad y sigue. Sin dibujar. Usa los mismos botones y la misma palanca que un dedo.
+import { readFileSync } from "node:fs";
+import assert from "node:assert";
+import { openWorld } from "./web/mundo.js";
+
+const BASE = 1, OUT = 2, DOGS = 64, DOG = 16, THINGS = 192, THING = 6, DEAD = 5, YAW = 0.6, HOME = [86, 700];
+const COST = [[6, 4, 0, 0], [2, 6, 0, 0], [3, 0, 4, 3]];
+const module = {}, chart = {};
+let partida = "", saves = 0, longest = 0;
+
+async function visit(map, first) {
+  module[map] ??= await WebAssembly.compile(readFileSync(new URL(`./web/mapas/${map}.wasm`, import.meta.url)));
+  let e, went = null;
+  const read = (p, n) => new TextDecoder().decode(new Uint8Array(e.memory.buffer, p, n).slice());
+  const own = {
+    page_save: (p, n) => { partida = read(p, n); saves++; longest = Math.max(longest, partida.length); },
+    page_go: (p, n) => { went = read(p, n); }, page_fine_pointer: () => 0, gl_buffer: () => 1, gl_layout: () => 1,
+  };
+  const instance = await WebAssembly.instantiate(module[map], { env: new Proxy(own, { get: (o, k) => o[k] ?? (() => 0) }) });
+  e = instance.exports; e.__wasm_call_ctors?.();
+  const w = e.blood_alloc(e.world_size(), 16) >>> 0; new Uint8Array(e.memory.buffer, w, e.world_size()).fill(0);
+  const text = e.blood_alloc(2048, 16) >>> 0;
+  const put = (s) => { const b = new TextEncoder().encode(s); new Uint8Array(e.memory.buffer, text, 2048).set(b); return b.length; };
+  if (partida) assert(e.world_load(w, 1, text, put(partida)) === 1, "no entendió su propia partida: " + partida);
+  e.world_start(w, 1, text, put(`juego=1&liviano=1${first ? "&primera=1" : ""}`));
+  let now = 1000;
+  const page = {
+    g: (i) => e.world_quest(w, 1, i), s: (i) => e.world_peek(w, 1, i), went: () => went,
+    tell: (kind, x, y, n, s = "") => e.world_event(w, 1, kind, x, y, n, text, put(s)),
+    press: (id) => page.tell(8, 0, 0, 0, id),
+    frame: () => { e.world_frame(w, 1, now, 390, 800, 2, 1); now += 1000 / 60; },
+  };
+  page.tell(14, HOME[0], HOME[1], 0); page.frame();
+  if (!chart[map]) {
+    // Para orientarse: un mapa de por dónde se puede caminar, cada medio metro
+    const q = openWorld(await WebAssembly.instantiate(module[map], { env: new Proxy({}, { get: () => () => 0 }) }));
+    const c = q.solids(), open = new Map();
+    chart[map] = (i, j) => {
+      const k = i * 1000 + j; if (open.has(k)) return open.get(k);
+      const x = i / 2, z = j / 2; let ok = q.walkable(x, z, 0.3);
+      for (let n = 0; ok && n < c.length; n += 3) if (Math.hypot(x - c[n], z - c[n + 1]) < c[n + 2] + 0.36) ok = false;
+      if (ok) { const a = q.ground(x + 0.3, z) - q.ground(x - 0.3, z), b = q.ground(x, z + 0.3) - q.ground(x, z - 0.3); if (a * a + b * b > 0.4) ok = false; }
+      open.set(k, ok); return ok;
+    };
+  }
+  page.free = chart[map]; page.landing = [page.s(0), page.s(2)];
+  return page;
+}
+function route(p, x, z) {
+  const start = [Math.round(p.s(0) * 2), Math.round(p.s(2) * 2)], goal = [Math.round(x * 2), Math.round(z * 2)], from = new Map([[start[0] * 1000 + start[1], null]]), todo = [start];
+  for (let n = 0; n < todo.length && n < 60000; n++) {
+    const [i, j] = todo[n];
+    if (Math.abs(i - goal[0]) + Math.abs(j - goal[1]) < 2) { const path = []; let k = i * 1000 + j; while (k !== null) { const a = Math.round(k / 1000), b = k - a * 1000; path.unshift([a / 2, b / 2]); k = from.get(k); } return path; }
+    for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const k = (i + a) * 1000 + j + b; if (!from.has(k) && p.free(i + a, j + b)) { from.set(k, i * 1000 + j); todo.push([i + a, j + b]); } }
+  }
+  return null;
+}
+let held = false;
+function steer(p, dx, dz, run) {
+  const d = Math.hypot(dx, dz); if (d < 0.01) return;
+  const a = -(Math.sin(YAW) * dx + Math.cos(YAW) * dz) / d, b = (Math.cos(YAW) * dx - Math.sin(YAW) * dz) / d, r = run ? 64 : 46;
+  if (!held) { p.tell(1, ...HOME, 8 + 16); held = true; }
+  p.tell(2, HOME[0] + b * r, HOME[1] - a * r, 8 + 16);
+}
+const still = (p) => { if (held) p.tell(3, 0, 0, 8 + 16); held = false; };
+const dogs = (p) => Array.from({ length: p.g(41) }, (_, i) => { const at = DOGS + i * DOG; return { i, x: p.g(at), z: p.g(at + 1), what: p.g(at + 5), looted: p.g(at + 15), d: Math.hypot(p.g(at) - p.s(0), p.g(at + 1) - p.s(2)) }; });
+const load = (p) => p.g(8) + p.g(9) + p.g(10) + p.g(11);
+const tally = { segundos: 0, golpes: 0, tiros: 0, caidas: 0, salidas: 0, juntadas: 0, perros: 0 };
+// Camina hasta un punto; si se le viene un perro encima, pelea. Devuelve si llegó
+function go(p, x, z, stop, run = false) {
+  let path = route(p, x, z), k = 0, stuck = 0; if (!path) return false;
+  for (let n = 0; n < 60 * 90; n++) {
+    if (p.g(5) || p.went()) { still(p); return false; }
+    const near = dogs(p).filter((q) => q.what !== DEAD).sort((a, b) => a.d - b.d)[0];
+    if (near?.d < 11 && near.what === 2 && p.g(4) >= 1 && p.g(31) <= 0) { p.press("shoot"); tally.tiros++; }
+    if (near?.d < 3 && p.g(3) <= 0) { p.press("hit"); tally.golpes++; }
+    // En pleno tarascón se corre para atrás
+    if (near?.d < 2.6 && near.what === 3) steer(p, p.s(0) - near.x, p.s(2) - near.z, true);
+    else if (near?.d < 5 && near.what >= 2) { near.d > 1.7 ? steer(p, near.x - p.s(0), near.z - p.s(2), false) : still(p); path = null; }
+    else {
+      if (!path) { path = route(p, x, z); k = 0; if (!path) return false; }
+      if (Math.hypot(x - p.s(0), z - p.s(2)) < stop) { still(p); p.frame(); return true; }
+      while (k < path.length - 1 && Math.hypot(path[k][0] - p.s(0), path[k][1] - p.s(2)) < 0.6) k++;
+      steer(p, path[k][0] - p.s(0), path[k][1] - p.s(2), run);
+    }
+    const was = [p.s(0), p.s(2)]; p.frame(); tally.segundos += 1 / 60;
+    stuck = Math.hypot(p.s(0) - was[0], p.s(2) - was[1]) < 0.002 ? stuck + 1 : 0;
+    if (stuck > 120) { path = route(p, x, z); k = 0; stuck = 0; if (n > 60 * 60) return false; }
+    for (let i = 0; i < 3; i++) assert(Number.isFinite(p.s(i)), "posición inválida");
+  }
+  return false;
+}
+function gather(p, wants) {
+  const skip = new Set();
+  while (load(p) < 12 && !p.g(5) && p.g(1) > 45) {
+    const list = [];
+    for (let i = 0; i < p.g(40); i++) { const at = THINGS + i * THING; if (!p.g(at + 4) && !skip.has(i) && wants(p.g(at + 2))) list.push({ i, x: p.g(at), z: p.g(at + 1), d: Math.hypot(p.g(at) - p.s(0), p.g(at + 1) - p.s(2)) }); }
+    for (const q of dogs(p)) if (q.what === DEAD && !q.looted && !skip.has(100 + q.i)) list.push({ ...q, i: 100 + q.i });
+    list.sort((a, b) => a.d - b.d); const to = list[0]; if (!to) return;
+    const was = load(p);
+    if (go(p, to.x, to.z, 0.9)) p.press("use");
+    p.frame(); if (load(p) === was) skip.add(to.i); else tally.juntadas++;
+  }
+}
+
+let map = "valle", p = await visit(map), cut = false;
+assert.equal(p.g(0), BASE); assert.equal(p.g(1), 100);
+const camp = p.landing;
+const missing = (p, k) => COST.reduce((n, c, b) => n + (p.g(16 + b) ? 0 : c[k]), 0) - p.g(8 + k) - p.g(12 + k);
+for (let turn = 0; turn < 30 && !(p.g(16) && p.g(17) && p.g(18)); turn++) {
+  if (p.g(0) === BASE) {
+    gather(p, (k) => missing(p, k) > 0);
+    if (!p.g(5)) {
+      assert(go(p, ...camp, 1.2, true) || p.g(5), "no pudo volver al campamento");
+      p.press("use"); p.frame(); assert.equal(p.g(1000), 1, "no abrió el campamento");
+      for (const b of [1, 0, 2]) { const had = [0, 1, 2, 3].map((k) => p.g(8 + k) + p.g(12 + k)), was = p.g(16 + b); p.press("build" + b); p.frame(); if (!was && p.g(16 + b)) { [0, 1, 2, 3].forEach((k) => assert.equal(had[k] - p.g(8 + k) - p.g(12 + k), COST[b][k], "cobró mal")); console.log(`construyó ${["el banco", "el cofre", "la estación"][b]} a los ${(tally.segundos / 60).toFixed(1)} min, con ${tally.salidas} salidas`); } }
+      if (p.g(17)) { p.press("store"); assert.equal(load(p), 0, "no guardó todo"); }
+      // Sin cofre y con la mochila llena, tira lo que le sobra
+      for (let k = 0; k < 4; k++) while (load(p) > 9 && missing(p, k) < 0) { const had = load(p); p.press("drop" + k); assert.equal(load(p), had - 1); }
+      if (p.g(16) && p.g(17) && p.g(18)) break;
+      p.press("leave"); assert.equal(p.went(), "?mapa=selva&juego=1"); tally.salidas++; map = "selva";
+    }
+  } else {
+    gather(p, (k) => missing(p, k) > 0);
+    if (!cut && load(p) > 3) {
+      // Se cierra la página en plena salida: lo juntado sigue y no reaparece nada
+      cut = true; const had = load(p); let took = 0; for (let i = 0; i < p.g(40); i++) took += p.g(THINGS + i * THING + 4);
+      p = await visit("selva"); let now = 0; for (let i = 0; i < p.g(40); i++) now += p.g(THINGS + i * THING + 4);
+      assert.equal(load(p), had, "al recargar cambió la mochila"); assert.equal(now, took, "al recargar reaparecieron cosas");
+    }
+    if (!p.g(5) && go(p, p.landing[0], p.landing[1], 1.2, true)) { p.press("use"); p.frame(); assert.equal(p.g(1000), 3, "no ofreció volver"); p.press("back"); assert.equal(p.went(), "?mapa=valle&juego=1"); map = "valle"; }
+  }
+  if (p.g(5)) { tally.caidas++; for (let i = 0; i < 120; i++) p.frame(); assert.equal(p.g(1000), 4, "no apareció el cartel de caída"); still(p); p.press("rise"); assert.equal(p.went(), "?mapa=valle&juego=1"); map = "valle"; }
+  still(p); const next = await visit(map); tally.perros = next.g(39); p = next;
+}
+console.log(Object.entries(tally).map(([k, v]) => `${k} ${Math.round(v)}`).join(" | "), "| guardó", saves, "veces, hasta", longest, "letras");
+assert(p.g(16) && p.g(17) && p.g(18), "no llegó a construir todo"); assert(cut, "no probó cortar la página"); assert(longest < 2048);
+const broken = await visit("valle"); assert.equal(broken.g(17), 1, "se perdió lo construido");
+console.log("la aventura entera: bien");

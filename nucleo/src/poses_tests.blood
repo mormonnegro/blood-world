@@ -1,0 +1,49 @@
+namespace robots.poses_tests
+
+fn hero(k: f32, falling: bool) -> Vec<robots.malla.Xf> {
+    let out = Vec.new<robots.malla.Xf>()
+    robots.heroe.pose(mut out, 1.3, 0.3, 0.6, 0.4, 0.0, 0.0)
+    if falling { robots.heroe.fall(mut out, k) } else { robots.heroe.swing(mut out, k) }
+    out
+}
+fn dog(k: f32) -> Vec<robots.malla.Xf> {
+    let out = Vec.new<robots.malla.Xf>()
+    robots.perros.pose(mut out, 1, 3, 1.3, 0.3, 0.2)
+    robots.perros.lunge(mut out, k)
+    out
+}
+// Lo que más se mueve una punta de cualquier pieza entre dos poses
+fn gap(a: Vec<robots.malla.Xf>, b: Vec<robots.malla.Xf>) -> f32 {
+    let far: f32 = 0.0
+    for i in 0..a.len() {
+        for q in [robots.malla.v(0.0, -0.25, 0.0), robots.malla.v(0.1, 0.0, 0.2)] {
+            let d = robots.malla.sub(robots.malla.apply(a[i], q), robots.malla.apply(b[i], q))
+            let l = (d.x * d.x + d.y * d.y + d.z * d.z).sqrt()
+            // Un número roto no es menor que nada
+            if !(l < 9.0) { return 9.0 }
+            far = std.f32.max(far, l)
+        }
+    }
+    far
+}
+test "golpe, caída y mordida arrancan en la pose de siempre y no pegan saltos" {
+    assert gap(hero(0.0, false), hero(0.002, false)) < 0.02
+    assert gap(hero(0.0, true), hero(0.002, true)) < 0.02
+    assert gap(dog(0.0), dog(0.002)) < 0.02
+    assert gap(hero(0.998, false), hero(1.0, false)) < 0.02
+    assert gap(dog(0.998), dog(1.0)) < 0.02
+    // Con pasos diez veces más finos, un movimiento rápido se achica diez veces; un salto no
+    let worst: f32 = 0.0
+    for i in 0..2000 {
+        let k = i.to_f32() / 2000.0
+        let n = (i + 1).to_f32() / 2000.0
+        for g in [gap(hero(k, false), hero(n, false)), gap(hero(k, true), hero(n, true)), gap(dog(k), dog(n))] { worst = std.f32.max(worst, g) }
+    }
+    assert worst < 0.015
+}
+test "el mecánico caído queda en el piso, no abajo" {
+    for i in 1..=20 {
+        for q in hero(i.to_f32() / 20.0, true) { assert q.o.y > -0.01 }
+    }
+    assert hero(1.0, true)[2].o.y < 0.45
+}

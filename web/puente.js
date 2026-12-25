@@ -101,6 +101,9 @@ const env = {
   page_enabled: (id, n, on) => (document.getElementById(text(id, n)).disabled = !on),
   page_calm: () => +matchMedia("(prefers-reduced-motion: reduce)").matches,
   page_memory: () => e.memory.buffer.byteLength / 1048576,
+  page_save: (p, n) => { if (!gone) { save("partida", text(p, n)); save("partidaMapa", place); } },
+  // Solo a otro mapa de este mismo juego. Deja de dibujar: la página ya se está yendo
+  page_go: (p, n) => { const u = text(p, n); if (!gone && /^\?mapa=[a-z]+(&juego=1)?$/.test(u)) { gone = rest = true; location.assign(u); } },
   page_video_memory: () => (Object.values(bytes).reduce((a, b) => a + b, 0) + canvas.width * canvas.height * 4) / 1048576,
 };
 
@@ -134,7 +137,9 @@ const lucky = () => {
   return all[Math.floor(Math.random() * all.length)];
 };
 // Cada escenario es su propio programa: juego.html?mapa=valle abre mapas/valle.wasm
-const place = new URLSearchParams(location.search).get("mapa") || lucky(), file = /^[a-z]+$/.test(place) && place !== "centro" ? `./mapas/${place}.wasm` : "./robots.wasm";
+const asked = new URLSearchParams(location.search), game = asked.get("juego") === "1" && !document.body.dataset.inicio, mode = game ? "juego=1&" : "";
+let gone = false; // ya se va a otra página: no se guarda más
+const place = asked.get("mapa") || (game ? "valle" : lucky()), self = "?mapa=" + place + (game ? "&juego=1" : ""), file = /^[a-z]+$/.test(place) && place !== "centro" ? `./mapas/${place}.wasm` : "./robots.wasm";
 if (cover && names[place]) {
   document.querySelector("#titulo").textContent = names[place];
   const photo = document.querySelector("#foto"); photo.onload = () => photo.classList.add("lista"); photo.src = `./mapas/${place}.jpg`;
@@ -152,8 +157,8 @@ save("lugar", place);
 e = instance.exports; e.__wasm_call_ctors?.();
 world = e.blood_alloc(e.world_size(), 16) >>> 0; if (!world) fail("no alcanza la memoria.");
 u8(world, e.world_size()).fill(0);
-const words = e.blood_alloc(256, 16) >>> 0;
-const put = (s) => { const b = new TextEncoder().encode(s).subarray(0, 256); u8(words, 256).set(b); return b.length; };
+const ROOM = 2048, words = e.blood_alloc(ROOM, 16) >>> 0;
+const put = (s) => { const b = new TextEncoder().encode(s).subarray(0, ROOM); u8(words, ROOM).set(b); return b.length; };
 // 1 apretar, 2 mover, 3 soltar, 4 rueda, 5 tecla, 6 soltar tecla, 7 perder el foco, 8 botón de la página, 9 barra,
 // 12 a qué sección llegó el scroll, 13 respuesta del servidor (x = 1 si llegó),
 // 14 dónde descansa la palanca, 10 mover el mouse escondido, 11 el mouse se escondió o se soltó. En 1-3, n es el botón, más 8 y 16 por dedo si es táctil
@@ -165,12 +170,14 @@ const note = document.createElement("button"), others = new BroadcastChannel("ro
 note.style.cssText = "position:fixed;inset:0;z-index:99;width:100%;border:0;border-radius:0;padding:24px;background:#14161ae6;color:#f3ead9;font:600 18px/1.5 system-ui;cursor:pointer";
 const pause = (m) => { rest = true; document.exitPointerLock?.(); note.textContent = m; document.body.append(note); };
 others.onmessage = () => { if (!lost) pause("El juego está abierto en otra ventana. Tocá para seguir acá."); };
-note.onclick = (v) => { v.stopPropagation(); if (lost) return location.replace("?mapa=" + place); others.postMessage(1); rest = false; note.remove(); };
+note.onclick = (v) => { v.stopPropagation(); if (lost) return location.replace(self); if (game) return location.reload(); others.postMessage(1); rest = false; note.remove(); };
 canvas.addEventListener("webglcontextlost", () => { lost = true; pause("La placa de video se reinició. Tocá para volver a cargar el juego."); });
 others.postMessage(1);
 
 {
-  const length = put((document.body.dataset.inicio ?? "") + (saved("graficos") ? `liviano=${saved("graficos")}&` : "") + location.hash.slice(1)), steps = e.world_steps(), later = gl.getExtension("KHR_parallel_shader_compile");
+  // La partida va antes del primer paso: el lugar se arma según lo que ya juntaste
+  if (game && e.world_load && saved("partida")) e.world_load(world, 1, words, put(saved("partida")));
+  const length = put(mode + (document.body.dataset.inicio ?? "") + (saved("graficos") ? `liviano=${saved("graficos")}&` : "") + location.hash.slice(1)), steps = e.world_steps(), later = gl.getExtension("KHR_parallel_shader_compile");
   const linked = (p) => !later || gl.getProgramParameter(p, later.COMPLETION_STATUS_KHR);
   for (let k = 0; k < steps; k++) {
     // Al final van la conexión de cada programa y la apertura; antes, los pedidos a la placa y el armado del lugar
@@ -182,6 +189,7 @@ others.postMessage(1);
   }
   advance(0.97, "Abriendo la puerta"); breath = 0; await breathe();
 }
+{ const p = document.querySelector("#play"); if (p && saved("partida")) { p.textContent = "Seguir la aventura"; const m = saved("partidaMapa"); if (names[m]) p.search = `?mapa=${m}&juego=1`; } }
 canvas.oncontextmenu = (v) => v.preventDefault();
 const locked = () => document.pointerLockElement === canvas;
 // La hoja de estilos decide dónde descansa la palanca (bordes curvos, cámara del teléfono); se lo cuenta a Blood
@@ -215,7 +223,8 @@ document.addEventListener("pointerlockchange", () => tell(11, +locked()));
 // Si la página tiene scroll, la rueda es de la página
 const stops = [...document.querySelectorAll("[data-toma]")];
 if (!stops.length) canvas.addEventListener("wheel", (v) => { v.preventDefault(); tell(4, v.deltaX, v.deltaY); }, { passive: false });
-addEventListener("keydown", (v) => { if (!v.repeat && !v.metaKey && !v.ctrlKey) tell(5, 0, 0, +(v.target.tagName === "INPUT"), v.code); });
+addEventListener("keydown", (v) => { if (/^(Space|Enter)$/.test(v.code) && /^(BUTTON|A)$/.test(v.target.tagName)) return; // ahí la tecla aprieta el botón
+  if (!v.repeat && !v.metaKey && !v.ctrlKey) tell(5, 0, 0, +(v.target.tagName === "INPUT"), v.code); });
 addEventListener("keyup", (v) => tell(6, 0, 0, 0, v.code));
 if (stops.length) {
   // Qué sección está en el medio de la pantalla, con decimales entre una y la que sigue
@@ -223,10 +232,25 @@ if (stops.length) {
   addEventListener("scroll", scroll, { passive: true }); addEventListener("resize", scroll); scroll();
 }
 addEventListener("blur", () => tell(7));
+// Los botones de juego (data-ya) responden al apoyar, no al soltar. Van por el toque y no por el clic: con un pulgar en la
+// palanca, el teléfono no manda clics del otro. Frenar el toque evita además que el clic caiga en el panel recién abierto
+const press = (v) => {
+  const b = v.target.closest?.("button[data-ya]"); if (!b) return;
+  if (v.type === "touchstart") v.preventDefault(); else if (v.pointerType === "touch" || v.button) return;
+  b.dataset.hold = ""; setTimeout(() => delete b.dataset.hold, 130); tell(8, 0, 0, 0, b.id);
+};
+addEventListener("touchstart", press, { passive: false }); addEventListener("pointerdown", press);
+// Empezar de nuevo pide dos toques
+const again = (b) => {
+  if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = "¿Borrar la partida? Tocá otra vez"; setTimeout(() => { delete b.dataset.sure; b.textContent = "Empezar de nuevo"; }, 4000); return; }
+  gone = rest = true; try { delete localStorage.partida; delete localStorage.partidaMapa; } catch {} location.assign("?mapa=valle&juego=1");
+};
 addEventListener("click", (v) => { const b = v.target.closest?.("button"); if (!b) return;
+  if (b.dataset.ya !== undefined && v.detail) return; // ya respondió al apoyar; sin detail es el teclado
+  if (b.id === "again") return again(b);
   if (b.id === "full") return void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen({ navigationUI: "hide" }).catch(() => {}));
   // Los shaders cambian con la calidad: hay que volver a armar el mundo, en el mismo lugar
-  if (b.id === "quality") { save("graficos", e.world_peek(world, 1, 30) ? "0" : "1"); return location.assign("?mapa=" + place); }
+  if (b.id === "quality") { save("graficos", e.world_peek(world, 1, 30) ? "0" : "1"); return location.assign(self); }
   tell(8, 0, 0, 0, b.id); });
 document.documentElement.classList.toggle("can", !!document.fullscreenEnabled);
 document.addEventListener("fullscreenchange", () => { const b = document.getElementById("full"); if (b) b.textContent = document.fullscreenElement ? "Salir de pantalla completa" : "Pantalla completa"; });
@@ -237,4 +261,7 @@ const reveal = () => { advance(1, "Listo"); cover.classList.add("fin"); setTimeo
 let curtain = cover ? 3 : 0;
 (function frame(now) { requestAnimationFrame(frame); if (curtain && !--curtain) reveal(); if (rest) return; e.world_frame(world, 1, now, canvas.clientWidth || innerWidth, canvas.clientHeight || innerHeight, devicePixelRatio, +(document.visibilityState === "visible")); })(performance.now());
 window.__peek = (i) => e.world_peek(world, 1, i);
-window.__go = (h) => e.world_go(world, 1, words, put(h));
+window.__quest = (i) => e.world_quest(world, 1, i);
+window.__go = (h) => e.world_go(world, 1, words, put(mode + h));
+// Volver atrás con el navegador puede traer la página congelada, con la partida vieja
+if (game) addEventListener("pageshow", (v) => { if (v.persisted) location.reload(); });

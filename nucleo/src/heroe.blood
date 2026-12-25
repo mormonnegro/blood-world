@@ -455,3 +455,96 @@ pub fn pose(mut out: Vec<robots.malla.Xf>, t: f32, phase: f32, amt: f32, run: f3
     for q in feet { out.push(q) }
     out.push(robots.malla.ident())
 }
+
+// ---------- Golpe y caída: se aplican encima de pose ----------
+// Mezcla de dos orientaciones; el origen queda en el de a
+fn ease_to(a: robots.malla.Xf, b: robots.malla.Xf, k: f32) -> robots.malla.Xf {
+    let j = 1.0 - k
+    let z = robots.malla.unit(robots.malla.add(robots.malla.mul(a.z, j), robots.malla.mul(b.z, k)))
+    let y = robots.malla.add(robots.malla.mul(a.y, j), robots.malla.mul(b.y, k))
+    let x = robots.malla.unit(robots.malla.cross(y, z))
+    robots.malla.Xf { x: x, y: robots.malla.cross(z, x), z: z, o: a.o }
+}
+// Valor en k de una lista de pares momento, valor
+fn track(q: [f32], k: f32) -> f32 {
+    let i: u64 = 0
+    while i + 4 < q.len() && k > q[i + 2] { i = i + 2 }
+    mix(q[i + 1], q[i + 3], ramp(q[i], q[i + 2], k))
+}
+// De quién cuelga cada hueso
+fn parent(i: u64) -> u64 { if i == 0 { 15 } else if i == 1 { 0 } else if i == 2 { 1 } else if i < 5 { 1 } else if i < 9 { i - 2 } else if i < 11 { 0 } else { i - 2 } }
+fn loose(out: Vec<robots.malla.Xf>) -> Vec<robots.malla.Xf> {
+    let rel = Vec.new<robots.malla.Xf>()
+    for i in 0..15 { rel.push(both(inverse(out[parent(i)]), out[i])) }
+    rel
+}
+// Golpe con la barreta en la mano derecha (hueso 8). k de 0 a 1; pega en 0.4 y termina en la pose de siempre
+pub fn swing(mut out: Vec<robots.malla.Xf>, k: f32) {
+    if k <= 0.0 || k >= 1.0 { return }
+    let rel = loose(out)
+    let on = ramp(0.0, 0.16, k) * (1.0 - ramp(0.68, 1.0, k))
+    let twist = track([0.0f32, 0.0, 0.24, -0.55, 0.42, 0.5, 0.6, 0.62, 1.0, 0.0], k)
+    let lean = track([0.0f32, 0.0, 0.24, -0.12, 0.42, 0.34, 0.6, 0.4, 1.0, 0.0], k)
+    rel[1] = both(rel[1], both(robots.malla.rot_y(twist), robots.malla.rot_x(lean)))
+    // La cabeza sigue mirando al frente
+    rel[2] = both(rel[2], both(robots.malla.rot_x(-lean * 0.7), robots.malla.rot_y(-twist * 0.8)))
+    let a = track([0.0f32, 0.3, 0.24, 2.45, 0.42, 1.25, 0.6, 0.55, 1.0, 0.2], k)
+    let wide = track([0.0f32, 0.15, 0.24, 0.42, 0.42, -0.05, 0.6, -0.4, 1.0, 0.1], k)
+    let elbow = track([0.0f32, 0.35, 0.24, 1.2, 0.42, 0.28, 0.6, 0.35, 1.0, 0.3], k)
+    let wrist = track([0.0f32, 0.0, 0.24, -0.35, 0.42, 0.85, 0.6, 1.0, 1.0, 0.0], k)
+    rel[4] = ease_to(rel[4], both(robots.malla.rot_z(-wide), robots.malla.rot_x(-a)), on)
+    rel[6] = ease_to(rel[6], both(robots.malla.rot_y(0.15), robots.malla.rot_x(-elbow)), on)
+    rel[8] = ease_to(rel[8], robots.malla.rot_x(wrist), on)
+    // El otro brazo se abre para hacer contrapeso
+    let guard = both(robots.malla.rot_z(0.5), robots.malla.rot_x(mix(-0.9, 0.35, ramp(0.2, 0.5, k))))
+    rel[3] = ease_to(rel[3], guard, on * 0.8)
+    for i in 1..9 { out[i] = both(out[parent(i)], rel[i]) }
+}
+// Cae de rodillas y después de boca. k de 0 (parado, como estaba) a 1 (en el piso)
+pub fn fall(mut out: Vec<robots.malla.Xf>, k: f32) {
+    if k <= 0.0 { return }
+    let rel = loose(out)
+    let on = ramp(0.0, 0.3, k)
+    let pitch = track([0.0f32, 0.05, 0.42, 0.22, 0.55, 0.4, 0.86, 1.52, 1.0, 1.5], k)
+    let thigh = track([0.0f32, 0.0, 0.42, -0.12, 0.55, 0.1, 0.86, 1.46, 1.0, 1.5], k)
+    let shin = track([0.0f32, 0.0, 0.42, 1.4, 0.55, 1.5, 0.86, 1.56, 1.0, 1.5], k)
+    let limp = ramp(0.05, 0.4, k)
+    let flat = ramp(0.5, 0.9, k)
+    let q = Vec.new<robots.malla.Xf>()
+    q.push(ease_to(out[0], both(robots.malla.rot_y(0.18 * flat), robots.malla.rot_x(pitch)), on))
+    let bend = ease_to(rel[1], robots.malla.rot_x(0.35 * limp - 0.3 * flat), on)
+    q.push(both(q[0], bend))
+    let neck = both(robots.malla.rot_y(0.95 * flat), robots.malla.rot_x(0.5 * limp - 0.45 * flat))
+    q.push(both(q[1], ease_to(rel[2], neck, on)))
+    // Los brazos cuelgan y terminan tirados: uno adelante, el otro al costado
+    q.push(both(q[1], ease_to(rel[3], both(robots.malla.rot_z(0.15 + 0.75 * flat), robots.malla.rot_x(-0.15 - 1.9 * flat)), on)))
+    q.push(both(q[1], ease_to(rel[4], both(robots.malla.rot_z(-0.15 - 0.45 * flat), robots.malla.rot_x(-0.15 + 0.1 * flat)), on)))
+    q.push(both(q[3], ease_to(rel[5], robots.malla.rot_x(-0.3 - 0.75 * flat), on)))
+    q.push(both(q[4], ease_to(rel[6], robots.malla.rot_x(-0.3), on)))
+    q.push(both(q[5], rel[7]))
+    q.push(both(q[6], rel[8]))
+    for i in 0..2 {
+        let x: f32 = if i == 0 { 1.0 } else { -1.0 }
+        let open = robots.malla.rot_y(x * 0.16 * limp)
+        let bent = if i == 1 { 0.22 * flat } else { 0.0 }
+        q.push(robots.malla.moved(ease_to(out[9 + i], both(open, robots.malla.rot_x(thigh - bent)), on), 0.0, 0.0, 0.0))
+        let hip = robots.malla.apply(q[0], rel[9 + i].o)
+        q[9 + i] = robots.malla.moved(q[9 + i], hip.x, hip.y, hip.z)
+    }
+    for i in 0..2 {
+        let x: f32 = if i == 0 { 1.0 } else { -1.0 }
+        let knee = robots.malla.apply(q[9 + i], p(0.0, -THIGH, 0.0))
+        q.push(robots.malla.moved(ease_to(out[11 + i], both(robots.malla.rot_y(x * 0.16 * limp), robots.malla.rot_x(shin)), on), knee.x, knee.y, knee.z))
+    }
+    for i in 0..2 { q.push(both(q[11 + i], ease_to(rel[13 + i], robots.malla.rot_x(1.1 * limp), on))) }
+    // El punto más bajo queda apoyado y las rodillas no se corren
+    let low: f32 = 9.0
+    let girth = [0.13f32, 0.14, 0.05, 0.07, 0.07, 0.05, 0.05, 0.05, 0.05, 0.09, 0.09, 0.065, 0.065, 0.05, 0.05]
+    for i in 0..15 { low = std.f32.min(low, q[i].o.y - girth[i]) }
+    for i in 0..2 {
+        let toe = robots.malla.apply(q[13 + i], p(0.0, -0.06, 0.12))
+        low = std.f32.min(low, toe.y - 0.02)
+    }
+    let ahead = (0.06 - (q[11].o.z + q[12].o.z) * 0.5) * on
+    for i in 0..15 { out[i] = robots.malla.moved(q[i], q[i].o.x, q[i].o.y - low * on, q[i].o.z + ahead) }
+}

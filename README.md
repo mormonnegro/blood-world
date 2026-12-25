@@ -11,7 +11,7 @@ Un juego 3D de supervivencia que corre en el navegador. Se llama igual que el le
 | ![](web/mapas/volcan.jpg) La forja del volcán | ![](web/mapas/pantano.jpg) La necrópolis hundida | ![](web/mapas/caverna.jpg) El templo bajo tierra |
 | ![](web/mapas/puerto.jpg) El puerto inundado | ![](web/mapas/centro.jpg) El centro de la ciudad | |
 
-Es un prototipo: se puede recorrer todo, pero todavía no hay enemigos ni objetivos.
+Se puede pasear por los once lugares o empezar **la aventura** (primera versión): el valle es tu base y la selva, la salida. Se juntan chatarra, madera, cables y baterías en una mochila chica, se esquivan o se pelean los perros robot con la barreta y con el dron, y se vuelve a construir un banco de trabajo, un cofre y una estación para el dron. Si caés, la mochila queda tirada donde fue. La partida se guarda sola en el navegador.
 
 ## Cómo está hecho
 

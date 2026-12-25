@@ -1,0 +1,966 @@
+// La aventura: juntar, pelear, volver y construir. Solo cuentas: ni dibuja ni guarda.
+// Avanza de a 1/60 de segundo. Con el mismo comienzo y las mismas órdenes da el mismo resultado.
+//
+// 0 mapa: 0 apagada, 1 base, 2 salida · 1 vida (0 a 100) · 2 hace cuánto te lastimaron · 3 golpe: segundos que faltan, de HIT a 0
+// 4 tiros del dron (0 a SHOTS, con decimales mientras recarga) · 5 estado: PLAY o DOWN · 6 número de salida · 7 semilla
+// 8-11 mochila: chatarra, madera, cables, baterías · 12-15 cofre, igual · 16-18 construido: banco, cofre, estación (0 o 1)
+// 19 mapa de la mochila perdida (0 si no hay) · 20-21 dónde x z · 22-25 qué tenía
+// 26 qué hay a mano (AT_…) · 27 cuál · 28 aviso (SAY_…) · 29 segundos que le quedan · 30 dato del aviso
+// 31 tiro: segundos que faltan, de TRACE a 0 · 32-37 de dónde y adónde x y z · 38 destello de daño, de 1 a 0 · 39 perros tumbados en total
+// 40 cuántas cosas hay · 41 cuántos perros · 42 pasos dados · 43-44 cosas ya juntadas en este mapa, un bit cada una (24 por número) · 45 perros tumbados en este mapa, un bit cada uno (y desde el bit 8, los ya revisados)
+// 46 ruido que hacés, en metros · 47 hacia dónde va el golpe (giro) · 48-55 cuánto falta para que cada perro se pueda volver a aturdir
+// 56-63 cuánto hace que el dron entretiene a cada perro; si se aburre pasa de BORED y lo ignora hasta que vuelve a bajar
+// 64: perros, DOG floats cada uno · 192: cosas, THING floats cada una
+// Perro: 0 x, 1 z, 2 giro, 3 velocidad, 4 fase del paso, 5 qué hace, 6 vida, 7 a qué punto va, 8 hace cuánto no te ve, 9 marcha, 10 trabado,
+//   11 reloj de lo que hace, 12-13 adónde va x z, 14 lugar que cuida, 15 si ya lo revisaste
+//   El reloj 11, según 5: mordida, sube de 0; muerde justo en WARN y termina en REST. Aturdido, baja a 0. Tumbado, sube desde que cayó (99 si ya estaba al llegar).
+//   Ronda y curioso: sube mientras va; negativo es que está parado mirando
+// Cosa: 0 x, 1 z, 2 qué es (0 a 3), 3 cuánto, 4 si ya la juntaste, 5 giro
+namespace robots.aventura
+
+pub const SIZE: u64 = 432
+pub const DT: f32 = 0.016666668
+pub const DOGS: u64 = 64
+pub const DOG: u64 = 16
+pub const MAX_DOGS: u64 = 8
+pub const THINGS: u64 = 192
+pub const THING: u64 = 6
+pub const MAX_THINGS: u64 = 40
+
+pub const OFF: f32 = 0.0
+pub const BASE: f32 = 1.0
+pub const OUT: f32 = 2.0
+pub const PLAY: f32 = 0.0
+pub const DOWN: f32 = 1.0
+
+pub const PATROL: f32 = 0.0
+pub const CURIOUS: f32 = 1.0
+pub const CHASE: f32 = 2.0
+pub const BITE: f32 = 3.0
+pub const STUNNED: f32 = 4.0
+pub const DEAD: f32 = 5.0
+
+pub const WARN: f32 = 0.45 // se agazapa: hay tiempo de correrse
+pub const REST: f32 = 1.2
+pub const HIT: f32 = 0.45
+pub const TRACE: f32 = 0.22
+pub const SHOTS: f32 = 3.0
+pub const ROOM: f32 = 12.0
+
+// Qué hay a mano
+pub const AT_NOTHING: f32 = 0.0
+pub const AT_THING: f32 = 1.0 // 27: cuál
+pub const AT_DOG: f32 = 2.0 // tumbado y sin revisar
+pub const AT_BAG: f32 = 3.0 // tu mochila perdida
+pub const AT_CAMP: f32 = 4.0 // en la base: abre el campamento. Afuera: volver a la base
+
+// Avisos. 30 lleva el dato: cuánto, o qué construcción
+pub const SAY_NOTHING: f32 = 0.0
+pub const SAY_GOT: f32 = 1.0 // 30: qué*100 + cuánto. De un perro, lo que más dio
+pub const SAY_FULL: f32 = 2.0 // mochila llena
+pub const SAY_BUILT: f32 = 3.0 // 30: cuál
+pub const SAY_SHORT: f32 = 4.0 // no alcanza para construir
+pub const SAY_BAG: f32 = 5.0 // recuperaste la mochila
+pub const SAY_SEEN: f32 = 6.0 // te vio un perro
+pub const SAY_EMPTY: f32 = 7.0 // el dron está sin tiros
+pub const SAY_DOG: f32 = 8.0 // tumbaste un perro
+pub const SAY_STORED: f32 = 9.0 // guardaste todo en el cofre
+pub const SAY_NONE: f32 = 10.0 // el dron no ve ningún perro cerca
+
+// Construcciones: 0 banco (el golpe pega el doble), 1 cofre (guarda, y lo guardado no se pierde), 2 estación (el dron pega el doble y recarga el doble de rápido)
+pub const BUILDS: u64 = 3
+pub fn cost(which: u64, what: u64) -> f32 {
+    let q = if which == 0 { [6.0f32, 4.0, 0.0, 0.0] } else if which == 1 { [2.0f32, 6.0, 0.0, 0.0] } else { [3.0f32, 0.0, 4.0, 3.0] }
+    q[what]
+}
+// Lo construido se paga con la mochila y el cofre juntos
+pub fn affords(g: [f32], which: u64) -> bool {
+    for k in 0..4 { if g[8 + k] + g[12 + k] < cost(which, k) { return false } }
+    true
+}
+pub fn load(g: [f32]) -> f32 { g[8] + g[9] + g[10] + g[11] }
+// Dónde va cada construcción en la base: x, z, giro. Del lado despejado del campamento, a los costados del camino y mirando al centro
+pub fn plot(which: u64) -> [f32; 3] {
+    let c = robots.mundo.spot(0)
+    let x: f32 = if which == 0 { -4.2 } else { 4.4 }
+    let z: f32 = if which == 2 { -5.9 } else { -3.0 }
+    [c[0] + x, c[1] + z, (-x).atan2(-z)]
+}
+
+const LIFE: f32 = 100.0 // de un perro
+const BORED: f32 = 9.0
+const BLOW: f32 = 0.15 // cuánto tarda el golpe en llegar
+const LOOK: u64 = 4 // cada cuántos pasos mira cada perro
+const NEAR_BASE: f32 = 24.0 // en la base los perros nacen a más de esto del campamento
+const NEAR_OUT: f32 = 17.0
+
+fn low(a: f32, b: f32) -> f32 { std.f32.min(a, b) }
+fn high(a: f32, b: f32) -> f32 { std.f32.max(a, b) }
+fn hyp(x: f32, z: f32) -> f32 { (x * x + z * z).sqrt() }
+fn wrap(a: f32) -> f32 { std.f32.rem_euclid(a + std.f32.PI, std.f32.TAU) - std.f32.PI }
+fn say(mut g: [f32], what: f32, value: f32) {
+    g[28] = what
+    g[29] = 2.4
+    g[30] = value
+}
+fn bit(v: f32, i: u64) -> bool { (v.to_u32() >> i.to_u32()) & 1u32 == 1u32 }
+fn with_bit(v: f32, i: u64) -> f32 { (v.to_u32() | (1u32 << i.to_u32())).to_f32() }
+fn taken(mut g: [f32], i: u64) { if i < 24 { g[43] = with_bit(g[43], i) } else { g[44] = with_bit(g[44], i - 24) } }
+fn was_taken(g: [f32], i: u64) -> bool { if i < 24 { bit(g[43], i) } else { bit(g[44], i - 24) } }
+
+// Partida nueva. Después siempre viene enter
+pub fn fresh(mut g: [f32]) {
+    for i in 0..SIZE { g[i] = 0.0 }
+    g[1] = 100.0
+    g[4] = SHOTS
+    g[7] = 7.0
+}
+
+// ---- Por dónde se puede caminar: una grilla de medio metro, llenada desde un punto hacia afuera ----
+pub const WIDE: u64 = 256
+pub const TALL: u64 = 264
+pub const NEVER: u32 = 4294967295
+const SHUT: u32 = 4294967294
+pub fn cell(x: f32, z: f32) -> u64 { std.f32.clamp((x + 64.0) * 2.0, 1.0, 254.0).to_u64() + std.f32.clamp((z + 70.0) * 2.0, 1.0, 262.0).to_u64() * WIDE }
+pub fn cell_x(c: u64) -> f32 { (c % WIDE).to_f32() * 0.5 - 63.75 }
+pub fn cell_z(c: u64) -> f32 { (c / WIDE).to_f32() * 0.5 - 69.75 }
+fn steep(x: f32, z: f32) -> bool {
+    let a = robots.mundo.ground(x + 0.3, z) - robots.mundo.ground(x - 0.3, z)
+    let b = robots.mundo.ground(x, z + 0.3) - robots.mundo.ground(x, z - 0.3)
+    a * a + b * b > 0.42
+}
+// ¿Se puede pasar de una celda a la de al lado? Prueba el camino de a 10 cm, como el paso real, para no subir escalones
+fn passes(from: u64, to: u64, y: f32) -> bool {
+    let x = cell_x(from)
+    let z = cell_z(from)
+    let dx = cell_x(to) - x
+    let dz = cell_z(to) - z
+    let was = y
+    for i in 1..6 {
+        let k = i.to_f32() * 0.2
+        let h = robots.mundo.ground(x + dx * k, z + dz * k)
+        if h - was > 0.1 || was - h > 0.11 { return false }
+        was = h
+    }
+    for k in [0.5f32, 1.0f32] { if !robots.mundo.walkable(x + dx * k, z + dz * k, 0.38) || steep(x + dx * k, z + dz * k) { return false } }
+    true
+}
+// Llena far con los pasos de medio metro que hay hasta cada celda (NEVER si no se llega) y order con las celdas, de la más cerca a la más lejos
+pub fn flood(solid: [f32], x: f32, z: f32, mut far: Vec<u32>, mut order: Vec<u32>) {
+    far.clear()
+    order.clear()
+    for i in 0..(WIDE * TALL) { far.push(NEVER) }
+    let i: u64 = 0
+    while i + 2 < solid.len() {
+        // Con un poco de aire de más, para no contar con pasos demasiado justos
+        let r = solid[i + 2] + 0.42
+        let n = (r * 2.0).to_u64() + 1
+        let c = cell(solid[i], solid[i + 1])
+        for a in 0..(n * 2 + 1) {
+            for b in 0..(n * 2 + 1) {
+                let q = c + a + b * WIDE
+                if q >= n + n * WIDE {
+                    let at = q - n - n * WIDE
+                    if at < WIDE * TALL && hyp(cell_x(at) - solid[i], cell_z(at) - solid[i + 1]) < r { far[at] = SHUT }
+                }
+            }
+        }
+        i = i + 3
+    }
+    // El borde de la grilla no se pisa
+    for a in 0..WIDE {
+        far[a] = SHUT
+        far[a + (TALL - 1) * WIDE] = SHUT
+    }
+    for b in 0..TALL {
+        far[b * WIDE] = SHUT
+        far[b * WIDE + WIDE - 1] = SHUT
+    }
+    let from = cell(x, z)
+    // Si justo el punto pedido cae contra algo, sale de la celda libre más cercana
+    let best = 9.0f32
+    let pick = from
+    for a in 0..9 {
+        for b in 0..9 {
+            let c = from + a + b * WIDE
+            if c > 4 + 4 * WIDE && c - 4 - 4 * WIDE < WIDE * TALL {
+                let q = c - 4 - 4 * WIDE
+                let d = hyp(cell_x(q) - x, cell_z(q) - z)
+                if far[q] == NEVER && d < best && robots.mundo.walkable(cell_x(q), cell_z(q), 0.28) && !steep(cell_x(q), cell_z(q)) {
+                    best = d
+                    pick = q
+                }
+            }
+        }
+    }
+    far[pick] = 0u32
+    order.push(pick.to_u32())
+    let at: u64 = 0
+    while at < order.len() {
+        let c = order[at].to_u64()
+        let y = robots.mundo.ground(cell_x(c), cell_z(c))
+        for k in 0..4 {
+            let q = if k == 0 { c + 1 } else if k == 1 { c - 1 } else if k == 2 { c + WIDE } else { c - WIDE }
+            if far[q] == NEVER && passes(c, q, y) {
+                far[q] = far[c] + 1u32
+                order.push(q.to_u32())
+            }
+        }
+        at = at + 1
+    }
+    for i in 0..(WIDE * TALL) { if far[i] == SHUT { far[i] = NEVER } }
+}
+
+// Para dibujar. Avance de la mordida según el reloj 11 de un perro en BITE: sube a 1, que es el tarascón, y vuelve a 0
+pub fn bite(clock: f32) -> f32 { if clock < WARN { high(0.0, clock / WARN) } else { high(0.0, 1.0 - (clock - WARN) / (REST - WARN)) } }
+// Hasta cuántos metros ven cuando están de ronda. El ángulo es WIDTH para cada lado
+pub fn sight(lamp: bool) -> f32 { if lamp { 15.0 } else { 11.0 } }
+pub const WIDTH: f32 = 0.9
+fn things_in(map: f32) -> u64 { if map == BASE { 14 } else if map == OUT { 26 } else { 0 } }
+fn dogs_in(map: f32) -> u64 { if map == BASE { 2 } else if map == OUT { 6 } else { 0 } }
+// ¿Queda lejos de las otras cosas, del campamento y de donde se construye?
+fn roomy(g: [f32], n: u64, x: f32, z: f32) -> bool {
+    for i in 0..n { if hyp(g[THINGS + i * THING] - x, g[THINGS + i * THING + 1] - z) < 2.0 { return false } }
+    let c = robots.mundo.spot(0)
+    if hyp(c[0] - x, c[1] - z) < 3.0 { return false }
+    for k in 0..BUILDS {
+        let q = plot(k)
+        if hyp(q[0] - x, q[1] - z) < 2.0 { return false }
+    }
+    true
+}
+// Un punto al que se llega caminando: primero prueba cerca del lugar pedido, si no cualquiera. away: a cuánto del campamento, como mínimo
+fn choose(g: [f32], far: [u32], order: [u32], seed: u64, near: u64, wide: f32, away: f32, n: u64, dogs: u64) -> u64 {
+    let c = robots.mundo.spot(0)
+    let p = robots.mundo.spot(near)
+    let last = order[0].to_u64()
+    for i in 0..400 {
+        let a = robots.mundo.hash(seed, i * 2 + 1)
+        let b = robots.mundo.hash(seed, i * 2 + 2)
+        // Después de 60 intentos fallidos, cualquier celda; en la base, de la mitad más cercana
+        let q = if i < 60 {
+            let r = 1.2 + (wide - 1.2) * b.sqrt()
+            cell(p[0] + (a * std.f32.TAU).sin() * r, p[1] + (a * std.f32.TAU).cos() * r)
+        } else { order[(a * order.len().to_f32() * 0.999).to_u64()].to_u64() }
+        if far[q] == NEVER { continue }
+        let x = cell_x(q)
+        let z = cell_z(q)
+        if hyp(x - c[0], z - c[1]) < away { continue }
+        last = q
+        if dogs == 0 { if roomy(g, n, x, z) { return q } } else {
+            let good = true
+            for k in 0..(dogs - 1) { if hyp(g[DOGS + k * DOG] - x, g[DOGS + k * DOG + 1] - z) < 4.0 { good = false } }
+            if good { return q }
+        }
+    }
+    last
+}
+// Llegar a un mapa: reparte cosas y perros según la semilla y el número de salida, y respeta lo ya juntado (43-45).
+// Si es otro mapa que el de antes cuenta como viaje nuevo: 6 suma uno si es una salida y 43-45 vuelven a cero.
+pub fn enter(mut g: [f32], solid: [f32], map: f32) {
+    let same = g[0] == map
+    if !same {
+        g[0] = map
+        if map == OUT { g[6] = g[6] + 1.0 }
+        g[43] = 0.0
+        g[44] = 0.0
+        g[45] = 0.0
+    }
+    if g[5] == DOWN && map == BASE { rise(mut g) }
+    // Lo que quedaba de cada montón, si volvés a abrir el mismo mapa
+    let left = [255.0f32; 40]
+    if same { for i in 0..std.num.min(g[40].to_u64(), MAX_THINGS) { left[i] = g[THINGS + i * THING + 3] } }
+    g[2] = 99.0
+    g[3] = 0.0
+    for i in 26..39 { g[i] = 0.0 }
+    g[42] = 0.0
+    for i in 46..SIZE { g[i] = 0.0 }
+    let n = things_in(map)
+    let dogs = dogs_in(map)
+    g[40] = n.to_f32()
+    g[41] = dogs.to_f32()
+    if n == 0 { return }
+
+    let far = Vec.new<u32>()
+    let order = Vec.new<u32>()
+    let camp = robots.mundo.spot(0)
+    flood(solid, camp[0], camp[1], mut far, mut order)
+    let trip = g[7].to_u64() * 131 + g[6].to_u64() * 17 + map.to_u64() * 5003
+    let spots = robots.mundo.SPOTS
+    let path = [0u32; 40]
+    for i in 0..n {
+        // Base: la mitad alrededor del campamento, el resto en los lugares más cercanos. Afuera: por todos lados
+        let near: u64 = 0
+        let wide: f32 = 13.0
+        if map == BASE { if i >= 8 { near = nth(i % 2) } } else if i >= 4 {
+            near = 1 + i % (spots - 1)
+            wide = 9.0
+        }
+        let c = choose(g, far.view_of(), order.view_of(), trip + i * 97, near, wide, 3.0, i, 0)
+        let at = THINGS + i * THING
+        g[at] = cell_x(c)
+        g[at + 1] = cell_z(c)
+        g[at + 5] = robots.mundo.hash(trip + i, 5) * std.f32.TAU
+        path[i] = far[c]
+    }
+    for i in 0..n {
+        // Qué es: depende de cuántas otras quedan más cerca caminando. Lo mejor está lejos
+        let rank: u64 = 0
+        for k in 0..n { if path[k] < path[i] || (path[k] == path[i] && k < i) { rank = rank + 1 } }
+        let at = THINGS + i * THING
+        let what: u64 = 0
+        let many: u64 = 1
+        if map == BASE {
+            // 8 montones de madera (10) y 6 de chatarra (8)
+            what = if rank % 7 < 4 { 1 } else { 0 }
+            many = if rank == 3 || rank == 10 || rank == 6 || rank == 13 { 2 } else { 1 }
+        } else if rank < 9 { what = rank % 2 } else if rank < 17 {
+            what = if rank % 3 == 0 { 2 } else { rank % 2 }
+            many = 1 + rank % 2
+        } else {
+            what = if rank % 3 == 2 { 3 } else if rank % 3 == 0 { 2 } else { 0 }
+            many = if what == 3 { 1 } else { 2 }
+        }
+        g[at + 2] = what.to_f32()
+        g[at + 3] = low(many.to_f32(), left[i])
+        if was_taken(g, i) || g[at + 3] <= 0.0 {
+            taken(mut g, i)
+            g[at + 3] = 0.0
+            g[at + 4] = 1.0
+        }
+    }
+    for i in 0..dogs {
+        let home = if map == BASE { nth(spots - 2 - i % std.num.max(spots - 1, 1u64)) } else { 1 + (i + g[6].to_u64()) % (spots - 1) }
+        let c = choose(g, far.view_of(), order.view_of(), trip + 7001 + i * 89, home, 8.0, if map == BASE { NEAR_BASE } else { NEAR_OUT }, 0, i + 1)
+        let d = DOGS + i * DOG
+        g[d] = cell_x(c)
+        g[d + 1] = cell_z(c)
+        g[d + 2] = robots.mundo.hash(trip + i, 9) * 6.0 - 3.0
+        g[d + 6] = LIFE
+        g[d + 7] = i.to_f32() * 100.0
+        g[d + 8] = 99.0
+        g[d + 11] = -0.5 - robots.mundo.hash(trip + i, 3)
+        g[d + 12] = g[d]
+        g[d + 13] = g[d + 1]
+        g[d + 14] = home.to_f32()
+        if bit(g[45], i) {
+            g[d + 5] = DEAD
+            g[d + 6] = 0.0
+            g[d + 11] = 99.0
+            g[d + 15] = if bit(g[45], i + 8) { 1.0 } else { 0.0 }
+        }
+    }
+}
+// El lugar número k contando desde el más cercano al campamento (sin el campamento)
+fn nth(k: u64) -> u64 {
+    let c = robots.mundo.spot(0)
+    for i in 1..robots.mundo.SPOTS {
+        let a = robots.mundo.spot(i)
+        let d = hyp(a[0] - c[0], a[1] - c[1])
+        let rank: u64 = 0
+        for j in 1..robots.mundo.SPOTS {
+            let b = robots.mundo.spot(j)
+            let e = hyp(b[0] - c[0], b[1] - c[1])
+            if e < d || (e == d && j < i) { rank = rank + 1 }
+        }
+        if rank == k { return i }
+    }
+    robots.mundo.SPOTS - 1
+}
+
+// ---- Un paso ----
+// ¿Se ven dos puntos? Tapan las paredes, las lomas y las piedras grandes
+fn clear(solid: [f32], ax: f32, ay: f32, az: f32, bx: f32, by: f32, bz: f32) -> bool {
+    for i in 1..8 {
+        let k = i.to_f32() / 8.0
+        let x = ax + (bx - ax) * k
+        let z = az + (bz - az) * k
+        if robots.mundo.wall(x, z) < 0.0 || robots.mundo.ground(x, z) > ay + (by - ay) * k { return false }
+    }
+    let dx = bx - ax
+    let dz = bz - az
+    let len = dx * dx + dz * dz + 0.0001
+    let i: u64 = 0
+    while i + 2 < solid.len() {
+        let r = solid[i + 2]
+        if r > 0.8 {
+            let k = std.f32.clamp(((solid[i] - ax) * dx + (solid[i + 1] - az) * dz) / len, 0.0, 1.0)
+            let x = ax + dx * k - solid[i]
+            let z = az + dz * k - solid[i + 1]
+            // Los de las puntas no tapan: están pegados a uno de los dos
+            if k > 0.0 && k < 1.0 && x * x + z * z < r * r * 0.7 { return false }
+        }
+        i = i + 3
+    }
+    true
+}
+fn hurt(mut g: [f32], s: [f32], much: f32) {
+    if g[5] != PLAY { return }
+    g[1] = g[1] - much
+    g[2] = 0.0
+    g[38] = 1.0
+    if g[1] > 0.0 { return }
+    g[1] = 0.0
+    g[5] = DOWN
+    if load(g) > 0.0 {
+        g[19] = g[0]
+        g[20] = s[0]
+        g[21] = s[2]
+        for k in 0..4 {
+            g[22 + k] = g[8 + k]
+            g[8 + k] = 0.0
+        }
+    }
+}
+fn harm(mut g: [f32], i: u64, much: f32, daze: f32) {
+    let d = DOGS + i * DOG
+    g[d + 6] = g[d + 6] - much
+    g[d + 8] = 0.0
+    if g[d + 6] <= 0.0 {
+        g[d + 6] = 0.0
+        g[d + 5] = DEAD
+        g[d + 11] = 0.0
+        g[39] = g[39] + 1.0
+        g[45] = with_bit(g[45], i)
+        say(mut g, SAY_DOG, i.to_f32())
+        return
+    }
+    // Aturdido un instante, y después aguanta un rato: no se lo puede dejar clavado a golpes
+    if g[48 + i] <= 0.0 {
+        g[d + 5] = STUNNED
+        g[d + 11] = daze
+        g[48 + i] = 2.2
+    } else if g[d + 5] != BITE && g[d + 5] != STUNNED { g[d + 5] = CHASE }
+}
+// Mueve un perro hacia un punto rodeando lo que tenga adelante. Devuelve cuánto avanzó
+fn run(mut g: [f32], solid: [f32], d: u64, x: f32, z: f32, want: f32, agile: f32) -> f32 {
+    g[d + 3] = g[d + 3] + (want - g[d + 3]) * 0.09
+    let turn = wrap((x - g[d]).atan2(z - g[d + 1]) - g[d + 2])
+    // Si viene rodeando algo, no vuelve a apuntar enseguida contra lo mismo
+    let ease = if g[d + 10] > 0.0 { 0.4f32 } else { 1.0f32 }
+    g[d + 2] = wrap(g[d + 2] + std.f32.clamp(turn, -agile * ease, agile * ease))
+    // Si queda muy de costado, primero gira
+    let q = g[d + 3] * DT * (if turn > 1.2 || turn < -1.2 { 0.35f32 } else { 1.0f32 })
+    if q < 0.002 { return 0.0 }
+    let here = robots.mundo.ground(g[d], g[d + 1])
+    for k in [0.0f32, 0.4f32, -0.4f32, 0.8f32, -0.8f32, 1.25f32, -1.25f32, 1.8f32, -1.8f32, 2.5f32, -2.5f32] {
+        let nx = g[d] + (g[d + 2] + k).sin() * q
+        let nz = g[d + 1] + (g[d + 2] + k).cos() * q
+        if robots.juego.free(solid, nx, nz, here, q) {
+            g[d] = nx
+            g[d + 1] = nz
+            if k != 0.0 {
+                g[d + 2] = wrap(g[d + 2] + k * 0.12)
+                g[d + 10] = 0.35
+            } else { g[d + 10] = high(0.0, g[d + 10] - DT) }
+            return q
+        }
+    }
+    g[d + 10] = g[d + 10] + DT * 2.0
+    0.0
+}
+// ¿Puede ir derecho?
+fn straight(solid: [f32], ax: f32, az: f32, bx: f32, bz: f32) -> bool {
+    let n = (hyp(bx - ax, bz - az) / 0.45).to_u64() + 1
+    let y = robots.mundo.ground(ax, az)
+    for i in 1..(n + 1) {
+        let k = i.to_f32() / n.to_f32()
+        let x = ax + (bx - ax) * k
+        let z = az + (bz - az) * k
+        if !robots.juego.free(solid, x, z, y, 0.32) { return false }
+        y = robots.mundo.ground(x, z)
+    }
+    true
+}
+// Elige el próximo punto de la ronda. Prueba dos por paso: si no sale, sigue en el que viene
+fn next(mut g: [f32], solid: [f32], i: u64) -> bool {
+    let d = DOGS + i * DOG
+    let home = robots.mundo.spot(g[d + 14].to_u64())
+    let away = hyp(home[0] - g[d], home[1] - g[d + 1])
+    for _k in 0..2 {
+        g[d + 7] = (g[d + 7] + 1.0) % 60000.0
+        let seed = g[d + 7].to_u64() * 8 + i
+        let a = robots.mundo.hash(seed, 41)
+        let r = 1.2 + 6.8 * robots.mundo.hash(seed, 43)
+        // Lejos de casa tira para casa; una de cada tres va para cualquier lado, por si hay que rodear algo
+        let b = if away > 8.0 && seed / 8 % 3 != 0 { (home[0] - g[d]).atan2(home[1] - g[d + 1]) + (a - 0.5) * 3.6 } else { a * std.f32.TAU }
+        let x = g[d] + b.sin() * r
+        let z = g[d + 1] + b.cos() * r
+        if straight(solid, g[d], g[d + 1], x, z) {
+            g[d + 12] = x
+            g[d + 13] = z
+            g[d + 11] = 0.0
+            return true
+        }
+    }
+    false
+}
+fn wary(mut g: [f32], d: u64, x: f32, z: f32) {
+    g[d + 5] = CURIOUS
+    g[d + 11] = 0.0
+    g[d + 12] = x
+    g[d + 13] = z
+}
+fn dog(mut g: [f32], s: [f32], solid: [f32], i: u64, scout: bool, lamp: bool) {
+    let d = DOGS + i * DOG
+    g[48 + i] = high(0.0, g[48 + i] - DT)
+    if g[d + 5] == DEAD {
+        g[d + 11] = low(99.0, g[d + 11] + DT)
+        g[d + 3] = 0.0
+        g[d + 9] = g[d + 9] * 0.86
+        return
+    }
+    let up = g[5] == PLAY
+    let px = s[0] - g[d]
+    let pz = s[2] - g[d + 1]
+    let away = hyp(px, pz)
+    // El dron mandado a un lugar hace ruido ahí: los perros van a ver qué es, hasta que se aburren
+    let lured = false
+    if g[56 + i] > BORED {
+        g[56 + i] = g[56 + i] - DT
+        if g[56 + i] <= BORED { g[56 + i] = 0.0 }
+    } else if scout && hyp(s[8] - g[d], s[10] - g[d + 1]) < 12.0 {
+        lured = g[d + 5] != CHASE || g[d + 8] > 0.5 || (away > 4.0 && hyp(s[8] - g[d], s[10] - g[d + 1]) < away)
+        g[56 + i] = g[56 + i] + DT
+        if g[56 + i] > BORED { g[56 + i] = BORED + 14.0 }
+    } else { g[56 + i] = high(0.0, g[56 + i] - DT) }
+    // Mira de a ratos, cada perro en un paso distinto
+    if (g[42].to_u64() + i) % LOOK == 0 {
+        let chasing = g[d + 5] == CHASE || g[d + 5] == BITE
+        let reach = if chasing { sight(lamp) + 3.0 } else if lured { 6.0 } else { sight(lamp) }
+        let ahead = (px * g[d + 2].sin() + pz * g[d + 2].cos()) / high(away, 0.01)
+        let sees = up && (away < 2.2 || (away < reach && ahead > (if chasing { 0.1f32 } else { WIDTH.cos() })
+            && clear(solid, g[d], robots.mundo.ground(g[d], g[d + 1]) + 0.9, g[d + 1], s[0], s[1] + 1.4, s[2])))
+        g[d + 8] = if sees { 0.0 } else { low(99.0, g[d + 8] + DT * LOOK.to_f32()) }
+    }
+    let state = g[d + 5]
+    if state == STUNNED {
+        g[d + 11] = g[d + 11] - DT
+        // Retrocede con el envión
+        let q: f32 = if g[d + 11] > 0.15 { 1.8 * DT } else { 0.0 }
+        let x = g[d] - px / high(away, 0.1) * q
+        let z = g[d + 1] - pz / high(away, 0.1) * q
+        if q > 0.0 && robots.juego.free(solid, x, z, robots.mundo.ground(g[d], g[d + 1]), q) {
+            g[d] = x
+            g[d + 1] = z
+        }
+        g[d + 3] = 0.0
+        g[d + 9] = g[d + 9] * 0.86
+        if g[d + 11] <= 0.0 {
+            g[d + 5] = CHASE
+            g[d + 11] = 0.0
+            g[d + 12] = s[0]
+            g[d + 13] = s[2]
+        }
+        return
+    }
+    if state == BITE {
+        let was = g[d + 11]
+        g[d + 11] = was + DT
+        g[d + 3] = g[d + 3] * 0.8
+        g[d + 9] = g[d + 9] * 0.88
+        let turn = wrap(px.atan2(pz) - g[d + 2])
+        if was < WARN * 0.6 { g[d + 2] = wrap(g[d + 2] + std.f32.clamp(turn, -0.09, 0.09)) }
+        // Se acerca agazapado y justo antes de morder salta para adelante: alcanza al que se va caminando, no al que corre o se tira a un costado
+        if was < WARN && away > 0.9 {
+            let q: f32 = if was > WARN - 0.13 { 6.0 * DT } else { 2.0 * DT }
+            let x = g[d] + g[d + 2].sin() * q
+            let z = g[d + 1] + g[d + 2].cos() * q
+            if robots.juego.free(solid, x, z, robots.mundo.ground(g[d], g[d + 1]), q) {
+                g[d] = x
+                g[d + 1] = z
+            }
+        }
+        if was < WARN && g[d + 11] >= WARN && away < 1.9 && (away < 0.7 || (px * g[d + 2].sin() + pz * g[d + 2].cos()) / away > 0.5) { hurt(mut g, s, 24.0) }
+        if g[d + 11] >= REST {
+            g[d + 5] = if up { CHASE } else { PATROL }
+            g[d + 11] = if up { 0.0f32 } else { -1.0f32 }
+        }
+        return
+    }
+    // Decide
+    if lured {
+        if g[d + 5] != CURIOUS || g[d + 11] >= 0.0 || hyp(g[d + 12] - s[8], g[d + 13] - s[10]) > 1.5 { wary(mut g, d, s[8], s[10]) }
+    } else if up && g[d + 8] == 0.0 {
+        if state != CHASE {
+            g[d + 5] = CHASE
+            g[d + 11] = 0.0
+            say(mut g, SAY_SEEN, i.to_f32())
+        }
+    } else if state != CHASE && up && away < g[46] { wary(mut g, d, s[0], s[2]) }
+    if lured && g[d + 8] == 0.0 && away < 6.0 {
+        // Entretenido y todo, si te tiene cerca y adelante te ve
+        g[d + 5] = CHASE
+        g[d + 11] = 0.0
+        say(mut g, SAY_SEEN, i.to_f32())
+        g[56 + i] = BORED + 6.0
+    }
+    let moved: f32 = 0.0
+    if g[d + 5] == CHASE {
+        g[d + 11] = g[d + 11] + DT
+        if g[d + 8] < 0.6 {
+            g[d + 12] = s[0]
+            g[d + 13] = s[2]
+        }
+        if !up || g[d + 8] > 4.0 || (g[d + 8] > 1.0 && hyp(g[d + 12] - g[d], g[d + 13] - g[d + 1]) < 1.2) {
+            // Te perdió: mira un rato ahí y vuelve a lo suyo
+            g[d + 5] = CURIOUS
+            g[d + 11] = -2.2
+        } else if away < 1.35 && g[d + 8] < 0.6 {
+            g[d + 5] = BITE
+            g[d + 11] = 0.0
+        } else { moved = run(mut g, solid, d, g[d + 12], g[d + 13], 5.2, 0.1) }
+    } else if g[d + 11] < 0.0 {
+        // Parado, mirando para los costados
+        g[d + 11] = g[d + 11] + DT
+        g[d + 3] = g[d + 3] * 0.85
+        g[d + 2] = wrap(g[d + 2] + (g[42] * 0.02 + i.to_f32()).sin() * 0.012)
+        if g[d + 11] >= 0.0 {
+            if g[d + 5] == PATROL && !next(mut g, solid, i) { g[d + 11] = -DT }
+            if g[d + 5] == CURIOUS {
+                g[d + 5] = PATROL
+                g[d + 11] = -0.3
+            }
+        }
+    } else {
+        g[d + 11] = g[d + 11] + DT
+        let odd = g[d + 5] == CURIOUS
+        moved = run(mut g, solid, d, g[d + 12], g[d + 13], if odd { 3.0 } else { 1.7 }, 0.07)
+        let rest = hyp(g[d + 12] - g[d], g[d + 13] - g[d + 1])
+        if rest < (if odd { 1.3f32 } else { 0.7f32 }) || g[d + 11] > 8.0 || g[d + 10] > 0.8 {
+            g[d + 10] = 0.0
+            g[d + 11] = if odd { -2.2f32 } else { -0.5 - 1.6 * robots.mundo.hash(g[d + 7].to_u64(), i + 77) }
+        }
+    }
+    g[d + 9] = g[d + 9] + (low(moved / DT / 1.6, 1.0) - g[d + 9]) * 0.12
+    g[d + 4] = std.f32.rem_euclid(g[d + 4] + moved / (robots.perros.travel(1, 3) * robots.noche.SCALE), 1.0)
+}
+// Dos perros no ocupan el mismo lugar
+fn apart(mut g: [f32], solid: [f32], n: u64) {
+    for i in 0..n {
+        for k in 0..n {
+            let a = DOGS + i * DOG
+            let b = DOGS + k * DOG
+            if i == k || g[a + 5] == DEAD || g[b + 5] == DEAD { continue }
+            let x = g[a] - g[b]
+            let z = g[a + 1] - g[b + 1]
+            let d = hyp(x, z)
+            if d > 1.25 { continue }
+            // Justo encimados: cada uno sale para su lado
+            let ux = if d > 0.02 { x / d } else if i < k { 1.0f32 } else { -1.0f32 }
+            let uz = if d > 0.02 { z / d } else { 0.0f32 }
+            let q = low(0.05, (1.25 - d) * 0.5)
+            if robots.juego.free(solid, g[a] + ux * q, g[a + 1] + uz * q, robots.mundo.ground(g[a], g[a + 1]), q) {
+                g[a] = g[a] + ux * q
+                g[a + 1] = g[a + 1] + uz * q
+            }
+        }
+    }
+}
+// El perro en pie más cercano que esté a menos de reach y que vea el dron o el mecánico. MAX_DOGS si no hay.
+// El dron mira de arriba: solo le tapan las paredes y las lomas
+fn closest(g: [f32], s: [f32], reach: f32) -> u64 {
+    let none = [0.0f32; 1]
+    let best = reach
+    let who = MAX_DOGS
+    for i in 0..g[41].to_u64() {
+        let d = DOGS + i * DOG
+        if g[d + 5] == DEAD { continue }
+        let q = hyp(g[d] - s[0], g[d + 1] - s[2])
+        if q >= best { continue }
+        let y = robots.mundo.ground(g[d], g[d + 1]) + 0.8
+        if !clear(none, s[8], s[9], s[10], g[d], y, g[d + 1]) && !clear(none, s[0], s[1] + 1.5, s[2], g[d], y, g[d + 1]) { continue }
+        best = q
+        who = i
+    }
+    who
+}
+fn at_hand(mut g: [f32], s: [f32]) {
+    g[26] = AT_NOTHING
+    g[27] = 0.0
+    if g[5] != PLAY { return }
+    let best: f32 = 1.8
+    for i in 0..g[40].to_u64() {
+        let at = THINGS + i * THING
+        if g[at + 4] > 0.5 { continue }
+        let q = hyp(g[at] - s[0], g[at + 1] - s[2])
+        if q < best {
+            best = q
+            g[26] = AT_THING
+            g[27] = i.to_f32()
+        }
+    }
+    for i in 0..g[41].to_u64() {
+        let d = DOGS + i * DOG
+        if g[d + 5] != DEAD || g[d + 15] > 0.5 { continue }
+        let q = hyp(g[d] - s[0], g[d + 1] - s[2]) - 0.4
+        if q < best {
+            best = q
+            g[26] = AT_DOG
+            g[27] = i.to_f32()
+        }
+    }
+    if g[19] == g[0] {
+        let q = hyp(g[20] - s[0], g[21] - s[2]) - 0.4
+        if q < best {
+            best = q
+            g[26] = AT_BAG
+        }
+    }
+    if g[26] == AT_NOTHING {
+        let c = robots.mundo.spot(0)
+        if hyp(c[0] - s[0], c[1] - s[2]) < 5.0 { g[26] = AT_CAMP }
+    }
+}
+// s es el mecánico y su dron (ver juego), ya movidos en este paso. scout: el dron está mandado a un lugar. lamp: el faro está prendido y es de noche
+pub fn step(mut g: [f32], mut s: [f32], solid: [f32], scout: bool, lamp: bool) {
+    if g[0] == OFF { return }
+    // La cuenta vuelve a empezar cada varias horas, antes de perder precisión
+    g[42] = if g[42] > 4000000.0 { 0.0 } else { g[42] + 1.0 }
+    g[2] = low(99.0, g[2] + DT)
+    g[29] = high(0.0, g[29] - DT)
+    if g[29] == 0.0 { g[28] = SAY_NOTHING }
+    g[31] = high(0.0, g[31] - DT)
+    g[38] = high(0.0, g[38] - DT * 1.8)
+    g[4] = low(SHOTS, g[4] + DT / (if g[18] > 0.5 { 4.0f32 } else { 8.0f32 }))
+    // Quieto no se te oye; corriendo, de lejos
+    let noise: f32 = if g[5] != PLAY || s[4] < 0.8 { 0.0 } else if s[4] < 4.4 { 3.5 } else { 10.0 }
+    g[46] = high(noise, g[46] - DT * 40.0)
+    let was = g[3]
+    g[3] = high(0.0, was - DT)
+    if g[5] == PLAY && was > HIT - BLOW && g[3] <= HIT - BLOW { strike(mut g, s) }
+    let n = g[41].to_u64()
+    for i in 0..n { dog(mut g, s, solid, i, scout, lamp) }
+    apart(mut g, solid, n)
+    if g[5] == PLAY && g[0] == BASE && g[2] > 3.0 && g[1] < 100.0 {
+        let c = robots.mundo.spot(0)
+        if hyp(c[0] - s[0], c[1] - s[2]) < 9.0 { g[1] = low(100.0, g[1] + 7.0 * DT) }
+    }
+    at_hand(mut g, s)
+}
+fn strike(mut g: [f32], s: [f32]) {
+    let landed = false
+    for i in 0..g[41].to_u64() {
+        let d = DOGS + i * DOG
+        if g[d + 5] == DEAD { continue }
+        let x = g[d] - s[0]
+        let z = g[d + 1] - s[2]
+        let q = hyp(x, z)
+        if q > 2.4 || (q > 0.8 && (x * g[47].sin() + z * g[47].cos()) / q < 0.35) { continue }
+        landed = true
+        harm(mut g, i, if g[16] > 0.5 { 34.0 } else { 17.0 }, 0.4)
+    }
+    g[46] = high(g[46], if landed { 9.0f32 } else { 4.0f32 })
+}
+// Órdenes. aim: hacia dónde apunta el mecánico (giro)
+pub fn hit(mut g: [f32], s: [f32], aim: f32) {
+    if g[0] == OFF || g[5] != PLAY || g[3] > 0.0 { return }
+    g[3] = HIT
+    g[47] = aim
+}
+pub fn shoot(mut g: [f32], s: [f32]) {
+    if g[0] == OFF || g[5] != PLAY || g[31] > 0.0 { return }
+    if g[4] < 1.0 {
+        say(mut g, SAY_EMPTY, 0.0)
+        return
+    }
+    let i = closest(g, s, 12.0)
+    if i == MAX_DOGS {
+        say(mut g, SAY_NONE, 0.0)
+        return
+    }
+    let d = DOGS + i * DOG
+    g[4] = g[4] - 1.0
+    g[31] = TRACE
+    g[32] = s[8]
+    g[33] = s[9]
+    g[34] = s[10]
+    g[35] = g[d]
+    g[36] = robots.mundo.ground(g[d], g[d + 1]) + 0.7
+    g[37] = g[d + 1]
+    harm(mut g, i, if g[18] > 0.5 { 60.0 } else { 30.0 }, 0.6)
+    g[46] = high(g[46], 16.0)
+}
+// Mete en la mochila lo que entre
+fn pack(mut g: [f32], what: u64, many: f32) -> f32 {
+    let n = high(0.0, low(many, ROOM - load(g)))
+    g[8 + what] = g[8 + what] + n
+    n
+}
+// Usa lo que hay a mano, salvo el campamento, que lo abre la pantalla. true si hizo algo
+pub fn grab(mut g: [f32]) -> bool {
+    if g[5] != PLAY || g[26] == AT_NOTHING || g[26] == AT_CAMP { return false }
+    if load(g) >= ROOM {
+        say(mut g, SAY_FULL, 0.0)
+        return false
+    }
+    let i = g[27].to_u64()
+    if g[26] == AT_THING {
+        let at = THINGS + i * THING
+        let n = pack(mut g, g[at + 2].to_u64(), g[at + 3])
+        say(mut g, SAY_GOT, g[at + 2] * 100.0 + n)
+        g[at + 3] = g[at + 3] - n
+        if g[at + 3] <= 0.0 {
+            g[at + 4] = 1.0
+            taken(mut g, i)
+        }
+    } else if g[26] == AT_DOG {
+        // Primero lo que más vale; lo que no entra se pierde
+        let _a = pack(mut g, 3, 1.0)
+        let c = pack(mut g, 2, 1.0)
+        let m = pack(mut g, 0, 2.0)
+        say(mut g, SAY_GOT, if m > 0.0 { m } else if c > 0.0 { 200.0 + c } else { 301.0f32 })
+        g[DOGS + i * DOG + 15] = 1.0
+        g[45] = with_bit(g[45], i + 8)
+    } else {
+        // Lo que no entra queda en la mochila perdida
+        let rest: f32 = 0.0
+        for q in 0..4 {
+            let k = 3 - q
+            g[22 + k] = g[22 + k] - pack(mut g, k, g[22 + k])
+            rest = rest + g[22 + k]
+        }
+        if rest <= 0.0 { g[19] = 0.0 }
+        say(mut g, SAY_BAG, rest)
+    }
+    // Para que un segundo toque en el mismo paso no use lo que ya no está
+    g[26] = AT_NOTHING
+    true
+}
+pub fn build(mut g: [f32], which: u64) -> bool {
+    if g[0] != BASE || g[5] != PLAY || which >= BUILDS || g[16 + which] > 0.5 { return false }
+    if !affords(g, which) {
+        say(mut g, SAY_SHORT, which.to_f32())
+        return false
+    }
+    for k in 0..4 {
+        let from = low(g[8 + k], cost(which, k))
+        g[8 + k] = g[8 + k] - from
+        g[12 + k] = g[12 + k] - (cost(which, k) - from)
+    }
+    g[16 + which] = 1.0
+    say(mut g, SAY_BUILT, which.to_f32())
+    true
+}
+// Toda la mochila al cofre
+pub fn store(mut g: [f32]) {
+    if g[0] != BASE || g[5] != PLAY || g[17] < 0.5 || load(g) <= 0.0 { return }
+    for k in 0..4 {
+        g[12 + k] = low(999.0, g[12 + k] + g[8 + k])
+        g[8 + k] = 0.0
+    }
+    say(mut g, SAY_STORED, 0.0)
+}
+// De a uno, del cofre a la mochila
+pub fn take(mut g: [f32], what: u64) {
+    if g[0] != BASE || g[5] != PLAY || what > 3 || g[12 + what] < 1.0 { return }
+    if load(g) >= ROOM {
+        say(mut g, SAY_FULL, 0.0)
+        return
+    }
+    g[12 + what] = g[12 + what] - 1.0
+    g[8 + what] = g[8 + what] + 1.0
+}
+// De a uno, se pierde
+pub fn drop(mut g: [f32], what: u64) { if what < 4 && g[8 + what] >= 1.0 { g[8 + what] = g[8 + what] - 1.0 } }
+// Después de caer: vida llena, mochila vacía. El motor cambia de página a la base
+pub fn rise(mut g: [f32]) {
+    g[1] = 100.0
+    g[4] = SHOTS
+    g[5] = PLAY
+    for k in 8..12 { g[k] = 0.0 }
+}
+
+// ---- Partida guardada ----
+// Números enteros separados por comas. Primero la versión; al final, cuánto queda en cada montón, de a diez por número
+const VERSION: i64 = 1
+const PARTS: u64 = 32
+fn put(mut o: [i64], i: u64, x: f32) { o[i] = if x < 0.0 { -((-x + 0.5).to_i64()) } else { (x + 0.5).to_i64() } }
+pub fn write(g: [f32]) -> str {
+    let o = [0i64; 32]
+    o[0] = VERSION
+    put(mut o, 1, g[0])
+    put(mut o, 2, if g[5] == PLAY { high(1.0, g[1]) } else { 0.0f32 })
+    put(mut o, 3, (g[4] * 10.0).floor())
+    put(mut o, 4, g[5])
+    put(mut o, 5, g[6])
+    put(mut o, 6, g[7])
+    for k in 0..11 { put(mut o, 7 + k, g[8 + k]) }
+    put(mut o, 18, g[19])
+    put(mut o, 19, g[20] * 10.0)
+    put(mut o, 20, g[21] * 10.0)
+    for k in 0..4 { put(mut o, 21 + k, g[22 + k]) }
+    put(mut o, 25, g[39])
+    put(mut o, 26, g[45])
+    for i in 0..g[40].to_u64() {
+        let q = 27 + i / 10
+        let left = if g[THINGS + i * THING + 4] > 0.5 { 0i64 } else { g[THINGS + i * THING + 3].to_i64() }
+        o[q] = o[q] * 4 + left
+    }
+    put(mut o, 31, g[40])
+    let text = ""
+    for i in 0..PARTS { text = if i == 0 { "${o[i]}" } else { "${text},${o[i]}" } }
+    text
+}
+pub fn read(mut g: [f32], d: [u8]) -> bool {
+    if d.len() < 40 || d.len() > 400 { return false }
+    // Los números, sin adivinar nada: signo opcional, hasta siete cifras, y comas entre medio
+    let o = [0i64; 32]
+    let n: u64 = 0
+    let digits: u64 = 0
+    let minus = false
+    for i in 0..(d.len() + 1) {
+        let c = if i == d.len() { 44u8 } else { d[i] }
+        if c == 44u8 {
+            if digits == 0 || n >= PARTS { return false }
+            if minus { o[n] = -o[n] }
+            n = n + 1
+            digits = 0
+            minus = false
+        } else if c == 45u8 {
+            if digits > 0 || minus { return false }
+            minus = true
+        } else if c >= 48u8 && c <= 57u8 {
+            digits = digits + 1
+            if digits > 7 || n >= PARTS { return false }
+            o[n] = o[n] * 10 + (c - 48u8).to_i64()
+        } else { return false }
+    }
+    if n != PARTS || o[0] != VERSION { return false }
+    for i in 1..PARTS {
+        let top: i64 = if i == 1 || i == 18 { 2 } else if i == 2 { 100 } else if i == 3 { 30 } else if i == 4 || (i >= 15 && i <= 17) { 1 } else if i < 7 { 99999 }
+            else if i < 11 || (i >= 21 && i < 25) { 12 } else if i < 15 { 999 } else if i == 19 || i == 20 { 1500 } else if i == 25 { 999999 } else if i == 26 { 65535 } else if i == 31 { 40 } else { 1048575 }
+        let least: i64 = if i == 19 || i == 20 { -1500 } else { 0 }
+        if o[i] > top || o[i] < least { return false }
+    }
+    // Lo que no puede pasar jugando
+    if (o[4] == 0) != (o[2] > 0) { return false }
+    if o[7] + o[8] + o[9] + o[10] > 12 || o[21] + o[22] + o[23] + o[24] > 12 { return false }
+    if o[16] == 0 && o[11] + o[12] + o[13] + o[14] > 0 { return false }
+    fresh(mut g)
+    g[0] = o[1].to_f32()
+    g[1] = o[2].to_f32()
+    g[4] = o[3].to_f32() / 10.0
+    g[5] = o[4].to_f32()
+    g[6] = o[5].to_f32()
+    g[7] = o[6].to_f32()
+    for k in 0..11 { g[8 + k] = o[7 + k].to_f32() }
+    g[19] = o[18].to_f32()
+    g[20] = o[19].to_f32() / 10.0
+    g[21] = o[20].to_f32() / 10.0
+    for k in 0..4 { g[22 + k] = o[21 + k].to_f32() }
+    g[39] = o[25].to_f32()
+    g[45] = o[26].to_f32()
+    // Los montones: solo si el mapa sigue teniendo los mismos que cuando se guardó
+    let count = o[31].to_u64()
+    if count == things_in(g[0]) {
+        g[40] = count.to_f32()
+        for i in 0..count {
+            let back = std.num.min(count - i / 10 * 10, 10u64) - 1 - i % 10
+            let left = (o[27 + i / 10] >> (back * 2).to_i64()) & 3
+            g[THINGS + i * THING + 3] = left.to_f32()
+            if left == 0 { taken(mut g, i) }
+        }
+    }
+    true
+}

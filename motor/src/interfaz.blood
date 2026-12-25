@@ -24,6 +24,8 @@ button:hover { background: #2b3027; } button:focus-visible, input:focus-visible 
 #stick { display: none; position: fixed; width: 124px; height: 124px; margin: -62px 0 0 -62px; border-radius: 50%; border: 2px solid #efe6d299; background: #14170f59; pointer-events: none; }
 #stick i { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 50%; background: #efe6d2d9; } #stick.run { border-color: var(--accent); } #stick.run i { background: var(--accent); }
 #tap { position: fixed; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%; border: 3px solid var(--accent); pointer-events: none; animation: tap .5s ease-out forwards; } #tap.off { display: none; } @keyframes tap { from { scale: .2; opacity: 1; } to { scale: .7; opacity: 0; } }
+#play { order: -1; display: flex; align-items: center; min-height: 44px; padding: 0 18px; border-radius: 6px; background: var(--accent); color: #1c1f1a; font-weight: 600; text-decoration: none; } #play:hover { background: #f0b659; } #play:focus-visible, #stroll:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+#app:not(.game) .juego, #app.game .paseo { display: none !important; }
 @media (max-width: 980px) { #hour { width: 90px; } #bar button { padding: 0 12px; } }
 @media (max-width: 820px) { #memory { top: auto; bottom: 128px; } }
 @media (max-width: 560px) { #help { right: 16px; } #memory { bottom: 180px; } #time { flex: 1 1 100%; } #hour { flex: 1; width: auto; min-width: 0; } #bar button { flex: 1 1 40%; } }
@@ -35,23 +37,27 @@ button:hover { background: #2b3027; } button:focus-visible, input:focus-visible 
 #more { position: fixed; top: var(--t); right: var(--r); }
 #sheet { display: none; } #sheet.open { display: grid; gap: 8px; position: fixed; top: calc(var(--t) + 52px); right: var(--r); width: min(300px, calc(100vw - 24px)); max-height: calc(100% - var(--t) - 64px); overflow-y: auto; background: #1c1f1a; border-radius: 6px; padding: 12px; z-index: 2; }
 #sheet button { background: #2b3027; width: 100%; padding: 0 12px; text-align: left; } .can #full { display: block; } #travel { order: -1; } #time { padding: 0 4px; background: none; } #hour { flex: 1; width: auto; min-width: 0; }
-#help { top: var(--t); left: var(--l); right: auto; max-width: calc(100vw - 116px - var(--r)); font-size: 15px; padding: 8px 12px; grid-template-columns: auto 1fr; gap: 2px 10px; }
+#play { position: fixed; top: var(--t); left: var(--l); } #help { top: calc(var(--t) + 56px); left: var(--l); right: auto; max-width: calc(100vw - 116px - var(--r)); font-size: 15px; padding: 8px 12px; grid-template-columns: auto 1fr; gap: 2px 10px; }
 #memory { position: static; background: none; padding: 4px; font-size: 14px; }
 #places { padding: 0 var(--r) var(--b) var(--l); } #places header { position: sticky; top: 0; background: #14170f; padding: var(--t) 0 12px; margin: 0; z-index: 1; } #places h2 { font-size: 22px; }
 #places ul { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 16px 12px; } #places p { display: none; } #places strong { margin-top: 6px; font-size: 15px; line-height: 1.25; } }"
+// Lo que solo vale en la aventura lleva la clase juego; lo que solo vale paseando, paseo
+const MORE_KEYS: str = "<dt class='keys juego'>Tiro del dron</dt><dd class='keys juego'>K</dd><dt class='keys juego'>Juntar y usar</dt><dd class='keys juego'>E, o Espacio</dd><dt class='keys juego'>Mochila</dt><dd class='keys juego'>B</dd>"
+const KEYS: str = "<dt class='keys juego'>Golpear</dt><dd class='keys juego'>J</dd>${MORE_KEYS}"
+const KEYS_FIRST: str = "<dt class='keys juego'>Golpear</dt><dd class='keys juego'>Clic, o J</dd>${MORE_KEYS}"
 const HELP: str = "<dt class='touch'>Caminar</dt><dd class='touch'>Con la palanca. Al borde, corre</dd><dt class='touch'>Ir a un lugar</dt><dd class='touch'>Tocalo</dd><dt class='touch'>Acercar</dt><dd class='touch'>Separá dos dedos</dd>
 <dt class='keys'>Caminar</dt><dd class='keys'>WASD, o mantené apretado donde querés ir</dd>
-<dt class='keys'>Correr</dt><dd class='keys'>Shift</dd><dt class='keys'>Mandar el dron</dt><dd class='keys'>Clic derecho en un lugar, o E</dd>
-<dt class='keys'>Faro</dt><dd class='keys'>F</dd><dt class='keys'>Acercar</dt><dd class='keys'>Rueda del mouse</dd><dt class='keys'>Primera persona</dt><dd class='keys'>V</dd><dt class='keys'>Cambiar de lugar</dt><dd class='keys'>M</dd>"
+<dt class='keys'>Correr</dt><dd class='keys'>Shift</dd>${KEYS}<dt class='keys'>Mandar el dron</dt><dd class='keys'>Clic derecho en un lugar, o <span class='paseo'>E</span><span class='juego'>Q</span></dd>
+<dt class='keys'>Faro</dt><dd class='keys'>F</dd><dt class='keys'>Acercar</dt><dd class='keys'>Rueda del mouse</dd><dt class='keys'>Primera persona</dt><dd class='keys'>V</dd><dt class='keys paseo'>Cambiar de lugar</dt><dd class='keys paseo'>M</dd>"
 const HELP_FIRST: str = "<dt class='keys'>Mirar</dt><dd class='keys'>Mové el mouse</dd><dt class='keys'>Caminar</dt><dd class='keys'>WASD</dd><dt class='keys'>Correr</dt><dd class='keys'>Shift</dd>
-<dt class='keys'>Mandar el dron</dt><dd class='keys'>Clic derecho, o E</dd><dt class='keys'>Faro</dt><dd class='keys'>F</dd><dt class='keys'>Ver desde arriba</dt><dd class='keys'>V</dd><dt class='keys'>Soltar el mouse</dt><dd class='keys'>Esc</dd>
+${KEYS_FIRST}<dt class='keys'>Mandar el dron</dt><dd class='keys'>Clic derecho, o <span class='paseo'>E</span><span class='juego'>Q</span></dd><dt class='keys'>Faro</dt><dd class='keys'>F</dd><dt class='keys'>Ver desde arriba</dt><dd class='keys'>V</dd><dt class='keys'>Soltar el mouse</dt><dd class='keys'>Esc</dd>
 <dt class='touch'>Caminar</dt><dd class='touch'>Con la palanca</dd><dt class='touch'>Mirar</dt><dd class='touch'>Deslizá en el resto</dd>"
 const BODY: str = "<dl id='help'>${HELP}</dl><i id='dot' class='off'></i><div id='tip' class='off'>Hacé clic para mirar con el mouse</div>
 <div id='stick' class='rest'><i></i></div><i id='tap' class='off'></i><button id='more' class='touch' aria-expanded='false'>Menú</button>
-<div id='bar'><div id='sheet'><label id='time'><span>Día</span><input id='hour' type='range' min='0' max='1' step='0.001' aria-label='Hora del día'><span>Noche</span></label>
-<button id='travel'>Cambiar de lugar</button><button id='full'>Pantalla completa</button><button id='quality'></button>
+<div id='game'></div><div id='bar'><a id='play' href='?mapa=valle&juego=1'>Empezar la aventura</a><div id='sheet'><label id='time'><span>Día</span><input id='hour' type='range' min='0' max='1' step='0.001' aria-label='Hora del día'><span>Noche</span></label>
+<button id='travel'>Cambiar de lugar</button><button id='full'>Pantalla completa</button><button id='quality'></button><a id='stroll' class='juego' href='?'>Salir a pasear</a><button id='again' class='juego'>Empezar de nuevo</button>
 <dl id='memory'><dt class='touch'>Cuadros por segundo</dt><dd class='touch' id='rate'></dd><dt>Memoria del juego</dt><dd id='ram'></dd><dt>Memoria de video</dt><dd id='vram'></dd></dl></div>
-<button id='first' class='act'></button><button id='scout' class='act'></button><button id='lamp' class='act'></button></div>"
+<button id='first' class='act' data-ya></button><button id='scout' class='act' data-ya></button><button id='lamp' class='act' data-ya></button></div>"
 
 pub fn show(lite: bool) needs { robots.navegador.Page } {
     robots.navegador.Page.html("app", "<style>${CSS}</style>${BODY}${places()}")
