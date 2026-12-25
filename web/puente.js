@@ -247,26 +247,28 @@ const press = (v) => {
   b.dataset.hold = ""; setTimeout(() => delete b.dataset.hold, 130); tell(8, 0, 0, 0, b.id);
 };
 addEventListener("touchstart", press, { passive: false }); addEventListener("pointerdown", press);
-// Con mouse, lo del inventario se arrastra: entre mochila y cofre, o afuera para dejarlo en el piso. Dos clics lo pasan de lado
+// Lo del inventario se arrastra, con mouse o con el dedo: a otro lugar, o afuera de todos para dejarlo en el piso
 let lift, twice = "", when = 0, moved = false;
-const other = { bag: "chest", chest: "bag" }, order = { chest: "stowall", bag: "takeall", floor: "dropall" };
-const zone = (to) => document.querySelector(`#panel [data-zona="${to}"]`);
-addEventListener("pointerdown", (v) => { moved = false; const b = v.target.closest?.("[data-lleva]"); if (b && v.pointerType !== "touch" && !v.button) lift = { k: b.dataset.lleva, from: b.dataset.de, x: v.clientX, y: v.clientY, src: b.querySelector("img").src }; });
+const under = (v) => document.elementFromPoint(v.clientX, v.clientY)?.closest("#panel [data-celda]");
+addEventListener("pointerdown", (v) => { moved = false; const b = v.target.closest?.("[data-lleva]"); if (b && !v.button && !lift) lift = { k: b.dataset.lleva, id: v.pointerId, x: v.clientX, y: v.clientY, b }; });
 addEventListener("pointermove", (v) => {
-  if (!lift) return; const panel = document.getElementById("panel");
+  if (!lift || v.pointerId !== lift.id) return;
   if (!lift.ghost) {
     if (Math.hypot(v.clientX - lift.x, v.clientY - lift.y) < 6) return;
-    lift.ghost = Object.assign(new Image(), { id: "ghost", src: lift.src }); panel.append(lift.ghost); panel.classList.add("drag"); zone(other[lift.from])?.classList.add("to");
-    if (lift.from === "bag") panel.append(Object.assign(document.createElement("div"), { id: "floor", textContent: "Soltalo afuera para dejarlo en el piso" }));
+    lift.ghost = Object.assign(new Image(), { id: "ghost", src: lift.b.querySelector("img").src }); lift.ghost.style.width = lift.b.offsetWidth * 1.1 + "px";
+    document.getElementById("panel").append(lift.ghost); lift.b.classList.add("lifted");
   }
   lift.ghost.style.left = v.clientX + "px"; lift.ghost.style.top = v.clientY + "px";
+  const to = under(v); if (to !== lift.to) { lift.to?.classList.remove("to"); lift.to = to; if (to !== lift.b) to?.classList.add("to"); }
 });
 const letGo = (v) => {
-  const l = lift; lift = undefined; if (!l?.ghost) return; moved = true;
-  l.ghost.remove(); document.getElementById("floor")?.remove(); document.getElementById("panel").classList.remove("drag"); zone(other[l.from])?.classList.remove("to");
+  const l = lift; if (!l || v.pointerId !== l.id) return; lift = undefined; if (!l.ghost) return;
+  moved = true; l.ghost.remove(); l.to?.classList.remove("to"); l.b.classList.remove("lifted");
   if (v.type !== "pointerup") return;
-  const at = document.elementFromPoint(v.clientX, v.clientY), to = at?.closest("[data-zona]")?.dataset.zona ?? (at?.closest("#panel > section") ? "" : "floor");
-  if (to === other[l.from] || (to === "floor" && l.from === "bag")) tell(8, 0, 0, 0, order[to] + l.k);
+  const to = under(v)?.dataset.celda;
+  // Entre dos lugares, o sobre un botón, no pasa nada: solo se tira afuera de la grilla
+  if (to !== undefined) { if (to !== l.k) tell(8, 0, 0, 0, `mv${l.k}-${to}`); }
+  else if (!document.elementFromPoint(v.clientX, v.clientY)?.closest(".cells, button:not(#drop)")) tell(8, 0, 0, 0, "out" + l.k);
 };
 addEventListener("pointerup", letGo); addEventListener("pointercancel", letGo);
 // Empezar de nuevo pide dos toques
@@ -279,7 +281,7 @@ addEventListener("click", (v) => { const b = v.target.closest?.("button"); if (!
   if (b.dataset.lleva) {
     if (moved) return void (moved = false); // recién lo soltó: no fue un clic
     const now = performance.now(), again = twice === b.id && now - when < 400; twice = again ? "" : b.id; when = now;
-    if (again && zone(other[b.dataset.de])) return tell(8, 0, 0, 0, order[other[b.dataset.de]] + b.dataset.lleva);
+    if (again) return tell(8, 0, 0, 0, "quick" + b.dataset.lleva);
   }
   if (b.id === "again") return again(b);
   if (b.id === "full") return void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen({ navigationUI: "hide" }).catch(() => {}));

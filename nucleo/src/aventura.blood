@@ -11,17 +11,29 @@
 // 46 ruido que hacés, en metros · 47 hacia dónde va el golpe (giro) · 48-55 cuánto falta para que cada perro se pueda volver a aturdir
 // 56-63 cuánto hace que el dron entretiene a cada perro; si se aburre pasa de BORED y lo ignora hasta que vuelve a bajar
 // 64: perros, DOG floats cada uno · 192: cosas, THING floats cada una · 432: árboles golpeados o talados, CUT floats cada uno · 512: leños en el piso, LOG floats cada uno
+// 608 bayas en la mochila · 609 en el cofre · 610 en la mochila perdida · 611-615 equipo hecho: casco, chaleco, rodilleras, botas, mochila grande (0 o 1)
+// 616-620 lo último que juntaste de una, por clase · 624: lugares del inventario, dos floats cada uno: clase más uno (0 es libre) y cuánto. Los primeros SACK son la mochila, los demás el cofre
+// Las cuentas (8-15, 608, 609) mandan; los lugares se acomodan solos a ellas (ver settle)
 // Perro: 0 x, 1 z, 2 giro, 3 velocidad, 4 fase del paso, 5 qué hace, 6 vida, 7 a qué punto va, 8 hace cuánto no te ve, 9 marcha, 10 trabado,
 //   11 reloj de lo que hace, 12-13 adónde va x z, 14 lugar que cuida, 15 si ya lo revisaste
 //   El reloj 11, según 5: mordida, sube de 0; muerde justo en WARN y termina en REST. Aturdido, baja a 0. Tumbado, sube desde que cayó (99 si ya estaba al llegar).
 //   Ronda y curioso: sube mientras va; negativo es que está parado mirando
-// Cosa: 0 x, 1 z, 2 qué es (0 a 3), 3 cuánto, 4 si ya la juntaste, 5 giro
+// Cosa: 0 x, 1 z, 2 qué es (0 a 4), 3 cuánto, 4 si ya la juntaste, 5 giro
 // Árbol: 0 cuál, más uno (0 es lugar libre), 1 golpes que lleva (FELLED si ya cayó), 2 segundos desde el último golpe o desde que cayó, 3 para qué lado cae (giro)
 // Leño: 0 x, 1 z, 2 si está (1) o el lugar está libre (0), 3 segundos desde que tocó el piso; negativo mientras el árbol todavía cae
 // Los árboles del mapa vienen aparte, en trees: x, z y radio de cada uno, siempre en el mismo orden
 namespace robots.aventura
 
-pub const SIZE: u64 = 608
+pub const SIZE: u64 = 720
+const PACKS: u64 = 608
+pub const KINDS: u64 = 5 // chatarra, madera, cables, baterías, bayas
+pub const FOOD: u64 = 4
+pub const SLOTS: u64 = 624
+pub const POCKETS: u64 = 8 // siempre a mano
+pub const SACK: u64 = 16 // con los de la mochila grande
+pub const PLACES: u64 = 32 // y con los del cofre
+pub const GEAR: u64 = 611
+pub const GAINS: u64 = 616
 pub const DT: f32 = 0.016666668
 pub const DOGS: u64 = 64
 pub const DOG: u64 = 16
@@ -61,7 +73,9 @@ pub const REST: f32 = 1.2
 pub const HIT: f32 = 0.45
 pub const TRACE: f32 = 0.22
 pub const SHOTS: f32 = 3.0
-pub const ROOM: f32 = 12.0
+pub const STACK: f32 = 5.0 // cuántos entran en un lugar de la mochila
+pub const PILE: f32 = 99.0 // y en uno del cofre
+pub const MEAL: f32 = 15.0 // vida que dan unas bayas
 
 // Qué hay a mano
 pub const AT_NOTHING: f32 = 0.0
@@ -83,23 +97,177 @@ pub const SAY_EMPTY: f32 = 7.0 // el dron está sin tiros
 pub const SAY_DOG: f32 = 8.0 // tumbaste un perro
 pub const SAY_STORED: f32 = 9.0 // guardaste todo en el cofre
 pub const SAY_NONE: f32 = 10.0 // el dron no ve ningún perro cerca
-pub const SAY_ALL: f32 = 11.0 // levantaste varias cosas. 30: cuánto de cada una, en base 13; más PACKED si algo quedó sin entrar
+pub const SAY_ALL: f32 = 11.0 // levantaste varias cosas. cuánto de cada una, en GAINS. 30: 1 si algo quedó sin entrar
 pub const SAY_FAR: f32 = 12.0 // no hay camino hasta lo que tocó
-pub const PACKED: f32 = 28561.0
+pub const SAY_ATE: f32 = 13.0 // comiste bayas
+pub const SAY_FINE: f32 = 14.0 // no hace falta comer
+pub const SAY_HUNGRY: f32 = 15.0 // no tenés bayas
 pub const AROUND: f32 = 5.0 // hasta dónde se levanta todo de una
 
-// Construcciones: 0 banco (el golpe pega el doble), 1 cofre (guarda, y lo guardado no se pierde), 2 estación (el dron pega el doble y recarga el doble de rápido)
+// Lo que se fabrica. Construcciones: 0 banco (el golpe pega el doble), 1 cofre (guarda, y lo guardado no se pierde), 2 estación (el dron pega el doble y recarga el doble de rápido)
+// Equipo, que queda puesto aunque caigas: 3 casco, 4 chaleco y 5 rodilleras (duelen menos las mordidas), 6 botas (menos ruido), 7 mochila grande (más lugares)
 pub const BUILDS: u64 = 3
+pub const WORKS: u64 = 8
 pub fn cost(which: u64, what: u64) -> f32 {
-    let q = if which == 0 { [6.0f32, 4.0, 0.0, 0.0] } else if which == 1 { [2.0f32, 6.0, 0.0, 0.0] } else { [3.0f32, 0.0, 4.0, 3.0] }
+    if what >= FOOD { return 0.0 }
+    let q = if which == 0 { [6.0f32, 4.0, 0.0, 0.0] } else if which == 1 { [2.0f32, 6.0, 0.0, 0.0] } else if which == 2 { [3.0f32, 0.0, 4.0, 3.0] }
+        else if which == 3 { [5.0f32, 0.0, 0.0, 0.0] } else if which == 4 { [8.0f32, 0.0, 2.0, 0.0] } else if which == 5 { [4.0f32, 0.0, 1.0, 0.0] }
+        else if which == 6 { [2.0f32, 2.0, 2.0, 0.0] } else { [0.0f32, 6.0, 3.0, 0.0] }
     q[what]
 }
-// Lo construido se paga con la mochila y el cofre juntos
+fn mark(which: u64) -> u64 { if which < BUILDS { 16 + which } else { GEAR + which - BUILDS } }
+pub fn made(g: [f32], which: u64) -> bool { g[mark(which)] > 0.5 }
+// Cuánto menos duele una mordida, de cien
+pub fn armor(g: [f32]) -> f32 { (if made(g, 3) { 10.0f32 } else { 0.0 }) + (if made(g, 4) { 20.0f32 } else { 0.0 }) + (if made(g, 5) { 10.0f32 } else { 0.0 }) }
+pub fn steps_noise(g: [f32], running: bool) -> f32 { (if running { 10.0f32 } else { 3.5 }) * (if made(g, 6) { 0.6f32 } else { 1.0 }) }
+
+// ---- Los lugares ----
+fn at_bag(what: u64) -> u64 { if what == FOOD { 608 } else { 8 + what } }
+fn at_chest(what: u64) -> u64 { if what == FOOD { 609 } else { 12 + what } }
+fn at_lost(what: u64) -> u64 { if what == FOOD { 610 } else { 22 + what } }
+pub fn has(g: [f32], what: u64) -> f32 { g[at_bag(what)] }
+pub fn kept(g: [f32], what: u64) -> f32 { g[at_chest(what)] }
+pub fn load(g: [f32]) -> f32 { g[8] + g[9] + g[10] + g[11] + g[608] }
+// Cuántos lugares de la mochila se pueden usar
+pub fn open_slots(g: [f32]) -> u64 { if made(g, 7) { SACK } else { POCKETS } }
+pub fn usable(g: [f32], slot: u64) -> bool { if slot < SACK { slot < open_slots(g) } else { slot < PLACES && g[17] > 0.5 } }
+fn most(slot: u64) -> f32 { if slot < SACK { STACK } else { PILE } }
+pub fn slot_kind(g: [f32], slot: u64) -> u64 { if g[SLOTS + slot * 2] < 0.5 { KINDS } else { g[SLOTS + slot * 2].to_u64() - 1 } }
+pub fn slot_count(g: [f32], slot: u64) -> f32 { g[SLOTS + slot * 2 + 1] }
+fn set_slot(mut g: [f32], slot: u64, what: u64, many: f32) {
+    g[SLOTS + slot * 2] = if many > 0.5 { what.to_f32() + 1.0 } else { 0.0 }
+    g[SLOTS + slot * 2 + 1] = if many > 0.5 { many } else { 0.0 }
+}
+fn total(g: [f32], what: u64, chest: bool) -> f32 {
+    let n: f32 = 0.0
+    for i in (if chest { SACK } else { 0u64 })..(if chest { PLACES } else { SACK }) { if slot_kind(g, i) == what { n = n + slot_count(g, i) } }
+    n
+}
+// Acomoda los lugares a las cuentas: saca de los últimos, y suma primero a los empezados y después a los libres
+pub fn settle(mut g: [f32]) {
+    for side in 0..2 {
+        let chest = side == 1
+        let from: u64 = if chest { SACK } else { 0 }
+        let to = if chest { PLACES } else { open_slots(g) }
+        for what in 0..KINDS {
+            let over = total(g, what, chest) - (if chest { kept(g, what) } else { has(g, what) })
+            for q in 0..(to - from) {
+                let i = to - 1 - q
+                if over < 0.5 { break }
+                if slot_kind(g, i) != what { continue }
+                let n = low(over, slot_count(g, i))
+                set_slot(mut g, i, what, slot_count(g, i) - n)
+                over = over - n
+            }
+        }
+        for what in 0..KINDS {
+            let more = (if chest { kept(g, what) } else { has(g, what) }) - total(g, what, chest)
+            for pass in 0..2 {
+                for i in from..to {
+                    if more < 0.5 { break }
+                    if slot_kind(g, i) != (if pass == 0 { what } else { KINDS }) { continue }
+                    let n = low(more, most(i) - slot_count(g, i))
+                    set_slot(mut g, i, what, slot_count(g, i) + n)
+                    more = more - n
+                }
+            }
+            // Lo que no entra en ningún lado no existe
+            if more > 0.5 { if chest { g[at_chest(what)] = g[at_chest(what)] - more } else { g[at_bag(what)] = g[at_bag(what)] - more } }
+        }
+    }
+}
+// Las cuentas, a partir de los lugares
+fn tally(mut g: [f32]) {
+    for what in 0..KINDS {
+        g[at_bag(what)] = total(g, what, false)
+        g[at_chest(what)] = total(g, what, true)
+    }
+}
+fn space(g: [f32], what: u64, chest: bool) -> f32 {
+    let n: f32 = 0.0
+    for i in (if chest { SACK } else { 0u64 })..(if chest { PLACES } else { open_slots(g) }) {
+        let k = slot_kind(g, i)
+        if k == what || k == KINDS { n = n + most(i) - slot_count(g, i) }
+    }
+    n
+}
+// Cuántos más de esta clase entran en la mochila
+pub fn fits(g: [f32], what: u64) -> f32 { space(g, what, false) }
+// ¿Se puede tocar este lugar ahora? El cofre, solo en la base
+fn reach(g: [f32], slot: u64) -> bool { g[5] == PLAY && usable(g, slot) && (slot < SACK || g[0] == BASE) }
+// Lleva lo de un lugar a otro: junta si es lo mismo, cambia si es distinto
+pub fn shift(mut g: [f32], a: u64, b: u64) -> bool {
+    if a == b || !reach(g, a) || !reach(g, b) { return false }
+    let ka = slot_kind(g, a)
+    let kb = slot_kind(g, b)
+    let na = slot_count(g, a)
+    let nb = slot_count(g, b)
+    if ka == KINDS { return false }
+    if kb == KINDS || kb == ka {
+        let n = low(na, most(b) - nb)
+        if n < 0.5 { return false }
+        set_slot(mut g, b, ka, nb + n)
+        set_slot(mut g, a, ka, na - n)
+    } else {
+        if na > most(b) || nb > most(a) { return false }
+        set_slot(mut g, a, kb, nb)
+        set_slot(mut g, b, ka, na)
+    }
+    tally(mut g)
+    true
+}
+// Parte un montón en dos, si hay un lugar libre del mismo lado
+pub fn split(mut g: [f32], a: u64) -> bool {
+    if !reach(g, a) || slot_count(g, a) < 2.0 { return false }
+    for i in (if a < SACK { 0u64 } else { SACK })..(if a < SACK { open_slots(g) } else { PLACES }) {
+        if slot_kind(g, i) != KINDS { continue }
+        let half = (slot_count(g, a) * 0.5).floor()
+        set_slot(mut g, i, slot_kind(g, a), half)
+        set_slot(mut g, a, slot_kind(g, a), slot_count(g, a) - half)
+        return true
+    }
+    false
+}
+// Pasa un lugar entero al otro lado, de la mochila al cofre o al revés, hasta donde entre
+pub fn send(mut g: [f32], a: u64) -> bool {
+    if !reach(g, a) || !reach(g, SACK) || slot_kind(g, a) == KINDS { return false }
+    let what = slot_kind(g, a)
+    let n = low(slot_count(g, a), space(g, what, a < SACK))
+    if n < 0.5 {
+        if a >= SACK { say(mut g, SAY_FULL, 0.0) }
+        return false
+    }
+    set_slot(mut g, a, what, slot_count(g, a) - n)
+    tally(mut g)
+    let to = if a < SACK { at_chest(what) } else { at_bag(what) }
+    g[to] = g[to] + n
+    settle(mut g)
+    true
+}
+// Come unas bayas: las de ese lugar, o las últimas si da lo mismo (PLACES)
+pub fn eat(mut g: [f32], a: u64) -> bool {
+    if g[0] == OFF || g[5] != PLAY { return false }
+    if g[608] < 1.0 {
+        say(mut g, SAY_HUNGRY, 0.0)
+        return false
+    }
+    if g[1] >= 100.0 {
+        say(mut g, SAY_FINE, 0.0)
+        return false
+    }
+    if a < SACK && slot_kind(g, a) == FOOD { set_slot(mut g, a, FOOD, slot_count(g, a) - 1.0) }
+    g[608] = g[608] - 1.0
+    settle(mut g)
+    g[1] = low(100.0, g[1] + MEAL)
+    say(mut g, SAY_ATE, 0.0)
+    true
+}
+
+// Lo que se fabrica se paga con la mochila y el cofre juntos
 pub fn affords(g: [f32], which: u64) -> bool {
     for k in 0..4 { if g[8 + k] + g[12 + k] < cost(which, k) { return false } }
     true
 }
-pub fn load(g: [f32]) -> f32 { g[8] + g[9] + g[10] + g[11] }
 // Dónde va cada construcción en la base: x, z, giro. Del lado despejado del campamento, a los costados del camino y mirando al centro
 pub fn plot(which: u64) -> [f32; 3] {
     let c = robots.mundo.spot(0)
@@ -215,7 +383,7 @@ fn pick(mut g: [f32], s: [f32]) {
         if g[at + 2] < 0.5 { continue }
         g[at + 3] = low(99999.0, g[at + 3] + DT)
         if g[5] != PLAY || g[at + 3] < HOP || hyp(g[at] - s[0], g[at + 1] - s[2]) > 1.1 { continue }
-        if load(g) >= ROOM {
+        if fits(g, 1) < 1.0 {
             if g[28] == SAY_NOTHING && s[4] > 0.8 { say(mut g, SAY_FULL, 0.0) }
             continue
         }
@@ -433,7 +601,9 @@ pub fn bite(clock: f32) -> f32 { if clock < WARN { high(0.0, clock / WARN) } els
 // Hasta cuántos metros ven cuando están de ronda. El ángulo es WIDTH para cada lado
 pub fn sight(lamp: bool) -> f32 { if lamp { 15.0 } else { 11.0 } }
 pub const WIDTH: f32 = 0.9
-fn things_in(map: f32) -> u64 { if map == BASE { 7 } else if map == OUT { 18 } else { 0 } }
+// Primero lo que hay para construir, después las bayas
+fn found_in(map: f32) -> u64 { if map == BASE { 7 } else if map == OUT { 18 } else { 0 } }
+fn things_in(map: f32) -> u64 { if map == BASE { 10 } else if map == OUT { 22 } else { 0 } }
 fn dogs_in(map: f32) -> u64 { if map == BASE { 2 } else if map == OUT { 6 } else { 0 } }
 // ¿Queda lejos de las otras cosas, del campamento y de donde se construye?
 fn roomy(g: [f32], n: u64, x: f32, z: f32) -> bool {
@@ -492,7 +662,7 @@ pub fn enter(mut g: [f32], solid: [f32], map: f32) {
     for i in 26..39 { g[i] = 0.0 }
     g[42] = 0.0
     // Los árboles talados y los leños siguen solo si es el mismo mapa
-    for i in 46..(if same { CUTS } else { SIZE }) { g[i] = 0.0 }
+    for i in 46..(if same { CUTS } else { PACKS }) { g[i] = 0.0 }
     let n = things_in(map)
     let dogs = dogs_in(map)
     g[40] = n.to_f32()
@@ -524,7 +694,17 @@ pub fn enter(mut g: [f32], solid: [f32], map: f32) {
     for i in 0..n {
         // Qué es: depende de cuántas otras quedan más cerca caminando. Lo mejor está lejos
         let rank: u64 = 0
-        for k in 0..n { if path[k] < path[i] || (path[k] == path[i] && k < i) { rank = rank + 1 } }
+        if i >= found_in(map) {
+            g[THINGS + i * THING + 2] = FOOD.to_f32()
+            g[THINGS + i * THING + 3] = low(1.0 + (i % 2).to_f32(), left[i])
+            if was_taken(g, i) || g[THINGS + i * THING + 3] <= 0.0 {
+                taken(mut g, i)
+                g[THINGS + i * THING + 3] = 0.0
+                g[THINGS + i * THING + 4] = 1.0
+            }
+            continue
+        }
+        for k in 0..found_in(map) { if path[k] < path[i] || (path[k] == path[i] && k < i) { rank = rank + 1 } }
         let at = THINGS + i * THING
         let what: u64 = 0
         let many: u64 = 1
@@ -613,7 +793,7 @@ fn clear(solid: [f32], ax: f32, ay: f32, az: f32, bx: f32, by: f32, bz: f32) -> 
 }
 fn hurt(mut g: [f32], s: [f32], much: f32) {
     if g[5] != PLAY { return }
-    g[1] = g[1] - much
+    g[1] = g[1] - much * (1.0 - armor(g) / 100.0)
     g[2] = 0.0
     g[38] = 1.0
     if g[1] > 0.0 { return }
@@ -623,10 +803,11 @@ fn hurt(mut g: [f32], s: [f32], much: f32) {
         g[19] = g[0]
         g[20] = s[0]
         g[21] = s[2]
-        for k in 0..4 {
-            g[22 + k] = g[8 + k]
-            g[8 + k] = 0.0
+        for k in 0..KINDS {
+            g[at_lost(k)] = has(g, k)
+            g[at_bag(k)] = 0.0
         }
+        settle(mut g)
     }
 }
 fn harm(mut g: [f32], i: u64, much: f32, daze: f32) {
@@ -939,6 +1120,7 @@ fn at_hand(mut g: [f32], s: [f32], trees: [f32]) {
 // s es el mecánico y su dron (ver juego), ya movidos en este paso. trees: los árboles del mapa. scout: el dron está mandado a un lugar. lamp: el faro está prendido y es de noche
 pub fn step(mut g: [f32], mut s: [f32], solid: [f32], trees: [f32], scout: bool, lamp: bool) {
     if g[0] == OFF { return }
+    settle(mut g)
     // La cuenta vuelve a empezar cada varias horas, antes de perder precisión
     g[42] = if g[42] > 4000000.0 { 0.0 } else { g[42] + 1.0 }
     g[2] = low(99.0, g[2] + DT)
@@ -948,7 +1130,7 @@ pub fn step(mut g: [f32], mut s: [f32], solid: [f32], trees: [f32], scout: bool,
     g[38] = high(0.0, g[38] - DT * 1.8)
     g[4] = low(SHOTS, g[4] + DT / (if g[18] > 0.5 { 4.0f32 } else { 8.0f32 }))
     // Quieto no se te oye; corriendo, de lejos
-    let noise: f32 = if g[5] != PLAY || s[4] < 0.8 { 0.0 } else if s[4] < 4.4 { 3.5 } else { 10.0 }
+    let noise: f32 = if g[5] != PLAY || s[4] < 0.8 { 0.0 } else { steps_noise(g, s[4] >= 4.4) }
     g[46] = high(noise, g[46] - DT * 40.0)
     let was = g[3]
     g[3] = high(0.0, was - DT)
@@ -1023,18 +1205,28 @@ pub fn shoot(mut g: [f32], s: [f32]) {
 }
 // Mete en la mochila lo que entre
 fn pack(mut g: [f32], what: u64, many: f32) -> f32 {
-    let n = high(0.0, low(many, ROOM - load(g)))
-    g[8 + what] = g[8 + what] + n
+    settle(mut g)
+    let n = high(0.0, low(many, fits(g, what)))
+    g[at_bag(what)] = has(g, what) + n
+    settle(mut g)
     n
+}
+// ¿Entra algo de esto en la mochila? kind: AT_THING, AT_DOG o AT_BAG, y cuál
+fn worth(g: [f32], kind: f32, i: u64) -> bool {
+    if kind == AT_THING { return fits(g, g[THINGS + i * THING + 2].to_u64()) >= 1.0 }
+    if kind == AT_DOG { return fits(g, 0) >= 1.0 || fits(g, 2) >= 1.0 || fits(g, 3) >= 1.0 }
+    for k in 0..KINDS { if g[at_lost(k)] > 0.0 && fits(g, k) >= 1.0 { return true } }
+    false
 }
 // Usa lo que hay a mano, salvo el campamento, que lo abre la pantalla. true si hizo algo
 pub fn grab(mut g: [f32]) -> bool {
     if g[5] != PLAY || g[26] == AT_NOTHING || g[26] == AT_CAMP || g[26] == AT_TREE { return false }
-    if load(g) >= ROOM {
+    let i = g[27].to_u64()
+    settle(mut g)
+    if !worth(g, g[26], i) {
         say(mut g, SAY_FULL, 0.0)
         return false
     }
-    let i = g[27].to_u64()
     if g[26] == AT_THING {
         let at = THINGS + i * THING
         let n = pack(mut g, g[at + 2].to_u64(), g[at + 3])
@@ -1055,10 +1247,11 @@ pub fn grab(mut g: [f32]) -> bool {
     } else {
         // Lo que no entra queda en la mochila perdida
         let rest: f32 = 0.0
-        for q in 0..4 {
-            let k = 3 - q
-            g[22 + k] = g[22 + k] - pack(mut g, k, g[22 + k])
-            rest = rest + g[22 + k]
+        for q in 0..KINDS {
+            let k = KINDS - 1 - q
+            let lost = at_lost(k)
+            g[lost] = g[lost] - pack(mut g, k, g[lost])
+            rest = rest + g[lost]
         }
         if rest <= 0.0 { g[19] = 0.0 }
         say(mut g, SAY_BAG, rest)
@@ -1067,16 +1260,20 @@ pub fn grab(mut g: [f32]) -> bool {
     g[26] = AT_NOTHING
     true
 }
-// Lo que hay para levantar a la redonda: cuántas cosas, y qué es la última (0 a 3; 4, un perro; 5, tu mochila)
-pub fn around(g: [f32], s: [f32]) -> [f32; 2] {
+// Lo que hay para levantar a la redonda: cuántas cosas, qué es la última (la clase; 10, un perro; 11, tu mochila) y cuántas entran
+pub const A_DOG: f32 = 10.0
+pub const A_BAG: f32 = 11.0
+pub fn around(g: [f32], s: [f32]) -> [f32; 3] {
     let n: f32 = 0.0
     let what: f32 = 0.0
-    if g[5] != PLAY { return [n, what] }
+    let fit: f32 = 0.0
+    if g[5] != PLAY { return [n, what, fit] }
     for i in 0..g[40].to_u64() {
         let at = THINGS + i * THING
         if g[at + 4] < 0.5 && hyp(g[at] - s[0], g[at + 1] - s[2]) < AROUND {
             n = n + 1.0
             what = g[at + 2]
+            if worth(g, AT_THING, i) { fit = fit + 1.0 }
         }
     }
     for i in 0..MAX_LOGS {
@@ -1084,63 +1281,67 @@ pub fn around(g: [f32], s: [f32]) -> [f32; 2] {
         if g[at + 2] > 0.5 && g[at + 3] >= HOP && hyp(g[at] - s[0], g[at + 1] - s[2]) < AROUND {
             n = n + 1.0
             what = 1.0
+            if fits(g, 1) >= 1.0 { fit = fit + 1.0 }
         }
     }
     for i in 0..g[41].to_u64() {
         let d = DOGS + i * DOG
         if g[d + 5] == DEAD && g[d + 15] < 0.5 && hyp(g[d] - s[0], g[d + 1] - s[2]) < AROUND {
             n = n + 1.0
-            what = 4.0
+            what = A_DOG
+            if worth(g, AT_DOG, i) { fit = fit + 1.0 }
         }
     }
     if g[19] == g[0] && hyp(g[20] - s[0], g[21] - s[2]) < AROUND {
         n = n + 1.0
-        what = 5.0
+        what = A_BAG
+        if worth(g, AT_BAG, 0) { fit = fit + 1.0 }
     }
-    [n, what]
+    [n, what, fit]
 }
-// Levanta todo lo que hay a la redonda hasta llenar la mochila. Primero lo tuyo y lo que más vale
+// Levanta todo lo que entre de lo que hay a la redonda. Primero lo tuyo y lo que más vale
 pub fn sweep(mut g: [f32], s: [f32]) -> bool {
+    settle(mut g)
     let q = around(g, s)
     if q[0] < 1.0 { return false }
-    if load(g) >= ROOM {
+    if q[2] < 1.0 {
         say(mut g, SAY_FULL, 0.0)
         return false
     }
-    let had = [g[8], g[9], g[10], g[11]]
-    if g[19] == g[0] && hyp(g[20] - s[0], g[21] - s[2]) < AROUND {
+    let had = [0.0f32; 5]
+    for k in 0..KINDS { had[k] = has(g, k) }
+    if g[19] == g[0] && worth(g, AT_BAG, 0) && hyp(g[20] - s[0], g[21] - s[2]) < AROUND {
         g[26] = AT_BAG
         let _b = grab(mut g)
     }
     for i in 0..g[41].to_u64() {
         let d = DOGS + i * DOG
-        if load(g) >= ROOM || g[d + 5] != DEAD || g[d + 15] > 0.5 || hyp(g[d] - s[0], g[d + 1] - s[2]) >= AROUND { continue }
+        if g[d + 5] != DEAD || g[d + 15] > 0.5 || hyp(g[d] - s[0], g[d + 1] - s[2]) >= AROUND || !worth(g, AT_DOG, i) { continue }
         g[26] = AT_DOG
         g[27] = i.to_f32()
         let _d = grab(mut g)
     }
     for i in 0..g[40].to_u64() {
         let at = THINGS + i * THING
-        if load(g) >= ROOM || g[at + 4] > 0.5 || hyp(g[at] - s[0], g[at + 1] - s[2]) >= AROUND { continue }
+        if g[at + 4] > 0.5 || hyp(g[at] - s[0], g[at + 1] - s[2]) >= AROUND || !worth(g, AT_THING, i) { continue }
         g[26] = AT_THING
         g[27] = i.to_f32()
         let _t = grab(mut g)
     }
     for i in 0..MAX_LOGS {
         let at = LOGS + i * LOG
-        if load(g) >= ROOM || g[at + 2] < 0.5 || g[at + 3] < HOP || hyp(g[at] - s[0], g[at + 1] - s[2]) >= AROUND { continue }
+        if g[at + 2] < 0.5 || g[at + 3] < HOP || hyp(g[at] - s[0], g[at + 1] - s[2]) >= AROUND || fits(g, 1) < 1.0 { continue }
         g[at + 2] = 0.0
         let _l = pack(mut g, 1, 1.0)
     }
     g[26] = AT_NOTHING
-    let sum: f32 = 0.0
-    for k in 0..4 { sum = sum * 13.0 + g[8 + k] - had[k] }
+    for k in 0..KINDS { g[GAINS + k] = has(g, k) - had[k] }
     let left = around(g, s)
-    say(mut g, SAY_ALL, if left[0] > 0.0 { sum + PACKED } else { sum })
+    say(mut g, SAY_ALL, if left[0] > 0.0 { 1.0 } else { 0.0 })
     true
 }
 pub fn build(mut g: [f32], which: u64) -> bool {
-    if g[0] != BASE || g[5] != PLAY || which >= BUILDS || g[16 + which] > 0.5 { return false }
+    if g[0] != BASE || g[5] != PLAY || which >= WORKS || made(g, which) { return false }
     if !affords(g, which) {
         say(mut g, SAY_SHORT, which.to_f32())
         return false
@@ -1150,40 +1351,41 @@ pub fn build(mut g: [f32], which: u64) -> bool {
         g[8 + k] = g[8 + k] - from
         g[12 + k] = g[12 + k] - (cost(which, k) - from)
     }
-    g[16 + which] = 1.0
+    g[mark(which)] = 1.0
+    settle(mut g)
     say(mut g, SAY_BUILT, which.to_f32())
     true
 }
 // Toda la mochila al cofre
 pub fn store(mut g: [f32]) {
     if g[0] != BASE || g[5] != PLAY || g[17] < 0.5 || load(g) <= 0.0 { return }
-    for k in 0..4 {
-        g[12 + k] = low(999.0, g[12 + k] + g[8 + k])
-        g[8 + k] = 0.0
+    settle(mut g)
+    for k in 0..KINDS {
+        let n = low(has(g, k), space(g, k, true))
+        g[at_chest(k)] = kept(g, k) + n
+        g[at_bag(k)] = has(g, k) - n
+        settle(mut g)
     }
     say(mut g, SAY_STORED, 0.0)
 }
-// De a uno, del cofre a la mochila
-// Pasa de la mochila al cofre, o al revés, hasta donde entre
-pub fn stow(mut g: [f32], what: u64, many: f32) {
-    if g[0] != BASE || g[5] != PLAY || g[17] < 0.5 || what > 3 { return }
-    let n = low(many, g[8 + what])
-    g[8 + what] = g[8 + what] - n
-    g[12 + what] = low(999.0, g[12 + what] + n)
+// Suelta lo de un lugar de la mochila
+pub fn drop_slot(mut g: [f32], s: [f32], solid: [f32], a: u64, many: f32) -> bool {
+    if a >= SACK || !reach(g, a) || slot_kind(g, a) == KINDS { return false }
+    let what = slot_kind(g, a)
+    let n = low(many, slot_count(g, a))
+    if !lay(mut g, s, solid, what, n) { return false }
+    set_slot(mut g, a, what, slot_count(g, a) - n)
+    true
 }
-pub fn take(mut g: [f32], what: u64, many: f32) {
-    if g[0] != BASE || g[5] != PLAY || g[17] < 0.5 || what > 3 || g[12 + what] < 1.0 { return }
-    if load(g) >= ROOM {
-        say(mut g, SAY_FULL, 0.0)
-        return
-    }
-    g[12 + what] = g[12 + what] - pack(mut g, what, low(many, g[12 + what]))
-}
-// De a uno, se pierde
-// Deja cosas en el piso, un paso adelante: se pueden volver a levantar mientras no cambie de mapa
 pub fn drop(mut g: [f32], s: [f32], solid: [f32], what: u64, many: f32) -> bool {
-    if g[5] != PLAY || what > 3 || g[8 + what] < 1.0 { return false }
-    let n = low(many, g[8 + what])
+    let ok = lay(mut g, s, solid, what, many)
+    settle(mut g)
+    ok
+}
+// Deja cosas en el piso, un paso adelante: se pueden volver a levantar mientras no cambie de mapa
+fn lay(mut g: [f32], s: [f32], solid: [f32], what: u64, many: f32) -> bool {
+    if g[5] != PLAY || what >= KINDS || has(g, what) < 1.0 { return false }
+    let n = low(many, has(g, what))
     let y = robots.mundo.ground(s[0], s[2])
     let x = s[0]
     let z = s[2]
@@ -1203,11 +1405,11 @@ pub fn drop(mut g: [f32], s: [f32], solid: [f32], what: u64, many: f32) -> bool 
         break
     }
     // Lo mismo ya tirado al lado se junta en una pila
-    for i in 0..g[40].to_u64() {
+    for i in things_in(g[0])..g[40].to_u64() {
         let at = THINGS + i * THING
         if g[at + 4] < 0.5 && g[at + 2] == what.to_f32() && hyp(g[at] - x, g[at + 1] - z) < 1.6 {
             g[at + 3] = g[at + 3] + n
-            g[8 + what] = g[8 + what] - n
+            g[at_bag(what)] = has(g, what) - n
             return true
         }
     }
@@ -1223,7 +1425,7 @@ pub fn drop(mut g: [f32], s: [f32], solid: [f32], what: u64, many: f32) -> bool 
     g[at + 3] = n
     g[at + 4] = 0.0
     g[at + 5] = s[3] + 2.0
-    g[8 + what] = g[8 + what] - n
+    g[at_bag(what)] = has(g, what) - n
     true
 }
 // Después de caer: vida llena, mochila vacía. El motor cambia de página a la base
@@ -1231,19 +1433,25 @@ pub fn rise(mut g: [f32]) {
     g[1] = 100.0
     g[4] = SHOTS
     g[5] = PLAY
-    for k in 8..12 { g[k] = 0.0 }
+    for k in 0..KINDS { g[at_bag(k)] = 0.0 }
+    settle(mut g)
 }
 
 // ---- Partida guardada ----
 // Números enteros separados por comas. Primero la versión; en 27-31, cuánto queda en cada montón, de a diez por número;
-// después los árboles talados: cuál (más uno) * 200 + segundos; y los leños: dónde, en decímetros. La versión 1 no tenía árboles y la 2 no tenía leños
-const VERSION: i64 = 3
+// después los árboles talados: cuál (más uno) * 200 + segundos; y los leños: dónde, en decímetros. La versión 1 no tenía árboles, la 2 no tenía leños y la 3 no tenía bayas, equipo ni lugares (clase más uno * 100 + cuánto)
+const VERSION: i64 = 4
 const OLD: u64 = 32
 const WOODS: u64 = 52
-const PARTS: u64 = 76
+const FOODS: u64 = 76
+const PLACED: u64 = 84
+const PARTS: u64 = 116
 fn put(mut o: [i64], i: u64, x: f32) { o[i] = if x < 0.0 { -((-x + 0.5).to_i64()) } else { (x + 0.5).to_i64() } }
-pub fn write(g: [f32]) -> str {
-    let o = [0i64; 76]
+pub fn write(now: [f32]) -> str {
+    let g = [0.0f32; 720]
+    for i in 0..SIZE { g[i] = now[i] }
+    settle(mut g)
+    let o = [0i64; 116]
     o[0] = VERSION
     put(mut o, 1, g[0])
     put(mut o, 2, if g[5] == PLAY { high(1.0, g[1]) } else { 0.0f32 })
@@ -1258,12 +1466,14 @@ pub fn write(g: [f32]) -> str {
     for k in 0..4 { put(mut o, 21 + k, g[22 + k]) }
     put(mut o, 25, g[39])
     put(mut o, 26, g[45])
-    for i in 0..g[40].to_u64() {
+    // Lo que dejaste vos en el piso no se guarda
+    let count = std.num.min(things_in(g[0]), g[40].to_u64())
+    for i in 0..count {
         let q = 27 + i / 10
-        let left = if g[THINGS + i * THING + 4] > 0.5 { 0i64 } else { g[THINGS + i * THING + 3].to_i64() }
+        let left = if g[THINGS + i * THING + 4] > 0.5 { 0i64 } else { low(g[THINGS + i * THING + 3], 3.0).to_i64() }
         o[q] = o[q] * 4 + left
     }
-    put(mut o, 31, g[40])
+    put(mut o, 31, count.to_f32())
     for i in 0..MAX_CUTS {
         let at = CUTS + i * CUT
         if g[at] > 0.0 && g[at + 1] == FELLED { o[OLD + i] = g[at].to_i64() * 200 + low(g[at + 2], GROW - 1.0).to_i64() }
@@ -1272,14 +1482,16 @@ pub fn write(g: [f32]) -> str {
         let at = LOGS + i * LOG
         if g[at + 2] > 0.5 { o[WOODS + i] = ((g[at] + 64.0) * 10.0 + 0.5).to_i64() * 2000 + ((g[at + 1] + 70.0) * 10.0 + 0.5).to_i64() }
     }
+    for k in 0..8 { put(mut o, FOODS + k, g[608 + k]) }
+    for i in 0..PLACES { put(mut o, PLACED + i, g[SLOTS + i * 2] * 100.0 + g[SLOTS + i * 2 + 1]) }
     let text = ""
     for i in 0..PARTS { text = if i == 0 { "${o[i]}" } else { "${text},${o[i]}" } }
     text
 }
 pub fn read(mut g: [f32], d: [u8]) -> bool {
-    if d.len() < 40 || d.len() > 700 { return false }
+    if d.len() < 40 || d.len() > 1000 { return false }
     // Los números, sin adivinar nada: signo opcional, hasta siete cifras, y comas entre medio
-    let o = [0i64; 76]
+    let o = [0i64; 116]
     let n: u64 = 0
     let digits: u64 = 0
     let minus = false
@@ -1300,19 +1512,34 @@ pub fn read(mut g: [f32], d: [u8]) -> bool {
             o[n] = o[n] * 10 + (c - 48u8).to_i64()
         } else { return false }
     }
-    if !(n == PARTS && o[0] == VERSION) && !(n == WOODS && o[0] == 2) && !(n == OLD && o[0] == 1) { return false }
-    for i in WOODS..PARTS { if o[i] < 0 || o[i] / 2000 > 1280 || o[i] % 2000 > 1400 { return false } }
+    if !(n == PARTS && o[0] == VERSION) && !(n == FOODS && o[0] == 3) && !(n == WOODS && o[0] == 2) && !(n == OLD && o[0] == 1) { return false }
+    for i in WOODS..FOODS { if o[i] < 0 || o[i] / 2000 > 1280 || o[i] % 2000 > 1400 { return false } }
     for i in OLD..WOODS { if o[i] != 0 && (o[i] < 200 || o[i] / 200 > MAX_TREES.to_i64() || o[i] % 200 >= GROW.to_i64()) { return false } }
     for i in 1..OLD {
         let top: i64 = if i == 1 || i == 18 { 2 } else if i == 2 { 100 } else if i == 3 { 30 } else if i == 4 || (i >= 15 && i <= 17) { 1 } else if i < 7 { 99999 }
-            else if i < 11 || (i >= 21 && i < 25) { 12 } else if i < 15 { 999 } else if i == 19 || i == 20 { 1500 } else if i == 25 { 999999 } else if i == 26 { 65535 } else if i == 31 { 40 } else { 1048575 }
+            else if i < 11 || (i >= 21 && i < 25) { 80 } else if i < 15 { 1584 } else if i == 19 || i == 20 { 1500 } else if i == 25 { 999999 } else if i == 26 { 65535 } else if i == 31 { 40 } else { 1048575 }
         let least: i64 = if i == 19 || i == 20 { -1500 } else { 0 }
         if o[i] > top || o[i] < least { return false }
     }
     // Lo que no puede pasar jugando
     if (o[4] == 0) != (o[2] > 0) { return false }
-    if o[7] + o[8] + o[9] + o[10] > 12 || o[21] + o[22] + o[23] + o[24] > 12 { return false }
-    if o[16] == 0 && o[11] + o[12] + o[13] + o[14] > 0 { return false }
+    if o[16] == 0 && o[11] + o[12] + o[13] + o[14] + o[77] > 0 { return false }
+    for i in FOODS..PLACED { if o[i] < 0 || o[i] > (if i == FOODS || i == 78 { 80i64 } else if i == 77 { 1584 } else { 1 }) { return false } }
+    if o[0] < 4 { if o[7] + o[8] + o[9] + o[10] > 12 || o[21] + o[22] + o[23] + o[24] > 12 { return false } } else {
+        // Los lugares tienen que decir lo mismo que las cuentas
+        let sum = [0i64; 10]
+        for i in 0..PLACES {
+            let q = o[PLACED + i]
+            if q == 0 { continue }
+            let chest = i >= SACK
+            if q < 101 || q > 599 || q % 100 == 0 || (!chest && (q % 100 > 5 || (i >= POCKETS && o[83] == 0))) { return false }
+            let k = (q / 100 - 1).to_u64() + (if chest { 5u64 } else { 0 })
+            sum[k] = sum[k] + q % 100
+        }
+        for k in 0..4 { if sum[k] != o[7 + k] || sum[5 + k] != o[11 + k] { return false } }
+        if sum[4] != o[76] || sum[9] != o[77] { return false }
+        if o[21] + o[22] + o[23] + o[24] + o[78] > 80 { return false }
+    }
     fresh(mut g)
     g[0] = o[1].to_f32()
     g[1] = o[2].to_f32()
@@ -1325,11 +1552,17 @@ pub fn read(mut g: [f32], d: [u8]) -> bool {
     g[20] = o[19].to_f32() / 10.0
     g[21] = o[20].to_f32() / 10.0
     for k in 0..4 { g[22 + k] = o[21 + k].to_f32() }
+    for k in 0..8 { g[608 + k] = o[FOODS + k].to_f32() }
+    for i in 0..PLACES {
+        g[SLOTS + i * 2] = (o[PLACED + i] / 100).to_f32()
+        g[SLOTS + i * 2 + 1] = (o[PLACED + i] % 100).to_f32()
+    }
+    settle(mut g)
     g[39] = o[25].to_f32()
     g[45] = o[26].to_f32()
     // Los montones: solo si el mapa sigue teniendo los mismos que cuando se guardó
     let count = o[31].to_u64()
-    for i in WOODS..PARTS {
+    for i in WOODS..FOODS {
         if o[i] > 0 {
             let at = LOGS + (i - WOODS) * LOG
             g[at] = (o[i] / 2000).to_f32() / 10.0 - 64.0
@@ -1346,7 +1579,7 @@ pub fn read(mut g: [f32], d: [u8]) -> bool {
             g[at + 2] = (o[i] % 200).to_f32()
         }
     }
-    if o[0] > 1 && count == things_in(g[0]) {
+    if o[0] > 1 && count == (if o[0] < 4 { found_in(g[0]) } else { things_in(g[0]) }) {
         g[40] = count.to_f32()
         for i in 0..count {
             let back = std.num.min(count - i / 10 * 10, 10u64) - 1 - i % 10

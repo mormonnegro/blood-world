@@ -160,13 +160,16 @@ pub struct World {
     loaded: u32, // si había una partida guardada
     panel: u32,
     raising: u32, // construcción recién hecha, más uno
-    g: [f32; 608],
+    g: [f32; 720],
     ping: f32, // cuándo se tocó el piso, y dónde
     ping_x: f32,
     ping_z: f32,
     close: f32, // lo más cerca que estuvo de donde va, y cuándo
     close_t: f32,
-    chosen: u32, // qué mira del inventario
+    chosen: u32, // qué mira del inventario: un lugar (0-31), o 40 y pico, lo que lleva puesto
+    chest: u32, // al lado de la mochila se ve el cofre en vez del mecánico
+    posed: u32, // el mecánico está posando para el inventario
+    lens: f32,
     laid: [f32; 80], // dónde se dibujó cada cosa suelta
     camp: [f32; 2], // la fogata del campamento, o el lugar de llegada
     fine: u32, // hay mouse: lo que se puede usar se ilumina al pasarle por encima
@@ -198,8 +201,8 @@ pub struct World {
     puff_layout: u32,
     puff_buf: u32,
     calm: u32, // pidió menos movimiento: la cámara no tiembla
-    gear: [u32; 12],
-    gear_n: [u32; 12],
+    gear: [u32; 18],
+    gear_n: [u32; 18],
     spots: [u32; 109],
     shade: u32, // perro simple, para la sombra en teléfonos
     shade_n: u32,
@@ -585,12 +588,18 @@ fn dress(mut w: World, dt: f32) needs { robots.navegador.Gl } {
     w.bank = w.bank + (lean - w.bank) * low(1.0, dt * 7.0)
     w.busy = w.busy + (w.scout.to_f32() - w.busy) * low(1.0, dt * 6.0)
     let bones = Vec.new<robots.malla.Xf>()
-    robots.heroe.pose(mut bones, w.t, w.s[5], w.s[6], w.s[7], w.busy, w.bank)
-    if w.quest == 1 {
+    let alone = portrait(w)
+    if alone { robots.heroe.pose(mut bones, w.t, 0.0, 0.0, 0.0, 0.0, 0.0) } else { robots.heroe.pose(mut bones, w.t, w.s[5], w.s[6], w.s[7], w.busy, w.bank) }
+    // Al cambiar de pose la tela arranca de nuevo
+    if alone != (w.posed == 1) {
+        w.posed = if alone { 1 } else { 0 }
+        w.cloth_on = 0
+    }
+    if w.quest == 1 && !alone {
         if w.g[3] > 0.0 { robots.heroe.swing(mut bones, 1.0 - w.g[3] / robots.aventura.HIT) }
         if w.g[5] == robots.aventura.DOWN { robots.heroe.fall(mut bones, low(w.fell / 0.8, 1.0)) }
     }
-    let root = robots.malla.moved(robots.malla.rot_y(w.s[3]), w.s[0], w.s[1], w.s[2])
+    let root = robots.malla.moved(robots.malla.rot_y(if alone { studio(w) - 0.3 } else { w.s[3] }), w.s[0], w.s[1], w.s[2])
     let fit = Vec.new<robots.malla.Xf>()
     let world = Vec.new<robots.malla.Xf>()
     for i in 0..robots.heroe.BONES {
@@ -920,7 +929,7 @@ fn pick(w: World) -> Spot {
     }
     Spot { hit: false, x: 0.0, z: 0.0 }
 }
-fn fov(w: World) -> f32 { if w.film.on == 1 { shot(w).half } else if w.first == 1 { if w.css_w / w.css_h < 0.8 { 0.68 } else { 0.58 } } else if w.css_w / w.css_h < 0.8 { 0.4538 } else { HALF_FOV } }
+fn fov(w: World) -> f32 { if portrait(w) { w.lens } else if w.film.on == 1 { shot(w).half } else if w.first == 1 { if w.css_w / w.css_h < 0.8 { 0.68 } else { 0.58 } } else if w.css_w / w.css_h < 0.8 { 0.4538 } else { HALF_FOV } }
 fn send(mut w: World, x: f32, z: f32) {
     // El dron no se aleja más de 24 metros
     let dx = x - w.s[0]
@@ -1316,9 +1325,18 @@ fn light(mut w: World) -> f32 {
 
 // ---------- Cámara y luces del cuadro ----------
 fn store(mut w: World, at: u64, m: [f32]) { for i in 0..16 { w.frame[at + i] = m[i] } }
+// Con el inventario abierto se dibuja solo al mecánico, de cuerpo entero y con luz de día
+fn portrait(w: World) -> bool { w.quest == 1 && w.panel == BAG }
+// Desde dónde se lo mira: con el sol de costado
+fn studio(w: World) -> f32 { w.frame[68].atan2(w.frame[70]) + 0.75 }
 fn setup(mut w: World, dt: f32) {
+    let alone = portrait(w)
+    let hour = w.hour
+    if alone { w.hour = 0.3 }
     let lamp = light(mut w)
-    let night = high(0.0, (w.hour - 0.5) * 2.0)
+    if alone { lamp = 0.0 }
+    w.hour = hour
+    let night = if alone { 0.0 } else { high(0.0, (w.hour - 0.5) * 2.0) }
     let s = w.s
     let hero = p(s[0], s[1], s[2])
     let drone = p(s[8], s[9], s[10])
@@ -1367,13 +1385,35 @@ fn setup(mut w: World, dt: f32) {
         w.eye[1] = eye.y
         w.eye[2] = eye.z
     }
-    if w.quest == 1 { eye.y = eye.y + quake(w) }
+    let hole = [0.0f32; 2]
+    if alone {
+        // Entra justo en el hueco que le deja la pantalla (ver tablero)
+        let q = robots.tablero.hole(w.css_w, w.css_h)
+        let far: f32 = 6.0
+        w.lens = (1.95 * w.css_h / q[2] / (2.0 * far)).atan()
+        hole = [q[0], q[1]]
+        let a = studio(w)
+        near = 1.0
+        reach = 2.2
+        at = p(hero.x, hero.y + 0.9, hero.z)
+        eye = p(hero.x + a.sin() * far, hero.y + 1.35, hero.z + a.cos() * far)
+        front = robots.malla.unit(robots.malla.sub(p(hero.x, hero.y + 0.93, hero.z), eye))
+        w.eye[0] = eye.x
+        w.eye[1] = eye.y
+        w.eye[2] = eye.z
+        w.frame[63] = 0.0
+        // Luz de estudio: menos sol y más relleno, para que se vea todo
+        for i in 72..75 { w.frame[i] = w.frame[i] * 0.7 }
+        for i in 76..83 { if i != 79 { w.frame[i] = w.frame[i] * 1.5 } }
+        for i in 0..3 { w.frame[60 + i] = [0.075f32, 0.083, 0.07][i] }
+    } else if w.quest == 1 { eye.y = eye.y + quake(w) }
     w.front[0] = front.x
     w.front[1] = front.y
     w.front[2] = front.z
     w.snap = 0
     let m = [0.0f32; 16]
     robots.camara.perspective(eye, front, fov(w), w.css_w / w.css_h, near, 220.0, mut m)
+    for c in 0..4 { for k in 0..2 { m[c * 4 + k] = m[c * 4 + k] + hole[k] * m[c * 4 + 3] } }
     store(mut w, 0, m)
 
     // La sombra del sol sigue a la cámara a saltos de un texel, para que no tiemble
@@ -1528,7 +1568,7 @@ fn bodies(mut w: World, pass: u64) needs { robots.navegador.Gl } {
     let m = [0.0f32; 16]
     for i in 0..16 { m[i] = w.frame[pass * 16 + i] }
     // En primera persona el mecánico no se ve a sí mismo, solo su sombra
-    if pass > 0 || w.first == 0 || w.film.on == 1 {
+    if pass > 0 || w.first == 0 || w.film.on == 1 || portrait(w) {
         robots.navegador.Gl.block(1, w.pose[0])
         robots.navegador.Gl.bind_layout(w.hero)
         robots.navegador.Gl.draw_index(robots.navegador.TRIANGLES, w.hero_n)
@@ -1537,7 +1577,9 @@ fn bodies(mut w: World, pass: u64) needs { robots.navegador.Gl } {
         robots.navegador.Gl.draw_index(robots.navegador.TRIANGLES, w.cloth_n)
         w.tris = w.tris + (w.hero_n + w.cloth_n) / 3
         w.draws = w.draws + 2
+        if w.quest == 1 { worn(mut w) }
     }
+    if portrait(w) { return }
     if pass < 2 { body(mut w, 1, 1) }
     for k in 0..w.statues {
         if robots.camara.sees(m, w.statue[k * 3], w.statue[k * 3 + 1], w.statue[k * 3 + 2], 3.0) { body(mut w, 2, k + 2) }
@@ -1552,7 +1594,8 @@ fn shadow(mut w: World, k: u64, on: bool) needs { robots.navegador.Gl } {
     robots.navegador.Gl.viewport(size, size)
     robots.navegador.Gl.clear(0.0, 0.0, 0.0, 256)
     if !on { return }
-    if k == 0 {
+    let alone = portrait(w)
+    if k == 0 && !alone {
         robots.navegador.Gl.use_program(w.prog[14])
         let n = if w.lite == 1 { w.ground_low_n } else { w.ground_n }
         robots.navegador.Gl.bind_layout(if w.lite == 1 { w.ground_low } else { w.ground })
@@ -1560,10 +1603,12 @@ fn shadow(mut w: World, k: u64, on: bool) needs { robots.navegador.Gl } {
         w.tris = w.tris + n / 3
     }
     let base: u64 = if k == 0 { 15 } else { 18 }
-    robots.navegador.Gl.use_program(w.prog[base])
-    items(mut w, k + 1, false)
-    robots.navegador.Gl.use_program(w.prog[base + 1])
-    items(mut w, k + 1, true)
+    if !alone {
+        robots.navegador.Gl.use_program(w.prog[base])
+        items(mut w, k + 1, false)
+        robots.navegador.Gl.use_program(w.prog[base + 1])
+        items(mut w, k + 1, true)
+    }
     robots.navegador.Gl.use_program(w.prog[base + 2])
     bodies(mut w, k + 1)
 }
@@ -1683,6 +1728,7 @@ fn contact(mut w: World) needs { robots.navegador.Gl } {
     robots.navegador.Gl.clear(0.0, 0.0, 0.0, 256)
     robots.navegador.Gl.use_program(w.prog[24])
     bodies(mut w, 0)
+    if portrait(w) { return }
     robots.navegador.Gl.use_program(w.prog[23])
     items(mut w, 0, false)
     robots.navegador.Gl.use_program(w.prog[22])
@@ -1738,6 +1784,10 @@ fn render(mut w: World, dt: f32) needs { robots.navegador.Gl } {
     w.glowing = 1
     bodies(mut w, 0)
     w.glowing = 0
+    if portrait(w) {
+        finish(mut w)
+        return
+    }
     robots.navegador.Gl.use_program(w.prog[1])
     items(mut w, 0, false)
     robots.navegador.Gl.enable(robots.navegador.COVERAGE, 1)

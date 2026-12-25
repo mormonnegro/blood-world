@@ -2,7 +2,10 @@
 // Los materiales son los números de la paleta de figuras tal cual (ver BODY_F en sombreado.blood).
 namespace robots.aparejos
 
-pub const COUNT: u64 = 12
+pub const COUNT: u64 = 18
+// Los que se llevan puestos: casco, chaleco, canilleras, botas y mochila grande. Están en el espacio del mecánico y cada pieza sigue a su hueso (ver heroe)
+pub const BERRIES: u64 = 12
+pub const WORN: u64 = 13
 
 const DARK: f32 = 1.0
 const ORANGE: f32 = 2.0
@@ -28,7 +31,7 @@ pub fn build(mut m: robots.malla.Mesh, kind: u64) {
     m.part = 0.0
     m.xf = robots.malla.ident()
     if kind == 0 { scrap(mut m) } else if kind == 1 { logs(mut m) } else if kind == 2 { coil(mut m) } else if kind == 3 { battery(mut m) }
-    else if kind == 4 { bag(mut m) } else if kind == 5 { bench(mut m) } else if kind == 6 { chest(mut m) } else if kind == 7 { station(mut m) } else if kind == 9 { stump(mut m) } else if kind == 10 { billet(mut m) } else if kind == 11 { face(mut m) } else { crowbar(mut m) }
+    else if kind == 4 { bag(mut m) } else if kind == 5 { bench(mut m) } else if kind == 6 { chest(mut m) } else if kind == 7 { station(mut m) } else if kind == 9 { stump(mut m) } else if kind == 10 { billet(mut m) } else if kind == 11 { face(mut m) } else if kind == 12 { berries(mut m) } else if kind == 13 { helmet(mut m) } else if kind == 14 { vest(mut m) } else if kind == 15 { greaves(mut m) } else if kind == 16 { boots(mut m) } else if kind == 17 { rucksack(mut m) } else { crowbar(mut m) }
     m.xf = robots.malla.ident()
 }
 fn p(x: f32, y: f32, z: f32) -> robots.malla.V { robots.malla.v(x, y, z) }
@@ -405,4 +408,167 @@ fn crowbar(mut m: robots.malla.Mesh) {
     m.block(0.0, -0.135, 0.605, 0.05, 0.02, 0.06, 0.004)
     m.mat = RED
     m.tube(p(0.0, 0.0, -0.14), p(0.0, 0.0, 0.1), 0.021, 0.021, 7)
+}
+
+// ---- Comida y equipo ----
+fn berries(mut m: robots.malla.Mesh) {
+    m.mat = OLIVE
+    for i in 0..7 {
+        let a = i.to_f32() * 0.9 + 0.3 * (i.to_f32() * 2.1).sin()
+        let far = 0.24 + 0.05 * (i.to_f32() * 1.3).cos()
+        let up = 0.1 + 0.05 * (i % 3).to_f32()
+        let tip = p(a.sin() * far, up, a.cos() * far)
+        let mid = p(a.sin() * far * 0.5, up * 0.75 + 0.02, a.cos() * far * 0.5)
+        let side = p(a.cos() * 0.075, 0.0, a.sin() * -0.075)
+        let root = p(0.0, 0.03, 0.0)
+        let l = robots.malla.add(mid, side)
+        let q = robots.malla.sub(mid, side)
+        let ridge = p(mid.x, mid.y - 0.025, mid.z)
+        m.tri(root, ridge, l)
+        m.tri(l, ridge, tip)
+        m.tri(root, q, ridge)
+        m.tri(q, tip, ridge)
+    }
+    m.mat = RED
+    for i in 0..11 {
+        let ring: f32 = if i < 6 { 0.105 } else if i < 10 { 0.058 } else { 0.0 }
+        let y: f32 = if i < 6 { 0.09 } else if i < 10 { 0.165 } else { 0.225 }
+        let a = i.to_f32() * (if i < 6 { 1.047f32 } else { 1.571 }) + y * 3.0
+        m.ball(p(a.sin() * ring, y, a.cos() * ring), 0.056 + 0.006 * (i.to_f32() * 2.7).sin(), 12)
+    }
+    m.mat = WOOD
+    m.tube(p(0.0, 0.22, 0.0), p(0.05, 0.36, 0.03), 0.012, 0.008, 5)
+    m.smooth(0.6)
+}
+// Una chapa curva alrededor de un eje vertical, de a0 a a1 (0 mira al frente), más ancha abajo o arriba
+@derive(Copy)
+struct Lip { y: f32, w: f32, d: f32 }
+fn lip(y: f32, w: f32, d: f32) -> Lip { Lip { y: y, w: w, d: d } }
+fn bend(x: f32, z: f32, a: f32, q: Lip, k: f32) -> robots.malla.V { p(x + (q.w - k) * a.sin(), q.y, z + (q.d - k) * a.cos()) }
+fn slab(mut m: robots.malla.Mesh, x: f32, z: f32, low: Lip, top: Lip, a0: f32, a1: f32, thick: f32, n: u64) {
+    for i in 0..n {
+        let a = a0 + (a1 - a0) * i.to_f32() / n.to_f32()
+        let b = a0 + (a1 - a0) * (i + 1).to_f32() / n.to_f32()
+        m.quad(bend(x, z, a, low, 0.0), bend(x, z, b, low, 0.0), bend(x, z, b, top, 0.0), bend(x, z, a, top, 0.0))
+        m.quad(bend(x, z, a, top, 0.0), bend(x, z, b, top, 0.0), bend(x, z, b, top, thick), bend(x, z, a, top, thick))
+        m.quad(bend(x, z, a, low, thick), bend(x, z, b, low, thick), bend(x, z, b, low, 0.0), bend(x, z, a, low, 0.0))
+    }
+    m.quad(bend(x, z, a0, low, thick), bend(x, z, a0, low, 0.0), bend(x, z, a0, top, 0.0), bend(x, z, a0, top, thick))
+    m.quad(bend(x, z, a1, low, 0.0), bend(x, z, a1, low, thick), bend(x, z, a1, top, thick), bend(x, z, a1, top, 0.0))
+}
+fn brow(a: f32) -> f32 {
+    // El borde: alto adelante para las antiparras, bajo a los costados y atrás
+    let k = std.f32.clamp((std.f32.max(a, -a) - 0.75) / 0.5, 0.0, 1.0)
+    0.42 - 0.72 * k * k * (3.0 - 2.0 * k)
+}
+fn dome(a: f32, e: f32, out: f32) -> robots.malla.V { p((0.147 + out) * e.cos() * a.sin(), 1.678 + (0.163 + out) * e.sin(), -0.014 + (0.17 + out) * e.cos() * a.cos()) }
+fn helmet(mut m: robots.malla.Mesh) {
+    m.part = 2.0
+    let around: u64 = 28
+    let rim = Vec.new<robots.malla.V>()
+    for i in 0..around {
+        let a = i.to_f32() / around.to_f32() * std.f32.TAU - std.f32.PI
+        let b = (i + 1).to_f32() / around.to_f32() * std.f32.TAU - std.f32.PI
+        rim.push(dome(a, brow(a), 0.004))
+        // Chapas de dos colores, soldadas
+        m.mat = if a > -0.62 && b < 0.68 { ORANGE } else { STEEL }
+        for j in 0..7 {
+            let k = j.to_f32() / 7.0
+            let q = (j + 1).to_f32() / 7.0
+            let high = std.f32.HALF_PI
+            m.quad(dome(a, brow(a) + (high - brow(a)) * k, 0.0), dome(b, brow(b) + (high - brow(b)) * k, 0.0), dome(b, brow(b) + (high - brow(b)) * q, 0.0), dome(a, brow(a) + (high - brow(a)) * q, 0.0))
+        }
+    }
+    m.smooth(0.6)
+    m.mat = DARK
+    hose(mut m, rim, 0.011, 6, true)
+    // Cresta y remaches
+    let crest = Vec.new<robots.malla.V>()
+    for i in 0..11 {
+        let e = 0.45 + (std.f32.PI - 0.55) * i.to_f32() / 10.0
+        crest.push(dome(0.0, e, 0.004))
+    }
+    m.mat = RUST
+    hose(mut m, crest, 0.013, 6, false)
+    m.mat = DARK
+    for i in 0..12 {
+        let a = (i.to_f32() + 0.5) / 12.0 * std.f32.TAU - std.f32.PI
+        m.ball(dome(a, brow(a) + 0.2, 0.002), 0.008, 5)
+    }
+}
+fn vest(mut m: robots.malla.Mesh) {
+    m.part = 1.0
+    // Tres chapas que se montan, un refuerzo y dos correas
+    m.mat = STEEL
+    slab(mut m, 0.0, 0.0, lip(1.07, 0.2, 0.172), lip(1.18, 0.218, 0.186), -0.95, 0.95, 0.02, 12)
+    slab(mut m, 0.0, 0.0, lip(1.165, 0.222, 0.194), lip(1.285, 0.232, 0.2), -1.0, 1.0, 0.02, 12)
+    m.mat = ORANGE
+    slab(mut m, 0.0, 0.0, lip(1.27, 0.236, 0.208), lip(1.4, 0.222, 0.186), -0.85, 0.85, 0.02, 12)
+    m.mat = DARK
+    for y in [1.12f32, 1.225f32, 1.33f32] { for x in [-0.13f32, -0.045f32, 0.045f32, 0.13f32] {
+        let a = (x / 0.225).asin()
+        m.ball(p(x, y, 0.2 * a.cos()), 0.0085, 5)
+    } }
+    slab(mut m, 0.0, 0.0, lip(1.1, 0.205, 0.165), lip(1.14, 0.21, 0.165), 0.9, 2.5, 0.012, 10)
+    slab(mut m, 0.0, 0.0, lip(1.1, 0.205, 0.165), lip(1.14, 0.21, 0.165), -2.5, -0.9, 0.012, 10)
+    m.mat = WOOD
+    for x in [-0.115f32, 0.115f32] {
+        let q = Vec.new<robots.malla.V>()
+        for c in [p(x, 1.36, 0.18), p(x * 1.03, 1.45, 0.13), p(x * 1.05, 1.505, 0.02), p(x * 1.03, 1.47, -0.09)] { q.push(c) }
+        hose(mut m, q, 0.019, 6, false)
+    }
+    m.smooth(0.8)
+}
+fn greaves(mut m: robots.malla.Mesh) {
+    for i in 0..2 {
+        let s: f32 = if i == 0 { 1.0 } else { -1.0 }
+        let x = 0.097 * s
+        // Canilla
+        m.part = 11.0 + i.to_f32()
+        m.mat = STEEL
+        slab(mut m, x, 0.0, lip(0.2, 0.076, 0.088), lip(0.415, 0.088, 0.104), -1.15, 1.15, 0.014, 8)
+        m.mat = ORANGE
+        slab(mut m, x, 0.0, lip(0.29, 0.083, 0.099), lip(0.33, 0.086, 0.102), -1.0, 1.0, 0.012, 8)
+        m.mat = DARK
+        for y in [0.235f32, 0.375f32] { slab(mut m, x, 0.0, lip(y, 0.08, 0.086), lip(y + 0.022, 0.082, 0.088), 1.1, 5.18, 0.01, 10) }
+    }
+    m.smooth(0.8)
+}
+fn boots(mut m: robots.malla.Mesh) {
+    m.fine = true
+    for i in 0..2 {
+        let x: f32 = if i == 0 { 0.097 } else { -0.097 }
+        m.part = 13.0 + i.to_f32()
+        m.mat = OCHRE
+        slab(mut m, x, -0.01, lip(0.07, 0.07, 0.082), lip(0.2, 0.074, 0.082), 0.0, std.f32.TAU, 0.02, 16)
+        slab(mut m, x, -0.01, lip(0.2, 0.074, 0.082), lip(0.315, 0.086, 0.094), 0.0, std.f32.TAU, 0.012, 16)
+        m.blob(p(x, 0.068, 0.055), p(0.066, 0.062, 0.132), 0.25)
+        m.mat = RUBBER
+        slab(mut m, x, -0.01, lip(0.3, 0.089, 0.097), lip(0.328, 0.091, 0.099), 0.0, std.f32.TAU, 0.02, 16)
+        m.block(x, 0.016, 0.05, 0.14, 0.034, 0.285, 0.014)
+        m.blob(p(x, 0.05, 0.145), p(0.062, 0.034, 0.05), 0.3)
+    }
+    m.smooth(0.7)
+}
+fn rucksack(mut m: robots.malla.Mesh) {
+    m.fine = true
+    m.part = 1.0
+    m.mat = OLIVE
+    m.blob(p(0.0, 1.26, -0.32), p(0.215, 0.27, 0.135), 0.55)
+    // Tapa, bolsillos, colchoneta y correas
+    m.mat = WOOD
+    m.blob(p(0.0, 1.475, -0.315), p(0.205, 0.075, 0.14), 0.5)
+    m.blob(p(0.0, 1.15, -0.45), p(0.135, 0.11, 0.05), 0.6)
+    for x in [-1.0f32, 1.0f32] { m.blob(p(0.225 * x, 1.17, -0.31), p(0.055, 0.12, 0.085), 0.6) }
+    m.mat = ROPE
+    m.cyl(0, p(0.0, 1.605, -0.3), 0.082, 0.082, 0.56, 14)
+    m.mat = DARK
+    for x in [-0.17f32, 0.17f32] { m.cyl(0, p(x, 1.605, -0.3), 0.087, 0.087, 0.03, 14) }
+    for x in [-0.1f32, 0.1f32] {
+        m.block(x, 1.34, -0.455, 0.032, 0.24, 0.014, 0.004)
+        m.mat = OCHRE
+        m.block(x, 1.29, -0.466, 0.045, 0.04, 0.012, 0.004)
+        m.mat = DARK
+    }
+    m.smooth(0.7)
 }

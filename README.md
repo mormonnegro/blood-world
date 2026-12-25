@@ -11,7 +11,7 @@ Un juego 3D de supervivencia que corre en el navegador. Se llama igual que el le
 | ![](web/mapas/volcan.jpg) La forja del volcán | ![](web/mapas/pantano.jpg) La necrópolis hundida | ![](web/mapas/caverna.jpg) El templo bajo tierra |
 | ![](web/mapas/puerto.jpg) El puerto inundado | ![](web/mapas/centro.jpg) El centro de la ciudad | |
 
-Se puede pasear por los once lugares o empezar **la aventura** (primera versión): el valle es tu base y la selva, la salida. Se talan árboles, que dejan la leña en el piso y vuelven a crecer, y se juntan chatarra, cables y baterías en una mochila chica; se esquivan o se pelean los perros robot con la barreta y con el dron, y se vuelve a construir un banco de trabajo, un cofre y una estación para el dron. Si caés, la mochila queda tirada donde fue. La partida se guarda sola en el navegador.
+Se puede pasear por los once lugares o empezar **la aventura** (primera versión): el valle es tu base y la selva, la salida. Se talan árboles, que dejan la leña en el piso y vuelven a crecer, y se juntan chatarra, cables y baterías en una mochila chica; se esquivan o se pelean los perros robot con la barreta y con el dron, y se vuelve a construir un banco de trabajo, un cofre y una estación para el dron, y a fabricar lo que se lleva puesto: casco, chaleco, canilleras, botas y una mochila grande. Las bayas curan. Si caés, la mochila queda tirada donde fue. La partida se guarda sola en el navegador.
 
 ## Cómo está hecho
 
@@ -47,7 +47,7 @@ Hace falta Blood 0.0.21, LLVM (`clang` y `wasm-ld`) y Node. Las rutas se cambian
 
 En la compu: WASD o mantener apretado para caminar, Shift para correr, clic derecho o E para mandar el dron, F para el faro, V para primera persona, M para cambiar de lugar.
 
-En la aventura: un clic (o un toque) en un árbol, algo del piso, un perro o la fogata va hasta ahí y lo hace; Espacio levanta todo lo que hay cerca e I abre el inventario: ahí se arrastra lo que llevás al cofre, o afuera para dejarlo en el piso.
+En la aventura: un clic (o un toque) en un árbol, algo del piso, un perro o la fogata va hasta ahí y lo hace; Espacio levanta todo lo que hay cerca e I abre el inventario, a pantalla completa: ahí se arrastra (con mouse o con el dedo) de un lugar a otro, al cofre, o afuera para dejarlo en el piso. H come bayas.
 
 En el teléfono: palanca fija para caminar (al borde, corre), tocar un lugar para ir, dos dedos para acercar. Arranca con gráficos livianos y ajusta la calidad solo; se cambia en el menú.
 

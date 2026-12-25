@@ -7,6 +7,8 @@ const CAMP: u32 = 1
 const BAG: u32 = 2
 const BACK: u32 = 3
 const FELL: u32 = 4
+// Lo elegido en el inventario: hasta 31, un lugar; desde acá, lo puesto: 0 barreta, 1 dron, y del 3 en adelante lo que se fabrica
+const WEAR: u64 = 40
 
 pub fn home() -> bool { robots.lugar.NAME == "valle" }
 fn away() -> str { if home() { "?mapa=selva&juego=1" } else { "?mapa=valle&juego=1" } }
@@ -36,7 +38,7 @@ fn thing_mesh(mut w: World, k: u64) needs { robots.navegador.Gl } {
 fn set_down(mut w: World, slot: u64, x: f32, z: f32, yaw: f32) needs { robots.navegador.Gl } {
     if w.spots[slot] == 0 { w.spots[slot] = robots.navegador.Gl.buffer() }
     let parts = Vec.new<robots.malla.Xf>()
-    parts.push(robots.malla.ident())
+    for i in 0..16 { parts.push(robots.malla.ident()) }
     upload_pose(w.spots[slot], robots.malla.moved(robots.malla.rot_y(yaw), x, robots.mundo.ground(x, z), z), parts)
 }
 // Lugares fijos: 0-39 cosas, 40-42 construcciones, 43 mochila perdida, 44 barreta, 45-64 tocones, 65-84 cortes, 85-108 leños
@@ -154,8 +156,8 @@ fn panel(mut w: World, k: u32) needs { robots.navegador.Page } {
     // Que un aviso viejo no tape el inventario
     if k == BAG {
         w.g[29] = 0.0
-        w.chosen = 8
-        for q in 0..4 { if w.g[11 - q] > 0.0 { w.chosen = off(3 - q) } }
+        w.chosen = off(WEAR) + 9
+        for q in 0..robots.aventura.SACK { if robots.aventura.slot_count(w.g, robots.aventura.SACK - 1 - q) > 0.0 { w.chosen = off(robots.aventura.SACK - 1 - q) } }
     }
     sheet(mut w, false)
     for i in 0..6 { w.keys[i] = 0 }
@@ -179,7 +181,7 @@ fn use_it(mut w: World) needs { robots.navegador.Page } {
     w.job = 0
     let near = robots.aventura.around(w.g, w.s)
     // Primero lo que hay para levantar, todo junto. Con la mochila llena, lo que tenga a mano
-    if near[0] > 0.0 && (robots.aventura.load(w.g) < robots.aventura.ROOM || w.g[26] == robots.aventura.AT_NOTHING) {
+    if near[0] > 0.0 && (near[2] > 0.0 || w.g[26] == robots.aventura.AT_NOTHING) {
         gather(mut w)
         return
     }
@@ -409,7 +411,7 @@ fn job_on(mut w: World, dt: f32) needs { robots.navegador.Page } {
     } else if there {
         // Los leños se levantan solos al pisarlos
         job_done(mut w)
-        if kind != WOOD || robots.aventura.load(w.g) >= robots.aventura.ROOM {
+        if kind != WOOD || robots.aventura.fits(w.g, 1) < 1.0 {
             w.g[26] = if kind == DOWNED { robots.aventura.AT_DOG } else if kind == PACK { robots.aventura.AT_BAG } else { robots.aventura.AT_THING }
             w.g[27] = id.to_f32()
             let g = w.g
@@ -445,12 +447,28 @@ fn dim(mut w: World) needs { robots.navegador.Gl } {
         w.glowing = 1
     }
 }
-fn digit(d: [u8], word: str) -> u64 {
+// El número que sigue a la palabra, o NOPE
+const NOPE: u64 = 999
+fn number(d: [u8], from: u64, to: u64) -> u64 {
+    if to <= from || to > from + 2 { return NOPE }
+    let n: u64 = 0
+    for i in from..to {
+        if d[i] < 48u8 || d[i] > 57u8 { return NOPE }
+        n = n * 10 + (d[i] - 48u8).to_u64()
+    }
+    n
+}
+fn after(d: [u8], word: str) -> u64 {
     let n = word.len()
-    if d.len() != n + 1 { return 9 }
-    for i in 0..n { if d[i] != word.byte(i) { return 9 } }
-    if d[n] < 48u8 || d[n] > 51u8 { return 9 }
-    (d[n] - 48u8).to_u64()
+    if d.len() <= n { return NOPE }
+    for i in 0..n { if d[i] != word.byte(i) { return NOPE } }
+    number(d, n, d.len())
+}
+// «mv3-12»: de un lugar a otro
+fn moves(d: [u8]) -> [u64; 2] {
+    if d.len() < 5 || d[0] != 109u8 || d[1] != 118u8 { return [NOPE, NOPE] }
+    for i in 3..d.len() { if d[i] == 45u8 { return [number(d, 2, i), number(d, i + 1, d.len())] } }
+    [NOPE, NOPE]
 }
 fn quest_button(mut w: World, d: [u8]) needs { robots.navegador.Page } {
     if w.quest == 0 { return }
@@ -477,39 +495,58 @@ fn quest_button(mut w: World, d: [u8]) needs { robots.navegador.Page } {
     }
     let g = w.g
     let camp = by_camp(w) && home()
-    let which = digit(d, "build")
-    let made = which < 3 && camp && robots.aventura.build(mut g, which)
-    if camp && is(d, "store") { robots.aventura.store(mut g) }
-    let t = digit(d, "take")
-    if camp && t < 4 { robots.aventura.take(mut g, t, 1.0) }
-    let ta = digit(d, "takeall")
-    if camp && ta < 4 { robots.aventura.take(mut g, ta, 99.0) }
-    let p1 = digit(d, "stow")
-    if camp && p1 < 4 { robots.aventura.stow(mut g, p1, 1.0) }
-    let pa = digit(d, "stowall")
-    if camp && pa < 4 { robots.aventura.stow(mut g, pa, 99.0) }
-    let q = digit(d, "drop")
-    let qa = digit(d, "dropall")
+    let stash = camp && g[17] > 0.5 && w.chest == 1
+    let at = w.chosen.to_u64()
     let n = w.solid_n.to_u64()
-    if q < 4 { let _d = robots.aventura.drop(mut g, w.s, w.solid[0..n], q, 1.0) }
-    if qa < 4 { let _d = robots.aventura.drop(mut g, w.s, w.solid[0..n], qa, 99.0) }
+    let done = false
+    let made = NOPE
+    // Del inventario. El cofre solo se toca con el cofre a la vista
+    let to = moves(d)
+    if to[0] < robots.aventura.PLACES && to[1] < robots.aventura.PLACES && (stash || (to[0] < robots.aventura.SACK && to[1] < robots.aventura.SACK)) && robots.aventura.shift(mut g, to[0], to[1]) {
+        done = true
+        w.chosen = off(to[1])
+    }
+    // Dos clics: guarda o saca; sin el cofre a la vista, come
+    let twice = after(d, "quick")
+    if twice < robots.aventura.PLACES {
+        if stash { done = robots.aventura.send(mut g, twice) } else if twice < robots.aventura.SACK && robots.aventura.slot_kind(g, twice) == robots.aventura.FOOD { done = robots.aventura.eat(mut g, twice) }
+    }
+    let out = after(d, "out")
+    if out < robots.aventura.SACK { done = robots.aventura.drop_slot(mut g, w.s, w.solid[0..n], out, 99.0) }
+    if is(d, "drop") && at < robots.aventura.SACK { done = robots.aventura.drop_slot(mut g, w.s, w.solid[0..n], at, 99.0) }
+    if is(d, "split") && at < robots.aventura.PLACES && (stash || at < robots.aventura.SACK) { done = robots.aventura.split(mut g, at) }
+    if is(d, "eat") || is(d, "food") { done = robots.aventura.eat(mut g, robots.aventura.PLACES) }
+    if is(d, "act") {
+        if at >= WEAR + 3 { if camp { made = at - WEAR } }
+        else if at < robots.aventura.PLACES && stash { done = robots.aventura.send(mut g, at) }
+        else if at < robots.aventura.SACK && robots.aventura.slot_kind(g, at) == robots.aventura.FOOD { done = robots.aventura.eat(mut g, at) }
+    }
+    if stash && is(d, "store") {
+        robots.aventura.store(mut g)
+        done = true
+    }
+    let which = after(d, "build")
+    if which < robots.aventura.WORKS && camp { made = which }
+    if made < robots.aventura.WORKS { if robots.aventura.build(mut g, made) { done = true } else { made = NOPE } }
     w.g = g
-    // Qué está mirando del inventario: 0-3 mochila, 4-7 cofre, 8 barreta, 9 dron
-    let see = digit(d, "pick")
-    if see < 4 { w.chosen = off(see) }
-    let inside = digit(d, "kept")
-    if inside < 4 { w.chosen = off(inside) + 4 }
-    let tool = digit(d, "tool")
-    if tool < 2 { w.chosen = off(tool) + 8 }
-    if is(d, "chest") { panel(mut w, BAG) }
+    let see = after(d, "cell")
+    if see < robots.aventura.PLACES { w.chosen = off(see) }
+    let wear = after(d, "wear")
+    if wear < robots.aventura.WORKS { w.chosen = off(WEAR + wear) }
+    if is(d, "side") { w.chest = if w.chest == 1 { 0 } else { 1 } }
+    if is(d, "chest") {
+        panel(mut w, BAG)
+        w.chest = 1
+    }
     if is(d, "camp") && camp { panel(mut w, CAMP) }
     // Lo nuevo se levanta en el próximo cuadro, que es el que puede dibujar
-    if made { w.raising = off(which) + 1 }
-    if made || is(d, "store") || t < 4 || q < 4 || ta < 4 || pa < 4 || p1 < 4 || qa < 4 { keep(mut w) }
+    if made < robots.aventura.BUILDS { w.raising = off(made) + 1 }
+    if done { keep(mut w) }
 }
 fn quest_key(mut w: World, d: [u8]) needs { robots.navegador.Page } {
     if is(d, "KeyJ") { strike(mut w) }
     if is(d, "KeyK") { fire(mut w) }
+    if is(d, "KeyH") { quest_button(mut w, std.bytes.of_str("eat")) }
     if is(d, "KeyE") || is(d, "Space") { if w.panel == NONE { use_it(mut w) } }
     if (is(d, "KeyB") || is(d, "KeyI")) && play(w) { panel(mut w, if w.panel == BAG { NONE } else { BAG }) }
     if is(d, "Escape") && w.g[5] == robots.aventura.PLAY { panel(mut w, NONE) }
@@ -759,6 +796,7 @@ fn quest_tick(mut w: World, dt: f32) needs { robots.navegador.Gl, robots.navegad
     let s = w.s
     let had = felled(g)
     let wood = g[9]
+    if w.panel != BAG { w.chest = 0 }
     let was = g[5]
     // Las reglas avanzan siempre de a pasos iguales
     // Con un panel abierto, afuera no pasa nada
@@ -767,6 +805,8 @@ fn quest_tick(mut w: World, dt: f32) needs { robots.navegador.Gl, robots.navegad
         robots.aventura.step(mut g, mut s, w.solid[0..n], w.trees[0..(w.trees_n.to_u64() * 3)], w.scout == 1, bright(w))
         w.due = w.due - robots.aventura.DT
     }
+    // Los avisos pasan igual
+    if w.panel != NONE && w.panel != FELL { g[29] = high(0.0, g[29] - dt) }
     w.g = g
     w.s = s
     // Cayó un árbol o se levantó leña: se guarda ya
@@ -795,7 +835,7 @@ fn quest_tick(mut w: World, dt: f32) needs { robots.navegador.Gl, robots.navegad
         }
     }
     let seen = w.seen
-    robots.tablero.show(w.g, robots.aventura.around(w.g, w.s), mut seen, w.panel, w.chosen, by_camp(w) && home())
+    robots.tablero.show(w.g, robots.aventura.around(w.g, w.s), mut seen, w.panel, w.chosen, by_camp(w) && home(), w.chest == 1)
     w.seen = seen
 }
 // ---------- Dibujo ----------
@@ -831,6 +871,24 @@ fn gear(mut w: World, m: [f32; 16], k: u64, slot: u64, x: f32, z: f32, r: f32) n
     let n = w.gear_n[k]
     draw(mut w, robots.navegador.TRIANGLES, 0, n, 1)
 }
+// Qué modelo es cada clase de cosa suelta
+fn mesh_of(kind: f32) -> u64 { if kind == 4.0 { robots.aparejos.BERRIES } else { kind.to_u64() } }
+// Lo que fabricó y lleva puesto: sigue a los mismos huesos que el cuerpo
+fn worn(mut w: World) needs { robots.navegador.Gl } {
+    robots.navegador.Gl.block(1, w.pose[0])
+    for k in 0..5 {
+        if !robots.aventura.made(w.g, robots.aventura.BUILDS + k) { continue }
+        robots.navegador.Gl.bind_layout(w.gear[robots.aparejos.WORN + k])
+        let n = w.gear_n[robots.aparejos.WORN + k]
+        draw(mut w, robots.navegador.TRIANGLES, 0, n, 1)
+    }
+    if portrait(w) {
+        robots.navegador.Gl.block(1, w.spots[BAR])
+        robots.navegador.Gl.bind_layout(w.gear[8])
+        let n = w.gear_n[8]
+        draw(mut w, robots.navegador.TRIANGLES, 0, n, 1)
+    }
+}
 fn quest_bodies(mut w: World, m: [f32; 16], pass: u64) needs { robots.navegador.Gl } {
     if w.quest == 0 { return }
     let g = w.g
@@ -852,7 +910,7 @@ fn quest_bodies(mut w: World, m: [f32; 16], pass: u64) needs { robots.navegador.
         // Las cosas chicas no hacen sombra del faro
         if g[at + 4] < 0.5 && pass < 2 {
             shine(mut w, LOOSE, i)
-            gear(mut w, m, g[at + 2].to_u64(), i, g[at], g[at + 1], 0.6)
+            gear(mut w, m, mesh_of(g[at + 2]), i, g[at], g[at + 1], 0.6)
             dim(mut w)
         }
     }
