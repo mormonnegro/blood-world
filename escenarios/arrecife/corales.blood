@@ -1,0 +1,386 @@
+// Lo que vive (o vivió) en el arrecife: corales, algas, anémonas, conchas, estrellas y medusas. Y las tres herramientas con que se arma casi todo: malla suave, tubo curvo y torno.
+namespace robots.lugar
+
+pub fn p(x: f32, y: f32, z: f32) -> robots.malla.V { robots.malla.v(x, y, z) }
+pub fn h(a: u64, b: u64) -> f32 { robots.mundo.hash(a, b) }
+pub fn wave(a: f32, b: f32, x: f32) -> f32 { robots.mundo.sm(a, b, x) }
+pub fn mix(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
+pub fn len(a: robots.malla.V) -> f32 { (a.x * a.x + a.y * a.y + a.z * a.z).sqrt() }
+
+// ---------- Herramientas ----------
+fn vn(mut m: robots.malla.Mesh, a: robots.malla.V, n: robots.malla.V) {
+    let q = robots.malla.apply(m.xf, a)
+    let u = robots.malla.turn(m.xf, n)
+    for v in [q.x, q.y, q.z, u.x, u.y, u.z, m.mat, m.part] { m.data.push(v) }
+}
+// Normal en un punto de la grilla; en los polos usa la fila de al lado
+fn normal(g: [robots.malla.V], w: u64, r: u64, i: u64, j: u64, wrap: bool) -> robots.malla.V {
+    let a = if i > 0 { i - 1 } else if wrap { w - 1 } else { 0 }
+    let b = if i + 1 < w { i + 1 } else if wrap { 0 } else { w - 1 }
+    let up = if j + 1 < r { j + 1 } else { j }
+    let dn = if j > 0 { j - 1 } else { 0 }
+    let dv = robots.malla.sub(g[up * w + i], g[dn * w + i])
+    for k in [j, up, dn] {
+        let c = robots.malla.cross(robots.malla.sub(g[k * w + b], g[k * w + a]), dv)
+        if len(c) > 0.0000001 { return robots.malla.unit(c) }
+    }
+    p(0.0, 1.0, 0.0)
+}
+// Superficie suave que pasa por una grilla de puntos de w columnas. La cara mira hacia (columna x fila). part va de t0 en la primera fila a t1 en la última
+pub fn sheet(mut m: robots.malla.Mesh, g: [robots.malla.V], w: u64, wrap: bool, t0: f32, t1: f32) { patch(mut m, g, w, wrap, t0, t1, 0) }
+// turn elige por qué diagonal se parte cada cuadro
+fn patch(mut m: robots.malla.Mesh, g: [robots.malla.V], w: u64, wrap: bool, t0: f32, t1: f32, turn: u64) {
+    let r = g.len() / w
+    let n = Vec.with_capacity<robots.malla.V>(g.len())
+    for j in 0..r { for i in 0..w { n.push(normal(g, w, r, i, j, wrap)) } }
+    let cols = if wrap { w } else { w - 1 }
+    for j in 0..r - 1 {
+        m.part = t0 + (t1 - t0) * (j.to_f32() + 0.5) / (r - 1).to_f32()
+        for i in 0..cols {
+            let e = (i + 1) % w
+            let q = [j * w + i, j * w + e, (j + 1) * w + e, (j + 1) * w + i]
+            for k in [0u64, 1, 2, 0, 2, 3] { let c = q[(k + turn) % 4]; vn(mut m, g[c], n[c]) }
+        }
+    }
+    m.part = t1
+}
+// La misma superficie vista de atrás, corrida un pelo y partida por la misma diagonal para que no se pisen
+pub fn both(mut m: robots.malla.Mesh, g: [robots.malla.V], w: u64, t0: f32, t1: f32, thick: f32) {
+    sheet(mut m, g, w, false, t0, t1)
+    let r = g.len() / w
+    let b = Vec.with_capacity<robots.malla.V>(g.len())
+    for j in 0..r { for i in 0..w {
+        let k = w - 1 - i
+        b.push(robots.malla.sub(g[j * w + k], robots.malla.mul(normal(g, w, r, k, j, false), thick)))
+    } }
+    patch(mut m, b, w, false, t0, t1, 1)
+}
+// Tubo que sigue una línea de puntos con un radio por punto. flat aplasta la sección
+pub fn vine(mut m: robots.malla.Mesh, c: [robots.malla.V], rs: [f32], n: u64, flat: f32, t0: f32, t1: f32) {
+    let g = Vec.with_capacity<robots.malla.V>(c.len() * n)
+    let k = c.len()
+    let all = robots.malla.unit(robots.malla.sub(c[k - 1], c[0]))
+    let up = if all.y > 0.8 || all.y < -0.8 { p(0.0, 0.0, 1.0) } else { p(0.0, 1.0, 0.0) }
+    for j in 0..k {
+        let t = robots.malla.unit(robots.malla.sub(c[if j + 1 < k { j + 1 } else { j }], c[if j > 0 { j - 1 } else { 0 }]))
+        let x = robots.malla.unit(robots.malla.cross(up, t))
+        let y = robots.malla.cross(t, x)
+        for i in 0..n {
+            let a = i.to_f32() / n.to_f32() * std.f32.TAU
+            g.push(robots.malla.add(c[j], robots.malla.add(robots.malla.mul(x, a.cos() * rs[j]), robots.malla.mul(y, a.sin() * rs[j] * flat))))
+        }
+    }
+    sheet(mut m, g, n, true, t0, t1)
+}
+pub fn arc3(a: robots.malla.V, c: robots.malla.V, b: robots.malla.V, n: u64) -> Vec<robots.malla.V> {
+    let o = Vec.with_capacity<robots.malla.V>(n + 1)
+    for i in 0..=n {
+        let t = i.to_f32() / n.to_f32()
+        o.push(robots.malla.add(robots.malla.add(robots.malla.mul(a, (1.0 - t) * (1.0 - t)), robots.malla.mul(c, 2.0 * t * (1.0 - t))), robots.malla.mul(b, t * t)))
+    }
+    o
+}
+pub fn taper(a: f32, b: f32, n: u64) -> Vec<f32> {
+    let o = Vec.with_capacity<f32>(n + 1)
+    for i in 0..=n { o.push(mix(a, b, i.to_f32() / n.to_f32())) }
+    o
+}
+// Rama: curva de a a b tirada hacia c
+pub fn horn(mut m: robots.malla.Mesh, a: robots.malla.V, c: robots.malla.V, b: robots.malla.V, r0: f32, r1: f32, n: u64, sides: u64, t0: f32, t1: f32) { vine(mut m, arc3(a, c, b, n), taper(r0, r1, n), sides, 1.0, t0, t1) }
+// Torno: perfil de alturas y radios alrededor del eje y
+pub fn lathe(mut m: robots.malla.Mesh, ys: [f32], rs: [f32], n: u64, t0: f32, t1: f32) {
+    let g = Vec.with_capacity<robots.malla.V>(ys.len() * n)
+    for j in 0..ys.len() { for i in 0..n {
+        let a = i.to_f32() / n.to_f32() * std.f32.TAU
+        g.push(p(rs[j] * a.sin(), ys[j], rs[j] * a.cos()))
+    } }
+    sheet(mut m, g, n, true, t0, t1)
+}
+// Ubica lo que sigue: posición y giros
+pub fn set(mut m: robots.malla.Mesh, x: f32, y: f32, z: f32, rx: f32, ry: f32, rz: f32) {
+    m.xf = robots.malla.compose(robots.malla.at(x, y, z), robots.malla.compose(robots.malla.rot_y(ry), robots.malla.compose(robots.malla.rot_x(rx), robots.malla.rot_z(rz))))
+}
+pub fn home(mut m: robots.malla.Mesh) { m.xf = robots.malla.ident() }
+
+// ---------- Corales ----------
+// Abanico: una red finísima (la cala el sombreado) sostenida por nervios
+fn fan_at(a: f32, r: f32) -> robots.malla.V {
+    let lobe = 1.0 + 0.1 * (a * 5.0 + 0.6).sin() + 0.06 * (a * 11.0).sin()
+    let q = r * lobe
+    p(q * a.sin() * 1.12, 0.12 + q * a.cos() * 1.06 + 0.25 * r * wave(0.9, 1.7, robots.mundo.abs(a)), 0.16 * (a * 2.1 + r).sin() * r + 0.1 * r * r)
+}
+fn fan(mut m: robots.malla.Mesh) {
+    m.mat = 31.0
+    let g = Vec.new<robots.malla.V>()
+    for j in 0..6 { for i in 0..13 { g.push(fan_at(1.5 - i.to_f32() * 0.25, 0.1 + j.to_f32() * 0.33)) } }
+    both(mut m, g, 13, 0.0, 1.0, 0.014)
+    m.mat = 30.0
+    for i in 0..7 {
+        let a = -1.26 + i.to_f32() * 0.42 + (h(i, 11) - 0.5) * 0.16
+        let r = 1.2 + h(i, 12) * 0.4
+        horn(mut m, p(0.0, -0.1, 0.0), fan_at(a * 0.6, r * 0.5), fan_at(a, r), 0.075, 0.018, 4, 4, 0.1, 0.55)
+    }
+    m.part = 0.0
+    lathe(mut m, [-0.15f32, 0.02, 0.2], [0.34f32, 0.2, 0.07], 7, 0.0, 0.1)
+}
+fn dome(mut m: robots.malla.Mesh, x: f32, z: f32, r: f32, tall: f32, seed: u64) {
+    let g = Vec.new<robots.malla.V>()
+    for j in 0..8 {
+        let t = -0.32 + j.to_f32() / 7.0 * 1.8908
+        for i in 0..14 {
+            let a = i.to_f32() / 14.0 * std.f32.TAU
+            let k = r * (1.0 + 0.09 * (a * 2.0 + seed.to_f32()).sin() + 0.05 * (a * 5.0 + t * 3.0).sin()) * t.cos()
+            g.push(p(x + k * a.sin(), tall * t.sin() + 0.02, z + k * a.cos()))
+        }
+    }
+    sheet(mut m, g, 14, true, 0.2, 0.9)
+}
+fn brain(mut m: robots.malla.Mesh) {
+    m.mat = 32.0
+    dome(mut m, 0.0, 0.0, 0.92, 0.86, 1)
+    dome(mut m, 0.78, 0.5, 0.46, 0.4, 4)
+}
+// Cuernos de ciervo
+fn staghorn(mut m: robots.malla.Mesh) {
+    m.mat = 30.0
+    for i in 0..8 {
+        let g = i.to_f32() * 2.39996
+        let out = 0.35 + 0.62 * (i.to_f32() / 8.0).sqrt()
+        let up = 1.35 - 0.6 * (i.to_f32() / 8.0) + h(i, 21) * 0.3
+        let tip = p(g.cos() * out, up, g.sin() * out)
+        let mid = p(g.cos() * out * 0.75, up * 0.36, g.sin() * out * 0.75)
+        vine(mut m, arc3(p(g.cos() * 0.1, -0.12, g.sin() * 0.1), mid, tip, 4), [0.1f32, 0.085, 0.068, 0.052, 0.012], 5, 1.0, 0.0, 1.0)
+        for k in 0..2 {
+            let t = 0.42 + k.to_f32() * 0.26
+            let s = g + (if k == 0 { 1.1 } else { -1.2 }) + h(i, k + 22) * 0.5
+            let a = p(tip.x * t + mid.x * (1.0 - t) * 0.6, up * t * 0.92, tip.z * t + mid.z * (1.0 - t) * 0.6)
+            vine(mut m, arc3(a, p(a.x + s.cos() * 0.26, a.y + 0.08, a.z + s.sin() * 0.26), p(a.x + s.cos() * 0.34, a.y + 0.42 + h(k, i + 23) * 0.2, a.z + s.sin() * 0.34), 2), [0.06f32, 0.05, 0.01], 4, 1.0, 0.5, 1.0)
+        }
+    }
+}
+// Tubos huecos, con la boca abierta
+fn tubes(mut m: robots.malla.Mesh) {
+    for i in 0..7 {
+        let g = i.to_f32() * 2.39996 + 0.4
+        let d = 0.12 + 0.5 * (i.to_f32() / 7.0).sqrt()
+        let tall = 1.65 - 0.95 * i.to_f32() / 7.0 + h(i, 31) * 0.35
+        let r = 0.13 + h(i, 32) * 0.07
+        let lean = 0.2 + d * 0.35
+        let c = Vec.new<robots.malla.V>()
+        for q in [0.0f32, 0.35, 0.72, 1.0, 1.0, 0.7] { c.push(p(g.cos() * (d + lean * q * q), -0.12 + tall * q, g.sin() * (d + lean * q * q))) }
+        m.mat = 30.0
+        vine(mut m, [c[0], c[1], c[2], c[3]], [r * 0.8, r * 0.92, r * 1.06, r * 1.2], 7, 1.0, 0.0, 0.8)
+        // Labio y garganta
+        let g2 = Vec.new<robots.malla.V>()
+        for k in [[1.2f32, 0.0], [1.08, 0.05], [0.82, 0.0], [0.66, -0.1]] { for e in 0..7 { let a = e.to_f32() / 7.0 * std.f32.TAU; g2.push(p(c[3].x + a.cos() * r * k[0], c[3].y + k[1], c[3].z - a.sin() * r * k[0])) } }
+        m.mat = 33.0
+        sheet(mut m, g2, 7, true, 0.0, 1.0)
+    }
+}
+// Coral mesa: bandejas en pisos
+fn table(mut m: robots.malla.Mesh) {
+    for i in 0..3 {
+        let y = 0.34 + i.to_f32() * 0.36
+        let r = 1.05 - i.to_f32() * 0.2
+        let g0 = i.to_f32() * 2.2 + 0.4
+        let cx = g0.cos() * 0.34
+        let cz = g0.sin() * 0.34
+        let g = Vec.new<robots.malla.V>()
+        for k in [[0.1f32, -0.42], [0.2, -0.1], [0.96, 0.03], [1.02, 0.09], [0.9, 0.09], [0.45, 0.02], [0.0, 0.0]] { for e in 0..13 {
+            let a = e.to_f32() / 13.0 * std.f32.TAU
+            let q = r * k[0] * (1.0 + (0.1 * (a * 3.0 + g0).sin() + 0.06 * (a * 7.0 + g0 * 2.0).sin()) * k[0])
+            g.push(p(cx * wave(0.0, 0.4, k[0] + 0.2) + q * a.sin(), y + k[1] + 0.07 * (a * 2.0 + g0).sin() * k[0], cz * wave(0.0, 0.4, k[0] + 0.2) + q * a.cos()))
+        } }
+        m.mat = 37.0
+        sheet(mut m, g, 13, true, 0.0, 1.0)
+    }
+    m.mat = 30.0
+    lathe(mut m, [-0.2f32, 0.1, 0.5, 1.0], [0.42f32, 0.2, 0.16, 0.12], 7, 0.0, 0.1)
+}
+// Coral muerto con forma de árbol: tronco pelado y copa abierta como una mano
+fn bone_tree(mut m: robots.malla.Mesh, seed: u64) {
+    m.mat = 34.0
+    let bend: f32 = if seed == 0 { 0.35 } else { -0.45 }
+    let fork = p(bend, 1.75, 0.1)
+    vine(mut m, arc3(p(0.0, -0.3, 0.0), p(-bend * 0.5, 0.9, 0.0), fork, 5), [0.42f32, 0.26, 0.24, 0.23, 0.23, 0.24], 8, 1.0, 0.0, 0.4)
+    let n: u64 = if seed == 0 { 6 } else { 7 }
+    for i in 0..n {
+        let g = i.to_f32() * std.f32.TAU / n.to_f32() + h(i, seed + 41) * 0.7
+        let out = 0.95 + h(i, seed + 42) * 0.7
+        let up = 3.5 + h(i, seed + 43) * 1.1 - (if seed == 1 { 0.5 } else { 0.0 })
+        let tip = p(fork.x + g.cos() * out, up, fork.z + g.sin() * out)
+        let mid = p(fork.x + g.cos() * out * 0.95, fork.y + 0.5, fork.z + g.sin() * out * 0.95)
+        horn(mut m, p(fork.x, fork.y - 0.12, fork.z), mid, tip, 0.16, 0.045, 4, 5, 0.4, 0.9)
+        for k in 0..3 {
+            let t = 0.45 + k.to_f32() * 0.17
+            let u = 1.0 - t
+            let a = p(fork.x * u * u + mid.x * 2.0 * u * t + tip.x * t * t, fork.y * u * u + mid.y * 2.0 * u * t + tip.y * t * t, fork.z * u * u + mid.z * 2.0 * u * t + tip.z * t * t)
+            let s = g + (if k % 2 == 0 { 1.0 } else { -1.0 }) * (0.8 + h(i, k + 50) * 0.7)
+            let l = 0.42 + h(k, i + 51) * 0.35
+            horn(mut m, a, p(a.x + s.cos() * l, a.y + 0.1, a.z + s.sin() * l), p(a.x + s.cos() * l * 1.15, a.y + l * 1.2, a.z + s.sin() * l * 1.15), 0.075, 0.022, 2, 4, 0.6, 1.0)
+        }
+    }
+    // Raíces agarradas a la arena
+    for i in 0..5 { let g = i.to_f32() * 1.2566 + 0.5; horn(mut m, p(0.0, 0.3, 0.0), p(g.cos() * 0.4, 0.14, g.sin() * 0.4), p(g.cos() * 0.85, -0.12, g.sin() * 0.85), 0.16, 0.05, 2, 5, 0.0, 0.1) }
+}
+
+// ---------- Algas ----------
+// Palmera de mar: tallo leñoso y una melena de cintas
+fn palm(mut m: robots.malla.Mesh) {
+    m.mat = 35.0
+    let top = p(0.35, 4.3, 0.1)
+    vine(mut m, arc3(p(0.0, -0.3, 0.0), p(-0.3, 2.2, 0.15), top, 7), [0.3f32, 0.2, 0.18, 0.165, 0.15, 0.14, 0.15, 0.2], 8, 1.0, 0.0, 1.0)
+    for i in 0..6 { let g = i.to_f32() * 1.0472; horn(mut m, p(0.0, 0.32, 0.0), p(g.cos() * 0.4, 0.22, g.sin() * 0.4), p(g.cos() * 0.75, -0.12, g.sin() * 0.75), 0.11, 0.04, 2, 5, 0.0, 0.1) }
+    m.mat = 36.0
+    for i in 0..17 {
+        let g = i.to_f32() * 2.39996
+        let l = 1.0 + h(i, 61) * 0.75
+        let lift = 0.7 * h(i, 62)
+        let q = Vec.new<robots.malla.V>()
+        for j in 0..6 {
+            let t = j.to_f32() / 5.0
+            let r = 0.1 + l * (t * 1.25 - 0.35 * t * t)
+            let y = top.y + 0.05 + (0.75 + lift) * t - (2.1 + lift + h(i, 63) * 0.6) * t * t
+            let w = 0.17 * (t * 2.6 + 0.35).sin() + 0.02
+            let s = 0.1 * (t * 9.0 + g).sin()
+            for k in [1.0f32, -1.0f32] { q.push(p(top.x + g.cos() * r - g.sin() * (w * k + s), y - 0.05 * robots.mundo.abs(k), top.z + g.sin() * r + g.cos() * (w * k + s))) }
+        }
+        both(mut m, q, 2, 0.0, 1.0, 0.01)
+    }
+    m.mat = 27.0
+    for i in 0..12 {
+        let g = i.to_f32() * 2.39996 + 1.0
+        let d = p(g.cos(), 0.0, g.sin())
+        m.card(p(top.x + d.x * 0.6, top.y - 0.35, top.z + d.z * 0.6), p(-d.z * 0.55, 0.0, d.x * 0.55), p(d.x * 0.2, 0.75, d.z * 0.2), robots.malla.unit(p(d.x, 0.6, d.z)))
+    }
+}
+// Algas blandas: frondas largas que se mecen
+fn kelp(mut m: robots.malla.Mesh) {
+    m.mat = 28.0
+    for i in 0..6 {
+        let g = i.to_f32() * 2.39996
+        let d = 0.62 * (i.to_f32() / 6.0).sqrt()
+        let n: u64 = 2 + (h(i, 71) * 2.9).to_u64()
+        for k in 0..n {
+            let y = 0.75 + k.to_f32() * 1.12
+            let x = g.cos() * d + 0.1 * (y + g).sin()
+            let z = g.sin() * d + 0.1 * (y * 1.3 + g).cos()
+            for s in 0..2 {
+                let a = g + s.to_f32() * 1.4 + k.to_f32() * 0.5
+                let w = 0.42 - 0.05 * k.to_f32()
+                m.card(p(x, y, z), p(a.cos() * w, 0.0, a.sin() * w), p(0.1 * g.cos(), 0.86, 0.1 * g.sin()), robots.malla.unit(p(g.cos() * 0.6, 0.8, g.sin() * 0.6)))
+            }
+        }
+    }
+}
+fn anemone(mut m: robots.malla.Mesh) {
+    m.mat = 38.0
+    lathe(mut m, [-0.2f32, 0.0, 0.22, 0.42, 0.5, 0.44], [0.62f32, 0.5, 0.36, 0.42, 0.34, 0.0], 10, 0.0, 0.3)
+    for i in 0..30 {
+        let g = i.to_f32() * 2.39996
+        let d = 0.08 + 0.36 * (i.to_f32() / 30.0).sqrt()
+        let l = 0.5 + h(i, 81) * 0.22
+        let o = d * 1.9 + 0.08
+        let s = g + 0.5
+        horn(mut m, p(g.cos() * d, 0.42, g.sin() * d), p(g.cos() * o * 0.8, 0.45 + l * 0.75, g.sin() * o * 0.8), p(g.cos() * o + s.cos() * 0.12, 0.42 + l * (1.05 - d), g.sin() * o + s.sin() * 0.12), 0.055, 0.012, 3, 4, 0.3, 1.0)
+    }
+}
+// ---------- Conchas, estrellas y medusas ----------
+// Una valva: costillas en abanico desde la charnela; la cara de adentro es nácar
+fn valve(mut m: robots.malla.Mesh, deep: f32, inside: f32) {
+    let g = Vec.new<robots.malla.V>()
+    for j in 0..7 { for i in 0..25 {
+        let t = j.to_f32() / 6.0
+        let a = 1.38 - i.to_f32() / 24.0 * 2.76
+        let rib = (a * 9.0).cos()
+        let r = t * (1.0 + 0.07 * rib * t) * (1.0 - 0.1 * robots.mundo.abs(a) * t)
+        g.push(p(r * a.sin() * 1.08, -deep * (t * 3.1416 * 0.62).sin() * (1.0 - 0.18 * a * a) - 0.035 * rib * t, r * a.cos()))
+    } }
+    m.mat = inside
+    sheet(mut m, g, 25, false, 0.0, 1.0)
+    let b = Vec.new<robots.malla.V>()
+    for j in 0..7 { for i in 0..25 { let q = g[j * 25 + 24 - i]; b.push(p(q.x, q.y - 0.03 - 0.02 * j.to_f32() / 6.0, q.z)) } }
+    m.mat = 42.0
+    sheet(mut m, b, 25, false, 0.0, 1.0)
+}
+fn shell(mut m: robots.malla.Mesh) {
+    set(mut m, 0.0, 0.34, -0.62, -0.1, 0.0, 0.0)
+    valve(mut m, 0.42, 43.0)
+    set(mut m, 0.0, 0.36, -0.6, -0.95, 0.0, std.f32.PI)
+    valve(mut m, 0.42, 43.0)
+    home(mut m)
+    // El manto y la perla
+    m.mat = 38.0
+    let g = Vec.new<robots.malla.V>()
+    for j in 0..3 { for i in 0..19 {
+        let a = 1.2 - i.to_f32() / 18.0 * 2.4
+        let r = [0.5f32, 0.82, 0.97][j]
+        g.push(p(r * a.sin(), 0.2 + 0.1 * j.to_f32() + 0.05 * (a * 13.0 + j.to_f32()).sin(), -0.6 + r * a.cos()))
+    } }
+    both(mut m, g, 19, 0.5, 1.0, 0.02)
+    m.mat = 44.0
+    m.ball(p(0.0, 0.26, -0.12), 0.19, 12)
+}
+// Valva boca arriba con fuego: los faroles del camino
+fn fire_shell(mut m: robots.malla.Mesh) {
+    m.mat = 4.0
+    dome(mut m, 0.0, 0.0, 0.5, 0.3, 2)
+    set(mut m, 0.0, 0.66, -0.62, -0.06, 0.0, 0.0)
+    valve(mut m, 0.46, 52.0)
+    home(mut m)
+    m.mat = 34.0
+    for i in 0..5 { let g = i.to_f32() * 1.2566; m.tube(p(g.cos() * 0.3, 0.42, g.sin() * 0.3), p(-g.cos() * 0.1, 0.66, -g.sin() * 0.1), 0.05, 0.035, 5) }
+    m.mat = 8.0
+    m.cyl(1, p(0.0, 0.4, 0.0), 0.26, 0.2, 0.1, 9)
+}
+fn star(mut m: robots.malla.Mesh) {
+    m.mat = 45.0
+    let g = Vec.new<robots.malla.V>()
+    for j in 0..4 { for i in 0..30 {
+        let a = i.to_f32() / 30.0 * std.f32.TAU
+        let c = (a * 2.5).cos()
+        let arm = 0.13 + 0.4 * (c * c).pow(1.6)
+        let k = [1.0f32, 0.82, 0.42, 0.0][j]
+        let y = [-0.02f32, 0.05, 0.085, 0.1][j]
+        g.push(p(arm * k * (a + 0.25 * arm).sin(), y, arm * k * (a + 0.25 * arm).cos()))
+    } }
+    sheet(mut m, g, 30, true, 0.0, 1.0)
+}
+// Medusa: la campana cuelga a unos tres metros, y de ahí las cintas y los hilos
+fn jelly(mut m: robots.malla.Mesh) {
+    m.mat = 46.0
+    let g = Vec.new<robots.malla.V>()
+    let rs = [0.7f32, 0.82, 0.8, 0.66, 0.42, 0.2, 0.0]
+    let ys = [2.86f32, 2.92, 3.12, 3.36, 3.54, 3.61, 3.63]
+    for j in 0..7 { for i in 0..20 {
+        let a = i.to_f32() / 20.0 * std.f32.TAU
+        let f = if j < 2 { 0.05 * (a * 10.0).cos() } else { 0.0 }
+        g.push(p((rs[j] + f) * a.sin(), ys[j] - f * 0.8, (rs[j] + f) * a.cos()))
+    } }
+    sheet(mut m, g, 20, true, 0.0, 1.0)
+    let b = Vec.new<robots.malla.V>()
+    for j in 0..4 { for i in 0..20 {
+        let a = -i.to_f32() / 20.0 * std.f32.TAU
+        let r = [0.7f32, 0.62, 0.4, 0.0][j]
+        b.push(p(r * a.sin(), [2.86f32, 3.02, 3.2, 3.28][j], r * a.cos()))
+    } }
+    m.mat = 47.0
+    sheet(mut m, b, 20, true, 0.0, 1.0)
+    // Brazos con volados
+    for i in 0..5 {
+        let g0 = i.to_f32() * 1.2566 + 0.3
+        let q = Vec.new<robots.malla.V>()
+        for j in 0..9 {
+            let t = j.to_f32() / 8.0
+            let r = 0.16 + 0.12 * (t * 5.0 + g0).sin()
+            let w = 0.15 * (1.0 - t * 0.75) * (1.0 + 0.4 * (t * 21.0 + g0).sin())
+            for k in [1.0f32, -1.0f32] { q.push(p(g0.cos() * r - g0.sin() * w * k, 3.12 - 1.75 * t, g0.sin() * r + g0.cos() * w * k + 0.08 * (t * 7.0).sin())) }
+        }
+        both(mut m, q, 2, 1.0, 0.0, 0.01)
+    }
+    m.mat = 27.0
+    for i in 0..10 {
+        let g0 = i.to_f32() * 0.62832
+        m.card(p(g0.cos() * 0.62, 2.1, g0.sin() * 0.62), p(-g0.sin() * 0.24, 0.0, g0.cos() * 0.24), p(g0.cos() * 0.12, 0.85, g0.sin() * 0.12), p(g0.cos(), 0.0, g0.sin()))
+    }
+}

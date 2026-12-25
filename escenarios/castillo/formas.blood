@@ -1,0 +1,149 @@
+// Formas que comparten las piezas del castillo, la aldea y el asedio.
+// Materiales: 30 sillería, 31 piedra tallada, 32 pizarra, 33 vidrio, 34 revoque, 35 viga, 36 techo de paja, 37 madera quemada, 38 tablas, 39 estandarte,
+// 40 negro, 41 heno, 42 hierro, 43 lona rayada, 44 soga, 45 teja
+namespace robots.formas
+
+pub fn p(x: f32, y: f32, z: f32) -> robots.malla.V { robots.malla.v(x, y, z) }
+pub fn h(a: u64, b: u64) -> f32 { robots.mundo.hash(a, b) }
+pub fn pose(mut m: robots.malla.Mesh, x: f32, y: f32, z: f32, yaw: f32) { m.xf = robots.malla.compose(robots.malla.at(x, y, z), robots.malla.rot_y(yaw)) }
+pub fn flat(mut m: robots.malla.Mesh) { m.xf = robots.malla.ident() }
+
+// Caja por sus bordes
+pub fn box(mut m: robots.malla.Mesh, x0: f32, x1: f32, y0: f32, y1: f32, z0: f32, z1: f32) { m.cube((x0 + x1) * 0.5, (y0 + y1) * 0.5, (z0 + z1) * 0.5, x1 - x0, y1 - y0, z1 - z0) }
+// Pirámide trunca con tapa
+pub fn frus(mut m: robots.malla.Mesh, y0: f32, w0: f32, d0: f32, y1: f32, w1: f32, d1: f32) {
+    let sx = [-1.0f32, 1.0, 1.0, -1.0, -1.0]
+    let sz = [1.0f32, 1.0, -1.0, -1.0, 1.0]
+    for k in 0..4 { m.quad(p(sx[k] * w0, y0, sz[k] * d0), p(sx[k + 1] * w0, y0, sz[k + 1] * d0), p(sx[k + 1] * w1, y1, sz[k + 1] * d1), p(sx[k] * w1, y1, sz[k] * d1)) }
+    m.quad(p(-w1, y1, d1), p(w1, y1, d1), p(w1, y1, -d1), p(-w1, y1, -d1))
+}
+// Pieza de torno: radios y alturas
+pub fn lathe(mut m: robots.malla.Mesh, c: robots.malla.V, s: [(f32, f32)], n: u64) {
+    for j in 0..s.len() - 1 {
+        for k in 0..n {
+            let a = k.to_f32() / n.to_f32() * std.f32.TAU
+            let b = (k + 1).to_f32() / n.to_f32() * std.f32.TAU
+            m.quad(p(c.x + s[j].0 * a.sin(), c.y + s[j].1, c.z + s[j].0 * a.cos()), p(c.x + s[j].0 * b.sin(), c.y + s[j].1, c.z + s[j].0 * b.cos()),
+                p(c.x + s[j + 1].0 * b.sin(), c.y + s[j + 1].1, c.z + s[j + 1].0 * b.cos()), p(c.x + s[j + 1].0 * a.sin(), c.y + s[j + 1].1, c.z + s[j + 1].0 * a.cos()))
+        }
+    }
+}
+// Las dos caras: telas y tablas finas
+pub fn sheet(mut m: robots.malla.Mesh, a: robots.malla.V, b: robots.malla.V, c: robots.malla.V, d: robots.malla.V) {
+    m.quad(a, b, c, d)
+    m.quad(d, c, b, a)
+}
+// Arco ojival de medio ancho w: altura sobre el arranque a la distancia x del eje
+pub fn ogive(x: f32, w: f32) -> f32 {
+    let e = std.f32.max(x, -x)
+    let r = w * 2.0
+    std.f32.max(r * r - (e + w) * (e + w), 0.0).sqrt()
+}
+// Paño de pared con vano ojival, de frente a +z en z1 y de fondo en z0. El vano nace en foot y arranca el arco en spring
+pub fn portal(mut m: robots.malla.Mesh, half: f32, y0: f32, y1: f32, z0: f32, z1: f32, w: f32, spring: f32) {
+    box(mut m, -half, -w, y0, y1, z0, z1)
+    box(mut m, w, half, y0, y1, z0, z1)
+    let n: u64 = 12
+    for i in 0..n {
+        let a = -w + 2.0 * w * i.to_f32() / n.to_f32()
+        let b = -w + 2.0 * w * (i + 1).to_f32() / n.to_f32()
+        let ya = spring + ogive(a, w)
+        let yb = spring + ogive(b, w)
+        m.quad(p(a, ya, z1), p(b, yb, z1), p(b, y1, z1), p(a, y1, z1))
+        m.quad(p(b, yb, z0), p(a, ya, z0), p(a, y1, z0), p(b, y1, z0))
+        m.quad(p(a, ya, z0), p(b, yb, z0), p(b, yb, z1), p(a, ya, z1))
+        m.quad(p(a, y1, z1), p(b, y1, z1), p(b, y1, z0), p(a, y1, z0))
+    }
+}
+// Moldura que sigue el arco, de grosor g
+pub fn archivolt(mut m: robots.malla.Mesh, x: f32, y0: f32, spring: f32, z: f32, w: f32, g: f32, deep: f32) {
+    let old = m.xf
+    for s in [-1.0f32, 1.0f32] {
+        box(mut m, x + s * w - g * 0.5, x + s * w + g * 0.5, y0, spring, z - deep * 0.5, z + deep * 0.5)
+        for i in 0..5 {
+            let a = w * (1.0 - i.to_f32() / 5.0)
+            let b = w * (1.0 - (i + 1).to_f32() / 5.0)
+            let ya = spring + ogive(a, w)
+            let yb = spring + ogive(b, w)
+            let l = ((a - b) * (a - b) + (yb - ya) * (yb - ya)).sqrt()
+            m.xf = robots.malla.compose(old, robots.malla.compose(robots.malla.at(x + s * (a + b) * 0.5, (ya + yb) * 0.5, z), robots.malla.rot_z(s * (a - b).atan2(yb - ya))))
+            m.cube(0.0, 0.0, 0.0, g, l + g * 0.35, deep)
+        }
+        m.xf = old
+    }
+}
+// Vidrio ojival
+pub fn pane(mut m: robots.malla.Mesh, x: f32, y0: f32, spring: f32, z: f32, w: f32) {
+    m.quad(p(x - w, y0, z), p(x + w, y0, z), p(x + w, spring, z), p(x - w, spring, z))
+    for i in 0..8 {
+        let a = -w + w * i.to_f32() / 4.0
+        let b = -w + w * (i + 1).to_f32() / 4.0
+        m.quad(p(x + a, spring, z), p(x + b, spring, z), p(x + b, spring + ogive(b, w), z), p(x + a, spring + ogive(a, w), z))
+    }
+}
+// Ventanal con marco, parteluz y vidrio de colores. tall: alto hasta el arranque del arco
+pub fn lancet(mut m: robots.malla.Mesh, x: f32, y: f32, z: f32, w: f32, tall: f32, lit: f32) {
+    m.mat = 33.0
+    m.part = lit
+    pane(mut m, x, y, y + tall, z + 0.02, w)
+    m.part = 0.0
+    m.mat = 31.0
+    archivolt(mut m, x, y, y + tall, z + 0.05, w + 0.1, 0.22, 0.4)
+    box(mut m, x - w - 0.26, x + w + 0.26, y - 0.2, y, z - 0.1, z + 0.36)
+    if w > 0.4 { box(mut m, x - 0.05, x + 0.05, y, y + tall + w * 0.9, z, z + 0.14) }
+}
+// Aspillera
+pub fn slit(mut m: robots.malla.Mesh, x: f32, y: f32, z: f32) {
+    m.mat = 40.0
+    m.cube(x, y, z, 0.14, 1.3, 0.1)
+    m.cube(x, y + 0.12, z, 0.5, 0.13, 0.1)
+    m.mat = 31.0
+    m.cube(x, y - 0.78, z, 0.5, 0.18, 0.16)
+}
+// Cono de pizarra con alero, remate y banderín
+pub fn spire(mut m: robots.malla.Mesh, x: f32, y: f32, z: f32, r: f32, tall: f32, n: u64) {
+    m.mat = 32.0
+    // Un poco cóncavo, como los techos altos de verdad
+    lathe(mut m, p(x, y, z), [(r, 0.0f32), (r * 0.8, tall * 0.13), (r * 0.52, tall * 0.4), (r * 0.25, tall * 0.7), (0.05, tall)], n)
+    m.smooth(0.75)
+    m.mat = 40.0
+    lathe(mut m, p(x, y, z), [(0.0f32, 0.3f32), (r, -0.02)], n)
+    lathe(mut m, p(x, y - 0.1, z), [(0.05f32, 0.2f32), (r * 0.74, 0.2), (r * 0.46, tall * 0.4), (0.03, tall * 0.94)], 10)
+    m.mat = 42.0
+    m.pipe(p(x, y + tall - 0.3, z), p(x, y + tall + 1.1, z), 0.05, 0.03, 5)
+    m.ball(p(x, y + tall + 0.05, z), 0.14, 6)
+}
+// Paño colgado o al viento: ancho w, largo l, con pliegues. color: 0 rojo a 1 azul
+pub fn cloth(mut m: robots.malla.Mesh, x: f32, y: f32, z: f32, w: f32, l: f32, color: f32, wave: f32) {
+    m.mat = 39.0
+    m.part = color
+    let nx: u64 = 5
+    let ny: u64 = 8
+    for i in 0..nx {
+        for j in 0..ny {
+            let q = [fold(x, y, z, w, l, wave, i, j + 1), fold(x, y, z, w, l, wave, i + 1, j + 1), fold(x, y, z, w, l, wave, i + 1, j), fold(x, y, z, w, l, wave, i, j)]
+            // Los que cuelgan de un muro van de una sola cara: la de atrás taparía los agujeros
+            if color > 1.5 { sheet(mut m, q[0], q[1], q[2], q[3]) } else { m.quad(q[0], q[1], q[2], q[3]) }
+        }
+    }
+    m.part = 0.0
+}
+fn fold(x: f32, y: f32, z: f32, w: f32, l: f32, wave: f32, i: u64, j: u64) -> robots.malla.V {
+    let u = i.to_f32() / 5.0 - 0.5
+    let t = j.to_f32() / 8.0
+    p(x + u * w * (1.0 - 0.06 * t), y - t * l, z + wave * t * ((u * 9.0 + t * 2.4).sin() * 0.5 + (t * 3.4).sin() * 0.6))
+}
+// Viga de cuatro caras entre dos puntos
+pub fn beam(mut m: robots.malla.Mesh, a: robots.malla.V, b: robots.malla.V, w: f32) { m.tube(a, b, w, w, 4) }
+// Rueda de carro sobre el eje x
+pub fn wheel(mut m: robots.malla.Mesh, x: f32, y: f32, z: f32, r: f32, spokes: u64) {
+    let old = m.xf
+    m.xf = robots.malla.compose(old, robots.malla.compose(robots.malla.at(x, y, z), robots.malla.rot_z(std.f32.HALF_PI)))
+    m.ring(p(0.0, 0.0, 0.0), r * 0.84, r, 0.13, 14)
+    m.cyl(1, p(0.0, 0.0, 0.0), r * 0.18, r * 0.18, 0.26, 8)
+    for k in 0..spokes {
+        let g = k.to_f32() / spokes.to_f32() * std.f32.TAU
+        m.pipe(p(g.cos() * r * 0.14, 0.0, g.sin() * r * 0.14), p(g.cos() * r * 0.88, 0.02, g.sin() * r * 0.88), 0.05, 0.04, 4)
+    }
+    m.xf = old
+}
