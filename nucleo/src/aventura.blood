@@ -380,7 +380,8 @@ pub fn plot(which: u64) -> [f32; 3] {
     let c = robots.mundo.spot(0)
     let x = [-4.2f32, 4.4, 4.0, -3.9, -8.0, 5.5, 8.5][which]
     let z = [-3.0f32, -3.0, -6.5, -6.8, -2.0, 4.5, -0.5][which]
-    [c[0] + x, c[1] + z, (-x).atan2(-z)]
+    // Miran al fuego; la cocina está adelante, así que se da vuelta para que se vea
+    [c[0] + x, c[1] + z, if which == 5 { -0.5 } else { (-x).atan2(-z) }]
 }
 
 // ¿Se puede talar? Los que dan choque y no son gigantes ni adornos
