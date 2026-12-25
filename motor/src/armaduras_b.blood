@@ -1,4 +1,234 @@
-// Armaduras del arlequín, del buzo y del caballero (3, 4 y 5). Piezas: 0 casco, 1 pecho, 2 guantes, 3 piernas, 4 botas.
+// El policía, el bombero y el antimotines: juegos 3, 4 y 5. Piezas: 0 casco, 1 pecho, 2 guantes, 3 piernas, 4 botas.
 namespace robots.armaduras_b
 
-pub fn build(mut m: robots.malla.Mesh, _set: u64, piece: u64) { m.cube(0.0, 1.7 - piece.to_f32() * 0.35, 0.2, 0.1, 0.1, 0.1) }
+const DARK: f32 = 1.0
+const RED: f32 = 22.0
+const WHITE: f32 = 60.0
+const BRASS: f32 = 47.0
+const VISOR: f32 = 51.0
+const TAU: f32 = 6.2831853
+
+pub fn build(mut m: robots.malla.Mesh, set: u64, piece: u64) {
+    if set == 3 { police(mut m, piece) } else if set == 4 { fireman(mut m, piece) } else { riot(mut m, piece) }
+    m.xf = robots.malla.ident()
+    m.smooth(0.7)
+}
+// Una banda alrededor de la pierna o de la manga
+fn leg_band(mut m: robots.malla.Mesh, i: u64, t: [f32], y: f32, h: f32, out: f32) {
+    robots.uniformes.sheet(mut m, 20, 1, true, 0.005, []) { u, v => robots.uniformes.leg(t, robots.uniformes.side(i), y + h * v, u * TAU, out) }
+}
+
+// ---------- Policía ----------
+fn police(mut m: robots.malla.Mesh, piece: u64) {
+    if piece == 0 { cap(mut m) }
+    else if piece == 1 {
+        robots.uniformes.vest(mut m, robots.uniformes.BLACK, DARK, 1.075)
+        m.mat = WHITE
+        robots.uniformes.sheet(mut m, 14, 1, false, -0.004, []) { u, v => robots.uniformes.hull(robots.uniformes.CHEST, 1.305 + 0.05 * v, (u - 0.5) * 1.5, 0.022) }
+        // Radio en el tirador izquierdo, con su cable
+        m.mat = DARK
+        m.block(0.112, 1.44, 0.142, 0.042, 0.066, 0.03, 0.008)
+        m.tube(robots.malla.v(0.126, 1.47, 0.14), robots.malla.v(0.128, 1.525, 0.134), 0.006, 0.005, 6)
+        robots.uniformes.cord(mut m, [robots.uniformes.k(0.118, 1.415, 0.148, 0.004), robots.uniformes.k(0.15, 1.36, 0.145, 0.004), robots.uniformes.k(0.19, 1.27, 0.108, 0.004), robots.uniformes.k(0.215, 1.15, 0.05, 0.004)], 10, 5)
+    } else if piece == 2 {
+        // Los guantes ya son negros: solo el abrojo de la muñeca
+        for i in 0..2 {
+            m.part = 5.0 + i.to_f32()
+            m.xf = robots.heroe.on_arm(i, 0.285)
+            m.mat = DARK
+            robots.uniformes.sheet(mut m, 16, 1, true, 0.005, []) { u, v => { let g = u * TAU
+                robots.malla.v(0.062 * g.sin(), -0.225 + 0.035 * v, 0.062 * g.cos()) } }
+        }
+    } else if piece == 3 { belt(mut m) }
+    else { robots.uniformes.boots(mut m, robots.uniformes.BLACK, DARK) }
+}
+// Gorra de plato: banda, plato más alto adelante, visera y chapa
+fn cap(mut m: robots.malla.Mesh) {
+    // v, radio, altura al frente, altura atrás
+    let t = [0.0f32, 0.0, 1.71, 1.69, 0.3, 0.001, 1.752, 1.728, 0.38, 0.006, 1.757, 1.732, 0.72, 0.043, 1.8, 1.757, 0.8, 0.044, 1.808, 1.763, 0.88, 0.03, 1.814, 1.769, 1.0, -0.094, 1.814, 1.769]
+    m.part = 2.0
+    let bands = [DARK, DARK, DARK, robots.uniformes.NAVY, robots.uniformes.NAVY, robots.uniformes.NAVY, robots.uniformes.NAVY, robots.uniformes.NAVY, robots.uniformes.NAVY, robots.uniformes.NAVY]
+    robots.uniformes.sheet(mut m, 32, 10, true, 0.005, bands) { u, v => { let a = u * TAU
+        let r = robots.uniformes.curve(t, 4, v, 1)
+        let k = std.f32.max((r + 0.094) / 0.094, 0.0)
+        let w = if r < 0.0 { 0.094 * k } else { 0.094 + r }
+        let d = if r < 0.0 { 0.112 * k } else { 0.112 + r }
+        robots.malla.v(w * a.sin(), robots.uniformes.mix(robots.uniformes.curve(t, 4, v, 3), robots.uniformes.curve(t, 4, v, 2), 0.5 + 0.5 * a.cos() * std.f32.min(k, 1.0)), d * a.cos() + 0.006) } }
+    m.mat = robots.uniformes.RUBBER
+    robots.uniformes.sheet(mut m, 16, 4, false, 0.005, []) { u, v => { let a = (0.5 - u) * 2.3
+        let out = 0.06 * (1.0 - v) * std.f32.max((a * 1.36).cos(), 0.0).sqrt()
+        robots.malla.v((0.094 + out * 0.6) * a.sin(), 1.716 - out * 0.33 - 0.012 * (1.0 - a.cos()), (0.112 + out) * a.cos() + 0.006) } }
+    m.mat = BRASS
+    m.block(0.0, 1.767, 0.138, 0.03, 0.034, 0.008, 0.006)
+}
+// Cinturón negro con sus bolsos (tapan los marrones del mecánico) y la pistolera a la derecha
+fn belt(mut m: robots.malla.Mesh) {
+    let t = [0.9f32, 0.186, 0.14, 0.0, 1.1, 0.178, 0.136, 0.0]
+    m.part = 0.0
+    m.mat = DARK
+    robots.uniformes.sheet(mut m, 32, 1, true, 0.012, []) { u, v => robots.uniformes.hull(t, 0.975 + 0.052 * v, u * TAU, 0.0) }
+    m.block(0.118, 0.97, 0.097, 0.083, 0.094, 0.06, 0.01)
+    m.block(-0.125, 0.973, 0.09, 0.068, 0.084, 0.056, 0.01)
+    m.block(0.0, 0.973, -0.14, 0.14, 0.09, 0.062, 0.01)
+    m.mat = robots.uniformes.STEEL
+    m.block(0.0, 1.001, 0.139, 0.05, 0.036, 0.01, 0.003)
+    // Pistolera: la funda, la tapa y la culata que asoma
+    m.mat = robots.uniformes.RUBBER
+    m.loft([robots.malla.st(-0.066, -0.183, 0.965, 0.024, 0.055, 0.01), robots.malla.st(0.032, -0.183, 0.965, 0.024, 0.055, 0.01)])
+    m.xf = robots.malla.compose(robots.malla.at(-0.208, 0.9, -0.012), robots.malla.rot_x(0.12))
+    m.block(0.0, 0.0, 0.0, 0.036, 0.17, 0.074, 0.01)
+    m.mat = DARK
+    m.block(0.0, 0.1, -0.018, 0.024, 0.07, 0.036, 0.007)
+    m.block(0.0, 0.05, 0.0, 0.042, 0.024, 0.08, 0.004)
+}
+
+// ---------- Bombero ----------
+const SHIN: [f32; 25] = [0.08, 0.064, 0.062, 0.076, -0.012, 0.2, 0.076, 0.074, 0.084, -0.008, 0.31, 0.088, 0.082, 0.098, -0.01, 0.42, 0.083, 0.079, 0.091, -0.006, 0.5, 0.082, 0.078, 0.09, 0.004]
+fn fireman(mut m: robots.malla.Mesh, piece: u64) {
+    if piece == 0 { fire_helmet(mut m) }
+    else if piece == 1 { coat(mut m) }
+    else if piece == 2 {
+        // Puño de cuero abierto por encima de la manga
+        let cuff = [-0.262f32, 0.06, -0.23, 0.064, -0.18, 0.072, -0.14, 0.084]
+        for i in 0..2 {
+            m.part = 5.0 + i.to_f32()
+            m.xf = robots.heroe.on_arm(i, 0.285)
+            m.mat = robots.uniformes.LEATHER
+            robots.uniformes.sheet(mut m, 18, 4, true, 0.007, []) { u, v => robots.uniformes.fore(cuff, i, -0.262 + 0.118 * v, u * TAU, 0.0) }
+            robots.uniformes.line(mut m, 18, 6, true) { u => robots.uniformes.thick_at(robots.uniformes.fore(cuff, i, -0.144, u * TAU, -0.003), 0.007) }
+        }
+    } else if piece == 3 {
+        m.mat = robots.uniformes.REFLECT
+        for i in 0..2 { m.part = 11.0 + i.to_f32()
+            leg_band(mut m, i, SHIN, 0.37, 0.05, -0.001) }
+    } else {
+        // Botas de goma: caña lisa, pie entero, borde claro y suela
+        let foot = [0.0f32, 0.188, 0.001, 0.034, 0.032, 0.12, 0.178, 0.046, 0.078, 0.012, 0.35, 0.12, 0.063, 0.102, 0.01, 0.65, 0.05, 0.058, 0.124, 0.014, 0.88, -0.075, 0.05, 0.12, 0.016, 1.0, -0.096, 0.001, 0.062, 0.06]
+        for i in 0..2 {
+            let s = robots.uniformes.side(i)
+            m.part = 11.0 + i.to_f32()
+            m.mat = robots.uniformes.RUBBER
+            robots.uniformes.sheet(mut m, 20, 5, true, 0.006, []) { u, v => robots.uniformes.leg(SHIN, s, 0.085 + 0.245 * v, u * TAU, 0.005) }
+            m.mat = WHITE
+            robots.uniformes.line(mut m, 20, 6, true) { u => robots.uniformes.thick_at(robots.uniformes.leg(SHIN, s, 0.332, u * TAU, 0.002), 0.008) }
+            m.part = 13.0 + i.to_f32()
+            m.mat = robots.uniformes.RUBBER
+            m.xf = robots.malla.at(0.098 * s, 0.0, 0.0)
+            robots.uniformes.sheet(mut m, 16, 9, true, 0.0, []) { u, v => robots.uniformes.tunnel(foot, v, -u * TAU, 0.0) }
+            m.xf = robots.malla.ident()
+            robots.uniformes.sole(mut m, 0.097 * s, 0.0, 0.042, 0.009, -0.1, 0.188)
+        }
+    }
+}
+// Casco clásico: copa con un nervio al medio, ala corta adelante y larga atrás
+fn fire_helmet(mut m: robots.malla.Mesh) {
+    let rim = [1.722f32, 1.712, 1.7]
+    m.part = 2.0
+    m.mat = RED
+    robots.uniformes.sheet(mut m, 28, 8, true, 0.008, []) { u, v => robots.uniformes.shell(rim, u * TAU, v, 0.0) }
+    robots.uniformes.sheet(mut m, 32, 4, true, 0.007, []) { u, v => { let a = u * TAU
+        let c = a.cos()
+        let q = robots.uniformes.shell(rim, a, 0.04, 0.0)
+        let out = (0.014 + 0.03 * std.f32.max(c, 0.0) + 0.074 * std.f32.max(-c, 0.0) * c * c) * (1.0 - v)
+        robots.malla.v(q.x + out * a.sin(), q.y - out * (0.3 + 0.55 * std.f32.max(-c, 0.0) * (1.6 - v)), q.z + out * c) } }
+    robots.uniformes.line(mut m, 18, 6, false) { u => { let e = 0.42 + u * 2.3
+        robots.uniformes.k(0.0, 1.677 + 0.142 * e.sin(), 0.146 * e.cos() - 0.006, 0.011) } }
+    m.mat = robots.uniformes.REFLECT
+    robots.uniformes.sheet(mut m, 28, 1, true, -0.004, []) { u, v => robots.uniformes.shell(rim, u * TAU, 0.13 + 0.12 * v, 0.004) }
+    m.mat = DARK
+    for s in [-1.0f32, 1.0f32] { robots.uniformes.cord(mut m, [robots.uniformes.k(0.108 * s, 1.712, 0.01, 0.0055), robots.uniformes.k(0.09 * s, 1.6, 0.03, 0.0055), robots.uniformes.k(0.045 * s, 1.535, 0.062, 0.0055), robots.uniformes.k(0.0, 1.525, 0.074, 0.0055)], 8, 5) }
+}
+// El torso con la campera abultada un dedo
+const COAT: [f32; 20] = [1.01, 0.176, 0.14, 0.0, 1.12, 0.186, 0.146, 0.006, 1.25, 0.21, 0.153, 0.01, 1.36, 0.216, 0.148, 0.0, 1.46, 0.18, 0.117, -0.012]
+// Cuánto sale la tapeta: arriba de las bandas se acuesta sobre el pecho
+fn flap(y: f32) -> f32 { 0.017 - 0.016 * std.f32.clamp((y - 1.3) / 0.06, 0.0, 1.0) }
+// Chaquetón: sobre la campera, el cuerpo grueso, el faldón que tapa el cinturón, dos bandas, la tapeta con broches y una banda por manga
+fn coat(mut m: robots.malla.Mesh) {
+    let low = [0.86f32, 0.222, 0.182, 0.0, 0.96, 0.22, 0.18, 0.0, 1.02, 0.213, 0.174, 0.0, 1.09, 0.194, 0.154, 0.003, 1.14, 0.188, 0.148, 0.006]
+    m.part = 0.0
+    m.mat = robots.uniformes.TURNOUT
+    robots.uniformes.sheet(mut m, 36, 5, true, 0.012, []) { u, v => robots.uniformes.hull(low, 0.87 + 0.26 * v, u * TAU, 0.0) }
+    m.part = 1.0
+    robots.uniformes.sheet(mut m, 36, 6, true, 0.01, []) { u, v => robots.uniformes.hull(COAT, 1.09 + 0.222 * v, u * TAU, 0.004 - 0.03 * robots.uniformes.hump(v - 1.0, 0.13)) }
+    m.mat = robots.uniformes.REFLECT
+    for y in [1.1f32, 1.255f32] { robots.uniformes.sheet(mut m, 36, 1, true, 0.005, []) { u, v => robots.uniformes.hull(COAT, y + 0.05 * v, u * TAU, 0.009) } }
+    m.mat = robots.uniformes.TURNOUT
+    robots.uniformes.sheet(mut m, 3, 8, false, 0.02, []) { u, v => robots.uniformes.hull(COAT, 1.05 + 0.4 * v, (u - 0.5) * 0.34, flap(1.05 + 0.4 * v)) }
+    m.mat = DARK
+    for y in [1.075f32, 1.21f32, 1.365f32] { m.block(0.0, y, robots.uniformes.hull(COAT, y, 0.0, flap(y) + 0.002).z, 0.066, 0.02, 0.012, 0.004) }
+    for i in 0..2 {
+        m.part = 3.0 + i.to_f32()
+        m.xf = robots.heroe.on_arm(i, 0.19)
+        m.mat = robots.uniformes.REFLECT
+        robots.uniformes.sheet(mut m, 18, 1, true, 0.005, []) { u, v => { let g = u * TAU
+            robots.malla.v(0.073 * g.sin(), -0.025 + 0.05 * v, 0.073 * g.cos()) } }
+    }
+}
+
+// ---------- Antimotines ----------
+fn riot(mut m: robots.malla.Mesh, piece: u64) {
+    if piece == 0 { riot_helmet(mut m) }
+    else if piece == 1 {
+        robots.uniformes.vest(mut m, robots.uniformes.BLACK, DARK, 1.06)
+        // Placas lisas adelante, y otras tres que tapan el cinturón
+        m.mat = robots.uniformes.RIOT
+        for q in [[1.255f32, 0.135, 0.8], [1.16f32, 0.085, 0.82], [1.065f32, 0.085, 0.82]] {
+            robots.uniformes.sheet(mut m, 10, 3, false, 0.012, []) { u, v => robots.uniformes.hull(robots.uniformes.CHEST, q[0] + q[1] * v, (u - 0.5) * 2.0 * q[2], 0.028 + 0.008 * (v * std.f32.PI).sin()) }
+        }
+        let low = [0.86f32, 0.222, 0.182, 0.0, 0.96, 0.214, 0.172, 0.0, 1.06, 0.2, 0.158, 0.002]
+        m.part = 0.0
+        for a in [0.0f32, 2.094f32, -2.094f32] { robots.uniformes.sheet(mut m, 12, 4, false, 0.01, []) { u, v => robots.uniformes.hull(low, 0.89 + 0.155 * v, a + (u - 0.5) * 2.02, 0.006 * (v * std.f32.PI).sin()) } }
+        // Hombreras: altura y radio desde el hombro
+        let t = [-0.115f32, 0.092, -0.07, 0.102, -0.02, 0.105, 0.025, 0.095, 0.06, 0.071, 0.082, 0.04, 0.092, 0.008]
+        for i in 0..2 {
+            m.part = 3.0 + i.to_f32()
+            m.xf = robots.heroe.on_arm(i, 0.03)
+            robots.uniformes.sheet(mut m, 10, 6, false, 0.01, []) { u, v => { let y = -0.115 + 0.207 * v
+                let g = robots.uniformes.side(i) * std.f32.HALF_PI + (u - 0.5) * 2.9
+                let r = robots.uniformes.curve(t, 2, y, 1)
+                robots.malla.v(r * g.sin(), y, r * g.cos()) } }
+        }
+    } else if piece == 2 {
+        let t = [-0.25f32, 0.064, -0.15, 0.073, -0.03, 0.077, 0.04, 0.083]
+        for i in 0..2 {
+            let mid = if i == 0 { std.f32.PI } else { -std.f32.HALF_PI - 0.4 }
+            m.part = 5.0 + i.to_f32()
+            m.xf = robots.heroe.on_arm(i, 0.285)
+            m.mat = robots.uniformes.RIOT
+            robots.uniformes.sheet(mut m, 12, 7, false, 0.01, []) { u, v => robots.uniformes.fore(t, i, -0.245 + 0.275 * v, mid + (u - 0.5) * 2.7, 0.004 * (v * std.f32.PI).sin()) }
+            m.mat = DARK
+            for y in [-0.225f32, -0.03f32] { robots.uniformes.sheet(mut m, 16, 1, true, 0.005, []) { u, v => robots.uniformes.fore(t, i, y + 0.022 * v, u * TAU, -0.006) } }
+        }
+    } else if piece == 3 {
+        let t = [0.12f32, 0.076, 0.07, 0.092, 0.0, 0.2, 0.082, 0.076, 0.096, -0.002, 0.31, 0.092, 0.084, 0.106, -0.008, 0.4, 0.088, 0.08, 0.1, -0.004, 0.5, 0.09, 0.082, 0.112, 0.004, 0.58, 0.092, 0.082, 0.104, 0.004]
+        for i in 0..2 {
+            let s = robots.uniformes.side(i)
+            m.part = 11.0 + i.to_f32()
+            m.mat = robots.uniformes.RIOT
+            // Canilla y rodilla en una sola pieza
+            robots.uniformes.sheet(mut m, 12, 14, false, 0.011, []) { u, v => { let y = 0.14 + 0.43 * v
+                robots.uniformes.leg(t, s, y, (u - 0.5) * 2.5, 0.012 * robots.uniformes.hump(y - 0.5, 0.045) * (u * std.f32.PI).sin()) } }
+            m.mat = DARK
+            for y in [0.2f32, 0.4f32] { robots.uniformes.sheet(mut m, 14, 1, false, 0.005, []) { u, v => robots.uniformes.leg(t, s, y + 0.025 * v, 1.0 + u * 4.28, -0.004) } }
+        }
+    } else { robots.uniformes.boots(mut m, robots.uniformes.BLACK, DARK) }
+}
+// Borde de arriba de la visera: baja hacia las bisagras
+fn brow(a: f32) -> f32 { 1.742 - 0.026 * a * a }
+// Casco cerrado: copa negra, visera oscura hasta el mentón y protector de nuca
+fn riot_helmet(mut m: robots.malla.Mesh) {
+    let rim = [1.735f32, 1.6, 1.59]
+    m.part = 2.0
+    m.mat = DARK
+    robots.uniformes.sheet(mut m, 28, 9, true, 0.009, []) { u, v => robots.uniformes.shell(rim, u * TAU, v, 0.0) }
+    let t = [1.54f32, 0.106, 0.128, 0.0, 1.6, 0.128, 0.152, 0.0, 1.68, 0.138, 0.164, 0.0, 1.76, 0.116, 0.137, -0.004]
+    m.mat = VISOR
+    robots.uniformes.sheet(mut m, 18, 6, false, 0.005, []) { u, v => { let a = (u - 0.5) * 2.9
+        robots.uniformes.hull(t, robots.uniformes.mix(1.545, brow(a), v), a, 0.0) } }
+    m.mat = robots.uniformes.RIOT
+    robots.uniformes.sheet(mut m, 18, 1, false, 0.008, []) { u, v => robots.uniformes.hull(t, brow((u - 0.5) * 2.96) - 0.004 + 0.02 * v, (u - 0.5) * 2.96, 0.003) }
+    for s in [-1.0f32, 1.0f32] { m.cyl(0, robots.malla.v(0.139 * s, 1.7, 0.012), 0.022, 0.022, 0.014, 12) }
+    let nape = [1.49f32, 0.15, 0.172, -0.012, 1.56, 0.13, 0.152, -0.008, 1.63, 0.122, 0.142, -0.006]
+    m.mat = robots.uniformes.BLACK
+    robots.uniformes.sheet(mut m, 16, 4, false, 0.01, []) { u, v => robots.uniformes.hull(nape, 1.495 + 0.13 * v, std.f32.PI + (u - 0.5) * 3.0, 0.0) }
+}
