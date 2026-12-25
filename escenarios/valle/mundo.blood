@@ -430,3 +430,5 @@ pub fn spot(i: u64) -> [f32; 2] {
 pub fn ray(i: u64) -> [f32; 2] {
     if i < 16 { let z = -50.0 + i.to_f32() * 6.2; [path_x(z) + (hash(i, 71) - 0.5) * 14.0, z] } else { [BIG_X + (hash(i, 71) - 0.5) * 20.0, 2.0 + hash(i, 72) * 24.0] }
 }
+// Piezas propias (de la 40 en adelante) que se pueden talar
+pub fn timber(kind: u64) -> bool { kind == 48 }

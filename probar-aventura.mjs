@@ -6,7 +6,7 @@ import { openWorld } from "./web/mundo.js";
 
 const BASE = 1, OUT = 2, DOGS = 64, DOG = 16, THINGS = 192, THING = 6, DEAD = 5, YAW = 0.6, HOME = [86, 700];
 const COST = [[6, 4, 0, 0], [2, 6, 0, 0], [3, 0, 4, 3]];
-const module = {}, chart = {};
+const module = {}, chart = {}, woods = {};
 let partida = "", saves = 0, longest = 0;
 
 async function visit(map, first) {
@@ -44,6 +44,11 @@ async function visit(map, first) {
       open.set(k, ok); return ok;
     };
   }
+  if (!woods[map]) {
+    const q = openWorld(await WebAssembly.instantiate(module[map], { env: new Proxy({}, { get: () => () => 0 }) })), l = q.scatter(), kinds = map === "valle" ? [0, 1, 2, 3, 17, 48] : [41, 44];
+    woods[map] = []; for (let i = 0; i < l.length; i += 9) if (kinds.includes(l[i]) && l[i + 8] > 0 && l[i + 8] < 1 && l[i + 5] > 0.6) woods[map].push([l[i + 1], l[i + 3], l[i + 8]]);
+  }
+  page.trees = woods[map];
   page.free = chart[map]; page.landing = [page.s(0), page.s(2)];
   return page;
 }
@@ -66,7 +71,7 @@ function steer(p, dx, dz, run) {
 const still = (p) => { if (held) p.tell(3, 0, 0, 8 + 16); held = false; };
 const dogs = (p) => Array.from({ length: p.g(41) }, (_, i) => { const at = DOGS + i * DOG; return { i, x: p.g(at), z: p.g(at + 1), what: p.g(at + 5), looted: p.g(at + 15), d: Math.hypot(p.g(at) - p.s(0), p.g(at + 1) - p.s(2)) }; });
 const load = (p) => p.g(8) + p.g(9) + p.g(10) + p.g(11);
-const tally = { segundos: 0, golpes: 0, tiros: 0, caidas: 0, salidas: 0, juntadas: 0, perros: 0 };
+const tally = { segundos: 0, golpes: 0, tiros: 0, caidas: 0, salidas: 0, juntadas: 0, perros: 0, talados: 0 };
 // Camina hasta un punto; si se le viene un perro encima, pelea. Devuelve si llegó
 function go(p, x, z, stop, run = false) {
   let path = route(p, x, z), k = 0, stuck = 0; if (!path) return false;
@@ -91,7 +96,22 @@ function go(p, x, z, stop, run = false) {
   }
   return false;
 }
+// Tala con el botón de usar, un solo toque por árbol, hasta tener la leña que falta
+function chop(p, wants) {
+  const skip = new Set();
+  while (wants(1) && load(p) < 12 && !p.g(5) && p.g(1) > 45) {
+    const to = p.trees.filter((t) => !skip.has(t)).sort((a, b) => Math.hypot(a[0] - p.s(0), a[1] - p.s(2)) - Math.hypot(b[0] - p.s(0), b[1] - p.s(2)))[0]; if (!to) return;
+    skip.add(to); let at = null;
+    for (let k = 0; k < 12 && !at; k++) { const x = to[0] + Math.sin(k / 2) * (to[2] + 0.9), z = to[1] + Math.cos(k / 2) * (to[2] + 0.9); if (p.free(Math.round(x * 2), Math.round(z * 2)) && route(p, x, z)) at = [x, z]; }
+    if (!at || !go(p, ...at, 0.5)) continue;
+    p.frame(); if (p.g(26) !== 5) continue;
+    const had = p.g(9), blows = p.g(16) ? 3 : 5, before = p.g(42); p.press("use");
+    for (let i = 0; i < 400 && p.g(9) === had && !p.g(5); i++) { p.frame(); tally.segundos += 1 / 60; }
+    if (p.g(9) > had) { tally.talados++; assert(p.g(9) - had <= 3); const took = (p.g(42) - before) / 60; assert(took > (blows - 1) * 0.45 && took < blows * 0.6, "tardó en talar " + took); }
+  }
+}
 function gather(p, wants) {
+  chop(p, wants);
   const skip = new Set();
   while (load(p) < 12 && !p.g(5) && p.g(1) > 45) {
     const list = [];
@@ -106,8 +126,10 @@ function gather(p, wants) {
 
 let map = "valle", p = await visit(map), cut = false;
 assert.equal(p.g(0), BASE); assert.equal(p.g(1), 100);
+for (let i = 0; i < p.g(40); i++) assert.notEqual(p.g(THINGS + i * THING + 2), 1, "hay leña tirada");
 const camp = p.landing;
-const missing = (p, k) => COST.reduce((n, c, b) => n + (p.g(16 + b) ? 0 : c[k]), 0) - p.g(8 + k) - p.g(12 + k);
+// Junta para una construcción por vez: primero el cofre
+const missing = (p, k) => { const b = [1, 0, 2].find((b) => !p.g(16 + b)); return b === undefined ? 0 : COST[b][k] - p.g(8 + k) - p.g(12 + k); };
 for (let turn = 0; turn < 30 && !(p.g(16) && p.g(17) && p.g(18)); turn++) {
   if (p.g(0) === BASE) {
     gather(p, (k) => missing(p, k) > 0);
@@ -119,7 +141,8 @@ for (let turn = 0; turn < 30 && !(p.g(16) && p.g(17) && p.g(18)); turn++) {
       // Sin cofre y con la mochila llena, tira lo que le sobra
       for (let k = 0; k < 4; k++) while (load(p) > 9 && missing(p, k) < 0) { const had = load(p); p.press("drop" + k); assert.equal(load(p), had - 1); }
       if (p.g(16) && p.g(17) && p.g(18)) break;
-      p.press("leave"); assert.equal(p.went(), "?mapa=selva&juego=1"); tally.salidas++; map = "selva";
+      p.press("close"); for (let i = 0; i < 1800 && p.g(1) < 90; i++) { p.frame(); tally.segundos += 1 / 60; }
+      assert(p.g(1) >= 90, "el campamento no cura"); p.press("leave"); assert.equal(p.went(), "?mapa=selva&juego=1"); tally.salidas++; map = "selva";
     }
   } else {
     gather(p, (k) => missing(p, k) > 0);

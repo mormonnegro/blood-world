@@ -316,3 +316,5 @@ pub fn ray(i: u64) -> [f32; 2] {
     if land(x, z) > 1.5 { return [x, z] }
     if z > 0.0 { [x, if z > 10.0 { 21.5 } else { -1.5 }] } else { [x, if z > -22.0 { -12.0 } else { -31.0 }] }
 }
+// Piezas propias (de la 40 en adelante) que se pueden talar
+pub fn timber(_kind: u64) -> bool { false }

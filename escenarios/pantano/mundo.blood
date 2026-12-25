@@ -424,3 +424,5 @@ pub fn spot(i: u64) -> [f32; 2] {
     else if i == 4 { [-22.8f32, 14.4] } else if i == 5 { [-22.2f32, -11.4] } else if i == 6 { [1.6f32, -14.4] } else { [0.0f32, -35.0] }
 }
 pub fn ray(i: u64) -> [f32; 2] { [(hash(i, 71) - 0.6) * 56.0, (hash(i, 72) - 0.6) * 60.0] }
+// Piezas propias (de la 40 en adelante) que se pueden talar
+pub fn timber(_kind: u64) -> bool { false }

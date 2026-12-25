@@ -9,12 +9,13 @@ export BLOOD_CC="${BLOOD_CC:-/opt/homebrew/opt/llvm/bin/clang}" BLOOD_WASM_LD="$
 blood build sonido --target wasm32-unknown-unknown --emit cdylib -o web/sonido.wasm
 blood build servidor.main --release -o servidor/servidor
 ./servidor/servidor pagina > web/portada.html
+# Las pruebas que no dependen de los escenarios corren mientras se compilan. Si una falla, se ve su salida entera
+t="${TMPDIR:-/tmp}/armado"; mkdir -p "$t"
+prueba() { nombre="$1"; shift; if "$@" > "$t/$nombre.log" 2>&1; then tail -n 2 "$t/$nombre.log"; else echo "$nombre: FALLA"; cat "$t/$nombre.log"; return 1; fi; }
+prueba nucleo blood test nucleo --release & p1=$!
+(prueba modelos node probar.mjs && prueba ritmo node probar-ritmo.mjs && prueba pagina node probar-pagina.mjs && prueba ciudad node probar-mundo.mjs) & p2=$!
 # De a cuatro, y cada uno se prueba apenas compila
 ls -d escenarios/*/ | xargs -n 1 basename | grep -v plantilla | xargs -P 4 -I % sh -c './escenarios/armar.sh % && node escenarios/probar.mjs % > "${TMPDIR:-/tmp}/armado/%.txt" && echo "%: todo bien" || { echo "%: FALLA"; cat "${TMPDIR:-/tmp}/armado/%.txt"; exit 1; }'
-blood test nucleo --release
-node probar.mjs &
-node probar-ritmo.mjs
-node probar-pagina.mjs
-node probar-mundo.mjs
-node probar-aventura.mjs
-wait
+prueba aventura node probar-aventura.mjs
+wait $p1
+wait $p2

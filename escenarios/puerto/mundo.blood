@@ -333,3 +333,5 @@ pub fn spot(i: u64) -> [f32; 2] {
 }
 // Por dónde caen los rayos de sol: 26 puntos
 pub fn ray(i: u64) -> [f32; 2] { if i < 9 { [-11.0 + hash(i, 71) * 12.0, -53.0 + hash(i, 72) * 12.0] } else { [(hash(i, 71) - 0.5) * 50.0 - 6.0, (hash(i, 72) - 0.5) * 80.0] } }
+// Piezas propias (de la 40 en adelante) que se pueden talar
+pub fn timber(_kind: u64) -> bool { false }

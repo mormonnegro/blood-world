@@ -86,6 +86,7 @@ fn use_text(g: [f32]) -> str {
     if at == robots.aventura.AT_THING { "Juntar ${name(g[robots.aventura.THINGS + g[27].to_u64() * robots.aventura.THING + 2].to_u64())}" }
     else if at == robots.aventura.AT_DOG { "Revisar el perro" }
     else if at == robots.aventura.AT_BAG { "Recuperar tu mochila" }
+    else if at == robots.aventura.AT_TREE { "Talar" }
     else if g[0] == robots.aventura.BASE { "Campamento" } else { "Volver a la base" }
 }
 fn say_text(code: f32, x: f32) -> str {
@@ -111,7 +112,7 @@ fn goal(g: [f32]) -> f32 {
     0.0
 }
 fn goal_text(k: f32) -> str {
-    if k == 1.0 { "<p>Juntá madera y chatarra, y volvé al campamento a construir.</p><p>Los perros atacan si te ven. Golpealos, o mandá el dron lejos para distraerlos.</p>" }
+    if k == 1.0 { "<p>Talá árboles, juntá chatarra y volvé al campamento a construir.</p><p>Los perros atacan si te ven. Golpealos, o mandá el dron lejos para distraerlos.</p>" }
     else if k == 2.0 { "<p>Acá hay cables y baterías, y más perros.</p><p>Cuando tengas suficiente, volvé a este lugar para ir a la base. Si caés, la mochila queda tirada.</p>" }
     else { "" }
 }

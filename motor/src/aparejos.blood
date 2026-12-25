@@ -2,7 +2,7 @@
 // Los materiales son los números de la paleta de figuras tal cual (ver BODY_F en sombreado.blood).
 namespace robots.aparejos
 
-pub const COUNT: u64 = 9
+pub const COUNT: u64 = 10
 
 const DARK: f32 = 1.0
 const ORANGE: f32 = 2.0
@@ -28,7 +28,7 @@ pub fn build(mut m: robots.malla.Mesh, kind: u64) {
     m.part = 0.0
     m.xf = robots.malla.ident()
     if kind == 0 { scrap(mut m) } else if kind == 1 { logs(mut m) } else if kind == 2 { coil(mut m) } else if kind == 3 { battery(mut m) }
-    else if kind == 4 { bag(mut m) } else if kind == 5 { bench(mut m) } else if kind == 6 { chest(mut m) } else if kind == 7 { station(mut m) } else { crowbar(mut m) }
+    else if kind == 4 { bag(mut m) } else if kind == 5 { bench(mut m) } else if kind == 6 { chest(mut m) } else if kind == 7 { station(mut m) } else if kind == 9 { stump(mut m) } else { crowbar(mut m) }
     m.xf = robots.malla.ident()
 }
 fn p(x: f32, y: f32, z: f32) -> robots.malla.V { robots.malla.v(x, y, z) }
@@ -125,6 +125,24 @@ fn logs(mut m: robots.malla.Mesh) {
         for c in [p(-0.235, 0.05, z), p(-0.15, 0.27, z), p(0.15, 0.27, z), p(0.235, 0.05, z)] { q.push(c) }
         hose(mut m, q, 0.022, 4, false)
     }
+}
+// Lo que queda de un árbol talado: corteza, raíces y la madera clara recién cortada
+fn stump(mut m: robots.malla.Mesh) {
+    m.mat = WOOD
+    m.tube(p(0.0, -0.3, 0.0), p(0.01, 0.4, 0.0), 0.36, 0.27, 11)
+    for i in 0..5 {
+        let a = i.to_f32() * 1.2566 + 0.4 * (i.to_f32() * 2.3).sin()
+        m.tube(p(a.cos() * 0.16, 0.2, a.sin() * 0.16), p(a.cos() * 0.66, -0.12, a.sin() * 0.66), 0.13, 0.05, 6)
+    }
+    m.mat = OCHRE
+    m.cyl(1, p(0.01, 0.402, 0.0), 0.262, 0.25, 0.03, 14)
+    m.mat = TIMBER
+    m.cyl(1, p(0.02, 0.42, 0.01), 0.17, 0.165, 0.012, 12)
+    m.mat = OCHRE
+    m.cyl(1, p(0.025, 0.427, 0.01), 0.1, 0.095, 0.012, 10)
+    // La astilla del lado por donde cayó
+    m.tube(p(0.05, 0.36, 0.2), p(0.04, 0.58, 0.225), 0.05, 0.008, 5)
+    m.tube(p(-0.06, 0.36, 0.19), p(-0.07, 0.5, 0.21), 0.04, 0.008, 5)
 }
 fn coil(mut m: robots.malla.Mesh) {
     m.mat = ORANGE

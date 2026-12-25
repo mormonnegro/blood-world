@@ -388,3 +388,5 @@ pub fn ray(i: u64) -> [f32; 2] {
     else if i < 14 { [(hash(i, 71) - 0.5) * 34.0, -16.0 + (hash(i, 72) - 0.5) * 24.0] }
     else { [path_x(22.0) + (hash(i, 71) - 0.5) * 26.0, 24.0 + (hash(i, 72) - 0.5) * 34.0] }
 }
+// Piezas propias (de la 40 en adelante) que se pueden talar
+pub fn timber(kind: u64) -> bool { kind == 41 || kind == 44 }

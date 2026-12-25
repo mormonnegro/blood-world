@@ -160,15 +160,21 @@ pub struct World {
     loaded: u32, // si había una partida guardada
     panel: u32,
     raising: u32, // construcción recién hecha, más uno
-    g: [f32; 432],
+    g: [f32; 512],
+    trees: [f32; 1200], // árboles que se pueden talar: x, z, radio
+    trees_n: u32,
+    tree_at: [u32; 400], // qué objeto es cada uno
+    tree_was: [f32; 800], // su escala e inclinación, para devolvérselas
+    chopping: u32, // árbol que está talando, más uno
+    stump: [f32; 20], // de qué árbol es cada tocón, más uno
     seen: [f32; 48], // lo último que mostró el tablero
     due: f32,
     fell: f32,
     saved: f32,
     down: [f32; 8],
-    gear: [u32; 9],
-    gear_n: [u32; 9],
-    spots: [u32; 45],
+    gear: [u32; 10],
+    gear_n: [u32; 10],
+    spots: [u32; 65],
     shade: u32, // perro simple, para la sombra en teléfonos
     shade_n: u32,
 }
@@ -364,6 +370,16 @@ fn build_items(mut w: World) needs { robots.navegador.Gl } {
             if list[i] == k.to_f32() {
                 let o = [list[i + 1], list[i + 2], list[i + 3], list[i + 4], list[i + 5], list[i + 6], list[i + 7], w.reach[k] * list[i + 5]]
                 for q in 0..8 { w.items[n * 8 + q] = o[q] }
+                let j = w.trees_n.to_u64()
+                if j < robots.aventura.MAX_TREES && robots.aventura.timber(k, o[4], list[i + 8]) {
+                    w.trees[j * 3] = o[0]
+                    w.trees[j * 3 + 1] = o[2]
+                    w.trees[j * 3 + 2] = list[i + 8]
+                    w.tree_at[j] = off(n)
+                    w.tree_was[j * 2] = o[4]
+                    w.tree_was[j * 2 + 1] = o[5]
+                    w.trees_n = w.trees_n + 1
+                }
                 n = n + 1
                 let flame = if k == 14 { 0.92 } else if k == 20 { 0.12 } else if k == 34 { 1.15 } else if k >= 40 { robots.lugar.flame(k) } else { 0.0 }
                 if flame > 0.0 && w.fires_n < 32 {
@@ -1626,6 +1642,7 @@ fn render(mut w: World, dt: f32) needs { robots.navegador.Gl } {
     w.draws = 0
     w.tris = 0
     w.vis_n = 0
+    quest_trees(mut w)
     for k in 0..3 { sift(mut w, k) }
     robots.navegador.Gl.upload(robots.navegador.ARRAY, w.items_buf, w.vis[0..(w.vis_n.to_u64() * 8)], robots.navegador.DYNAMIC)
     robots.navegador.Gl.upload(robots.navegador.UNIFORM, w.frame_buf, w.frame, robots.navegador.DYNAMIC)

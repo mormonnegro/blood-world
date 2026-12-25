@@ -10,15 +10,17 @@
 // 40 cuántas cosas hay · 41 cuántos perros · 42 pasos dados · 43-44 cosas ya juntadas en este mapa, un bit cada una (24 por número) · 45 perros tumbados en este mapa, un bit cada uno (y desde el bit 8, los ya revisados)
 // 46 ruido que hacés, en metros · 47 hacia dónde va el golpe (giro) · 48-55 cuánto falta para que cada perro se pueda volver a aturdir
 // 56-63 cuánto hace que el dron entretiene a cada perro; si se aburre pasa de BORED y lo ignora hasta que vuelve a bajar
-// 64: perros, DOG floats cada uno · 192: cosas, THING floats cada una
+// 64: perros, DOG floats cada uno · 192: cosas, THING floats cada una · 432: árboles golpeados o talados, CUT floats cada uno
 // Perro: 0 x, 1 z, 2 giro, 3 velocidad, 4 fase del paso, 5 qué hace, 6 vida, 7 a qué punto va, 8 hace cuánto no te ve, 9 marcha, 10 trabado,
 //   11 reloj de lo que hace, 12-13 adónde va x z, 14 lugar que cuida, 15 si ya lo revisaste
 //   El reloj 11, según 5: mordida, sube de 0; muerde justo en WARN y termina en REST. Aturdido, baja a 0. Tumbado, sube desde que cayó (99 si ya estaba al llegar).
 //   Ronda y curioso: sube mientras va; negativo es que está parado mirando
 // Cosa: 0 x, 1 z, 2 qué es (0 a 3), 3 cuánto, 4 si ya la juntaste, 5 giro
+// Árbol: 0 cuál, más uno (0 es lugar libre), 1 golpes que lleva (FELLED si ya cayó), 2 segundos desde el último golpe o desde que cayó, 3 para qué lado cae (giro)
+// Los árboles del mapa vienen aparte, en trees: x, z y radio de cada uno, siempre en el mismo orden
 namespace robots.aventura
 
-pub const SIZE: u64 = 432
+pub const SIZE: u64 = 512
 pub const DT: f32 = 0.016666668
 pub const DOGS: u64 = 64
 pub const DOG: u64 = 16
@@ -26,6 +28,14 @@ pub const MAX_DOGS: u64 = 8
 pub const THINGS: u64 = 192
 pub const THING: u64 = 6
 pub const MAX_THINGS: u64 = 40
+pub const CUTS: u64 = 432
+pub const CUT: u64 = 4
+pub const MAX_CUTS: u64 = 20
+pub const MAX_TREES: u64 = 400
+pub const FELLED: f32 = -1.0
+pub const STUMP: f32 = 120.0 // segundos que queda el tocón solo
+pub const GROW: f32 = 180.0 // y a los cuántos está entero otra vez
+pub const LOGS: f32 = 3.0 // leña que da
 
 pub const OFF: f32 = 0.0
 pub const BASE: f32 = 1.0
@@ -53,6 +63,7 @@ pub const AT_THING: f32 = 1.0 // 27: cuál
 pub const AT_DOG: f32 = 2.0 // tumbado y sin revisar
 pub const AT_BAG: f32 = 3.0 // tu mochila perdida
 pub const AT_CAMP: f32 = 4.0 // en la base: abre el campamento. Afuera: volver a la base
+pub const AT_TREE: f32 = 5.0 // 27: cuál. Se tala a golpes
 
 // Avisos. 30 lleva el dato: cuánto, o qué construcción
 pub const SAY_NOTHING: f32 = 0.0
@@ -85,6 +96,66 @@ pub fn plot(which: u64) -> [f32; 3] {
     let x: f32 = if which == 0 { -4.2 } else { 4.4 }
     let z: f32 = if which == 2 { -5.9 } else { -3.0 }
     [c[0] + x, c[1] + z, (-x).atan2(-z)]
+}
+
+// ¿Se puede talar? Los que dan choque y no son gigantes ni adornos
+pub fn timber(kind: u64, scale: f32, r: f32) -> bool { r > 0.0 && r < 1.0 && scale > 0.6 && (kind < 4 || kind == 17 || (kind >= 40 && robots.mundo.timber(kind))) }
+pub fn blows(g: [f32]) -> f32 { if g[16] > 0.5 { 3.0 } else { 5.0 } }
+// Qué tan crecido está un árbol talado hace tantos segundos: 0 es solo el tocón
+pub fn grown(clock: f32) -> f32 {
+    if clock < STUMP { return 0.0 }
+    let k = low(1.0, (clock - STUMP) / (GROW - STUMP))
+    0.08 + 0.92 * k * k * (3.0 - 2.0 * k)
+}
+// Dónde está anotado un árbol. MAX_CUTS si nadie lo tocó
+fn cut_of(g: [f32], tree: u64) -> u64 {
+    for i in 0..MAX_CUTS { if g[CUTS + i * CUT] == tree.to_f32() + 1.0 { return i } }
+    MAX_CUTS
+}
+// El árbol en pie más cercano, a menos de reach de la corteza, mirando hacia aim si importa. MAX_TREES si no hay
+pub fn tree_near(g: [f32], s: [f32], trees: [f32], reach: f32, aim: f32, facing: bool) -> u64 {
+    let best = reach
+    let who = MAX_TREES
+    for i in 0..std.num.min(trees.len() / 3, MAX_TREES) {
+        let x = trees[i * 3] - s[0]
+        let z = trees[i * 3 + 1] - s[2]
+        if x > 3.0 || x < -3.0 || z > 3.0 || z < -3.0 { continue }
+        let d = hyp(x, z)
+        if d - trees[i * 3 + 2] >= best || (facing && (x * aim.sin() + z * aim.cos()) / high(d, 0.01) < 0.35) { continue }
+        let c = cut_of(g, i)
+        if c < MAX_CUTS && g[CUTS + c * CUT + 1] == FELLED { continue }
+        best = d - trees[i * 3 + 2]
+        who = i
+    }
+    who
+}
+fn chop(mut g: [f32], s: [f32], trees: [f32], tree: u64) {
+    if load(g) >= ROOM {
+        say(mut g, SAY_FULL, 0.0)
+        return
+    }
+    let c = cut_of(g, tree)
+    if c == MAX_CUTS {
+        // Un lugar libre. Si no queda, el que lleva más tiempo termina de crecer ya
+        let oldest: f32 = -1.0
+        for i in 0..MAX_CUTS {
+            let age = if g[CUTS + i * CUT] == 0.0 { 9999.0f32 } else { g[CUTS + i * CUT + 2] }
+            if age > oldest {
+                oldest = age
+                c = i
+            }
+        }
+        g[CUTS + c * CUT] = tree.to_f32() + 1.0
+        g[CUTS + c * CUT + 1] = 0.0
+    }
+    let at = CUTS + c * CUT
+    g[at + 1] = g[at + 1] + 1.0
+    g[at + 2] = 0.0
+    g[at + 3] = (trees[tree * 3] - s[0]).atan2(trees[tree * 3 + 1] - s[2])
+    if g[at + 1] >= blows(g) {
+        g[at + 1] = FELLED
+        say(mut g, SAY_GOT, 100.0 + pack(mut g, 1, LOGS))
+    }
 }
 
 const LIFE: f32 = 100.0 // de un perro
@@ -216,7 +287,7 @@ pub fn bite(clock: f32) -> f32 { if clock < WARN { high(0.0, clock / WARN) } els
 // Hasta cuántos metros ven cuando están de ronda. El ángulo es WIDTH para cada lado
 pub fn sight(lamp: bool) -> f32 { if lamp { 15.0 } else { 11.0 } }
 pub const WIDTH: f32 = 0.9
-fn things_in(map: f32) -> u64 { if map == BASE { 14 } else if map == OUT { 26 } else { 0 } }
+fn things_in(map: f32) -> u64 { if map == BASE { 7 } else if map == OUT { 18 } else { 0 } }
 fn dogs_in(map: f32) -> u64 { if map == BASE { 2 } else if map == OUT { 6 } else { 0 } }
 // ¿Queda lejos de las otras cosas, del campamento y de donde se construye?
 fn roomy(g: [f32], n: u64, x: f32, z: f32) -> bool {
@@ -274,7 +345,8 @@ pub fn enter(mut g: [f32], solid: [f32], map: f32) {
     g[3] = 0.0
     for i in 26..39 { g[i] = 0.0 }
     g[42] = 0.0
-    for i in 46..SIZE { g[i] = 0.0 }
+    // Los árboles talados siguen talados solo si es el mismo mapa
+    for i in 46..(if same { CUTS } else { SIZE }) { g[i] = 0.0 }
     let n = things_in(map)
     let dogs = dogs_in(map)
     g[40] = n.to_f32()
@@ -292,7 +364,7 @@ pub fn enter(mut g: [f32], solid: [f32], map: f32) {
         // Base: la mitad alrededor del campamento, el resto en los lugares más cercanos. Afuera: por todos lados
         let near: u64 = 0
         let wide: f32 = 13.0
-        if map == BASE { if i >= 8 { near = nth(i % 2) } } else if i >= 4 {
+        if map == BASE { if i >= 4 { near = nth(i % 2) } } else if i >= 4 {
             near = 1 + i % (spots - 1)
             wide = 9.0
         }
@@ -311,11 +383,10 @@ pub fn enter(mut g: [f32], solid: [f32], map: f32) {
         let what: u64 = 0
         let many: u64 = 1
         if map == BASE {
-            // 8 montones de madera (10) y 6 de chatarra (8)
-            what = if rank % 7 < 4 { 1 } else { 0 }
-            many = if rank == 3 || rank == 10 || rank == 6 || rank == 13 { 2 } else { 1 }
-        } else if rank < 9 { what = rank % 2 } else if rank < 17 {
-            what = if rank % 3 == 0 { 2 } else { rank % 2 }
+            // Todo chatarra (10): la leña sale de los árboles
+            many = 1 + rank % 2
+        } else if rank < 5 { what = 0 } else if rank < 11 {
+            what = if rank % 2 == 1 { 2 } else { 0 }
             many = 1 + rank % 2
         } else {
             what = if rank % 3 == 2 { 3 } else if rank % 3 == 0 { 2 } else { 0 }
@@ -675,7 +746,7 @@ fn closest(g: [f32], s: [f32], reach: f32) -> u64 {
     }
     who
 }
-fn at_hand(mut g: [f32], s: [f32]) {
+fn at_hand(mut g: [f32], s: [f32], trees: [f32]) {
     g[26] = AT_NOTHING
     g[27] = 0.0
     if g[5] != PLAY { return }
@@ -708,12 +779,19 @@ fn at_hand(mut g: [f32], s: [f32]) {
         }
     }
     if g[26] == AT_NOTHING {
+        let i = tree_near(g, s, trees, 1.0, 0.0, false)
+        if i < MAX_TREES {
+            g[26] = AT_TREE
+            g[27] = i.to_f32()
+        }
+    }
+    if g[26] == AT_NOTHING {
         let c = robots.mundo.spot(0)
         if hyp(c[0] - s[0], c[1] - s[2]) < 5.0 { g[26] = AT_CAMP }
     }
 }
-// s es el mecánico y su dron (ver juego), ya movidos en este paso. scout: el dron está mandado a un lugar. lamp: el faro está prendido y es de noche
-pub fn step(mut g: [f32], mut s: [f32], solid: [f32], scout: bool, lamp: bool) {
+// s es el mecánico y su dron (ver juego), ya movidos en este paso. trees: los árboles del mapa. scout: el dron está mandado a un lugar. lamp: el faro está prendido y es de noche
+pub fn step(mut g: [f32], mut s: [f32], solid: [f32], trees: [f32], scout: bool, lamp: bool) {
     if g[0] == OFF { return }
     // La cuenta vuelve a empezar cada varias horas, antes de perder precisión
     g[42] = if g[42] > 4000000.0 { 0.0 } else { g[42] + 1.0 }
@@ -728,7 +806,14 @@ pub fn step(mut g: [f32], mut s: [f32], solid: [f32], scout: bool, lamp: bool) {
     g[46] = high(noise, g[46] - DT * 40.0)
     let was = g[3]
     g[3] = high(0.0, was - DT)
-    if g[5] == PLAY && was > HIT - BLOW && g[3] <= HIT - BLOW { strike(mut g, s) }
+    if g[5] == PLAY && was > HIT - BLOW && g[3] <= HIT - BLOW { strike(mut g, s, trees) }
+    for i in 0..MAX_CUTS {
+        let at = CUTS + i * CUT
+        if g[at] == 0.0 { continue }
+        g[at + 2] = g[at + 2] + DT
+        // Uno a medio talar se repone enseguida
+        if g[at + 2] >= (if g[at + 1] == FELLED { GROW } else { 20.0 }) { g[at] = 0.0 }
+    }
     let n = g[41].to_u64()
     for i in 0..n { dog(mut g, s, solid, i, scout, lamp) }
     apart(mut g, solid, n)
@@ -736,9 +821,9 @@ pub fn step(mut g: [f32], mut s: [f32], solid: [f32], scout: bool, lamp: bool) {
         let c = robots.mundo.spot(0)
         if hyp(c[0] - s[0], c[1] - s[2]) < 9.0 { g[1] = low(100.0, g[1] + 7.0 * DT) }
     }
-    at_hand(mut g, s)
+    at_hand(mut g, s, trees)
 }
-fn strike(mut g: [f32], s: [f32]) {
+fn strike(mut g: [f32], s: [f32], trees: [f32]) {
     let landed = false
     for i in 0..g[41].to_u64() {
         let d = DOGS + i * DOG
@@ -749,6 +834,14 @@ fn strike(mut g: [f32], s: [f32]) {
         if q > 2.4 || (q > 0.8 && (x * g[47].sin() + z * g[47].cos()) / q < 0.35) { continue }
         landed = true
         harm(mut g, i, if g[16] > 0.5 { 34.0 } else { 17.0 }, 0.4)
+    }
+    // Sin perro adelante, el golpe es para el árbol
+    if !landed {
+        let i = tree_near(g, s, trees, 1.3, g[47], true)
+        if i < MAX_TREES {
+            landed = true
+            chop(mut g, s, trees, i)
+        }
     }
     g[46] = high(g[46], if landed { 9.0f32 } else { 4.0f32 })
 }
@@ -789,7 +882,7 @@ fn pack(mut g: [f32], what: u64, many: f32) -> f32 {
 }
 // Usa lo que hay a mano, salvo el campamento, que lo abre la pantalla. true si hizo algo
 pub fn grab(mut g: [f32]) -> bool {
-    if g[5] != PLAY || g[26] == AT_NOTHING || g[26] == AT_CAMP { return false }
+    if g[5] != PLAY || g[26] == AT_NOTHING || g[26] == AT_CAMP || g[26] == AT_TREE { return false }
     if load(g) >= ROOM {
         say(mut g, SAY_FULL, 0.0)
         return false
@@ -872,12 +965,14 @@ pub fn rise(mut g: [f32]) {
 }
 
 // ---- Partida guardada ----
-// Números enteros separados por comas. Primero la versión; al final, cuánto queda en cada montón, de a diez por número
-const VERSION: i64 = 1
-const PARTS: u64 = 32
+// Números enteros separados por comas. Primero la versión; en 27-31, cuánto queda en cada montón, de a diez por número;
+// después los árboles talados: cuál (más uno) * 200 + segundos. La versión 1 no tenía árboles
+const VERSION: i64 = 2
+const OLD: u64 = 32
+const PARTS: u64 = 52
 fn put(mut o: [i64], i: u64, x: f32) { o[i] = if x < 0.0 { -((-x + 0.5).to_i64()) } else { (x + 0.5).to_i64() } }
 pub fn write(g: [f32]) -> str {
-    let o = [0i64; 32]
+    let o = [0i64; 52]
     o[0] = VERSION
     put(mut o, 1, g[0])
     put(mut o, 2, if g[5] == PLAY { high(1.0, g[1]) } else { 0.0f32 })
@@ -898,14 +993,18 @@ pub fn write(g: [f32]) -> str {
         o[q] = o[q] * 4 + left
     }
     put(mut o, 31, g[40])
+    for i in 0..MAX_CUTS {
+        let at = CUTS + i * CUT
+        if g[at] > 0.0 && g[at + 1] == FELLED { o[OLD + i] = g[at].to_i64() * 200 + low(g[at + 2], GROW - 1.0).to_i64() }
+    }
     let text = ""
     for i in 0..PARTS { text = if i == 0 { "${o[i]}" } else { "${text},${o[i]}" } }
     text
 }
 pub fn read(mut g: [f32], d: [u8]) -> bool {
-    if d.len() < 40 || d.len() > 400 { return false }
+    if d.len() < 40 || d.len() > 500 { return false }
     // Los números, sin adivinar nada: signo opcional, hasta siete cifras, y comas entre medio
-    let o = [0i64; 32]
+    let o = [0i64; 52]
     let n: u64 = 0
     let digits: u64 = 0
     let minus = false
@@ -926,8 +1025,9 @@ pub fn read(mut g: [f32], d: [u8]) -> bool {
             o[n] = o[n] * 10 + (c - 48u8).to_i64()
         } else { return false }
     }
-    if n != PARTS || o[0] != VERSION { return false }
-    for i in 1..PARTS {
+    if !(n == PARTS && o[0] == VERSION) && !(n == OLD && o[0] == 1) { return false }
+    for i in OLD..PARTS { if o[i] != 0 && (o[i] < 200 || o[i] / 200 > MAX_TREES.to_i64() || o[i] % 200 >= GROW.to_i64()) { return false } }
+    for i in 1..OLD {
         let top: i64 = if i == 1 || i == 18 { 2 } else if i == 2 { 100 } else if i == 3 { 30 } else if i == 4 || (i >= 15 && i <= 17) { 1 } else if i < 7 { 99999 }
             else if i < 11 || (i >= 21 && i < 25) { 12 } else if i < 15 { 999 } else if i == 19 || i == 20 { 1500 } else if i == 25 { 999999 } else if i == 26 { 65535 } else if i == 31 { 40 } else { 1048575 }
         let least: i64 = if i == 19 || i == 20 { -1500 } else { 0 }
@@ -953,7 +1053,15 @@ pub fn read(mut g: [f32], d: [u8]) -> bool {
     g[45] = o[26].to_f32()
     // Los montones: solo si el mapa sigue teniendo los mismos que cuando se guardó
     let count = o[31].to_u64()
-    if count == things_in(g[0]) {
+    for i in OLD..PARTS {
+        if o[i] > 0 {
+            let at = CUTS + (i - OLD) * CUT
+            g[at] = (o[i] / 200).to_f32()
+            g[at + 1] = FELLED
+            g[at + 2] = (o[i] % 200).to_f32()
+        }
+    }
+    if o[0] == VERSION && count == things_in(g[0]) {
         g[40] = count.to_f32()
         for i in 0..count {
             let back = std.num.min(count - i / 10 * 10, 10u64) - 1 - i % 10

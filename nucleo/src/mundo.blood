@@ -314,3 +314,5 @@ pub const WRECK_Z: f32 = -34.8
 pub fn ray(i: u64) -> [f32; 2] { [(hash(i, 71) - 0.5) * 30.0, PLAZA + (hash(i, 72) - 0.5) * 26.0] }
 // Objetos propios, del 40 al 55: cuántos círculos de choque tienen
 pub fn span(_kind: u64) -> Row { Row { n: 1, gap: 0.0, across: true } }
+// Piezas propias (de la 40 en adelante) que se pueden talar
+pub fn timber(_kind: u64) -> bool { false }
