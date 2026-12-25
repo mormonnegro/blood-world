@@ -1,0 +1,208 @@
+// La aldea del fiordo: qué pieza es cada tipo, la luz y todo lo que este lugar pinta a su manera.
+// Las piezas están en casas.blood, barcos.blood y natura.blood.
+namespace robots.lugar
+
+fn p(x: f32, y: f32, z: f32) -> robots.malla.V { robots.malla.v(x, y, z) }
+
+pub fn build(mut m: robots.malla.Mesh, kind: u32) {
+    match kind {
+        40 => robots.fiordo.pine(mut m),
+        41 => robots.fiordo.birch(mut m),
+        42 => robots.fiordo.drying(mut m),
+        43 => robots.fiordo.heather(mut m),
+        44 => robots.fiordo.drakkar(mut m),
+        45 => robots.fiordo.frame(mut m),
+        46 => robots.fiordo.sunken(mut m),
+        47 => robots.fiordo.runestone(mut m),
+        48 => robots.fiordo.menhir(mut m),
+        49 => robots.fiordo.brazier(mut m),
+        50 => robots.fiordo.terrace(mut m),
+        51 => robots.fiordo.armory(mut m),
+        52 => robots.fiordo.totem(mut m),
+        53 => robots.fiordo.bluff(mut m),
+        54 => robots.fiordo.cascade(mut m),
+        55 => robots.fiordo.bridge(mut m),
+        56 => robots.fiordo.church(mut m),
+        57 => robots.fiordo.longhouse(mut m),
+        58 => robots.fiordo.hut(mut m),
+        59 => robots.fiordo.forge(mut m),
+        60 => robots.fiordo.hall(mut m),
+        61 => robots.fiordo.storehouse(mut m),
+        62 => robots.fiordo.dock(mut m),
+        _ => robots.fiordo.boathouse(mut m),
+    }
+}
+// Altura de la llama en las piezas propias que tienen fuego; 0 si no tienen
+pub fn flame(kind: u64) -> f32 { if kind == 49 { 1.05 } else if kind == 59 { 0.92 } else { 0.0 } }
+
+// Mediodía gris perla con claros, atardecer de cobre sobre el agua, noche de aurora
+pub fn hour(i: u64) -> robots.luz.Hour {
+    if i == 0 { return robots.luz.Hour { h: 0.0, dir: p(-0.64, 0.78, 0.46), sun: 0xffedc4, power: 4.5, sky: 0xb4c6d2, low: 0x55623f, fill: 1.6, fog: 0xa3b6bf, fogsun: 0xe6e4d2, dense: 0.0098, top: -1.5, thick: 0.32, env: 0.36, exp: 1.1, lamp: 0.0, shaft: 0.026, fly: 0.0 } }
+    if i == 1 { return robots.luz.Hour { h: 0.5, dir: p(-0.84, 0.54, 0.5), sun: 0xffb074, power: 5.2, sky: 0x8a9cc0, low: 0x5e4c40, fill: 1.85, fog: 0x7f8b9e, fogsun: 0xffb47c, dense: 0.0112, top: -1.2, thick: 0.45, env: 0.26, exp: 1.24, lamp: 0.35, shaft: 0.018, fly: 0.0 } }
+    if i == 2 { return robots.luz.Hour { h: 0.72, dir: p(-0.96, 0.2, 0.3), sun: 0xff7a4a, power: 0.0, sky: 0x4a6a88, low: 0x2f2c3e, fill: 0.95, fog: 0x34465a, fogsun: 0x6a5a68, dense: 0.0145, top: -0.6, thick: 0.6, env: 0.1, exp: 1.08, lamp: 0.85, shaft: 0.0, fly: 0.0 } }
+    if i == 3 { return robots.luz.Hour { h: 0.73, dir: p(-0.42, 0.8, 0.46), sun: 0x9fd0e8, power: 0.0, sky: 0x4a6a88, low: 0x2f2c3e, fill: 0.95, fog: 0x34465a, fogsun: 0x6a5a68, dense: 0.0145, top: -0.6, thick: 0.6, env: 0.1, exp: 1.08, lamp: 0.85, shaft: 0.0, fly: 0.0 } }
+    robots.luz.Hour { h: 1.0, dir: p(-0.42, 0.8, 0.46), sun: 0xa8cdf0, power: 2.0, sky: 0x4a7aa8, low: 0x40346c, fill: 1.65, fog: 0x122a33, fogsun: 0x1f4f50, dense: 0.0125, top: -0.8, thick: 0.45, env: 0.06, exp: 1.2, lamp: 0.95, shaft: 0.0, fly: 0.0 }
+}
+
+pub const PALETTE: str = "
+#define STONE 0x868c8a
+#define STONE_STAIN 0x4d4a40
+#define ROCK 0x7d8180
+#define MOSS 1.
+#define MOSS_COL 0x55692a
+#define MOTE_SIZE 1.5
+#define MAR (-1.)
+const vec2 RONDA = vec2(-21., 26.), POZON = vec2(-34.8, .7);
+float tarde() { return max(uNight, .5 * smoothstep(1.6, 3., uSunCol.r / max(uSunCol.b, .001)) * step(.01, uSunCol.r)); }
+// Una runa del futhark inventada con el número: un palo y dos ramas
+float runa(vec2 q, float id) {
+  if (q.x < 0. || q.x > 1. || q.y < .06 || q.y > .94) return 0.; float a = fract(id * 7.131), b = fract(id * 13.77), c = fract(id * 3.39);
+  float d = abs(q.x - .3), e = abs(q.y - mix(.6, .92, a) + (q.x - .3) * (c > .5 ? .9 : -.6)) * .74, f = abs(q.y - mix(.2, .55, b) - (q.x - .3) * (c > .3 ? .8 : -.7)) * .76;
+  if (q.x > .27 && q.x < .82) d = min(d, min(e, b > .25 ? f : 1.)); return smoothstep(.1, .05, d); }
+// Cortinas de la aurora, verdes abajo y violetas arriba, pegadas al horizonte
+vec3 aurora(vec3 d) {
+  if (d.y < .005 || uNight <= 0.) return vec3(0.); vec3 o = vec3(0.); float l = length(d.xz) + 1e-4, y = d.y / l; vec2 e = d.xz / l;
+  for (int i = 0; i < 4; i++) { float k = float(i), n = textureLod(uNoise, e * .17 + k * .31 + uTime * .0018, 0.).r, m = textureLod(uNoise, e * .6 + k * .23 - uTime * .0024, 0.).r, g = y - (.1 + .13 * k + .5 * (n - .5) + .2 * (m - .5));
+    float rayo = .3 + 2.2 * textureLod(uNoise, e * 2.1 + k * .23 + vec2(uTime * .005, y * .01), 0.).r * textureLod(uNoise, e * 5.3 + k * .4, 1.).r; o += smoothstep(-.03, .03, g) * exp(-max(g, 0.) * (3.4 - k * .4)) * rayo * smoothstep(.34, .58, m * .45 + n * .55) * mix(vec3(.08, 1., .42), vec3(.56, .16, 1.), smoothstep(.06, .46, g)); }
+  return o * .15 * smoothstep(.0, .12, y) * exp(-max(y - .8, 0.)) * uNight; }
+// El cielo que se refleja en el agua y en los charcos
+vec3 cielo(vec3 r) {
+  float y = max(r.y, 0.), n = textureLod(uNoise, r.xz / (y + .35) * .1 + uTime * .0011, 1.).r; vec3 c = mix(uFogCol, uFogSun, pow(max(dot(r, uSun), 0.) * .5 + .5, 4.));
+  return mix(c, uSky / 3.14, smoothstep(.2, 1., y) * .5) * (.6 + .8 * smoothstep(.35, .7, n)) + uSunCol * .07 * smoothstep(.55, .72, n) * (1. - uNight) + aurora(vec3(r.x, r.y * .55, r.z)) * 1.7; }
+// Teñido de la aurora sobre lo que está al aire libre
+vec3 boreal(vec2 p) { float a = textureLod(uNoise, p * vec2(.006, .013) + uTime * vec2(.004, .002), 0.).r, b = textureLod(uNoise, p * vec2(.009, .005) - uTime * .003 + .4, 0.).g; return (vec3(.04, .42, .24) * smoothstep(.42, .72, a) + vec3(.36, .12, .7) * smoothstep(.42, .68, b)) * uNight * uNight; }
+"
+pub const GROUND: str = "
+float camino(float z) { return -4. * sin((z - 1.) * .082) * smoothstep(-29., -14., z); }
+vec3 celdas(vec2 p) { vec2 c = floor(p), f = p - c; float a = 9., b = 9., id = 0.; for (int j = -1; j < 2; j++) for (int i = -1; i < 2; i++) { vec2 g = vec2(i, j), o = vec2(rnd(c + g + .5), rnd(c + g + 57.5)); float d = length(g + .12 + o * .76 - f); if (d < a) { b = a; a = d; id = o.x; } else b = min(b, d); } return vec3(a, b - a, id); }
+void suelo(vec2 p, vec3 n1, vec3 n2, vec3 n3, vec3 n4, inout vec3 n, inout vec3 col, inout float h, inout float rough, inout float metal, inout vec3 glow) {
+  float y = vP.y, alto = y - MAR, steep = smoothstep(.8, .62, n.y + (n3.r - .5) * .25), px = length(fwidth(p)); bool terraza = p.y < -38.6 && abs(p.x) < 15.8 && y > 4.;
+  // Pradera: tres verdes, almohadones de musgo y manchas de brezo
+  float verde = n1.r * .55 + n2.r * .45, musgo = smoothstep(.52, .66, n2.g * .6 + n1.b * .2 + n3.r * .25), brezo = smoothstep(.56, .68, texture(uNoise, p * .047 + .3).r * .7 + n2.b * .2 + n3.g * .15);
+  vec3 pasto = mix(mix(hex(0x2b4a1c), hex(0x4d7327), smoothstep(.3, .6, verde)), hex(0x86913a), smoothstep(.58, .75, verde)) * (.55 + .8 * n3.g);
+  pasto = mix(pasto, mix(hex(0x4f6a1a), hex(0x93a034), n4.g) * (.6 + .6 * n3.g), musgo * .75); pasto = mix(pasto, mix(hex(0x33301f), hex(0x77506e), n4.g * n3.g * 2.), brezo * .4);
+  pasto *= mix(vec3(1.), vec3(.85, .68, 1.), uNight); float e = n3.g * .03 + n2.r * .06 + musgo * n4.r * .03;
+  // Barro pisado con charcos, paja cerca de las casas
+  float t = smoothstep(.22, .72, vI.x + (n2.g - .5) * .55 + (n3.r - .5) * .25); vec3 barro = mix(hex(0x453a2c), hex(0x786b52), n2.r * .55 + n3.g * .45) * (.6 + .55 * n4.g);
+  vec3 gr = celdas(p * 3.4 + n3.rg); float piedrita = smoothstep(.12 + .3 * fract(gr.z * 9.), .08, gr.x) * step(.72, gr.z) * smoothstep(.45, .62, n2.b * .5 + n1.g * .5); barro = mix(barro, hex(0x7f7d72) * (.45 + .55 * n4.g), piedrita * .7); float eb = n3.r * .05 + n4.g * .02 + piedrita * .03;
+  if (p.y < -5. && p.y > -37.) { float paja = smoothstep(.62, .8, texture(uNoise, p * vec2(3.1, .7) + n2.r).g) + smoothstep(.62, .8, texture(uNoise, p * vec2(.8, 2.9) + n2.g).g); barro = mix(barro, hex(0xa89458) * (.6 + .5 * n4.g), clamp(paja, 0., 1.) * .5 * smoothstep(.45, .62, n2.b * .4 + n1.g * .6)); }
+  if (p.y > 12. && p.x > 5. && p.x < 18.) barro = mix(barro, hex(0xc2a26a) * (.6 + .5 * n4.g), smoothstep(.6, .75, texture(uNoise, p * 1.9).g) * smoothstep(8., 2., abs(p.x - 11.5)) * .7); // virutas
+  float charco = smoothstep(.57, .68, texture(uNoise, p * .1 + .7).r * .62 + n2.g * .38) * smoothstep(.6, .95, vI.x) * smoothstep(1.3, 1.6, alto);
+  col = mix(pasto, barro, t); h = mix(e, eb, t);
+  // Vereda de tablones, del puente a la escalinata y al bajar hacia el sur
+  if ((p.y > -27.2 && p.y < -4.8) || (p.y > 6.8 && p.y < 15.)) { float k = p.y / .34, id = floor(k), f = fract(k), s = p.x - camino(p.y) - (rnd(vec2(id, 2.)) - .5) * .3, w = fwidth(k), ancho = 1.02 + .22 * rnd(vec2(id, 5.)); float esta = step(rnd(vec2(id, 8.)), .86) * step(rnd(vec2(id, 11.)), 1. - smoothstep(9., 15., p.y)), tabla = smoothstep(ancho + .03, ancho, abs(s)) * smoothstep(.04, .04 + .05 + w, min(f, 1. - f)) * esta, tapa = smoothstep(.56, .68, n2.r * .5 + n3.g * .3 + n1.b * .2);
+    vec3 mad = mix(hex(0x5d5346), hex(0xa09482), texture(uNoise, vec2(p.x * .16 + id * .37, p.y * 1.6)).g * .7 + rnd(vec2(id, 1.)) * .35) * (.55 + .5 * n4.g); mad = mix(mad, hex(0x55612e) * (.5 + .6 * n4.g), smoothstep(.55, .7, n3.b * .4 + n2.g * .6) * .5); float sombra = smoothstep(ancho + .22, ancho, abs(s)) * esta * (1. - tabla); col *= 1. - .45 * sombra * (1. - tapa); col = mix(col, mad, tabla * (1. - tapa)); h = mix(h, .07 + n4.g * .01, tabla * (1. - tapa)); h *= 1. - .5 * tabla; charco *= 1. - tabla * (1. - tapa); }
+  // Playa de canto rodado: seca arriba, negra y brillosa en la línea del agua
+  float playa = smoothstep(1.55, 1.05, alto + (n2.r - .5) * .7 + (n3.g - .5) * .3) * (1. - steep * .7);
+  if (playa > 0.) { vec3 c1 = celdas(p * 2.6 + n3.rg * .3), c2 = celdas(p * 6.2 + 5.); float r1 = smoothstep(.5, .12, c1.x), r2 = smoothstep(.55, .15, c2.x), lejos1 = smoothstep(.1, .35, px); vec3 g = mix(mix(hex(0x4a5052), hex(0x858579), c2.z), hex(0x6d5f58), step(.8, c2.z)) * (.35 + .75 * mix(r2, .6, lejos1)), k = mix(hex(0x565c5e), hex(0x8f8d82), c1.z) * (.45 + .6 * mix(r1, .6, lejos1)); g = mix(g, k, step(.45, c1.z) * .85);
+    float alga = smoothstep(.13, .0, abs(alto - .62 + (n2.g - .5) * .5)) * smoothstep(.45, .6, n3.g); g = mix(g, hex(0x2f2c14) * (.5 + n4.g), alga * .85); g *= mix(1., .42, smoothstep(.62, .2, alto)); col = mix(col, g, playa); h = mix(h, r1 * .06 + r2 * .025, playa); rough = mix(rough, .38, playa * smoothstep(.75, .25, alto)); }
+  // Roca: capas acostadas, chorreada de agua, con verde en las repisas
+  vec3 rk = tri(vP, n, .13), r2 = tri(vP * vec3(1., 2.4, 1.), n, .5); vec3 roca = mix(hex(0x474d4e), hex(0x8e918a), rk.r * .6 + r2.g * .45) * (.55 + .6 * r2.r); roca *= 1. - .35 * smoothstep(.5, .7, texture(uNoise, vec2((p.x + p.y) * .3, y * .03)).r) * smoothstep(.6, .4, n.y); float repisa = smoothstep(.52, .64, texture(uNoise, vec2((p.x + p.y) * .09, y * .28 + n2.r * .1)).r * .7 + n.y * .36);
+  col = mix(col, mix(roca, pasto * .9, repisa * smoothstep(1.2, 2.2, alto)), steep); h = mix(h, r2.r * .13 + r2.b * .05, steep);
+  // Lajas de la terraza con musgo en las juntas
+  if (terraza) { vec3 c = celdas(p * .72 + (n2.rg - .5) * .16); float junta = smoothstep(.1 + px * .4, .03, c.y); vec3 laja = mix(hex(0x5f6361), hex(0x9b9b90), c.z * .6 + n2.r * .4) * (.55 + .5 * n3.g + .15 * n4.g); laja = mix(laja, hex(0xb1a45a), smoothstep(.68, .76, n3.r * .6 + n2.b * .4) * .4);
+    float gana = clamp(junta + smoothstep(.55, .72, n1.g * .5 + n2.g * .5 + smoothstep(9., 15., abs(p.x)) * .25), 0., 1.); col = mix(laja, pasto, gana * .85); h = mix(n3.g * .015 + c.z * .02, .02 * n4.g, gana) - junta * .025; charco = smoothstep(.56, .62, texture(uNoise, p * .1 + .2).r * .7 + n2.r * .3) * (1. - gana);
+    // Pileta de la cascada chica
+    vec2 w = p - vec2(-12.6, -55.2); float r = length(w * vec2(1., .8)) + (n2.r - .5) * 1.; float pozo = smoothstep(3., 2.6, r), esp = smoothstep(.45, .62, texture(uNoise, p * .5 + vec2(0., -uTime * .04)).g + smoothstep(2.2, .2, length(w + vec2(0., 1.2))) * .4); col = mix(col, mix(hex(0x12303a), hex(0xb9c8c8), esp * .7), pozo); h *= 1. - pozo; charco = max(charco * (1. - pozo), pozo * (1. - esp)); }
+  // Ronda de piedras: el pasto quemado y un anillo de runas que apenas brilla
+  vec2 q = p - RONDA; float rd = length(q); if (rd < 6.) { float quem = smoothstep(4.9, 3.4, rd + (n2.g - .5) * 1.6); col = mix(col, hex(0x3a332b) * (.5 + .7 * n3.g), quem * .8);
+    float an = (atan(q.y, q.x) / 6.283185 + .5) * 40., cx = fract(an), id = floor(an); float tr = max(runa(vec2(cx * 1.15 - .05, (rd - 3.35) / .6), rnd(vec2(id, 3.))), max(smoothstep(.05, .02, abs(rd - 3.22)), smoothstep(.05, .02, abs(rd - 4.08)))) * smoothstep(.3, .45, n3.g * .5 + n2.r * .5); h -= tr * .02 * smoothstep(.02, .008, px); col *= 1. - .5 * tr; glow += hex(0x5fe0c0) * tr * (.05 + .55 * uNight) * (.75 + .25 * sin(uTime * .8 + id * 1.3)); }
+  // Todo está mojado: se oscurece y toma algo de cielo
+  rough = mix(rough, .55, .5 * t * (1. - playa)); float ch = charco * (1. - steep) * (1. - playa); col *= 1. - .6 * ch; h *= 1. - ch; n = normalize(mix(n, vec3(0., 1., 0.), ch)); rough = mix(rough, .2, ch);
+  vec3 v = normalize(uCam - vP); glow += cielo(reflect(-v, normalize(vec3((n4.r - .5) * .06, 1., (n4.g - .5) * .06)))) * mix(.12, 1., pow(1. - max(v.y, 0.), 4.)) * ch * .5; glow += col * boreal(p) * .75;
+}"
+pub const SOLID: str = "
+bool on2(vec3 g) { return abs(g.x) > abs(g.z); }
+float trenza(vec2 q) { q += .6 * sin(q.yx * .5); float a = abs(sin(q.x + q.y)), b = abs(sin(q.x - q.y)), c = step(0., sin(q.x) * sin(q.y)); float x = smoothstep(.42, .28, a) * mix(1., step(.5, b), c), y = smoothstep(.42, .28, b) * mix(step(.5, a), 1., c); return max(x, y); }
+void material(int m, vec3 a, vec3 b, vec2 uv, float soot, vec3 n, inout vec3 col, inout float h, inout float rough, inout float metal, inout vec3 glow) {
+  float luz = tarde(); vec3 g = normalize(cross(dFdx(vO), dFdy(vO)));
+  if (m == 30) {
+    // Tablas negras de brea: verticales en las paredes, a lo largo en los cascos
+    bool casco = vR > .001; float c = casco ? vO.y * 5. + vR * 9. : uv.x / .27, id = rnd(vec2(floor(c), 4.)), f = fract(c), w = fwidth(c), veta = texture(uNoise, casco ? vec2(vO.z * .1, vO.y * 1.4 + vR) : vec2(uv.x * 1.5, uv.y * .09 + id)).g;
+    col = mix(hex(0x33291f), hex(0x6e5842), veta * .7 + id * .3) * (.62 + .55 * b.g); float junta = casco ? 0. : smoothstep(.07 + w, .02, min(f, 1. - f)) * smoothstep(.6, .2, w); col *= 1. - .65 * junta; col = mix(col, hex(0x7d7a70) * (.6 + .5 * b.g), smoothstep(.55, .8, a.r * .6 + veta * .4) * .45); h = (1. - junta) * .012 + veta * .014; rough = mix(.5, .85, veta); }
+  else if (m == 31) { bool canto = g.y < .25; vec3 fin = tri(vP, n, 1.9); float mata = b.r * .45 + fin.g * .55; vec3 v = mix(mix(hex(0x2b461b), hex(0x55742c), mata), hex(0x7f8238), smoothstep(.55, .8, a.r * .5 + fin.b * .5) * .7) * (.4 + .5 * b.g + .6 * fin.r); vec3 tierra = mix(hex(0x2e241a), hex(0x5c4a34), b.g); col = canto ? mix(tierra, v, smoothstep(.4, .7, b.r)) : v; h = b.g * .05 + fin.g * .05; rough = 1.; }
+  else if (m == 32) {
+    // Tejuela en escamas
+    float x = (on2(g) ? vO.z : vO.x) / .24, y = vO.y / .23, r = floor(y); x += .5 * mod(r, 2.); float id = rnd(vec2(floor(x), r)), fx = fract(x) - .5, fy = fract(y), w = max(fwidth(x), fwidth(y)), far1 = smoothstep(.3, .9, w), punta = fy + .28 * (1. - 4. * fx * fx) - .28;
+    float borde = mix(smoothstep(.0, .12, punta) * smoothstep(.5, .42, abs(fx)), .72, far1); col = mix(hex(0x3a322b), hex(0x7b766b), id * .35 + a.r * .55) * (.6 + .45 * b.g) * (.35 + .65 * borde); col = mix(col, col * vec3(.62, .85, .4) + hex(0x2c3a12) * .5, smoothstep(.5, .72, a.g * .7 + b.r * .3 + .12 * n.y) * .75); h = (borde * .02 + (1. - fy) * .02) * (1. - far1); rough = .62; }
+  else if (m == 33) { float k = vR > 1.5 ? 9. : vR > .5 ? 26. : 13.; vec2 q = (abs(g.y) > .7 ? vO.xz : vec2(on2(g) ? vO.z : vO.x, vO.y)) * k; float w = length(fwidth(q)), z = mix(trenza(q), .5, smoothstep(.8, 2.4, w)); col = mix(hex(0x4a3220), hex(0x8f6238), a.g * .5 + .5 * b.g) * (.5 + .7 * z); col = mix(col, hex(0xb08a3e), (vR > 1.5 ? .55 : .12) * z * smoothstep(.4, .6, a.r)); col = mix(col, hex(0x7e2a1a) * (.5 + .6 * b.g), (vR > .5 && vR < 1.5 ? .5 : .0) * (1. - z)); h = z * .02 * smoothstep(1.4, .5, w); rough = .6; }
+  else if (m == 34) { int k = int(vR + .5); col = k == 0 ? hex(0xa02a1c) : k == 1 ? hex(0xc58d2a) : k == 2 ? hex(0x1f5a70) : k == 3 ? hex(0xd2c9b2) : k == 4 ? hex(0x231f1c) : hex(0x476b3a); col *= .6 + .5 * b.g; col = mix(col, hex(0x6b4f33) * (.5 + .7 * b.g), smoothstep(.52, .68, a.r * .5 + b.r * .5) * .8); h = b.g * .01; rough = .7; }
+  else if (m == 35) {
+    col = mix(hex(0x6a6e6c), hex(0xa2a298), a.r * .5 + b.g * .5) * (.62 + .45 * b.g); h = b.g * .02 + a.r * .03; float tr = 0., id = 0., on1 = step(.4, vR);
+    if (on1 < .5) { vec2 q = vO.xy; float arriba = step(1.62, q.y), d = arriba > .5 ? .62 - length(q - vec2(0., 1.62)) : .63 - abs(q.x) - (1.62 - q.y) * -.03, s = arriba > .5 ? 1.62 + .5 * atan(q.y - 1.62, q.x) : q.x > 0. ? q.y : 1.62 + .5 * 3.14159 + 1.62 - q.y;
+      if (g.z > .5 && q.y > .28) { id = floor(s / .165); tr = max(runa(vec2(fract(s / .165) * 1.1 - .05, (d - .09) / .2), rnd(vec2(id, vT * 90.))), max(smoothstep(.022, .008, abs(d - .07)), smoothstep(.022, .008, abs(d - .31))));
+        // La serpiente anudada del medio
+        vec2 z = q - vec2(0., 1.12); float nudo = min(abs(length(z - vec2(0., .24)) - .2), min(abs(length(z + vec2(.0, .02)) - .2), abs(length(z + vec2(0., .28)) - .2))); tr = max(tr, smoothstep(.035, .015, nudo) * step(d, 2.) * step(.33, d + .0)); } }
+    else if (g.z > .15) { vec2 q = vec2(vO.x / .62 + .8, (vO.y - .75) / 1.35); id = vT * 20.; tr = runa(q, rnd(vec2(id, 9.))); }
+    float px = length(fwidth(vO)); tr *= smoothstep(.22, .36, b.r * .5 + a.g * .5) * mix(1., .75, smoothstep(.012, .04, px)); h -= tr * .02 * smoothstep(.014, .005, px); col = mix(col, hex(0x7c2c1a) * (.6 + .5 * b.g), tr * .8); glow = hex(0x6ff0cc) * tr * (.06 + .95 * uNight + .16 * luz) * (.7 + .3 * sin(uTime * .9 + id * 1.7 + vT * 20.)); }
+  else if (m == 36) {
+    float t = uTime; if (vR > 4.5) { float r = texture(uNoise, vec2(vO.x * .3, vO.z * .06 + t * .05)).g; col = mix(hex(0x1b4a56), hex(0xc4d4d4), smoothstep(.5, .7, r)); rough = .25; }
+    else { vec2 q = vec2(vO.x * .3 + vR * .37, vO.y * .05 + t * .4); float r = texture(uNoise, q).r * .55 + texture(uNoise, q * vec2(3.1, 1.7)).g * .45, hilo = texture(uNoise, vec2(vO.x * 1.7 + vR, vO.y * .02 + t * .25)).r, borde = smoothstep(3., 4.4, abs(vO.x) + (hilo - .5) * 1.6); if (r + hilo * .2 < .42 + .08 * vR + borde * .5 - smoothstep(3., .0, vO.y) * .1) discard;
+      col = mix(hex(0x5f8f9a), hex(0xeef4f2), smoothstep(.4, .68, r * .6 + hilo * .4 + smoothstep(3., 0., vO.y) * .1)) * (.72 + .4 * hilo); h = r * .12; rough = .5; } glow = col * (uSky * .05 + boreal(vP.xz) * .5 + vec3(.05, .13, .14) * uNight); }
+  else if (m == 37) { float s = vR > .5 ? vO.x * 1.1 : vO.x / .98, k = step(.5, fract(s * .5 + .25)); col = mix(hex(0xd8cfba), hex(0x9c261a), k) * (.6 + .4 * b.g + .15 * a.r); vec2 q = vec2(vO.x, vO.y - 4.6); float r = length(q); if (vR < .5) { float cuervo = max(smoothstep(.06, .03, abs(r - .95)), smoothstep(.06, .03, abs(r - .8))) + step(r, .72) * step(.0, trenza(q * 6.) - .5); col = mix(col, hex(0x1d1b1a), clamp(cuervo, 0., 1.) * .85); } col = mix(col, hex(0x6b5b48), smoothstep(.5, .75, a.g) * .5); float cos1 = smoothstep(.03, .01, abs(fract(vO.y * .72) - .5)); col *= 1. - .25 * cos1; if (vR > .5) col *= .5; h = b.g * .01; rough = .95; glow = col * uSunCol * .035; }
+  else if (m == 38) { col = mix(hex(0x6e5a3a), hex(0xb09a6c), fract((uv.x + uv.y * 1.7) * 11.)) * (.6 + .5 * b.g); rough = .95; }
+  else if (m == 40) { float r = texture(uNoise, vec2(atan(vO.x, vO.z) * .12 + vT, vO.y * 1.3)).g, k = texture(uNoise, vec2(vO.x * .5 + vO.z * .4 + vT, vO.y * .33)).r; col = mix(hex(0xb9b2a4), hex(0xe9e6dc), b.g) * (.75 + .25 * a.r); col = mix(col, hex(0x25211d), max(smoothstep(.64, .72, r), smoothstep(.62, .7, k)) * .9); col = mix(col, hex(0x2c2721), smoothstep(1., .0, vO.y + (b.r - .5)) * .8); rough = .8; }
+  else if (m == 41) {
+    vec3 c = tri(vP * vec3(1., 2.6, 1.), n, .3), d = tri(vP, n, 1.1); col = mix(hex(0x434a4b), hex(0x8f928b), a.r * .5 + c.g * .5) * (.5 + .6 * d.g); col = mix(col, hex(0x6d5c4a), smoothstep(.58, .75, c.r) * .4); float moj = texture(uNoise, vec2((vP.x + vP.z) * .33, vP.y * .025)).r; col *= 1. - .45 * smoothstep(.5, .68, moj);
+    float v = smoothstep(.38, .62, n.y + (a.g - .5) * .5 + (d.r - .5) * .35); col = mix(col, mix(hex(0x2f4c1c), hex(0x688230), d.r * .5 + a.r * .5) * (.55 + .75 * d.g), v); h = (c.g * .09 + d.g * .05 + d.b * .03) * mix(.35, 1., smoothstep(.05, .015, length(fwidth(vP)))); rough = mix(.7, 1., v); }
+  else if (m == 42) { col = mix(hex(0xb98a3a), hex(0x4f8a72), smoothstep(.5, .7, a.r * .5 + b.r * .5) * .7) * (.7 + .4 * b.g); rough = .4; metal = .75; }
+  else if (m == 43) { col = mix(hex(0x8d7a5c), hex(0xcfc3a4), vR * .6 + .4 * b.g) * (.55 + .5 * b.r); rough = .5; }
+  else if (m == 44) { vec2 q = abs(fract(uv * 5.2) - .5); float reja = smoothstep(.4, .46, max(q.x, q.y)); col = mix(hex(0x2a221a), hex(0x4a3524), reja); glow = mix(hex(0xff8a2e), hex(0xffc268), b.r) * (.12 + 2.6 * luz) * (1. - .8 * reja) * (.86 + .14 * sin(uTime * 4. + vP.x * 3. + vP.z * 5.)); }
+  else if (m == 45) { col = mix(hex(0x14231a), hex(0x2a4229), b.r); rough = 1.; }
+  else if (m == 48) { float v = tri(vO * vec3(1.), g, 1.2).g; col = mix(hex(0x5f564a), hex(0xa1978a), a.g * .5 + v * .5) * (.55 + .5 * b.g); col = mix(col, hex(0x4a5a2c), smoothstep(.6, .75, a.r) * .4); h = b.g * .015; rough = .8; }
+  else if (m == 49) { col = mix(hex(0xa67840), hex(0xdcb272), a.g * .5 + b.g * .5) * (.62 + .4 * b.r); h = b.g * .01; rough = .75; }
+  else if (m == 50) { float k = b.r * .6 + a.g * .4; col = hex(0x1a1512); glow = mix(vec3(.5, .03, .0), vec3(2.6, .85, .16), smoothstep(.46, .8, k + .08 * sin(uTime * 2.3 + vP.x * 7.))) * (.4 + 1.1 * uNight); }
+  if (m != 36 && m != 44 && m != 50) glow += col * boreal(vP.xz) * max(n.y * .6 + .4, 0.) * .5;
+}
+// Líquenes en la piedra, verdín abajo, y todo mojado por la llovizna
+void capa(int m, vec3 a, vec3 b, vec3 n, inout vec3 col, inout float h, inout float rough, inout float metal) {
+  if (m == 8 || m == 36 || m == 44 || m == 50 || m == 37 || m == 34) return;
+  if (m == 0 || m == 4 || m == 35 || m == 41) { vec3 c = tri(vP, n, .37), d = tri(vP + 7., n, .74); float u = m == 41 ? .055 : 0., k = smoothstep(.6 + u, .66 + u, c.r * .6 + d.g * .4), z = smoothstep(.62 + u, .67 + u, c.g * .6 + d.r * .4); col = mix(col, hex(0xb7bba6) * (.6 + .5 * b.g), k * .6); col = mix(col, mix(hex(0xb8862a), hex(0xd2b24a), d.g) * (.55 + .5 * b.g), z * (1. - k) * .7); h += (k + z) * .004; }
+  float moj = clamp(n.y, 0., 1.); if (m != 31 && m != 45) { col *= 1. - .14 * moj; rough = mix(rough, rough * .62, moj * smoothstep(.35, .6, a.r)); }
+  float t = vP.y - MAR + (a.r - .5) * .35; if (t < 1.) { col *= 1. - .45 * smoothstep(.75, .25, t); col = mix(col, mix(hex(0x1f2a14), hex(0x56642a), b.g) * (.6 + .6 * a.g), smoothstep(.55, .1, t) * .75); rough = mix(rough, .4, smoothstep(.7, .3, t)); metal *= smoothstep(.2, .6, t); }
+}"
+// 26 abedul, 27 agujas y matas, 28 brezo, 29 florcitas del techo
+pub const LEAF: str = "vec3 pick2(float t) { return mix(hex(0xb565a6), hex(0xd49ac4), fract(t * 3.7)); }
+void hojas(int m, vec3 n, inout vec3 col) { float l = dot(col, vec3(.35, .5, .15)), a = texture(uNoise, vP.xz * .23 + vP.y * .17).g;
+  if (m == 26) col = mix(hex(0x4c7624), hex(0xa9b03c), smoothstep(.25, .75, a * .6 + vT * .4)) * (.32 + 4.4 * l); else if (m == 27) col = mix(hex(0x1f3d24), hex(0x5a7a3a), clamp(l * 5. + a * .25, 0., 1.)) * (.65 + .5 * vT) * (.6 + .5 * smoothstep(0., 1., vUv.y));
+  else if (m == 28) col = mix(hex(0x6b2f63), pick2(vT), clamp(vUv.y * 1.2 - .1, 0., 1.)) * (.5 + 3.6 * l); else if (m == 29) col = mix(col, hex(0xe8d24a), .5); else if (m == 9) col = mix(col, hex(0x5f7a2a), .4); }"
+pub const GRASS: str = "void pasto(float tono, float alto, vec2 p, inout vec3 col) { float n = textureLod(uNoise, p * .047 + .3, 0.).r; col = mix(col, vec3(dot(col, vec3(.3, .5, .2))) * mix(vec3(.55, 1.4, .26), vec3(1.08, 1.36, .3), smoothstep(.5, .9, tono)), .9) * .82; col = mix(col, col * vec3(1.45, .9, 1.2), smoothstep(.58, .7, n) * alto * .4) * mix(vec3(1.), vec3(.85, .68, 1.), uNight); }"
+pub const WATER: str = "
+// Anillos de la llovizna
+float gotas(vec2 p, float t) { float o = 0.; for (int i = 0; i < 2; i++) { vec2 q = p * (1.5 + float(i) * .7) + float(i) * 7.3, c = floor(q); float k = rnd(c + float(i) * 31.), e = fract(t * .8 + k), r = length(fract(q) - .3 - .4 * vec2(k, fract(k * 7.))); o += smoothstep(.05, .0, abs(r - e * .3)) * (1. - e) * step(.45, fract(k * 13. + floor(t * .8 + k) * .37)); } return o; }
+void agua(vec2 p, float d, vec3 n, float sol, vec3 luz, float fr, float foam, inout vec3 col, inout float alpha) {
+  vec3 v = normalize(uCam - vP); float t = uTime, px = length(fwidth(p)), rio = smoothstep(15., 9., p.x) * smoothstep(9., 6., abs(p.y - 1.)), lado = length(p - POZON);
+  // Mar quieto: ondas largas y anchas; en el río, la corriente hacia el este
+  float o1 = texture(uNoise, p * vec2(.09, .04) + t * vec2(.005, .003)).r - .5, o2 = texture(uNoise, p * vec2(.05, .13) - t * vec2(.004, .006)).b - .5, o3 = texture(uNoise, p * .37 + t * vec2(.013, -.009)).g - .5, lluvia = gotas(p, t) * smoothstep(.12, .03, px);
+  vec3 w = normalize(vec3((o1 + o2) * .5 + o3 * .16 + lluvia * .12, 1.7, (o2 - o1) * .5 + o3 * .12)), r = reflect(-v, w); r.y = abs(r.y); float f = mix(.09, 1., pow(1. - max(dot(w, v), 0.), 4.));
+  vec3 cuerpo = mix(hex(0x3f6a68), hex(0x0d3442), 1. - exp(-max(d, 0.) * .85)) * luz * .5; cuerpo *= .8 + .5 * smoothstep(.4, .7, texture(uNoise, p * .021 + t * .003).r); vec3 orilla = (hex(0x3c5654) * uSky + hex(0x4a5a3a) * uSunCol * .1) * .55; // al ras se reflejan los acantilados
+  col = cuerpo + mix(orilla, cielo(r) * 1.3, smoothstep(.0, .65, r.y)) * f * (FIRST ? .75 : 1.) + uSunCol * pow(max(dot(w, normalize(v + uSun)), 0.), 380.) * 1.6 * sol + lluvia * luz * .05;
+  float corre = texture(uNoise, vec2(p.x * .07 - t * .05, p.y * .42)).g * .6 + texture(uNoise, vec2(p.x * .21 - t * .12, p.y * .9)).r * .4; float esp = rio * smoothstep(.54, .74, corre) * .34;
+  // Hervor al pie de la cascada, y la espuma que se aleja en rondas
+  float g = texture(uNoise, p * .45 + vec2(t * .03, 0.)).g, k = texture(uNoise, p * .19 - t * .012).b; esp = max(esp, smoothstep(5.2, 1.2, lado + (g - .5) * 4.) + smoothstep(9., 4., lado) * smoothstep(.55, .9, sin(lado * 3. - t * 1.7 + k * 5.) * .5 + g) * .6);
+  esp = max(esp, smoothstep(.5, .0, d) * smoothstep(.42, .62, g + .18 * sin(d * 11. - t * 1.2 + k * 6.)) * .75); esp = max(esp, smoothstep(.8, .95, texture(uNoise, p * vec2(.045, .02) + t * .0015).b) * smoothstep(.5, .65, g) * .25);
+  col = mix(col, luz * .6 + vec3(.02, .05, .05) * uNight, clamp(esp, 0., 1.)); col *= 1. - .3 * uNight; col += cuerpo * boreal(p) * 1.2; alpha = clamp(smoothstep(-.02, .3, d) * .9 + smoothstep(.4, 1.6, d) * .1 + esp * .4, 0., 1.);
+  if (FIRST) { float s = max(dot(-v, uSun), 0.); vec3 haze = mix(uFogCol, uFogSun, pow(s * .5 + .5, 5.)); col = mix(col, haze, max(smoothstep(46., 63., p.y), smoothstep(-52., -67.5, p.y)) * .95); }
+}"
+// Llovizna: rayitas finas que caen con algo de viento
+pub const MOTE_MOVE: str = "vec3 vuelo(vec3 q) { return vec3(uTime * .5, -uTime * (3.6 + q.y * 1.6), uTime * .25); }"
+pub const MOTE_LOOK: str = "void mota(float a, float brillo, inout vec3 col) { vec2 q = gl_PointCoord - .5; float raya = smoothstep(.045, .0, abs(q.x + q.y * .12)) * smoothstep(.5, .1, abs(q.y)); col = (uSky * .22 + uSunCol * .035 + vec3(.02, .05, .05) * uNight) * raya * (.45 + brillo); }"
+pub const FAR: str = "
+float seda(vec2 p) { return textureLod(uNoise, p, 1.).r; }
+// Pared de fiordo: mesetas cortadas a pique, verdes al pie y en las repisas, con hilos de agua y nieve solo en lo más alto
+float meseta(float u, float seed) { float w = 0., k = 1.; for (int i = 0; i < 5; i++) { float n = textureLod(uNoise, vec2(u * k * 2. + seed * .137, seed * .31 + float(i) * .17), 0.).r; w += (i < 2 ? smoothstep(.34, .62, n) : 1. - abs(n * 2. - 1.)) / k; k *= 2.1; } return w * .58; }
+void pared(inout vec3 c, vec3 haze, float a, float y, float seed, float tall, float far, float nieve) {
+  float u = a / 6.283185, da = a - .62; da -= 6.283185 * floor(da / 6.283185 + .5); float boca = 1. - .75 * exp(-da * da * 6.); // hacia el sudeste se abre al mar
+  float h = tall * meseta(u, seed) * boca, f = fwidth(y) + 1e-5, on = smoothstep(h + f, h - f, y); if (on <= 0.) return; float baja = max(h - y, 0.) / tall;
+  // Contrafuertes: la luz cambia de lado en cada quiebre, y las capas de roca van acostadas
+  float t = seda(vec2(u * 5., y * 1.2 + seed)) - .5, x = u * 13. + t * .35 + baja * .22, x2 = u * 29. - t * .5 - baja * .35, e = .02; float cae = seda(vec2(x + e, y * .5 + seed)) - seda(vec2(x - e, y * .5 + seed)) + .7 * (seda(vec2(x2 + e, y * .8)) - seda(vec2(x2 - e, y * .8)));
+  float lado = smoothstep(-.09, .11, cae * (cos(a) * uSun.x - sin(a) * uSun.z > 0. ? -1. : 1.)), capa1 = seda(vec2(u * 9., y * 9. + t)), q = seda(vec2(u * 21. + seed, y * 4.));
+  vec3 m = mix(hex(0x39474b), hex(0x86908a), lado * .7 + capa1 * .3) * (.75 + .5 * q), verde = mix(hex(0x20391f), hex(0x5d7534), lado * .6 + q * .4); m = mix(m, verde, smoothstep(.44, .6, q * .5 + capa1 * .35 + smoothstep(.45, .95, baja) * .4 + .05)); m = mix(m, hex(0xc9d4dc), nieve * smoothstep(.62, .72, 1. - baja * 2.2 + (q - .5) * .7) * (.55 + .45 * lado));
+  m *= uSky / PI * .7 + uSunCol * .2 * lado;
+  float k = u * 38. + seed * 3., id = floor(k), z = fract(k) - .5; float hilo = step(.72, dado(vec2(id, seed))) * smoothstep(.024, .008, abs(z + (seda(vec2(y * 2.5, id)) - .5) * .2)) * smoothstep(.03, .05, baja) * step(id, id + 1.); m = mix(m, uSky * .3 + uSunCol * .06, hilo * .8);
+  c = mix(c, mix(m, haze, far + (1. - far) * .45 * smoothstep(.12, -.02, y)), on); }
+void lejos(inout vec3 c, vec3 haze, float a, float y, vec3 d) {
+  float s = max(dot(d, uSun), 0.), u = max(d.y, 0.); vec2 q = d.xz / (u + .2); float n = texture(uNoise, q * vec2(.05, .028) + uTime * .001).r * .6 + texture(uNoise, q * vec2(.19, .1) + .3).r * .28 + texture(uNoise, q * .5).g * .12;
+  // Techo gris perla con claros por donde entra la luz
+  vec3 perla = haze * mix(.72, 1.14, smoothstep(.72, .34, n)) + uSunCol * (.03 + .09 * pow(s, 4.)) * smoothstep(.72, .42, n); float techo = smoothstep(.34, .5, n) * mix(.92, .45, uNight); c = mix(c, perla, techo * smoothstep(.0, .12, u)); c += uSunCol * .1 * smoothstep(.36, .28, n) * smoothstep(.05, .3, u) * (1. - uNight);
+  c += aurora(d) * 1.8 * (1. - techo * .35); pared(c, haze, a, y, 4., .5, .5, 1.); pared(c, haze, a, y, 9., .32, .3, .5); pared(c, haze, a, y, 2., .16, .16, 0.); }"

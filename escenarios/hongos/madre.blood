@@ -1,0 +1,303 @@
+// El hongo madre, la explanada que le quedó a los pies y las casas que alguien talló en los hongos.
+// Materiales: 47 sombrero de la madre, 48 pie de la madre (vR 1: con el portal), 42 hormigón (vR 1: piso de baldosas), 46 luz de ventana, 40 metal pintado, 39 vidrio
+namespace robots.madre
+
+fn p(x: f32, y: f32, z: f32) -> robots.malla.V { robots.malla.v(x, y, z) }
+fn h(a: u64, b: u64) -> f32 { robots.mundo.hash(a, b) }
+const WAVE: f32 = 0.75
+const WOB: f32 = 0.05
+const SEED: f32 = 6.0
+
+fn stem(y: f32) -> f32 {
+    let foot = std.f32.max(1.0 - y / 4.6, 0.0)
+    let neck = std.f32.max(y - 7.0, 0.0)
+    3.25 + 1.5 * foot * foot + 0.06 * neck * neck
+}
+fn polar(a: f32, r: f32, y: f32) -> robots.malla.V { p(r * a.sin(), y, r * a.cos()) }
+
+pub fn mother(mut m: robots.malla.Mesh) {
+    // Pie con costillas que se abren en raíces
+    let g = Vec.new<robots.malla.V>()
+    let ys = [-0.9f32, 0.0, 0.45, 1.0, 1.7, 2.5, 3.4, 4.4, 5.6, 6.8, 8.0, 9.2, 10.3, 11.2]
+    let n: u64 = 44
+    for y in ys {
+        for k in 0..n {
+            let a = k.to_f32() / n.to_f32() * std.f32.TAU
+            let low = std.f32.max(1.0 - y / 3.2, 0.0)
+            let fin = (0.5 - 0.5 * (a * 7.0).cos()) * low * low * 1.15
+            g.push(polar(a + 0.04 * (y * 0.9).sin(), (stem(y) + fin) * (1.0 + 0.025 * (a * 9.0 + y * 0.4).sin()), y))
+        }
+    }
+    m.mat = 48.0
+    m.part = 1.0
+    robots.setas.skin(mut m, g, 14, n, true)
+    m.part = 0.0
+    // Raíces que rompieron la explanada
+    for i in 0..15 {
+        let a = 0.62 + i.to_f32() * 0.36
+        let l = 3.4 + h(i, 502) * 3.6
+        let w = a + (h(i, 503) - 0.5) * 0.6
+        robots.setas.root(mut m, polar(a, 4.3, 1.1), polar(a, 6.0, 0.5), polar(w, 5.4 + l, -0.35), 0.62, 0.1, 9, 8, 0.7, 510 + i * 7)
+    }
+    chamber(mut m)
+    // Anillo: una pollera que cuelga del cuello
+    m.mat = 48.0
+    let old = robots.setas.into(mut m, robots.malla.at(0.0, 8.5, 0.0))
+    robots.setas.lathe(mut m, [5.9, -1.15, 5.3, -0.55, 4.4, -0.1, 3.2, 0.25], 40, 0.04, 0.5, 2.0)
+    m.mat = 32.0
+    m.part = 3.0
+    robots.setas.lathe(mut m, [3.2, 0.18, 4.4, -0.2, 5.3, -0.66, 5.9, -1.17], 40, 0.04, 0.5, 2.0)
+    m.xf = old
+    // Sombrero
+    let top = [12.4f32, 9.2, 12.8, 9.6, 12.7, 10.3, 11.7, 11.7, 9.9, 13.2, 7.4, 14.5, 4.6, 15.4, 2.0, 15.85, 0.03, 16.0]
+    m.mat = 32.0
+    m.part = 3.0
+    robots.setas.lathe(mut m, [3.6, 11.0, 5.4, 11.5, 8.2, 11.2, 10.8, 10.2, 12.4, 9.2], 60, WOB, WAVE, SEED)
+    // Laminillas de verdad, de a una
+    for i in 0..84 {
+        let a = i.to_f32() / 84.0 * std.f32.TAU
+        let last = polar(a, 3.7, 10.7)
+        let high = polar(a, 3.7, 11.2)
+        for q in [[6.0f32, 10.75, 11.5], [9.0, 10.05, 10.9], [12.1, 9.24, 9.4]] {
+            let b = rim(a, q[0], q[1])
+            let c = rim(a, q[0], q[2])
+            m.quad(last, b, c, high)
+            m.quad(b, last, high, c)
+            last = b
+            high = c
+        }
+    }
+    m.mat = 47.0
+    m.part = 0.0
+    robots.setas.lathe(mut m, top, 60, WOB, WAVE, SEED)
+    m.mat = 34.0
+    m.part = 1.0
+    robots.setas.warts(mut m, top, 84, 0.78, WOB, WAVE, SEED)
+    // La luz que gotea
+    m.mat = 38.0
+    for i in 0..64 {
+        let a = i.to_f32() * 2.39996
+        let r = 4.6 + 7.6 * h(i, 521).sqrt()
+        let b = rim(a, r, 11.2 - (r - 5.0) * 0.27)
+        let l = 0.7 + h(i, 522) * h(i, 523) * 5.0
+        m.part = if h(i, 524) < 0.3 { 1.0 } else { 0.0 }
+        m.pipe(p(b.x, b.y - l, b.z), b, 0.022, 0.035, 3)
+        let q = 0.07 + h(i, 525) * 0.08
+        robots.setas.lathe(mut m, [0.01, b.y - l - q * 1.4, q, b.y - l - q * 0.3, q * 0.7, b.y - l + q, 0.02, b.y - l + q * 2.6], 6, 0.0, 0.0, 0.0)
+        // El torno sale en el eje: se corre a su lugar
+        let from = m.data.len() - 6 * 3 * 6 * 8
+        let j = from
+        while j < m.data.len() { m.data[j] = m.data[j] + b.x; m.data[j + 2] = m.data[j + 2] + b.z; j = j + 8 }
+    }
+    m.part = 0.0
+    stairs(mut m)
+    ledge(mut m, -1.3, 5.45, 2.7, 0.92, 3)
+    ledge(mut m, 1.42, 4.75, 2.4, 0.78, 5)
+    ledge(mut m, -2.05, 2.5, 2.2, 0.72, 8)
+    // Repisas sueltas y hongos que trepan
+    for i in 0..15 {
+        let a = -2.6 + h(i, 531) * 5.2
+        let y = 1.2 + h(i, 532) * 6.2
+        if a > -0.75 && a < 0.75 && y < 4.4 { continue }
+        robots.setas.shelf(mut m, polar(a, stem(y) - 0.06, y), polar(a, 1.0, 0.0), 0.4 + h(i, 533) * 0.6, 0.24, 10, i.to_f32())
+    }
+    for i in 0..26 {
+        let a = 0.6 + h(i, 541) * 5.1
+        let r = 5.6 + h(i, 542) * 2.4
+        robots.setas.sprout(mut m, r * a.sin(), 0.05, r * a.cos(), 0.35 + h(i, 543) * 0.7, 0.36, 560 + i)
+    }
+}
+// Un punto de la parte de abajo del sombrero, con su mismo borde torcido
+fn rim(a: f32, r: f32, y: f32) -> robots.malla.V {
+    let q = r / 12.4
+    let k = r * (1.0 + WOB * robots.setas.sway(a + 1.7, SEED))
+    p(k * a.sin(), y + WAVE * q * q * robots.setas.sway(a, SEED), k * a.cos())
+}
+// Adentro del pie: la sala de los tanques. El portal lo recorta el material
+fn chamber(mut m: robots.malla.Mesh) {
+    m.mat = 45.0
+    m.part = 1.0
+    let g = Vec.new<robots.malla.V>()
+    for y in [0.0f32, 1.4, 2.8, 4.0] { for k in 0..25 { let a = 0.55 + (24 - k).to_f32() / 24.0 * 5.18; g.push(polar(a, 3.05 - 0.25 * y * y / 16.0, y)) } }
+    robots.setas.skin(mut m, g, 4, 25, false)
+    for k in 0..16 {
+        let a = k.to_f32() / 16.0 * std.f32.TAU
+        let b = (k + 1).to_f32() / 16.0 * std.f32.TAU
+        m.tri(p(0.0, 4.0, 0.0), polar(b, 3.1, 4.0), polar(a, 3.1, 4.0))
+    }
+    m.mat = 42.0
+    m.quad(p(-2.2, 0.05, 4.9), p(2.2, 0.05, 4.9), p(2.2, 0.05, -2.8), p(-2.2, 0.05, -2.8))
+    for q in [[-1.55f32, 0.4, 0.0], [1.6, 0.2, 1.0], [0.05, -1.5, 0.0]] {
+        let old = robots.setas.into(mut m, robots.malla.at(q[0], 0.05, q[1]))
+        robots.labo.tube(mut m, 0.62, 2.7, q[2])
+        m.xf = old
+    }
+    // Marco de metal del portal, con el pie que lo fue tragando
+    let prev = p(-1.95, -0.1, 4.75)
+    let last = p(-1.62, -0.1, 4.75)
+    for i in 0..=14 {
+        let a = std.f32.PI - i.to_f32() / 14.0 * std.f32.PI
+        let x = a.cos()
+        let y = 1.75 + a.sin() * 1.75
+        let b = p(x * 1.82, y, depth(x * 1.82, y))
+        m.mat = 40.0
+        m.part = 0.2
+        m.tube(if i == 0 { p(-1.82, -0.1, 4.95) } else { prev }, b, 0.17, 0.17, 8)
+        m.mat = 38.0
+        m.part = 0.0
+        let c = p(x * 1.62, 1.75 + a.sin() * 1.55, b.z + 0.05)
+        m.tube(if i == 0 { p(-1.62, 0.2, 4.95) } else { last }, c, 0.045, 0.045, 5)
+        prev = b
+        last = c
+    }
+    m.mat = 40.0
+    m.part = 0.2
+    m.tube(prev, p(1.82, -0.1, 4.95), 0.17, 0.17, 8)
+    m.mat = 38.0
+    m.part = 0.0
+    m.tube(last, p(1.62, 0.2, 4.95), 0.045, 0.045, 5)
+    m.mat = 48.0
+    for s in [-1.0f32, 1.0f32] {
+        robots.setas.root(mut m, p(s * 2.3, 4.4, 3.0), p(s * 2.5, 2.4, 4.6), p(s * 1.9, -0.2, 5.6), 0.4, 0.24, 8, 8, 0.4, 600)
+        robots.setas.root(mut m, p(s * 0.6, 4.5, 3.5), p(s * 1.9, 3.8, 4.4), p(s * 2.6, 0.4, 5.2), 0.28, 0.16, 8, 7, 0.4, 610)
+    }
+}
+// Cuánto sobresale el pie en el frente
+fn depth(x: f32, y: f32) -> f32 { let r = stem(y) + 0.1; (r * r - x * x).sqrt() + 0.06 }
+// Escalera de caracol: nace atrás, pasa por encima del portal y termina en la repisa del oeste
+fn stairs(mut m: robots.malla.Mesh) {
+    let n: u64 = 44
+    let old = p(0.0, 0.0, 0.0)
+    for i in 0..n {
+        let t = i.to_f32() / (n - 1).to_f32()
+        let a = 2.95 - 4.0 * t
+        let y = 0.25 + 5.15 * t
+        let r = stem(y)
+        let q = robots.setas.into(mut m, robots.malla.compose(robots.malla.at(0.0, y, 0.0), robots.malla.rot_y(a)))
+        m.mat = 6.0
+        m.part = 0.0
+        m.cube(0.0, 0.0, r + 0.55 + (h(i, 551) - 0.5) * 0.06, 0.46, 0.08, 1.4)
+        m.mat = 44.0
+        if i % 2 == 0 { m.pipe(p(0.0, -0.75, r - 0.1), p(0.0, -0.03, r + 1.0), 0.07, 0.05, 5) }
+        if i % 3 == 0 { m.pipe(p(0.0, 0.0, r + 1.18), p(0.0, 0.95, r + 1.2), 0.045, 0.035, 5) }
+        m.xf = q
+        if i % 3 == 0 {
+            let c = polar(a, r + 1.2, y + 0.9)
+            if i > 0 { let mid = robots.malla.mul(robots.malla.add(old, c), 0.5); m.pipe(old, p(mid.x, mid.y - 0.12, mid.z), 0.02, 0.02, 4); m.pipe(p(mid.x, mid.y - 0.12, mid.z), c, 0.02, 0.02, 4) }
+            old = c
+        }
+    }
+}
+// Repisa enorme con una casita arriba
+fn ledge(mut m: robots.malla.Mesh, a: f32, y: f32, r: f32, s: f32, seed: u64) {
+    let k = stem(y)
+    robots.setas.shelf(mut m, polar(a, k - 0.35, y - 0.42), polar(a, 1.0, 0.0), r, 0.68, 20, seed.to_f32())
+    let old = robots.setas.into(mut m, robots.malla.compose(robots.malla.at((k + r * 0.42) * a.sin(), y - 0.03, (k + r * 0.42) * a.cos()), robots.malla.rot_y(a * 0.75)))
+    hut(mut m, s * 0.56, seed)
+    m.xf = old
+}
+// Casa tallada en un hongo: puerta, ventanas redondas, caño de estufa y farol
+pub fn hut(mut m: robots.malla.Mesh, s: f32, seed: u64) {
+    let old = m.xf
+    m.mat = 33.0
+    m.part = 0.4
+    robots.setas.lathe(mut m, [2.1 * s, -0.4 * s, 1.95 * s, 0.1 * s, 1.72 * s, 0.9 * s, 1.6 * s, 2.0 * s, 1.72 * s, 3.1 * s], 16, 0.03, 0.0, seed.to_f32())
+    let top = [3.25f32 * s, 2.55 * s, 3.4 * s, 2.75 * s, 3.3 * s, 3.15 * s, 2.8 * s, 3.85 * s, 2.0 * s, 4.5 * s, 1.05 * s, 4.95 * s, 0.02, 5.12 * s]
+    m.mat = 32.0
+    m.part = 0.0
+    robots.setas.lathe(mut m, [1.55 * s, 3.05 * s, 2.4 * s, 3.05 * s, 3.25 * s, 2.55 * s], 24, 0.05, 0.22 * s, seed.to_f32())
+    m.mat = 30.0
+    robots.setas.lathe(mut m, top, 24, 0.05, 0.22 * s, seed.to_f32())
+    m.mat = 34.0
+    m.part = 1.0
+    robots.setas.warts(mut m, top, 11, 0.36 * s, 0.05, 0.22 * s, seed.to_f32())
+    // Puerta con arco y umbral
+    m.mat = 6.0
+    m.part = 0.0
+    m.block(0.0, 0.85 * s, 1.72 * s, 0.9 * s, 1.7 * s, 0.24 * s, 0.03 * s)
+    m.cyl(2, p(0.0, 1.7 * s, 1.72 * s), 0.45 * s, 0.45 * s, 0.24 * s, 14)
+    for i in 0..4 { m.cube((i.to_f32() - 1.5) * 0.2 * s, 0.95 * s, 1.85 * s, 0.16 * s, 1.6 * s, 0.04 * s) }
+    m.mat = 42.0
+    m.block(0.0, 0.02 * s, 2.15 * s, 1.4 * s, 0.22 * s, 0.8 * s, 0.04 * s)
+    m.mat = 7.0
+    m.ball(p(0.3 * s, 0.9 * s, 1.9 * s), 0.05 * s, 6)
+    // Ventanas: aro de madera y vidrio encendido
+    for a in [-0.85f32, 0.85f32, 2.2f32] {
+        let q = robots.setas.into(mut m, robots.malla.compose(robots.malla.rot_y(a), robots.malla.at(0.0, 1.55 * s, 1.58 * s)))
+        m.mat = 46.0
+        m.cyl(2, p(0.0, 0.0, 0.03 * s), 0.32 * s, 0.32 * s, 0.16 * s, 12)
+        m.mat = 6.0
+        m.cube(0.0, 0.0, 0.13 * s, 0.05 * s, 0.64 * s, 0.05 * s)
+        m.cube(0.0, 0.0, 0.13 * s, 0.64 * s, 0.05 * s, 0.05 * s)
+        m.xf = robots.malla.compose(m.xf, robots.malla.rot_x(std.f32.HALF_PI))
+        m.ring(p(0.0, 0.08 * s, 0.0), 0.31 * s, 0.42 * s, 0.14 * s, 14)
+        m.xf = q
+    }
+    // Caño de la estufa y farol
+    m.mat = 7.0
+    m.tube(p(1.5 * s, 3.6 * s, -1.2 * s), p(1.6 * s, 5.5 * s, -1.3 * s), 0.13 * s, 0.13 * s, 8)
+    m.cyl(1, p(1.6 * s, 5.6 * s, -1.3 * s), 0.26 * s, 0.05 * s, 0.2 * s, 8)
+    m.tube(p(0.7 * s, 2.2 * s, 1.6 * s), p(0.75 * s, 2.3 * s, 2.15 * s), 0.025 * s, 0.025 * s, 5)
+    m.mat = 46.0
+    m.ball(p(0.75 * s, 2.08 * s, 2.15 * s), 0.13 * s, 8)
+    m.xf = old
+}
+pub fn house(mut m: robots.malla.Mesh) {
+    hut(mut m, 1.0, 2)
+    for i in 0..9 { let a = 0.7 + i.to_f32() * 0.6; robots.setas.sprout(mut m, a.sin() * (2.2 + h(i, 571) * 0.5), 0.0, a.cos() * (2.2 + h(i, 571) * 0.5), 0.3 + h(i, 572) * 0.5, 0.38, 580 + i) }
+}
+
+// La explanada del laboratorio: origen en el medio de su borde sur, el piso a 0,9
+pub fn terrace(mut m: robots.malla.Mesh) {
+    let y: f32 = 0.9
+    let e = [p(9.0, y, -19.6), p(9.0, y, -2.6), p(6.4, y, 0.0), p(-6.4, y, 0.0), p(-9.0, y, -2.6), p(-9.0, y, -19.6)]
+    m.mat = 42.0
+    m.part = 1.0
+    for i in 1..5 { m.tri(e[0], e[i + 1], e[i]) }
+    m.part = 0.0
+    for i in 0..5 {
+        let a = e[i]
+        let b = e[i + 1]
+        m.quad(p(b.x, -1.2, b.z), p(a.x, -1.2, a.z), a, b)
+        // Cordón de hormigón, con pedazos que faltan
+        let ux = b.x - a.x
+        let uz = b.z - a.z
+        let l = (ux * ux + uz * uz).sqrt()
+        let n = (l / 1.6).to_u64()
+        for k in 0..n {
+            let t = (k.to_f32() + 0.5) / n.to_f32()
+            let x = a.x + ux * t
+            let z = a.z + uz * t
+            if (i == 2 && robots.mundo.abs(x) < 3.9) || h(k, i + 700) < 0.14 { continue }
+            let old = robots.setas.into(mut m, robots.malla.compose(robots.malla.at(x * 0.985, y + 0.1, z), robots.malla.compose(robots.malla.rot_y((-uz).atan2(ux)), robots.malla.rot_z((h(k, i + 710) - 0.5) * 0.06))))
+            m.mat = 42.0
+            m.block(0.0, 0.0, 0.0, l / n.to_f32() - 0.04, 0.34, 0.42, 0.04)
+            // Baranda: parantes y dos caños
+            if z > -9.0 && h(k, i + 720) > 0.25 {
+                m.mat = 40.0
+                m.part = 0.5
+                let lean = (h(k, i + 730) - 0.5) * 0.24
+                m.tube(p(-0.7, 0.1, 0.0), p(-0.7 + lean, 1.05, lean), 0.035, 0.035, 6)
+                m.tube(p(-0.7 + lean, 1.05, lean), p(0.8 + lean, 1.05, 0.0), 0.035, 0.035, 6)
+                if h(k, i + 740) > 0.4 { m.tube(p(-0.7, 0.6, 0.0), p(0.8, 0.6 - lean, 0.0), 0.025, 0.025, 5) }
+                m.part = 0.0
+            }
+            m.xf = old
+        }
+    }
+    // Escalinata
+    m.mat = 42.0
+    for i in 0..5 { let t = i.to_f32(); m.block((h(i, 751) - 0.5) * 0.05, y - 0.09 - t * 0.18 - 0.45, 0.2 + t * 0.4, 6.8, 0.9, 0.46, 0.025) }
+    for s in [-1.0f32, 1.0f32] {
+        m.block(s * 3.75, 0.1, 1.0, 0.62, 1.9, 2.4, 0.05)
+        m.block(s * 3.75, 1.12, 1.0, 0.76, 0.16, 2.56, 0.04)
+    }
+    // Cables que bajan de los tanques al portal
+    m.mat = 40.0
+    m.part = 0.9
+    for s in [-1.0f32, 1.0f32] {
+        robots.setas.root(mut m, p(s * 6.6, y + 0.1, -5.9), p(s * 4.4, y + 0.02, -4.6), p(s * 2.1, y + 0.08, -5.8), 0.07, 0.07, 9, 6, 0.3, 760)
+        robots.setas.root(mut m, p(s * 7.2, y + 0.1, -3.4), p(s * 5.0, y + 0.02, -3.0), p(s * 2.3, y + 0.08, -5.4), 0.06, 0.06, 9, 6, 0.4, 770)
+    }
+    m.part = 0.0
+}

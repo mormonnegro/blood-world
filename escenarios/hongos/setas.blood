@@ -1,0 +1,493 @@
+// Lo que creció: sombreros, colmenillas, repisas, pedos de lobo, el tronco caído, el puente de raíz y los helechos.
+// Materiales: 30 sombrero rojo, 31 sombrero azul, 32 laminillas (vR 0 crema, 1 celeste, 2 magenta), 33 pie, 34 verruga y pedo de lobo, 35 colmenilla,
+// 36 repisa, 37 corteza del tronco, 38 gota de luz (vR 0 celeste, 1 magenta), 43 sombrero leñoso, 44 raíz, 45 hueco, 49 hongo chico, 50 mata de musgo
+namespace robots.setas
+
+pub fn p(x: f32, y: f32, z: f32) -> robots.malla.V { robots.malla.v(x, y, z) }
+pub fn h(a: u64, b: u64) -> f32 { robots.mundo.hash(a, b) }
+
+// ---------- Ayudas ----------
+fn vert(mut m: robots.malla.Mesh, q: robots.malla.V, n: robots.malla.V) {
+    let a = robots.malla.apply(m.xf, q)
+    let b = robots.malla.turn(m.xf, n)
+    for v in [a.x, a.y, a.z, b.x, b.y, b.z, m.mat, m.part] { m.data.push(v) }
+}
+// Piel suave sobre una grilla: k corre hacia la derecha y j hacia arriba, vistos desde afuera. gone saltea caras
+pub fn skin(mut m: robots.malla.Mesh, g: [robots.malla.V], rows: u64, cols: u64, wrap: bool) {
+    let ns = Vec.with_capacity<robots.malla.V>(rows * cols)
+    for j in 0..rows {
+        for k in 0..cols {
+            let r = if k + 1 < cols { k + 1 } else if wrap { 0 } else { k }
+            let l = if k > 0 { k - 1 } else if wrap { cols - 1 } else { k }
+            let u = if j + 1 < rows { j + 1 } else { j }
+            let d = if j > 0 { j - 1 } else { j }
+            ns.push(robots.malla.unit(robots.malla.cross(robots.malla.sub(g[j * cols + r], g[j * cols + l]), robots.malla.sub(g[u * cols + k], g[d * cols + k]))))
+        }
+    }
+    let last = if wrap { cols } else { cols - 1 }
+    for j in 0..rows - 1 {
+        for k in 0..last {
+            let a = j * cols + k
+            let b = j * cols + (k + 1) % cols
+            for q in [a, b, b + cols, a, b + cols, a + cols] { vert(mut m, g[q], ns[q]) }
+        }
+    }
+}
+// Cuánto se corre el borde de un sombrero en cada rumbo: ningún hongo es redondo
+pub fn sway(a: f32, seed: f32) -> f32 { (a * 2.0 + seed).sin() * 0.5 + (a * 3.0 + seed * 2.3).sin() * 0.35 + (a * 7.0 - seed).sin() * 0.15 }
+// Torno: perfil de (radio, alto) de abajo hacia arriba. wob estira el radio; wave sube y baja el borde
+pub fn lathe(mut m: robots.malla.Mesh, prof: [f32], cols: u64, wob: f32, wave: f32, seed: f32) {
+    let rows = prof.len() / 2
+    let far: f32 = 0.01
+    for j in 0..rows { far = std.f32.max(far, prof[j * 2]) }
+    let g = Vec.with_capacity<robots.malla.V>(rows * cols)
+    for j in 0..rows {
+        let q = prof[j * 2] / far
+        for k in 0..cols {
+            let a = k.to_f32() / cols.to_f32() * std.f32.TAU
+            let r = prof[j * 2] * (1.0 + wob * sway(a + 1.7, seed))
+            g.push(p(r * a.sin(), prof[j * 2 + 1] + wave * q * q * sway(a, seed), r * a.cos()))
+        }
+    }
+    skin(mut m, g, rows, cols, true)
+}
+// Soga, raíz o pie: fila de puntos (x, y, z, radio)
+pub fn rope(mut m: robots.malla.Mesh, q: [f32], cols: u64) {
+    let rows = q.len() / 4
+    let g = Vec.with_capacity<robots.malla.V>(rows * cols)
+    for j in 0..rows {
+        let i = if j + 1 < rows { j } else { j - 1 }
+        let d = robots.malla.unit(p(q[i * 4 + 4] - q[i * 4], q[i * 4 + 5] - q[i * 4 + 1], q[i * 4 + 6] - q[i * 4 + 2]))
+        let u = robots.malla.unit(robots.malla.cross(d, if d.y > 0.8 || d.y < -0.8 { p(1.0, 0.0, 0.0) } else { p(0.0, 1.0, 0.0) }))
+        let w = robots.malla.cross(d, u)
+        for k in 0..cols {
+            let a = k.to_f32() / cols.to_f32() * std.f32.TAU
+            let r = q[j * 4 + 3]
+            g.push(robots.malla.add(p(q[j * 4], q[j * 4 + 1], q[j * 4 + 2]), robots.malla.add(robots.malla.mul(u, a.cos() * r), robots.malla.mul(w, a.sin() * r))))
+        }
+    }
+    skin(mut m, g, rows, cols, true)
+}
+// Raíz: curva de a a b que pasa cerca de c y se tuerce un poco
+pub fn root(mut m: robots.malla.Mesh, a: robots.malla.V, c: robots.malla.V, b: robots.malla.V, r0: f32, r1: f32, seg: u64, cols: u64, wob: f32, seed: u64) {
+    let q = Vec.new<f32>()
+    for i in 0..=seg {
+        let t = i.to_f32() / seg.to_f32()
+        let k = wob * (4.0 * t * (1.0 - t)).sqrt()
+        let e = robots.malla.add(robots.malla.add(robots.malla.mul(a, (1.0 - t) * (1.0 - t)), robots.malla.mul(c, 2.0 * t * (1.0 - t))), robots.malla.mul(b, t * t))
+        for v in [e.x + (h(i, seed) - 0.5) * k, e.y + (h(i, seed + 1) - 0.5) * k * 0.5, e.z + (h(i, seed + 2) - 0.5) * k, (r0 + (r1 - r0) * t) * (0.85 + h(i, seed + 3) * 0.3)] { q.push(v) }
+    }
+    rope(mut m, q, cols)
+}
+// Se para en un punto con el eje y mirando hacia n
+pub fn stand(o: robots.malla.V, n: robots.malla.V) -> robots.malla.Xf {
+    let x = robots.malla.unit(robots.malla.cross(n, if n.z > 0.9 || n.z < -0.9 { p(0.0, 1.0, 0.0) } else { p(0.0, 0.0, 1.0) }))
+    robots.malla.Xf { x: x, y: n, z: robots.malla.cross(x, n), o: o }
+}
+pub fn into(mut m: robots.malla.Mesh, q: robots.malla.Xf) -> robots.malla.Xf {
+    let old = m.xf
+    m.xf = robots.malla.compose(old, q)
+    old
+}
+// Verrugas sobre un sombrero: el mismo perfil, el mismo borde torcido
+pub fn warts(mut m: robots.malla.Mesh, prof: [f32], n: u64, size: f32, wob: f32, wave: f32, seed: f32) {
+    let rows = prof.len() / 2
+    let far = prof[0]
+    for j in 0..rows { far = std.f32.max(far, prof[j * 2]) }
+    let id = (seed * 10.0).to_u64()
+    for i in 0..n {
+        let r = far * 0.96 * ((i.to_f32() + 0.3) / n.to_f32()).sqrt()
+        let a = i.to_f32() * 2.39996 + h(i, id) * 0.7
+        let j: u64 = rows - 2
+        while j > 0 && prof[j * 2] < r { j = j - 1 }
+        let r0 = prof[j * 2]
+        let y0 = prof[j * 2 + 1]
+        let r1 = prof[j * 2 + 2]
+        let y1 = prof[j * 2 + 3]
+        let t = std.f32.clamp((r0 - r) / (r0 - r1 + 0.0001), 0.0, 1.0)
+        let q = (r0 + (r1 - r0) * t) / far
+        let k = (r0 + (r1 - r0) * t) * (1.0 + wob * sway(a + 1.7, seed))
+        let out = y1 - y0
+        let up = std.f32.max(r0 - r1, 0.001)
+        let s = size * (0.32 + h(i, id + 1) * h(i, id + 2) * 1.5) * (1.15 - 0.55 * q)
+        let old = into(mut m, stand(p(k * a.sin(), y0 + (y1 - y0) * t + wave * q * q * sway(a, seed), k * a.cos()), robots.malla.unit(p(out * a.sin(), up, out * a.cos()))))
+        lathe(mut m, [s * 1.05, -s * 0.12, s * 0.88, s * 0.3, 0.01, s * 0.46], 7, 0.3, 0.0, i.to_f32())
+        m.xf = old
+    }
+}
+
+// ---------- Rojo de pintas: ocho metros a escala 1 ----------
+pub fn amanita(mut m: robots.malla.Mesh) {
+    m.mat = 33.0
+    m.part = 0.0
+    rope(mut m, [0.0, -0.5, 0.0, 0.95, 0.0, 0.1, 0.0, 1.0, 0.02, 0.55, 0.0, 0.86, 0.05, 1.3, 0.02, 0.62, 0.12, 2.6, 0.04, 0.5, 0.2, 4.2, 0.06, 0.44, 0.2, 5.6, 0.04, 0.46, 0.14, 6.7, 0.0, 0.56], 11)
+    // Restos del huevo del que salió, en aros al pie
+    for i in 0..2 {
+        let old = into(mut m, robots.malla.at(0.02, 0.34 + i.to_f32() * 0.36, 0.0))
+        let r = 1.04 - i.to_f32() * 0.17
+        lathe(mut m, [r * 0.8, -0.06, r + 0.06, 0.02, r - 0.05, 0.11, r * 0.75, 0.12], 12, 0.05, 0.05, i.to_f32() * 2.0)
+        m.xf = old
+    }
+    // Pollera
+    let old = into(mut m, robots.malla.at(0.2, 5.0, 0.05))
+    m.part = 0.4
+    lathe(mut m, [1.32, -0.62, 1.05, -0.2, 0.75, 0.1, 0.4, 0.24], 14, 0.06, 0.16, 2.0)
+    lathe(mut m, [0.4, 0.2, 0.9, -0.14, 1.31, -0.64], 14, 0.06, 0.16, 2.0)
+    m.xf = robots.malla.compose(old, robots.malla.compose(robots.malla.at(0.14, 0.0, 0.0), robots.malla.rot_z(0.035)))
+    let top = [3.62f32, 5.95, 3.74, 6.14, 3.66, 6.48, 3.3, 7.02, 2.66, 7.54, 1.8, 7.95, 0.9, 8.18, 0.02, 8.26]
+    m.mat = 32.0
+    m.part = 0.0
+    lathe(mut m, [0.5, 6.62, 1.6, 6.7, 2.8, 6.42, 3.62, 5.95], 24, 0.05, 0.28, 3.0)
+    m.mat = 30.0
+    lathe(mut m, top, 24, 0.05, 0.28, 3.0)
+    m.mat = 34.0
+    m.part = 1.0
+    warts(mut m, top, 18, 0.37, 0.05, 0.28, 3.0)
+    m.xf = old
+    // La cría
+    young(mut m, 1.35, 0.55, 0.36, 0.9, 5)
+}
+// El mismo visto de lejos, con lo justo
+pub fn far(mut m: robots.malla.Mesh) {
+    m.mat = 33.0
+    rope(mut m, [0.0, -0.5, 0.0, 0.95, 0.05, 1.3, 0.02, 0.62, 0.2, 4.2, 0.06, 0.44, 0.14, 6.7, 0.0, 0.56], 9)
+    lathe(mut m, [1.3, 4.36, 0.4, 5.2], 9, 0.06, 0.16, 2.0)
+    let top = [3.62f32, 5.95, 3.7, 6.4, 3.1, 7.2, 1.9, 7.92, 0.02, 8.26]
+    m.mat = 32.0
+    lathe(mut m, [0.5, 6.62, 2.4, 6.55, 3.62, 5.95], 14, 0.06, 0.3, 3.0)
+    m.mat = 30.0
+    lathe(mut m, top, 14, 0.06, 0.3, 3.0)
+    m.mat = 34.0
+    m.part = 1.0
+    warts(mut m, top, 10, 0.45, 0.06, 0.3, 3.0)
+    m.part = 0.0
+}
+pub fn far_funnel(mut m: robots.malla.Mesh) {
+    m.mat = 33.0
+    m.part = 0.8
+    lathe(mut m, [0.7, -0.4, 0.4, 0.9, 0.4, 2.7], 9, 0.08, 0.0, 1.0)
+    m.mat = 32.0
+    m.part = 1.0
+    lathe(mut m, [0.4, 2.6, 1.0, 3.9, 2.35, 4.86, 3.15, 5.04], 18, 0.07, 0.5, 1.0)
+    m.mat = 31.0
+    m.part = 0.0
+    lathe(mut m, [3.15, 5.04, 2.3, 5.12, 0.8, 4.3, 0.02, 3.7], 18, 0.07, 0.5, 1.0)
+}
+fn young(mut m: robots.malla.Mesh, x: f32, z: f32, s: f32, open: f32, seed: u64) {
+    let old = into(mut m, robots.malla.compose(robots.malla.at(x, -0.05, z), robots.malla.rot_z(-x * 0.09)))
+    m.mat = 33.0
+    m.part = 0.0
+    rope(mut m, [0.0, -0.2, 0.0, 0.8 * s, 0.0, 1.1 * s, 0.0, 0.7 * s, 0.0, 3.6 * s, 0.0, 0.42 * s], 9)
+    let w = (1.1 + open * 1.1) * s
+    let y = 3.3 * s
+    m.mat = 32.0
+    lathe(mut m, [0.3 * s, y + 0.2 * s, w, y - 0.1 * s], 14, 0.05, 0.0, 1.0)
+    m.mat = 30.0
+    let top = [w, y - 0.1 * s, w * 1.05, y + 0.3 * s, w * 0.86, y + 1.1 * s, w * 0.48, y + 1.65 * s, 0.01, y + 1.85 * s]
+    lathe(mut m, top, 14, 0.05, 0.0, 1.0)
+    m.mat = 34.0
+    m.part = 1.0
+    warts(mut m, top, 6, 0.3 * s, 0.05, 0.0, 1.0 + seed.to_f32())
+    m.xf = old
+}
+
+// ---------- Azul de laminillas: un embudo que se abre, con la luz corriendo por afuera ----------
+pub fn funnel(mut m: robots.malla.Mesh) {
+    chalice(mut m, 0.0, 0.0, 1.0, 0.06, 0.0, 1.0)
+    chalice(mut m, 1.15, 0.75, 0.52, -0.22, 0.12, 4.0)
+    chalice(mut m, -0.85, 0.95, 0.38, 0.24, 0.2, 7.0)
+}
+fn chalice(mut m: robots.malla.Mesh, x: f32, z: f32, s: f32, lean: f32, tilt: f32, seed: f32) {
+    let old = into(mut m, robots.malla.compose(robots.malla.at(x, -0.1, z), robots.malla.compose(robots.malla.rot_z(lean), robots.malla.rot_x(tilt))))
+    let n: u64 = if s > 0.8 { 26 } else { 12 }
+    m.mat = 33.0
+    m.part = 0.8
+    lathe(mut m, [0.7 * s, -0.4 * s, 0.62 * s, 0.1 * s, 0.42 * s, 0.7 * s, 0.35 * s, 1.8 * s, 0.4 * s, 2.7 * s], n / 2, 0.08, 0.0, seed)
+    m.mat = 32.0
+    m.part = 1.0
+    lathe(mut m, [0.4 * s, 2.6 * s, 0.66 * s, 3.4 * s, 1.35 * s, 4.25 * s, 2.35 * s, 4.86 * s, 3.1 * s, 5.02 * s], n, 0.07, 0.5 * s, seed)
+    m.mat = 31.0
+    m.part = 0.0
+    lathe(mut m, [3.1 * s, 5.02 * s, 3.2 * s, 5.14 * s, 3.05 * s, 5.24 * s, 2.3 * s, 5.12 * s, 1.35 * s, 4.7 * s, 0.6 * s, 4.1 * s, 0.02, 3.7 * s], n, 0.07, 0.5 * s, seed)
+    m.xf = old
+}
+
+// ---------- Colmenilla ----------
+pub fn morel(mut m: robots.malla.Mesh) {
+    comb(mut m, 0.0, 0.0, 1.0, 0.05, 1)
+    comb(mut m, 1.25, 0.7, 0.45, -0.2, 2)
+}
+fn comb(mut m: robots.malla.Mesh, x: f32, z: f32, s: f32, lean: f32, seed: u64) {
+    let old = into(mut m, robots.malla.compose(robots.malla.at(x, -0.1, z), robots.malla.rot_z(lean)))
+    m.mat = 33.0
+    m.part = 0.0
+    lathe(mut m, [1.05 * s, -0.3 * s, 0.98 * s, 0.2 * s, 0.76 * s, 0.9 * s, 0.7 * s, 1.7 * s], 14, 0.1, 0.0, 1.0)
+    m.mat = 35.0
+    let ys = [1.35f32, 1.25, 1.6, 2.15, 2.7, 3.2, 3.7, 4.2, 4.7, 5.2, 5.5, 5.65]
+    let rs = [0.7f32, 1.05, 1.44, 1.6, 1.57, 1.47, 1.3, 1.09, 0.85, 0.52, 0.24, 0.01]
+    let n: u64 = if s > 0.8 { 22 } else { 12 }
+    let g = Vec.new<robots.malla.V>()
+    for j in 0..12 {
+        for k in 0..n {
+            let a = k.to_f32() / n.to_f32() * std.f32.TAU
+            // Costillas que se cruzan: los pozos quedan entre ellas
+            let rib = ((a * 5.0 + ys[j] * 0.9 + (ys[j] * 2.3).sin() * 0.4).sin()).abs() * ((ys[j] * 2.6 + (a * 3.0).sin() * 0.7).sin()).abs()
+            let r = rs[j] * s * (1.0 - 0.17 * rib)
+            g.push(p(r * a.sin(), ys[j] * s, r * a.cos()))
+        }
+    }
+    skin(mut m, g, 12, n, true)
+    m.part = 0.0
+    m.xf = old
+}
+
+// ---------- Repisas ----------
+// Nace en at y sale hacia out: medio disco grueso con el borde ondulado
+pub fn shelf(mut m: robots.malla.Mesh, at: robots.malla.V, out: robots.malla.V, r: f32, thick: f32, cols: u64, seed: f32) {
+    let z = robots.malla.unit(p(out.x, 0.0, out.z))
+    let old = into(mut m, robots.malla.compose(robots.malla.Xf { x: p(z.z, 0.0, -z.x), y: p(0.0, 1.0, 0.0), z: z, o: at }, robots.malla.rot_x(-0.08 + (seed * 3.7).sin() * 0.1)))
+    m.mat = 36.0
+    let rows = [0.04f32, -0.55, 0.62, -0.4, 0.95, -0.12, 1.0, 0.12, 0.93, 0.3, 0.74, 0.42, 0.5, 0.52, 0.05, 0.64]
+    let g = Vec.new<robots.malla.V>()
+    for j in 0..8 {
+        for k in 0..cols {
+            let a = (k.to_f32() / (cols - 1).to_f32() - 0.5) * 3.5
+            let q = rows[j * 2] * r * (1.0 + 0.1 * sway(a, seed))
+            g.push(p(q * a.sin(), rows[j * 2 + 1] * thick + sway(a, seed + 1.0) * r * 0.05 * rows[j * 2], q * a.cos()))
+        }
+    }
+    let from = m.data.len()
+    skin(mut m, g, 8, cols, false)
+    // Cada anillo lleva su número, y en el entero va la familia de color
+    let family = (h((seed * 10.0 + 50.0).to_u64(), 77) * 2.99).floor()
+    let strip = (cols - 1) * 48
+    for i in 0..(m.data.len() - from) / 8 { m.data[from + i * 8 + 7] = family + ((i * 8 / strip).to_f32() + 0.5) / 8.0 }
+    m.xf = old
+    m.part = 0.0
+}
+// El tronco caído: veinte metros de árbol hueco sobre el eje z
+pub fn trunk(mut m: robots.malla.Mesh) {
+    let n: u64 = 26
+    let g = Vec.new<robots.malla.V>()
+    let hole = Vec.new<robots.malla.V>()
+    for j in 0..23 {
+        let t = j.to_f32() / 22.0
+        for k in 0..n {
+            // Vistos desde afuera, k tiene que girar al revés para que la piel mire hacia afuera
+            let a = k.to_f32() / n.to_f32() * std.f32.TAU
+            let bark = 0.09 * (a * 7.0 + t * 5.0).sin() + 0.07 * (a * 13.0 - t * 9.0).sin()
+            let r = (2.05 - 0.5 * t) * (1.0 + 0.07 * (t * 19.0).sin() + bark * 0.6) + 0.9 * std.f32.max(1.0 - t * 7.0, 0.0)
+            let jag = if j == 0 { (h(k, 201) - 0.5) * 0.9 } else if j == 22 { (h(k, 202) - 0.3) * 2.6 } else { 0.0 }
+            let c = p((t * 5.0).sin() * 0.35, 1.5 - 0.3 * t, -10.0 + 20.0 * t + jag)
+            g.push(p(c.x + r * a.cos(), c.y + r * a.sin(), c.z))
+            hole.push(p(c.x + r * 0.8 * (-a).cos(), c.y + r * 0.8 * (-a).sin(), if j == 0 { -10.0 + (h((n - k) % n, 201) - 0.5) * 0.9 } else if j == 22 { 10.0 + (h((n - k) % n, 202) - 0.3) * 2.6 } else { c.z }))
+        }
+    }
+    m.mat = 37.0
+    skin(mut m, g, 23, n, true)
+    m.part = 1.0
+    skin(mut m, hole, 23, n, true)
+    // Canto de madera en las dos bocas
+    for k in 0..n {
+        let b = (k + 1) % n
+        let q = (n - k) % n
+        let w = (n - b) % n
+        m.quad(g[b], g[k], hole[q], hole[w])
+        m.quad(g[22 * n + k], g[22 * n + b], hole[22 * n + w], hole[22 * n + q])
+    }
+    m.part = 0.0
+    // Raigones arrancados
+    m.mat = 44.0
+    for i in 0..13 {
+        let a = i.to_f32() * 2.39996
+        let l = 1.5 + h(i, 211) * 1.9
+        root(mut m, p(a.cos() * 1.6, 1.5 + a.sin() * 1.5, -9.6), p(a.cos() * (2.2 + l * 0.4), 1.5 + a.sin() * (2.2 + l * 0.3), -10.8), p(a.cos() * (2.0 + l), 1.5 + a.sin() * (1.8 + l * 0.8), -10.4 - h(i, 212) * 1.4), 0.34, 0.05, 6, 6, 0.4, 220 + i * 5)
+    }
+    // Ramas quebradas
+    root(mut m, p(0.7, 2.6, 2.0), p(1.2, 4.0, 2.2), p(2.4, 4.6, 3.4), 0.42, 0.16, 5, 8, 0.3, 300)
+    root(mut m, p(-0.6, 2.5, -3.0), p(-1.2, 4.2, -3.6), p(-1.0, 5.4, -4.4), 0.46, 0.14, 5, 8, 0.3, 310)
+    // Repisas, en familias que suben por el costado
+    for i in 0..38 {
+        let c = (i / 6).to_f32()
+        let z = -8.2 + c * 2.35 + (h(i, 231) - 0.5) * 1.9
+        let t = (z + 10.0) / 20.0
+        let a = 0.05 + (i % 6).to_f32() * 0.24 + h(i, 232) * 0.14
+        let r = 2.0 - 0.5 * t
+        let s = (0.42 + h(i, 233) * 0.75) * (1.1 - a * 0.3)
+        let west: f32 = if i % 7 == 6 { -1.0 } else { 1.0 }
+        shelf(mut m, p((t * 5.0).sin() * 0.35 + west * r * a.cos() * 0.94, 1.5 - 0.3 * t + r * a.sin() * 0.94, z), p(west, 0.0, (h(i, 234) - 0.5) * 0.7), s, 0.2 + s * 0.12, 10, i.to_f32() * 1.3)
+    }
+    // Arriba, un jardín de hongos chicos
+    for i in 0..26 {
+        let z = -7.6 + h(i, 241) * 16.0
+        let t = (z + 10.0) / 20.0
+        sprout(mut m, (t * 5.0).sin() * 0.35 + (h(i, 242) - 0.5) * 1.3, 3.36 - 0.8 * t, z, 0.35 + h(i, 243) * 0.75, 0.3, i + 60)
+    }
+}
+
+// ---------- Pedos de lobo ----------
+pub fn puffballs(mut m: robots.malla.Mesh) {
+    puff(mut m, 0.0, 0.0, 1.0, 0.0, 1)
+    puff(mut m, 1.25, 0.5, 0.56, -0.2, 2)
+    puff(mut m, -0.6, 1.2, 0.42, 0.15, 3)
+    puff(mut m, 0.75, -1.05, 0.34, -0.1, 4)
+}
+fn puff(mut m: robots.malla.Mesh, x: f32, z: f32, s: f32, lean: f32, seed: u64) {
+    let old = into(mut m, robots.malla.compose(robots.malla.at(x, -0.08, z), robots.malla.rot_z(lean)))
+    m.mat = 34.0
+    m.part = 0.0
+    lathe(mut m, [0.42 * s, -0.1 * s, 0.6 * s, 0.18 * s, 0.95 * s, 0.55 * s, 1.08 * s, 1.0 * s, 0.98 * s, 1.42 * s, 0.68 * s, 1.78 * s, 0.3 * s, 1.95 * s, 0.17 * s, 2.08 * s], 14, 0.05, 0.0, seed.to_f32())
+    // La boca por donde soplan las esporas
+    m.mat = 45.0
+    m.part = 0.6
+    lathe(mut m, [0.17 * s, 2.08 * s, 0.1 * s, 1.98 * s, 0.01, 1.9 * s], 14, 0.05, 0.0, seed.to_f32())
+    m.part = 0.0
+    m.xf = old
+}
+
+// ---------- Leñosos: los que se talan ----------
+pub fn woody(mut m: robots.malla.Mesh) {
+    m.mat = 44.0
+    m.part = 1.0
+    rope(mut m, [0.0, -0.3, 0.0, 0.5, 0.0, 0.08, 0.0, 0.36, 0.02, 0.5, 0.0, 0.27, 0.1, 1.4, 0.03, 0.23, 0.05, 2.4, 0.06, 0.2, 0.08, 3.1, 0.02, 0.24], 7)
+    for i in 0..4 { let a = i.to_f32() * 1.6 + 0.4; root(mut m, p(a.sin() * 0.16, 0.32, a.cos() * 0.16), p(a.sin() * 0.5, 0.18, a.cos() * 0.5), p(a.sin() * 0.95, -0.14, a.cos() * 0.95), 0.16, 0.05, 3, 5, 0.0, 330 + i) }
+    let old = into(mut m, robots.malla.compose(robots.malla.at(0.08, 0.0, 0.0), robots.malla.rot_z(0.07)))
+    m.mat = 32.0
+    m.part = 2.0
+    lathe(mut m, [0.2, 3.02, 0.9, 2.94, 1.52, 2.62], 12, 0.07, 0.16, 5.0)
+    m.mat = 43.0
+    m.part = 0.0
+    lathe(mut m, [1.52, 2.62, 1.6, 2.72, 1.44, 2.98, 1.08, 3.26, 0.6, 3.45, 0.25, 3.52, 0.01, 3.54], 12, 0.07, 0.16, 5.0)
+    m.xf = old
+    // Repisas en el pie
+    shelf(mut m, p(0.2, 1.2, 0.12), p(1.0, 0.0, 0.5), 0.34, 0.12, 6, 2.0)
+    shelf(mut m, p(0.0, 1.75, 0.16), p(-0.4, 0.0, 1.0), 0.28, 0.1, 6, 3.0)
+}
+pub fn tiered(mut m: robots.malla.Mesh) {
+    m.mat = 44.0
+    m.part = 1.0
+    rope(mut m, [0.0, -0.3, 0.0, 0.42, 0.0, 0.1, 0.0, 0.3, -0.03, 0.6, 0.02, 0.21, -0.14, 1.8, 0.0, 0.18, -0.04, 3.2, 0.03, 0.15, 0.06, 4.5, 0.0, 0.12], 6)
+    for i in 0..3 { let a = i.to_f32() * 2.1 + 0.9; root(mut m, p(a.sin() * 0.12, 0.3, a.cos() * 0.12), p(a.sin() * 0.45, 0.16, a.cos() * 0.45), p(a.sin() * 0.8, -0.14, a.cos() * 0.8), 0.14, 0.04, 3, 5, 0.0, 340 + i) }
+    // Tres sombreros ensartados
+    for i in 0..3 {
+        let t = i.to_f32()
+        let old = into(mut m, robots.malla.compose(robots.malla.at(-0.08 + t * 0.06, 2.0 + t * 1.12, 0.02), robots.malla.rot_z(0.12 - t * 0.09)))
+        let r = 1.28 - t * 0.24
+        m.mat = 32.0
+        m.part = 1.0
+        lathe(mut m, [0.14, 0.24, r, -0.06], 11, 0.08, 0.14, t + 1.0)
+        m.mat = 43.0
+        m.part = 1.0
+        lathe(mut m, [r, -0.06, r * 1.04, 0.03, r * 0.86, 0.24, r * 0.45, 0.42, if i == 2 { 0.01 } else { 0.12 }, 0.58], 11, 0.08, 0.14, t + 1.0)
+        m.xf = old
+    }
+}
+
+// ---------- Chicos ----------
+pub fn sprout(mut m: robots.malla.Mesh, x: f32, y: f32, z: f32, tall: f32, fat: f32, seed: u64) {
+    let lean = (h(seed, 251) - 0.5) * 0.3
+    let old = into(mut m, robots.malla.compose(robots.malla.at(x, y - 0.05, z), robots.malla.compose(robots.malla.rot_y(h(seed, 252) * 6.28), robots.malla.rot_z(lean))))
+    let r = tall * fat * (0.8 + h(seed, 253) * 0.6)
+    m.mat = 33.0
+    m.part = 0.8
+    m.pipe(p(0.0, 0.0, 0.0), p(0.0, tall, 0.0), r * 0.2, r * 0.14, 3)
+    m.mat = 49.0
+    m.part = h(seed, 254)
+    let up = 0.3 + h(seed, 255) * 0.65
+    lathe(mut m, [r * 0.12, tall, r, tall - r * 0.22, r * 0.8, tall + r * up * 0.36, r * 0.34, tall + r * up * 0.72, 0.005, tall + r * up], 6, 0.08, r * 0.1, seed.to_f32())
+    m.part = 0.0
+    m.xf = old
+}
+pub fn cluster(mut m: robots.malla.Mesh) {
+    for i in 0..4 {
+        let a = i.to_f32() * 2.4
+        let r = 0.05 + i.to_f32() * 0.11
+        sprout(mut m, a.cos() * r, 0.0, a.sin() * r, (0.66 - i.to_f32() * 0.07) * (0.6 + h(i, 261) * 0.7), 0.4, i + 20)
+    }
+}
+fn fronds(mut m: robots.malla.Mesh, x: f32, z: f32, k: f32, n: u64, seed: u64) {
+    m.mat = 28.0
+    for i in 0..n {
+        let g = i.to_f32() * 2.39996 + x
+        let l = (1.0 + h(i, seed + 271) * 0.55) * k
+        let up = (0.95 + h(i, seed + 272) * 0.6) * k
+        let dir = p(g.cos(), 0.0, g.sin())
+        let s = (0.4 + h(i, seed + 273) * 0.12) * k
+        m.card(p(x + dir.x * l * 0.5, up * 0.5, z + dir.z * l * 0.5), p(-dir.z * s, 0.0, dir.x * s), p(dir.x * l * 0.5, up * 0.5, dir.z * l * 0.5), robots.malla.unit(p(dir.x * 0.35, 1.0, dir.z * 0.35)))
+    }
+}
+// Mata de helechos altos con un brote enrulado
+pub fn fern(mut m: robots.malla.Mesh) {
+    fronds(mut m, 0.0, 0.0, 1.0, 10, 0)
+    fronds(mut m, 0.95, 0.5, 0.55, 7, 20)
+    fronds(mut m, -0.6, 0.95, 0.42, 6, 40)
+    fronds(mut m, -0.7, -0.8, 0.5, 6, 60)
+    m.mat = 44.0
+    m.part = 0.5
+    let q = Vec.new<f32>()
+    for j in 0..9 {
+        let t = j.to_f32()
+        let a = (t - 3.0) * 1.05
+        let r = 0.17 - (t - 3.0) * 0.02
+        let c = if j < 3 { p(0.05 + t * 0.05, t * 0.36, 0.0) } else { p(0.34 - r * a.cos(), 1.05 + r * a.sin(), 0.0) }
+        for v in [c.x, c.y, c.x * 0.6, 0.04 - t * 0.0028] { q.push(v) }
+    }
+    rope(mut m, q, 3)
+    m.part = 0.0
+}
+
+// ---------- El puente: una raíz que cruzó el arroyo ----------
+pub fn bridge(mut m: robots.malla.Mesh) {
+    // Mismo arco que ground(): 7,4 metros de medio largo y 1,5 de flecha
+    m.mat = 44.0
+    m.part = 0.15
+    let g = Vec.new<robots.malla.V>()
+    let n: u64 = 18
+    for j in 0..29 {
+        let t = (j.to_f32() / 28.0 * 2.0 - 1.0) * 1.1
+        let y = 0.12 + 1.5 * (1.0 - t * t)
+        for k in 0..n {
+            let a = k.to_f32() / n.to_f32() * std.f32.TAU
+            let w = 1.5 + 0.35 * t * t + 0.12 * (a * 3.0 + t * 6.0).sin()
+            // Achatada arriba, donde se camina
+            let lift = if a.sin() > 0.0 { a.sin() * 0.13 + 0.04 * (t * 37.0 + a * 2.0).sin() * a.sin() } else { a.sin() * (1.15 + 0.1 * (t * 11.0).sin()) }
+            g.push(p(w * a.cos(), y - 0.13 + lift, t * 7.4))
+        }
+    }
+    skin(mut m, g, 29, n, true)
+    m.part = 0.0
+    // Raíces finas que la abrazan y hacen de baranda
+    for s in [-1.0f32, 1.0f32] {
+        for i in 0..2 {
+            let q = Vec.new<f32>()
+            for j in 0..27 {
+                let t = (j.to_f32() / 26.0 * 2.0 - 1.0) * 1.18
+                let turn = j.to_f32() * 0.62 + i.to_f32() * 3.1 + s
+                let rail = std.f32.max(1.0 - t * t, 0.0).sqrt()
+                for v in [s * (1.52 + 0.16 * turn.cos()), 0.12 + 1.5 * (1.0 - t * t) + rail * (0.62 + i.to_f32() * 0.12) + 0.2 * turn.sin() * (0.4 + rail) - 0.1, t * 7.4, 0.12 - 0.03 * i.to_f32() + 0.03 * (j.to_f32() * 1.9).sin()] { q.push(v) }
+            }
+            rope(mut m, q, 7)
+        }
+        for i in 0..9 {
+            let t = (i.to_f32() / 8.0 * 2.0 - 1.0) * 0.86
+            let y = 0.12 + 1.5 * (1.0 - t * t)
+            root(mut m, p(s * 1.25, y - 0.45, t * 7.4), p(s * 1.95, y + 0.1, t * 7.4 + 0.2), p(s * 1.5, y + 0.72, t * 7.4 + (h(i, 281) - 0.5) * 0.9), 0.13, 0.06, 5, 5, 0.12, 350 + i * 5)
+        }
+        // Raigones que se hunden en las orillas
+        for i in 0..5 {
+            let e: f32 = if i % 2 == 0 { 1.0 } else { -1.0 }
+            root(mut m, p(s * 0.9, 0.7, e * 4.6), p(s * (2.0 + h(i, 282)), 0.5, e * 6.4), p(s * (1.8 + h(i, 283) * 1.6), -0.9, e * (6.6 + h(i, 284) * 2.4)), 0.36, 0.1, 7, 7, 0.4, 400 + i * 7)
+        }
+        // Barbas que cuelgan al agua
+        for i in 0..7 {
+            let t = (h(i, 285) * 2.0 - 1.0) * 0.6
+            let y = 1.5 * (1.0 - t * t) - 0.7
+            root(mut m, p(s * 0.7, y, t * 7.4), p(s * 1.0, y - 0.7, t * 7.4), p(s * (0.8 + h(i, 286) * 0.5), -1.3, t * 7.4 + 0.2), 0.06, 0.02, 4, 4, 0.2, 440 + i * 5)
+        }
+    }
+    for i in 0..14 {
+        let t = (h(i, 287) * 2.0 - 1.0) * 0.9
+        let s: f32 = if i % 2 == 0 { 1.0 } else { -1.0 }
+        sprout(mut m, s * (1.3 + h(i, 288) * 0.2), 0.12 + 1.5 * (1.0 - t * t) - 0.05, t * 7.4, 0.22 + h(i, 289) * 0.25, 0.38, i + 90)
+    }
+}
