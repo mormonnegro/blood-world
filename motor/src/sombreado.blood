@@ -218,23 +218,43 @@ void main() { gOcc = hug(vP, vec3(0., 1., 0.)) * mix(.75, 1., vY); vec3 back = v
 // Figuras articuladas: cada vértice sabe a qué pieza pertenece
 const BODY_V: str = "layout(location=0) in vec3 aP; layout(location=1) in vec3 aN; layout(location=2) in vec2 aM; layout(location=3) in vec4 aW; layout(location=4) in vec3 aO; layout(std140) uniform Pose { mat4 uPose[16]; };
 out vec3 vP, vN, vO; out vec2 vW; flat out int vM; void main() { mat4 m = uPose[int(aM.y + .5)]; if (aW.x > 0.) m = m * (1. - aW.x) + uPose[int(aW.y + .5)] * aW.x; vM = int(aM.x + .5); vO = dot(aO, aO) > 0. ? aO : aP; vW = vec2(aW.z, aW.w - 1.); vP = (m * vec4(aP, 1.)).xyz; vN = normalize(mat3(m) * aN); gl_Position = VP * vec4(vP, 1.); }"
+// Lo que lleva puesto cambia la tela del mecánico: campera, pantalón, botas y guantes (0, la suya). uBare: qué no se ve de abajo (capucha, manto y arnés, rodilleras, máscara)
+const BARE: str = "uniform vec4 uDress, uBare;
+bool gone(int k, vec3 q) { if (k < 31 || k > 45) return false; bool hard = k > 36 && k < 41; float x = abs(q.x);
+  // Una prenda sola, para mirarla en el inventario: 2 nada, 3 campera, 4 guantes, 5 pantalón, 6 botas
+  if (uBare.x > 1.5) { int o = int(uBare.x + .5); return !(o == 3 && k == 31 || o == 4 && k == 34 && x > .36 || o == 5 && k == 33 || o == 6 && q.y < .24 && (k == 34 || k == 36 || k == 35 && q.y < .08)); }
+  return k == 32 && (q.y > 1.475 ? uBare.x : uBare.y) > .5 || uBare.y > .5 && (k == 36 && q.y > 1.03 && (x > .075 && q.y < 1.54 || q.y < 1.44) || hard && x > .2 && q.y > 1.2 && q.z > -.12)
+    || uBare.z > .5 && q.y < .7 && (k == 36 || hard && q.z > .05) || uBare.w > .5 && q.y > 1.54 && q.z > .05 && (k == 35 || hard); }
+"
+const DARK_BODY_F: str = "in vec3 vP, vN, vO; in vec2 vW; flat in int vM; void main() { if (gone(vM, vO)) discard; }"
 const BODY_F: str = "in vec3 vP, vN, vO; in vec2 vW; flat in int vM; uniform vec4 uStep; // uStep.x: cuánto se ilumina lo que está señalado
-const int C[80] = int[](0x8f8a62, 0x25282a, 0xc26a1f, 0xffc46b, 0x171614, 0x8a8d8c, 0x0b1418, 0, 0xb0761f, 0x50543a,
+const int C[96] = int[](0x8f8a62, 0x25282a, 0xc26a1f, 0xffc46b, 0x171614, 0x8a8d8c, 0x0b1418, 0, 0xb0761f, 0x50543a,
   0x7c7356, 0x2c2a27, 0x5e6a74, 0x151515, 0x1b1a18, 0x77706a, 0x0c1114, 0, 0x8a5c22, 0x4b4c36,
   0xb3812f, 0x26282a, 0xa33324, 0x8fe6ff, 0x241f1b, 0x8d9091, 0x0b1418, 0, 0x5b3d25, 0x4a4d38, 0xc9bca0,
   0x857a66, 0x54666e, 0x57524a, 0x563a26, 0x1f1d1b, 0x2f2c28, 0x868a88, 0xc4581a, 0x24272a, 0x0d1a22, 0x7fdcff, 0xffa040, 0x7d725f, 0xb04a1e, 0x6f6e4c,
   0xe0ae3c, 0xb58a3c, 0xb0623a, 0xb4b8ba, 0x2c2e33, 0x141019, 0xff5a1e, 0x98201a, 0x1c2234, 0x6b4526, 0x382619, 0xcfc3a8, 0x5a4a3c, 0xd8ccb0, 0xd9d6cc, 0x2f5a8c, 0xa02c2a,
-  0x3f6b3a, 0x6a3f86, 0xe0705a, 0xe6dcd6, 0x2fa39a, 0xb8322a, 0x6af0d0, 0xff5ad0, 0xe8e8e4, 0xd8a23a, 0x5f6f7a, 0xe8c23a, 0x8a877f, 0x7ac8ff, 0xf2eeea, 0x1c1b1a, 0x9ac43a);
+  0x3f6b3a, 0x6a3f86, 0xe0705a, 0xe6dcd6, 0x2fa39a, 0xb8322a, 0x6af0d0, 0xff5ad0, 0xe8e8e4, 0xd8a23a, 0x5f6f7a, 0xe8c23a, 0x8a877f, 0x7ac8ff, 0xf2eeea, 0x1c1b1a, 0x9ac43a,
+  0x4f6040, 0xb59c72, 0xd4d7d4, 0x202c48, 0x1d1f22, 0x464d36, 0x86694a, 0xc7a51f, 0xa98a58, 0xcfe04a, 0x6a5a3a, 0x565b5f, 0x596650, 0xd65f1e, 0x2c3138, 0x6c7176);
 #define W vec4(.85, .3, .54, 1.)
 // aspereza, metal, valor, tipo: 0 liso, 1 metal gastado, 2 tela, 3 luz, 4 piedra, 5 ropa del mecánico, 6 equipo del mecánico
-const vec4 K[80] = vec4[](vec4(.7, .2, .62, 1.), vec4(.6, .5, 0., 0.), vec4(.6, .15, .64, 1.), vec4(1., 0., 3., 3.), vec4(.95, 0., 0., 0.), vec4(.4, .85, 0., 0.), vec4(.1, .7, 0., 0.), vec4(0.), vec4(.6, .3, .62, 1.), vec4(.8, .1, .6, 1.),
+const vec4 K[96] = vec4[](vec4(.7, .2, .62, 1.), vec4(.6, .5, 0., 0.), vec4(.6, .15, .64, 1.), vec4(1., 0., 3., 3.), vec4(.95, 0., 0., 0.), vec4(.4, .85, 0., 0.), vec4(.1, .7, 0., 0.), vec4(0.), vec4(.6, .3, .62, 1.), vec4(.8, .1, .6, 1.),
   W, W, W, W, W, W, W, W, W, W,
   vec4(.9, 0., 5., 2.), vec4(.7, .3, 0., 0.), vec4(.9, 0., 5., 2.), vec4(1., 0., 2.2, 3.), vec4(.95, 0., 0., 0.), vec4(.35, .9, 0., 0.), vec4(.1, .7, 0., 0.), vec4(0.), vec4(.9, 0., 3., 2.), vec4(.9, 0., 5., 2.), vec4(.9, 0., 0., 4.),
   vec4(.88, 0., 1., 5.), vec4(.92, 0., 1., 5.), vec4(.9, 0., 1., 5.), vec4(.55, 0., 2., 5.), vec4(.85, 0., 0., 5.), vec4(.8, 0., 0., 5.), vec4(.38, .9, .6, 6.), vec4(.5, .25, .56, 6.), vec4(.5, .1, .75, 6.), vec4(.06, .9, 0., 0.), vec4(1., 0., 1.8, 3.), vec4(1., 0., 4., 3.), vec4(.9, 0., 1., 5.), vec4(.92, 0., 1., 5.), vec4(.92, 0., 1., 5.),
   vec4(.3, .95, 0., 0.), vec4(.38, .85, .72, 1.), vec4(.4, .85, .7, 1.), vec4(.28, .95, 0., 0.), vec4(.45, .8, .74, 1.), vec4(.08, .3, 0., 0.), vec4(1., 0., 2.6, 3.), vec4(.24, .1, 0., 0.), vec4(.24, .1, 0., 0.), vec4(.75, 0., 3., 2.), vec4(.75, 0., 3., 2.), vec4(.98, 0., 9., 2.), vec4(.98, 0., 9., 2.), vec4(.7, 0., 0., 0.), vec4(.92, 0., 5., 2.), vec4(.92, 0., 5., 2.), vec4(.92, 0., 5., 2.),
-  vec4(.92, 0., 5., 2.), vec4(.92, 0., 5., 2.), vec4(.7, 0., 4., 2.), vec4(.2, .3, 0., 0.), vec4(.4, .1, 0., 0.), vec4(.55, 0., 4., 2.), vec4(1., 0., 1.8, 3.), vec4(1., 0., 2., 3.), vec4(.3, 0., 0., 0.), vec4(.05, 1., 0., 0.), vec4(.4, .75, .72, 1.), vec4(.92, 0., 5., 2.), vec4(.9, 0., 6., 2.), vec4(1., 0., .9, 3.), vec4(.5, 0., 6., 2.), vec4(.9, 0., 0., 0.), vec4(.9, 0., 5., 2.));
+  vec4(.92, 0., 5., 2.), vec4(.92, 0., 5., 2.), vec4(.7, 0., 4., 2.), vec4(.2, .3, 0., 0.), vec4(.4, .1, 0., 0.), vec4(.55, 0., 4., 2.), vec4(1., 0., 1.8, 3.), vec4(1., 0., 2., 3.), vec4(.3, 0., 0., 0.), vec4(.05, 1., 0., 0.), vec4(.4, .75, .72, 1.), vec4(.92, 0., 5., 2.), vec4(.9, 0., 6., 2.), vec4(1., 0., .9, 3.), vec4(.5, 0., 6., 2.), vec4(.9, 0., 0., 0.), vec4(.9, 0., 5., 2.),
+  vec4(.92, 0., 5., 2.), vec4(.92, 0., 5., 2.), vec4(.92, 0., 5., 2.), vec4(.9, 0., 5., 2.), vec4(.85, 0., 5., 2.), vec4(.92, 0., 5., 2.), vec4(.92, 0., 5., 2.), vec4(.45, 0., 3., 2.), vec4(.92, 0., 5., 2.), vec4(.35, 0., 0., 0.), vec4(.92, 0., 5., 2.), vec4(.45, .8, .66, 1.), vec4(.9, 0., 5., 2.), vec4(.9, 0., 5., 2.), vec4(.55, .1, 0., 0.), vec4(.4, .85, .7, 1.));
+// Camuflados: 80 monte, 81 desierto, 82 nieve, 90 caza. Manchas grandes de borde neto, siempre en el mismo lugar de la tela
+vec3 camo(int c, vec3 q, vec3 col) {
+  if (c < 80 || c > 82 && c != 90) return col;
+  // La cara de la tela tal como se cosió: así la mancha no se estira ni nada al caminar
+  vec3 m = normalize(cross(dFdx(q), dFdy(q)) + 1e-9), a = tri(q * vec3(1., 1.4, 1.), m, 1.7), b = tri(q * vec3(1., 1.4, 1.) + 3.7, m, 1.4); float x = a.r * .7 + b.g * .3, y = b.r * .7 + a.g * .3, z = a.b * .6 + b.b * .4;
+  vec3 u = c == 80 ? hex(0x54482f) : c == 81 ? hex(0x8d734c) : c == 82 ? hex(0x9aa3a4) : hex(0x4a3c26), v = c == 80 ? hex(0x7d7d55) : c == 81 ? hex(0xd3bf98) : c == 82 ? hex(0xf0f1ee) : hex(0x8f7f52), w = c == 80 ? hex(0x272a20) : c == 81 ? hex(0x64503a) : c == 82 ? hex(0x5f696c) : hex(0x2d2f1c);
+  col = mix(col, v, smoothstep(.555, .565, y)); col = mix(col, u, smoothstep(.585, .595, x)); return mix(col, w, smoothstep(.635, .645, z) * (c == 81 ? .7 : 1.)); }
 void main() {
-  vec3 n = normalize(vN), m = normalize(vO + .001), glow = vec3(0.), col = hex(C[vM]); vec4 k = K[vM]; int kind = int(k.w + .5); float h = 0.;
+  if (gone(vM, vO)) discard;
+  float side = abs(vO.x), cloth = vM == 31 ? uDress.x : vM == 33 ? uDress.y : (vM == 34 || vM == 36) && vO.y < .36 ? uDress.z : vM == 34 && side > .36 ? uDress.w : vM == 35 && vO.y < .08 && uDress.z > .5 ? 4. : 0.; int own = cloth > .5 ? int(cloth + .5) : vM;
+  vec3 n = normalize(vN), m = normalize(vO + .001), glow = vec3(0.), col = camo(own, vO, hex(C[own])); vec4 k = K[vM]; int kind = int(k.w + .5); float h = 0.;
   bool rock = kind == 4; vec3 a = tri(rock ? vP : vO, rock ? n : m, rock ? .21 : kind == 2 ? k.z : 2.2), b = tri(rock ? vP : vO + (kind == 1 ? 4. : 0.), rock ? n : m, rock ? .85 : kind == 2 ? 1.1 : .9);
 
   if (kind == 1) { col *= .6 + .7 * a.g; col = mix(col, hex(0x6e3d1e) * (.6 + .8 * a.g), smoothstep(k.z, k.z + .14, b.r * .65 + a.r * .35)); }
@@ -242,7 +262,7 @@ void main() {
   if (vM > 30 && vM < 46) {
     // Tierra que sube desde las botas, roce en los bordes y mugre en los rincones
     vec3 q = vO, c = tri(q, m, 5.5); float dust = smoothstep(.62, .02, q.y + (a.r - .5) * .5) * .75, wear = clamp(vW.y, 0., 1.), deep = clamp(-vW.y, 0., 1.), v1 = 1. - max(dot(n, normalize(uCam - vP)), 0.);
-    if (vM == 43 || vM == 44) { if (dot(n, uCam - vP) < 0.) { n = -n; col *= .55; } dust *= .6; }
+    if (vM == 43 || vM == 44) { if (dot(n, uCam - vP) < 0.) { n = -n; col *= .55; } dust *= .6; } if (cloth > .5) { dust *= .15; wear *= .5; }
     if (kind == 5) {
       col *= .7 + .42 * b.r + .22 * (c.g - .5); col = mix(col, col * vec3(1.7, 1.6, 1.45) + .012, wear * (k.z > 1.5 ? .85 : .55) * smoothstep(.3, .6, c.g)); col *= 1. - .5 * deep;
       col = mix(col, hex(0x8c7350) * (.7 + .5 * a.g), dust * smoothstep(.25, .7, a.g + wear * .3)); if (k.z > 1.5) k.x = mix(.5, .85, dust);
@@ -382,7 +402,7 @@ pub fn vertex(k: u64) -> str {
 // lite: menos muestras por sombra y sin sombra de contacto, para teléfonos
 pub fn fragment(k: u64, lite: bool) -> str {
     let body = match k {
-        0 => "${GROUND_F}${robots.lugar.GROUND}${GROUND_END}", 1 => "${SOLID_F}${robots.lugar.SOLID}${SOLID_END}", 2 => "${LEAF_F}${robots.lugar.LEAF}${LEAF_END}", 3 => GRASS_F, 4 => BODY_F, 5 => BLUR_F,
+        0 => "${GROUND_F}${robots.lugar.GROUND}${GROUND_END}", 1 => "${SOLID_F}${robots.lugar.SOLID}${SOLID_END}", 2 => "${LEAF_F}${robots.lugar.LEAF}${LEAF_END}", 3 => GRASS_F, 4 => "${BARE}${BODY_F}", 17 | 20 | 24 => "${BARE}${DARK_BODY_F}", 5 => BLUR_F,
         6 => "${WATER_F}${robots.lugar.WATER}${WATER_END}", 7 => FLAME_F, 8 => SHAFT_F, 9 => "${MOTE_F}${robots.lugar.MOTE_LOOK}${MOTE_F_END}", 10 => BEAM_F,
         11 => DOWN_F, 12 => UP_F, 13 => GRADE_F, 21 => HUSH_F, 26 => "${SKY_F}${robots.lugar.FAR}${SKY_END}", 27 => GHOST_F, 28 => MARK_F, 29 => CONE_F, 30 => PUFF_F, 16 | 19 => DARK_LEAF_F, 23 => DARK_CUT_F, _ => DARK_F,
     }

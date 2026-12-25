@@ -1612,15 +1612,20 @@ fn bodies(mut w: World, pass: u64) needs { robots.navegador.Gl } {
     for i in 0..16 { m[i] = w.frame[pass * 16 + i] }
     // En primera persona el mecánico no se ve a sí mismo, solo su sombra
     if w.show == 2 {
-        exhibit(mut w)
+        exhibit(mut w, if pass == 1 { 17 } else if pass == 2 { 20 } else if w.glowing == 1 { 4 } else { 24 })
         return
     }
     if pass > 0 || w.first == 0 || w.film.on == 1 || portrait(w) {
+        let prog: u64 = if pass == 1 { 17 } else if pass == 2 { 20 } else if w.glowing == 1 { 4 } else { 24 }
+        let on = [robots.aventura.worn(w.g, 0), robots.aventura.worn(w.g, 1), robots.aventura.worn(w.g, 2), robots.aventura.worn(w.g, 3), robots.aventura.worn(w.g, 4)]
+        let dressed = w.quest == 1 || w.show > 0
+        if dressed { uniform(mut w, prog, robots.uniformes.cloth(on), robots.uniformes.bare(on)) }
         robots.navegador.Gl.block(1, w.pose[0])
         robots.navegador.Gl.bind_layout(w.hero)
         robots.navegador.Gl.draw_index(robots.navegador.TRIANGLES, w.hero_n)
         w.tris = w.tris + w.hero_n / 3
         w.draws = w.draws + 1
+        if dressed { uniform(mut w, prog, [0.0f32; 4], [0.0f32; 4]) }
         let chest = robots.aventura.worn(w.g, 1)
         if (w.quest == 0 && w.show == 0) || !robots.catalogo.hides_cloth(chest) {
             robots.navegador.Gl.block(1, w.pose[6])

@@ -1,17 +1,18 @@
 // Saca fotos de un escenario sin usar la placa de video (hace fila si hay otras en curso):
 // node escenarios/foto.mjs valle nombre=hora=0.1 otra="lugar=2&hora=0.9&primera=1&mira=3.1" → /tmp/fotos/valle-nombre.png
 import { spawn, spawnSync } from "node:child_process"; import { openSync, readFileSync, writeFileSync, mkdirSync, rmSync, readdirSync } from "node:fs"; import http from "node:http"; import path from "node:path";
-const [, , map, ...shots] = process.argv, ROOT = new URL("../web", import.meta.url).pathname, DIR = "/tmp/fotos", T = { ".html": "text/html", ".js": "text/javascript", ".wasm": "application/wasm" }, W = (ms) => new Promise((r) => setTimeout(r, ms)), SLOTS = +(process.env.TURNOS ?? 2);
+const [, , map, ...shots] = process.argv, ROOT = new URL("../web", import.meta.url).pathname, DIR = "/tmp/fotos", T = { ".html": "text/html", ".js": "text/javascript", ".wasm": "application/wasm" }, W = (ms) => new Promise((r) => setTimeout(r, ms)), SLOTS = +(process.env.PLACA ? 1 : process.env.TURNOS ?? 2);
 const [vw, vh] = (process.env.TAMANO ?? "720x450").split("x").map(Number);
 const OUT = process.env.FOTOS ?? DIR; mkdirSync(DIR, { recursive: true }); mkdirSync(OUT, { recursive: true });
 // Fila por orden de llegada: cada pedido deja un papel con su número de proceso; los de procesos muertos no cuentan
-const LINE = DIR + "/fila", mine = `${Date.now()}-${process.pid}`, home = `${DIR}/perfil-${process.pid}`; mkdirSync(LINE, { recursive: true }); writeFileSync(`${LINE}/${mine}`, "");
+// PLACA=1: con la placa de video y en su propia fila, de a uno. Para modelos sueltos en la plantilla, que son livianos
+const CARD = !!process.env.PLACA, LINE = DIR + (CARD ? "/fila-placa" : "/fila"), mine = `${Date.now()}-${process.pid}`, home = `${DIR}/perfil-${process.pid}`; mkdirSync(LINE, { recursive: true }); writeFileSync(`${LINE}/${mine}`, "");
 const alive = (p) => { try { process.kill(p, 0); return true; } catch { return false; } };
 let chrome; const end = () => { try { chrome?.kill("SIGKILL"); } catch {} for (const d of [`${LINE}/${mine}`, home]) try { rmSync(d, { recursive: true, force: true, maxRetries: 3 }); } catch {} }; process.on("exit", end); for (const s of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(s, () => process.exit(1));
 for (;;) { const line = readdirSync(LINE).sort().filter((x) => alive(+x.split("-")[1]) || (rmSync(`${LINE}/${x}`, { force: true }), false)); if (line.indexOf(mine) < SLOTS) break; await W(400); }
 const limit = 40 + 35 * shots.length; setTimeout(() => { console.log(`CORTADO: pasaron ${limit} s. Volvé a pedir las fotos que faltan.`); process.exit(1); }, limit * 1000);
 const srv = http.createServer((q, r) => { try { const f = path.join(ROOT, path.normalize(new URL(q.url, "http://x").pathname)); const d = readFileSync(f); r.writeHead(200, { "content-type": T[path.extname(f)] ?? "application/octet-stream", "cache-control": "no-store" }); r.end(d); } catch { r.writeHead(404); r.end(); } }).listen(0, "127.0.0.1"); await W(50);
-chrome = spawn("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", ["--headless=new", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--remote-debugging-port=0", "--user-data-dir=" + home, "--no-first-run", "about:blank"], { stdio: "ignore" });
+chrome = spawn("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", ["--headless=new", ...(CARD ? ["--use-angle=metal"] : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"]), "--remote-debugging-port=0", "--user-data-dir=" + home, "--no-first-run", "about:blank"], { stdio: "ignore" });
 let open = false; const done = []; let l; for (let i = 0; i < 100 && !l; i++) { await W(150); try { const port = readFileSync(home + "/DevToolsActivePort", "utf8").split("\n")[0]; l = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((x) => x.type == "page"); } catch {} }
 const ws = new WebSocket(l.webSocketDebuggerUrl); await new Promise((r) => (ws.onopen = r)); let id = 0, bad = 0; const P = {}, errs = [];
 ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id) P[m.id]?.(m.result); else if (m.method == "Runtime.exceptionThrown") errs.push(m.params.exceptionDetails.exception?.description); else if (m.method == "Log.entryAdded" && m.params.entry.level == "error") errs.push(m.params.entry.text); };

@@ -3,8 +3,10 @@ namespace robots.partida
 
 // El número que sigue a la palabra, o NOPE
 const NOPE: u64 = 999
+// Panel para elegir adónde salir (los otros están en accion.blood)
+const TRIP: u32 = 5
 fn number(d: [u8], from: u64, to: u64) -> u64 {
-    if to <= from || to > from + 2 { return NOPE }
+    if to <= from || to > from + 3 { return NOPE }
     let n: u64 = 0
     for i in from..to {
         if d[i] < 48u8 || d[i] > 57u8 { return NOPE }
@@ -40,11 +42,14 @@ fn quest_button(mut w: World, d: [u8]) needs { robots.navegador.Page } {
     if is(d, "use") { use_it(mut w) }
     if is(d, "bag") { panel(mut w, if w.panel == BAG { NONE } else { BAG }) }
     if is(d, "close") { panel(mut w, NONE) }
-    if (is(d, "leave") && home()) || (is(d, "back") && !home()) {
-        // Solo desde el lugar de salida
-        if !by_camp(w) { return }
-        keep(mut w)
-        robots.navegador.Page.go(away())
+    // Salir y volver, solo desde la fogata
+    let trip = after(d, "go")
+    if home() && trip > 0 && trip < robots.catalogo.PLACES && by_camp(w) {
+        depart(mut w, trip)
+        return
+    }
+    if is(d, "back") && !home() && by_camp(w) {
+        depart(mut w, 0)
         return
     }
     let g = w.g
@@ -60,21 +65,28 @@ fn quest_button(mut w: World, d: [u8]) needs { robots.navegador.Page } {
         done = true
         w.chosen = off(to[1])
     }
-    // Dos clics: guarda o saca; sin el cofre a la vista, come
+    // Dos clics: guarda o saca; sin el cofre a la vista, usa
     let twice = after(d, "quick")
     if twice < robots.aventura.PLACES {
-        if stash { done = robots.aventura.send(mut g, twice) } else if twice < robots.aventura.SACK && robots.aventura.slot_kind(g, twice) == robots.aventura.FOOD { done = robots.aventura.eat(mut g, twice) }
+        let k = robots.aventura.slot_kind(g, twice)
+        if stash { done = robots.aventura.send(mut g, twice) } else if twice < robots.aventura.SACK && robots.tablero.supply(k) { done = robots.aventura.use_supply(mut g, w.s, k) }
     }
     let out = after(d, "out")
     if out < robots.aventura.SACK { done = robots.aventura.drop_slot(mut g, w.s, w.solid[0..n], out, 99.0) }
     if is(d, "drop") && at < robots.aventura.SACK { done = robots.aventura.drop_slot(mut g, w.s, w.solid[0..n], at, 99.0) }
     if is(d, "split") && at < robots.aventura.PLACES && (stash || at < robots.aventura.SACK) { done = robots.aventura.split(mut g, at) }
-    if is(d, "eat") || is(d, "food") { done = robots.aventura.eat(mut g, robots.aventura.PLACES) }
-    if is(d, "act") {
-        if at >= WEAR + 3 { if camp { made = at - WEAR } }
-        else if at < robots.aventura.PLACES && stash { done = robots.aventura.send(mut g, at) }
-        else if at < robots.aventura.SACK && robots.aventura.slot_kind(g, at) == robots.aventura.FOOD { done = robots.aventura.eat(mut g, at) }
+    if is(d, "eat") { done = robots.aventura.eat(mut g, robots.aventura.PLACES) }
+    if is(d, "act") && at < robots.aventura.PLACES {
+        let k = robots.aventura.slot_kind(g, at)
+        if stash { done = robots.aventura.send(mut g, at) } else if at < robots.aventura.SACK && robots.tablero.supply(k) { done = robots.aventura.use_supply(mut g, w.s, k) }
     }
+    // Provisiones y equipo
+    let used = std.num.min(after(d, "use"), after(d, "sup"))
+    if used < robots.catalogo.KINDS && robots.tablero.supply(used) { done = robots.aventura.use_supply(mut g, w.s, used) }
+    let put = after(d, "put")
+    if put < robots.catalogo.ITEMS { done = robots.aventura.wear(mut g, put) }
+    let bare = after(d, "off")
+    if bare < robots.catalogo.WEARS { done = robots.aventura.take_off(mut g, bare) }
     if stash && is(d, "store") {
         robots.aventura.store(mut g)
         done = true
@@ -83,16 +95,27 @@ fn quest_button(mut w: World, d: [u8]) needs { robots.navegador.Page } {
     if robots.catalogo.valid(which) && camp { made = which }
     if robots.catalogo.valid(made) { if robots.aventura.build(mut g, made) { done = true } else { made = NOPE } }
     w.g = g
-    let see = after(d, "cell")
-    if see < robots.aventura.PLACES { w.chosen = off(see) }
-    let wear = after(d, "wear")
-    if wear < robots.catalogo.WEARS { w.chosen = off(WEAR + wear) }
-    if is(d, "side") { w.chest = if w.chest == 1 { 0 } else { 1 } }
+    let slot = after(d, "cell")
+    if slot < robots.aventura.PLACES { w.chosen = off(slot) }
+    // Tocar otra vez la misma parte vuelve a la mochila
+    let part = after(d, "wear")
+    if part < robots.catalogo.WEARS { w.chosen = off(if at == WEAR + part { WEAR + robots.catalogo.WEARS } else { WEAR + part }) }
+    if is(d, "sack") { w.chosen = off(WEAR + robots.catalogo.WEARS) }
+    // Del taller: una sección, o una receta
+    let tab = after(d, "tab")
+    if tab < robots.tablero.SECTIONS { w.chosen = off(robots.tablero.OPEN + tab * 1000 + NOPE) }
+    let see = after(d, "see")
+    if robots.catalogo.valid(see) { w.chosen = off(robots.tablero.OPEN + robots.tablero.section_of(see) * 1000 + see) }
+    if is(d, "side") {
+        w.chest = if w.chest == 1 { 0 } else { 1 }
+        w.chosen = off(WEAR + robots.catalogo.WEARS)
+    }
     if is(d, "chest") {
         panel(mut w, BAG)
         w.chest = 1
     }
     if is(d, "camp") && camp { panel(mut w, CAMP) }
+    if is(d, "trip") && camp { panel(mut w, TRIP) }
     // Lo nuevo se levanta en el próximo cuadro, que es el que puede dibujar
     if made >= robots.catalogo.SHOP_WORK && made < robots.catalogo.WORK_END { w.raising = off(made - robots.catalogo.SHOP_WORK) + 1 }
     if done { keep(mut w) }
@@ -103,5 +126,16 @@ fn quest_key(mut w: World, d: [u8]) needs { robots.navegador.Page } {
     if is(d, "KeyH") { quest_button(mut w, std.bytes.of_str("eat")) }
     if is(d, "KeyE") || is(d, "Space") { if w.panel == NONE { use_it(mut w) } }
     if (is(d, "KeyB") || is(d, "KeyI")) && play(w) { panel(mut w, if w.panel == BAG { NONE } else { BAG }) }
+    for i in 0..4 {
+        if !is(d, ["Digit1", "Digit2", "Digit3", "Digit4"][i]) || !play(w) || (w.panel != NONE && w.panel != BAG) { continue }
+        let k = robots.tablero.quick(w.g)[i]
+        if k < robots.catalogo.KINDS { quest_button(mut w, std.bytes.of_str("use${k}")) }
+    }
     if is(d, "Escape") && w.g[5] == robots.aventura.PLAY { panel(mut w, NONE) }
+}
+// SACAR AL JUNTAR LAS RAMAS: la de verdad está en accion.blood (la hace motor)
+fn depart(mut w: World, place: u64) needs { robots.navegador.Page } {
+    if place >= robots.catalogo.PLACES || (place == 0) == home() { return }
+    keep(mut w)
+    robots.navegador.Page.go("?mapa=${robots.catalogo.place(place).id}&juego=1")
 }

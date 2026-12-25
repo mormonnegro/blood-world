@@ -4,7 +4,7 @@ namespace robots.tablero
 // Lo último que se mostró de cada cosa, más uno: en cero todavía no se mostró nada
 pub const SEEN: u64 = 48
 
-const CSS: str = "#app.game { --bad: #e0634a; }
+const CSS: str = "#app.game { --bad: #e0634a; --teal: #2f9a93; }
 #app.game #play, #app.game #travel, #app.game #time { display: none; }
 #app.game #more { display: block; position: fixed; top: 16px; right: 16px; z-index: 3; }
 #app.game #sheet { display: none; } #app.game #sheet.open { display: grid; gap: 8px; position: fixed; top: 68px; right: 16px; width: 300px; background: #1c1f1a; border-radius: 6px; padding: 12px; z-index: 3; }
@@ -12,48 +12,76 @@ const CSS: str = "#app.game { --bad: #e0634a; }
 #app.game #sheet a { display: flex; align-items: center; min-height: 44px; border-radius: 6px; color: inherit; text-decoration: none; } #app.game #quality { display: block; }
 #app.game #memory { position: static; background: none; padding: 4px; }
 #app.game #bar { left: auto; justify-content: flex-end; } #app.game #help { top: 136px; max-width: 440px; }
-#status { position: fixed; top: 16px; left: 16px; width: 252px; background: var(--panel); border-radius: 6px; padding: 10px 14px 4px; display: grid; gap: 6px; pointer-events: none; }
+#corner { position: fixed; top: 16px; left: 16px; width: 252px; display: grid; gap: 8px; pointer-events: none; } #status { background: var(--panel); border-radius: 6px; padding: 10px 14px 4px; display: grid; gap: 6px; }
 #status > div { display: flex; align-items: center; gap: 10px; } #status span { flex: none; } #life b { flex: 1; height: 8px; border-radius: 4px; background: #efe6d226; overflow: hidden; } #life i { display: block; height: 100%; border-radius: 4px; background: #a9b87a; }
 #life em { flex: none; min-width: 26px; text-align: right; font-style: normal; font-variant-numeric: tabular-nums; } #life.low i { background: var(--bad); } #life.low em { color: var(--bad); }
-#row { justify-content: space-between; } #shots { display: flex; align-items: center; gap: 5px; } #shots i { width: 9px; height: 16px; border-radius: 3px; background: #efe6d226; } #shots.s1 i:nth-of-type(-n+1), #shots.s2 i:nth-of-type(-n+2), #shots.s3 i { background: var(--accent); } #shots span { margin-right: 4px; }
+#row { justify-content: space-between; } #shots { display: flex; align-items: center; gap: 5px; min-height: 28px; } #shots i { width: 9px; height: 16px; border-radius: 3px; background: #efe6d226; } #shots.s1 i:nth-of-type(-n+1), #shots.s2 i:nth-of-type(-n+2), #shots.s3 i { background: var(--accent); } #shots span { margin-right: 4px; }
+#arrows { display: flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; } #arrows.off, #boosts.off { display: none; } #arrows.none { color: #ffb39f; }
+#boosts { display: flex; flex-wrap: wrap; gap: 4px; } #boosts span { display: flex; align-items: center; gap: 5px; background: var(--panel); border-radius: 6px; padding: 3px 9px 3px 5px; font-size: 14px; font-variant-numeric: tabular-nums; } #boosts .ico { width: 24px; height: 24px; }
 .ico { width: 28px; height: 28px; object-fit: contain; flex: none; display: block; }
-#bag { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; min-height: 52px; padding: 4px 6px; background: var(--panel); font-variant-numeric: tabular-nums; white-space: nowrap; } #bag:hover { background: #2b3027; }
-#bag span { display: flex; align-items: center; gap: 4px; min-width: 58px; height: 42px; padding: 0 8px 0 6px; border-radius: 4px; background: #efe6d214; } #bag span.none { opacity: .45; } #bag span b { font-weight: 600; } #bag em { font-style: normal; padding: 0 8px; } #bag.full em { color: var(--accent); font-weight: 600; } #bag kbd { font: inherit; font-size: 13px; color: var(--soft); padding: 1px 6px; margin-right: 4px; border-radius: 4px; background: #efe6d21f; }
-[data-lleva] { cursor: grab; }
-#app.pack #status, #app.pack #bag, #app.pack #hands, #app.pack #use, #app.pack #goal, #app.pack #bar, #app.pack #more, #app.pack #help, #app.pack #memory { display: none; }
-#panel.pack { padding: 0; overflow: hidden; background: none; container-type: size; touch-action: none; user-select: none; -webkit-user-select: none; font-family: 'Avenir Next Condensed', 'Roboto Condensed', 'Arial Narrow', sans-serif-condensed, 'Avenir Next', sans-serif; }
+#belt { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; gap: 8px; } #belt button { display: flex; align-items: center; gap: 6px; min-height: 52px; padding: 4px 10px; background: var(--panel); font-variant-numeric: tabular-nums; white-space: nowrap; } #belt button:hover { background: #2b3027; } #belt b { font-weight: 600; } #bag.full b { color: var(--accent); }
+#belt kbd { font: inherit; font-size: 13px; color: var(--soft); padding: 1px 6px; border-radius: 4px; background: #efe6d21f; } #quick { display: flex; gap: 4px; } #quick button { position: relative; } #quick .ico { width: 34px; height: 34px; }
+[data-lleva] { cursor: grab; } img.falta { opacity: .75; }
+#app.pack #corner, #app.pack #belt, #app.pack #hands, #app.pack #use, #app.pack #goal, #app.pack #bar, #app.pack #more, #app.pack #help, #app.pack #stick, #app.pack #memory { display: none; }
+#app.busy #corner, #app.busy #belt, #app.busy #hands, #app.busy #use, #app.busy #goal, #app.busy #bar, #app.busy #more, #app.busy #stick, #app.busy #help { visibility: hidden; }
+#panel [role$=dialog]:focus { outline: none; }
+"
+// El inventario: todo en unidades --u sobre 1600 x 900 (parada, 820 x 1760)
+const CSS_BAG: str = "#panel.pack { padding: 0; overflow: hidden; background: none; container-type: size; touch-action: none; user-select: none; -webkit-user-select: none; } #panel.pack, #panel > section.big { font-family: 'Avenir Next Condensed', 'Roboto Condensed', 'Arial Narrow', sans-serif-condensed, 'Avenir Next', sans-serif; }
 #still { position: fixed; inset: 0; container-type: size; } #still canvas { object-fit: cover; -webkit-mask: linear-gradient(#000 0 0), linear-gradient(#000 0 0) center / calc(var(--wide) - 4px) calc(var(--high) - 4px) no-repeat; -webkit-mask-composite: xor; mask-composite: exclude; }
 #panel.pack, #still { --k: .6; } #panel > section.inv, #still canvas { --u: min(1px, calc(var(--k) * 100cqw / 1600), calc(var(--k) * 100cqh / 900)); --wide: calc(var(--u) * 1600); --high: calc(var(--u) * 900); }
-@media (max-width: 499px), (max-height: 499px) { #panel.pack, #still { --k: .94; } }
+@media (max-width: 1400px), (max-height: 800px) { #panel.pack, #still { --k: .74; } } @media (max-width: 499px), (max-height: 499px) { #panel.pack, #still { --k: .94; } }
 #panel > section.inv { position: absolute; left: calc(50% - var(--wide) / 2); top: calc(50% - var(--high) / 2); width: var(--wide); height: var(--high); max-width: none; box-shadow: 0 0 0 1px #0006, 0 14px 50px #000a; margin: 0; padding: 0; border-radius: 0; background: none; color: #d6d5cd; }
-.inv > .back { position: absolute; inset: 0; background: linear-gradient(100deg, #4c4238, #4a493e 40%, #3f4a47 72%, #35474a); } .inv > .back.open { -webkit-mask: radial-gradient(ellipse calc(var(--u)*175) calc(var(--u)*330) at calc(50% + calc(var(--u)*307)) calc(50% + calc(var(--u)*57)), #0000 78%, #000 100%); }
-.inv > .edge { position: absolute; top: 0; bottom: 0; right: 0; width: calc(50% - calc(var(--u)*680)); background: #0003; }
-.stage { position: absolute; left: calc(50% - calc(var(--u)*800)); top: calc(50% - calc(var(--u)*450)); width: calc(var(--u)*1600); height: calc(var(--u)*900); } .stage > * { position: absolute; }
-#panel .stage h2 { left: calc(var(--u)*137); top: calc(var(--u)*72); font-size: calc(var(--u)*39); line-height: calc(var(--u)*50); font-weight: 500; text-transform: uppercase; letter-spacing: .01em; color: #deddd5; } .stage svg { fill: currentColor; display: block; } .stage .sack { left: calc(var(--u)*68); top: calc(var(--u)*54); width: calc(var(--u)*57); height: calc(var(--u)*62); color: #e4e3dc; }
-.stage .room { left: calc(var(--u)*510); width: calc(var(--u)*191); top: calc(var(--u)*76); text-align: right; font-size: calc(var(--u)*27); line-height: calc(var(--u)*46); color: #a9aaa1; font-variant-numeric: tabular-nums; }
-.stage .tag { writing-mode: vertical-rl; transform: rotate(180deg); left: calc(var(--u)*70); width: calc(var(--u)*32); font: inherit; font-size: calc(var(--u)*25); line-height: calc(var(--u)*32); text-transform: uppercase; color: #a3a59b; } .stage .rule { left: calc(var(--u)*66); width: calc(var(--u)*636); top: calc(var(--u)*440); height: 1px; background: #1b1d19; }
-.cells { display: grid; grid-template-columns: repeat(4, calc(var(--u)*144)); grid-auto-rows: calc(var(--u)*144); gap: calc(var(--u)*7.2); } #g0 { left: calc(var(--u)*104); top: calc(var(--u)*132); } #g1 { left: calc(var(--u)*104); top: calc(var(--u)*456); } #c0 { left: calc(var(--u)*794); top: calc(var(--u)*132); } #c1 { left: calc(var(--u)*794); top: calc(var(--u)*456); }
-#t0 { top: calc(var(--u)*138); } #t1 { top: calc(var(--u)*465); } #panel .cell { position: relative; display: grid; place-items: center; width: 100%; height: 100%; min-height: 0; min-width: 0; padding: 0; margin: 0; border: 0; border-radius: 0; background: #23262499; color: inherit; box-shadow: none; font: inherit; } #panel button.cell:hover { background: #2f3633cc; } #panel .cell.on { background: #2c5a57; box-shadow: inset 0 0 0 max(1.5px, calc(var(--u)*2)) #2f9a93; } #panel .cell.shut { background: #23262444; }
-.cell img { width: 80%; height: 80%; object-fit: contain; pointer-events: none; filter: drop-shadow(0 calc(var(--u)*3) calc(var(--u)*3) #0006); } .cell b { position: absolute; right: calc(var(--u)*15); bottom: calc(var(--u)*10); font-weight: 500; font-size: max(12px, calc(var(--u)*29)); line-height: 1; color: #ecebe4; text-shadow: 0 1px 2px #000; font-variant-numeric: tabular-nums; } .cell .not { filter: brightness(0) invert(1); opacity: .16; } .cell .lock { width: 24%; opacity: .28; }
-#panel .cell.to { box-shadow: inset 0 0 0 max(1.5px, calc(var(--u)*2)) #2f9a93; background: #2c5a5799; } #panel .cell.lifted img { opacity: .3; } #ghost { position: fixed; z-index: 9; object-fit: contain; pointer-events: none; transform: translate(-50%, -50%); filter: drop-shadow(0 6px 8px #0009); }
-#panel .do { min-height: 0; height: calc(var(--u)*65); padding: 0; border-radius: 0; background: #0000001f; box-shadow: inset 0 0 0 max(1px, calc(var(--u)*1.8)) #71746b; color: #c9c9c0; font: inherit; font-size: max(12px, calc(var(--u)*30)); font-weight: 500; text-transform: uppercase; letter-spacing: .01em; } #panel .do:hover:enabled { background: #ffffff14; } #panel .do:disabled { color: #85877e; box-shadow: inset 0 0 0 max(1px, calc(var(--u)*1.8)) #565a53; background: none; } #panel .do.go { background: #235552; box-shadow: inset 0 0 0 max(1px, calc(var(--u)*2)) #2f9a93; color: #d9f3ef; } #panel .do.go:hover { background: #2c6966; }
-#act { left: calc(var(--u)*81); top: calc(var(--u)*781); width: calc(var(--u)*208); } #split { left: calc(var(--u)*303); top: calc(var(--u)*781); width: calc(var(--u)*208); } #drop { left: calc(var(--u)*624); top: calc(var(--u)*781); width: calc(var(--u)*81); } #drop svg { width: calc(var(--u)*38); height: calc(var(--u)*38); margin: auto; } #panel .stage h2.kept { left: calc(var(--u)*794); } #store { left: calc(var(--u)*794); top: calc(var(--u)*781); width: calc(var(--u)*280); } #side { left: calc(var(--u)*1204); top: calc(var(--u)*781); width: calc(var(--u)*189); } #panel .row #side { position: absolute; left: auto; right: calc(var(--u)*14); top: calc(var(--u)*12); width: calc(var(--u)*150); height: calc(var(--u)*55); }
-#panel .stage .note { left: calc(var(--u)*81); width: calc(var(--u)*630); top: calc(var(--u)*856); margin: 0; font-size: max(11px, calc(var(--u)*21.5)); line-height: 1.15; color: #b9bab1; } .note b { color: #eceae2; font-weight: 600; } .note span { white-space: nowrap; } .note img { width: calc(var(--u)*26); height: calc(var(--u)*26); object-fit: contain; vertical-align: -calc(var(--u)*5); margin: 0 calc(var(--u)*3) 0 calc(var(--u)*8); } .note .lack b { color: #ffb39f; } .note .ok b { color: #bfe0b0; }
-.stage .name { left: calc(var(--u)*797); top: calc(var(--u)*63); font-size: calc(var(--u)*34); line-height: calc(var(--u)*40); color: #deddd5; } .stage .pulse { left: calc(var(--u)*797); width: calc(var(--u)*596); top: calc(var(--u)*103); height: calc(var(--u)*8.5); background: #20231f; } .pulse i { display: block; height: 100%; background: #46b83c; } .pulse.low i { background: var(--bad); } .stage .left { left: calc(var(--u)*1190); width: calc(var(--u)*203); top: calc(var(--u)*75); text-align: right; font-size: calc(var(--u)*24); line-height: calc(var(--u)*30); color: #b4b6ac; font-variant-numeric: tabular-nums; }
-.stage .row, .stage .sums { left: calc(var(--u)*794); width: calc(var(--u)*599); background: #23262480; } .stage .row { top: calc(var(--u)*128); height: calc(var(--u)*79); } .stage .sums { top: calc(var(--u)*782); height: calc(var(--u)*65); display: flex; align-items: center; justify-content: space-around; font-size: calc(var(--u)*29); font-variant-numeric: tabular-nums; } .sums span { display: flex; align-items: center; gap: calc(var(--u)*9); color: #e4e3dc; } .sums svg { width: calc(var(--u)*36); height: calc(var(--u)*36); } .sums small { font-size: max(10px, calc(var(--u)*17)); color: #a3a59b; }
-#panel #wear1 { position: absolute; left: 0; top: 0; width: calc(var(--u)*270); height: 100%; display: flex; align-items: center; justify-content: flex-start; gap: calc(var(--u)*12); padding: 0 calc(var(--u)*14); min-height: 0; border-radius: 0; background: none; font: inherit; font-size: calc(var(--u)*29); color: #e4e3dc; } #panel #wear1:hover { background: #ffffff12; } #panel #wear1.on { background: #2c5a57; } #wear1 img { width: calc(var(--u)*56); height: calc(var(--u)*56); object-fit: contain; } #wear1 small { font-size: max(10px, calc(var(--u)*18)); color: #a3a59b; }
-.stage > #wear0 { left: calc(var(--u)*794); top: calc(var(--u)*224); width: calc(var(--u)*144); height: calc(var(--u)*181); } .stage > #wear7 { left: calc(var(--u)*794); top: calc(var(--u)*434); width: calc(var(--u)*144); height: calc(var(--u)*143); } .stage > #food { left: calc(var(--u)*794); top: calc(var(--u)*608); width: calc(var(--u)*144); height: calc(var(--u)*143); } #panel .stage > .cell.r { left: calc(var(--u)*1275); width: calc(var(--u)*118); height: calc(var(--u)*118); } #wear3 { top: calc(var(--u)*224); } #wear4 { top: calc(var(--u)*363); } #wear5 { top: calc(var(--u)*497); } #wear6 { top: calc(var(--u)*631); } #panel .stage > .cell { position: absolute; }
-#panel .shutter { left: calc(var(--u)*1500); top: calc(var(--u)*40); width: calc(var(--u)*90); min-height: 0; height: calc(var(--u)*180); padding: 0; border-radius: 0; background: none; color: #c3c6c0; font: inherit; } #panel .shutter:hover { color: #fff; background: none; } .shutter svg { width: calc(var(--u)*50); height: calc(var(--u)*50); margin: 0 auto calc(var(--u)*24); } .shutter span { display: inline-block; writing-mode: vertical-rl; transform: rotate(180deg); font-size: calc(var(--u)*27); text-transform: uppercase; }
-#app.pack #say { top: 1.5%; font-size: 15px; }
-@media (max-aspect-ratio: 1/1) { #panel > section.inv, #still canvas { --u: min(1px, calc(var(--k) * 100cqw / 820), calc(var(--k) * 100cqh / 1700)); --wide: calc(var(--u) * 820); --high: calc(var(--u) * 1700); } .inv > .edge { display: none; } .inv > .back.open { -webkit-mask: radial-gradient(ellipse calc(var(--u)*210) calc(var(--u)*330) at calc(50% + calc(var(--u)*4)) calc(50% - calc(var(--u)*320)), #0000 78%, #000 100%); } .inv > .back { background: linear-gradient(170deg, #3a4847, #3f4842 35%, #4a493e 65%, #4c4238); }
-.stage { left: calc(50% - calc(var(--u)*410)); top: calc(50% - calc(var(--u)*850)); width: calc(var(--u)*820); height: calc(var(--u)*1700); } .stage .name { left: calc(var(--u)*30); top: calc(var(--u)*30); } .stage .left { left: calc(var(--u)*480); top: calc(var(--u)*42); } .stage .pulse { left: calc(var(--u)*30); width: calc(var(--u)*653); top: calc(var(--u)*74); } .stage .row, .stage .sums { left: calc(var(--u)*30); width: calc(var(--u)*760); } .stage .row { top: calc(var(--u)*100); } .stage .sums { top: calc(var(--u)*720); }
-.stage > #wear0 { left: calc(var(--u)*30); top: calc(var(--u)*200); } .stage > #wear7 { left: calc(var(--u)*30); top: calc(var(--u)*400); } .stage > #food { left: calc(var(--u)*30); top: calc(var(--u)*560); } #panel .stage > .cell.r { left: calc(var(--u)*672); } #wear3 { top: calc(var(--u)*200); } #wear4 { top: calc(var(--u)*328); } #wear5 { top: calc(var(--u)*456); } #wear6 { top: calc(var(--u)*584); }
-#panel .shutter { left: calc(var(--u)*710); top: calc(var(--u)*15); width: calc(var(--u)*90); height: calc(var(--u)*80); } .shutter span { display: none; } .shutter svg { margin: calc(var(--u)*10) auto; }
-.stage .sack { left: calc(var(--u)*30); top: calc(var(--u)*815); width: calc(var(--u)*48); height: calc(var(--u)*52); } #panel .stage h2 { left: calc(var(--u)*96); top: calc(var(--u)*820); } .stage .room { left: calc(var(--u)*560); width: calc(var(--u)*230); top: calc(var(--u)*820); } .stage .tag { left: calc(var(--u)*24); } #t0 { top: calc(var(--u)*890); } #t1 { top: calc(var(--u)*1210); } #g0, #g1 { left: calc(var(--u)*70); } #g0 { top: calc(var(--u)*886); } #g1 { top: calc(var(--u)*1206); } .stage .rule { left: calc(var(--u)*30); width: calc(var(--u)*760); top: calc(var(--u)*1194); } .cells { grid-template-columns: repeat(4, calc(var(--u)*174)); } #act { left: calc(var(--u)*70); top: calc(var(--u)*1526); } #split { left: calc(var(--u)*294); top: calc(var(--u)*1526); } #drop { left: calc(var(--u)*703); width: calc(var(--u)*84); top: calc(var(--u)*1526); } #panel .do { height: calc(var(--u)*76); } #panel .stage .note { left: calc(var(--u)*70); width: calc(var(--u)*720); top: calc(var(--u)*1614); font-size: max(12px, calc(var(--u)*26)); }
-#panel .stage h2.kept { left: calc(var(--u)*70); top: calc(var(--u)*35); } #c0 { left: calc(var(--u)*70); top: calc(var(--u)*100); } #c1 { left: calc(var(--u)*70); top: calc(var(--u)*404); } .cells { grid-auto-rows: calc(var(--u)*144); } #store { left: calc(var(--u)*70); top: calc(var(--u)*720); } #side { left: calc(var(--u)*580); top: calc(var(--u)*720); width: calc(var(--u)*207); } }
-#panel p.price { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 8px; } .price span { display: inline-flex; align-items: center; gap: 6px; } .price b { color: #efe6d2; font-variant-numeric: tabular-nums; } .price .lack b { color: #ffb39f; } .price .ok b { color: #b9c78c; } .work { width: 84px; height: 84px; object-fit: contain; flex: none; } #panel li > .work + div { flex: 1; }
-#panel h3.part { margin-top: 24px; } #panel footer { position: sticky; bottom: 0; display: flex; gap: 12px; margin-top: 16px; background: #1c1f1a; box-shadow: 0 0 0 16px #1c1f1a, 0 40px 0 16px #1c1f1a; } #panel footer button { flex: 1; min-height: 52px; }
-#hands { position: fixed; left: 16px; bottom: 16px; display: flex; gap: 8px; } #eat.off { display: none; } #hands kbd, #use kbd { font: inherit; font-size: 13px; color: var(--soft); margin-left: 8px; padding: 1px 6px; border-radius: 4px; background: #efe6d21f; }
+.inv > .back { position: absolute; inset: 0; background: linear-gradient(100deg, #4c4238, #4a493e 40%, #3f4a47 72%, #35474a); } .inv > .back.open { -webkit-mask: radial-gradient(ellipse calc(var(--u)*175) calc(var(--u)*335) at calc(50% + calc(var(--u)*300)) calc(50% + calc(var(--u)*53)), #0000 78%, #000 100%); }
+.inv > .edge { position: absolute; top: 0; bottom: 0; right: 0; width: calc(var(--u)*198); background: #0003; } .inv > .edge.slim { width: calc(var(--u)*110); }
+.stage { position: absolute; left: 0; top: 0; width: calc(var(--u)*1600); height: calc(var(--u)*900); } .stage > * { position: absolute; }
+#panel .stage h2 { left: calc(var(--u)*137); top: calc(var(--u)*66); font-size: calc(var(--u)*39); line-height: calc(var(--u)*50); font-weight: 500; text-transform: uppercase; letter-spacing: .01em; color: #deddd5; white-space: nowrap; } #panel .stage h2.solo { left: calc(var(--u)*68); } .stage svg { fill: currentColor; display: block; } .stage .sack { left: calc(var(--u)*68); top: calc(var(--u)*48); width: calc(var(--u)*57); height: calc(var(--u)*62); color: #e4e3dc; }
+.stage .room { left: calc(var(--u)*440); width: calc(var(--u)*261); top: calc(var(--u)*70); text-align: right; font-size: max(12px, calc(var(--u)*27)); line-height: calc(var(--u)*46); color: #b9bab1; font-variant-numeric: tabular-nums; }
+.stage .tag { writing-mode: vertical-rl; transform: rotate(180deg); left: calc(var(--u)*66); width: calc(var(--u)*32); font: inherit; font-size: max(11px, calc(var(--u)*23)); line-height: calc(var(--u)*32); text-transform: uppercase; color: #a9aaa1; } .stage .rule { left: calc(var(--u)*66); width: calc(var(--u)*636); top: calc(var(--u)*340); height: 1px; background: #1b1d19; }
+.cells { display: grid; grid-template-columns: repeat(4, calc(var(--u)*144)); grid-auto-rows: calc(var(--u)*96); gap: calc(var(--u)*7.2); } #g0 { left: calc(var(--u)*104); top: calc(var(--u)*132); } #g1 { left: calc(var(--u)*104); top: calc(var(--u)*350); } #c0 { left: calc(var(--u)*794); top: calc(var(--u)*132); grid-template-columns: repeat(8, calc(var(--u)*78.7)); grid-auto-rows: calc(var(--u)*106); }
+#t0 { top: calc(var(--u)*136); } #t1 { top: calc(var(--u)*354); } #panel .cell { position: relative; display: grid; place-items: center; width: 100%; height: 100%; min-height: 0; min-width: 0; padding: 0; margin: 0; border: 0; border-radius: 0; background: #23262499; color: inherit; box-shadow: none; font: inherit; } #panel button.cell:hover { background: #2f3633cc; } #panel .cell.on { background: #2c5a57; box-shadow: inset 0 0 0 max(1.5px, calc(var(--u)*2)) var(--teal); } #panel .cell.shut { background: #23262444; }
+.cell img { position: absolute; inset: 7%; width: 86%; height: 86%; object-fit: contain; pointer-events: none; filter: drop-shadow(0 calc(var(--u)*3) calc(var(--u)*3) #0006); } .cell b { position: absolute; right: calc(var(--u)*10); bottom: calc(var(--u)*7); font-weight: 600; font-size: max(12px, calc(var(--u)*27)); line-height: 1; color: #ecebe4; text-shadow: 0 1px 2px #000, 0 0 3px #000; font-variant-numeric: tabular-nums; } .cell img.not { filter: brightness(0) invert(1); opacity: .13; } .cell .lock { width: calc(var(--u)*34); opacity: .28; }
+.cell small { position: absolute; left: 2px; right: 2px; bottom: calc(var(--u)*7); text-align: center; font-size: max(10px, calc(var(--u)*18)); line-height: 1; color: #c9c9c0; } .cell .more { position: absolute; right: calc(var(--u)*8); top: calc(var(--u)*8); width: max(7px, calc(var(--u)*13)); aspect-ratio: 1; border-radius: 50%; background: var(--accent); }
+#panel .cell.to { box-shadow: inset 0 0 0 max(1.5px, calc(var(--u)*2)) var(--teal); background: #2c5a5799; } #panel .cell.lifted img { opacity: .3; } #ghost { position: fixed; z-index: 9; object-fit: contain; pointer-events: none; transform: translate(-50%, -50%); filter: drop-shadow(0 6px 8px #0009); }
+#panel .do { min-height: 0; height: calc(var(--u)*60); padding: 0; border-radius: 0; background: #0000001f; box-shadow: inset 0 0 0 max(1px, calc(var(--u)*1.8)) #71746b; color: #d3d3ca; font: inherit; font-size: max(12px, calc(var(--u)*28)); line-height: 1; font-weight: 500; text-transform: uppercase; letter-spacing: .01em; } #panel .do:hover:enabled { background: #ffffff14; } #panel .do:disabled { color: #8f9188; box-shadow: inset 0 0 0 max(1px, calc(var(--u)*1.8)) #565a53; background: none; } #panel .do.go { background: #235552; box-shadow: inset 0 0 0 max(1px, calc(var(--u)*2)) var(--teal); color: #d9f3ef; } #panel .do.go:hover { background: #2c6966; }
+.stage .do { top: calc(var(--u)*772); } #act { left: calc(var(--u)*104); width: calc(var(--u)*200); } #split { left: calc(var(--u)*316); width: calc(var(--u)*200); } #drop { left: calc(var(--u)*621); width: calc(var(--u)*81); } #drop svg { width: calc(var(--u)*36); height: calc(var(--u)*36); margin: auto; } #sack { left: calc(var(--u)*68); width: calc(var(--u)*310); } .stage > #camp { left: calc(var(--u)*392); width: calc(var(--u)*310); } #panel .stage h2.kept { left: calc(var(--u)*794); } #store { left: calc(var(--u)*794); width: calc(var(--u)*280); } .stage > #side { left: calc(var(--u)*1264); width: calc(var(--u)*210); }
+#panel .stage .note { left: calc(var(--u)*68); width: calc(var(--u)*634); top: calc(var(--u)*842); margin: 0; font-size: max(12px, calc(var(--u)*21)); line-height: 1.15; color: #c3c4bb; } #panel .stage .note.far { left: calc(var(--u)*794); width: calc(var(--u)*680); top: calc(var(--u)*703); } .note b { color: #eceae2; font-weight: 600; }
+.stage .name { left: calc(var(--u)*797); top: calc(var(--u)*57); font-size: calc(var(--u)*34); line-height: calc(var(--u)*40); color: #deddd5; } .stage .pulse { left: calc(var(--u)*797); width: calc(var(--u)*596); top: calc(var(--u)*101); height: calc(var(--u)*8.5); background: #20231f; } .pulse i { display: block; height: 100%; background: #46b83c; } .pulse.low i { background: var(--bad); } .stage .left { left: calc(var(--u)*1190); width: calc(var(--u)*203); top: calc(var(--u)*66); text-align: right; font-size: max(12px, calc(var(--u)*25)); line-height: calc(var(--u)*30); color: #c3c4bb; font-variant-numeric: tabular-nums; }
+.stage .row { left: calc(var(--u)*794); width: calc(var(--u)*599); top: calc(var(--u)*124); height: calc(var(--u)*82); background: #23262480; display: flex; align-items: center; gap: calc(var(--u)*5); padding: 0 calc(var(--u)*5); } #panel .row .cell { flex: none; width: calc(var(--u)*78); height: calc(var(--u)*72); background: #1c1f1d80; } #panel .row .cell:hover { background: #2c5a57; } .row > span { padding-left: calc(var(--u)*12); font-size: max(12px, calc(var(--u)*22)); color: #b9bab1; } #panel .row #side { margin-left: auto; flex: none; width: calc(var(--u)*150); height: calc(var(--u)*60); }
+#panel .stage > .cell { position: absolute; } #panel .stage > .cell.l { left: calc(var(--u)*794); width: calc(var(--u)*122); height: calc(var(--u)*122); } #panel .stage > .cell.r { left: calc(var(--u)*1275); width: calc(var(--u)*118); height: calc(var(--u)*100); }
+#wear5, #wear0 { top: calc(var(--u)*222); } #wear6 { top: calc(var(--u)*361); } #wear7 { top: calc(var(--u)*500); } #wear8 { top: calc(var(--u)*639); } #wear1 { top: calc(var(--u)*332); } #wear2 { top: calc(var(--u)*442); } #wear3 { top: calc(var(--u)*551); } #wear4 { top: calc(var(--u)*661); }
+.stage .set { left: calc(var(--u)*794); width: calc(var(--u)*599); top: calc(var(--u)*776); min-height: calc(var(--u)*68); box-sizing: border-box; padding: calc(var(--u)*8) calc(var(--u)*14); background: #232624b3; font-size: max(12px, calc(var(--u)*22)); line-height: 1.2; color: #c3c4bb; display: flex; flex-direction: column; justify-content: center; } .set b { color: #eceae2; font-weight: 600; } .set.full { background: #2c5a57cc; color: #d9f3ef; }
+.stage .sums { left: calc(var(--u)*1416); width: calc(var(--u)*180); top: calc(var(--u)*222); margin: 0; display: grid; gap: calc(var(--u)*9); } .sums div { display: grid; } .sums dd { margin: 0; font-size: max(15px, calc(var(--u)*30)); line-height: 1; color: #eceae2; font-variant-numeric: tabular-nums; } .sums dt { order: 1; font-size: max(12px, calc(var(--u)*18)); line-height: 1.1; color: #c3c4bb; }
+.stage .picks { left: calc(var(--u)*68); top: calc(var(--u)*128); width: calc(var(--u)*634); height: calc(var(--u)*630); overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: thin; scrollbar-color: #71746b #0000; display: grid; gap: calc(var(--u)*6); align-content: start; grid-auto-rows: max-content; }
+#panel .pick { display: grid; grid-template-columns: calc(var(--u)*98) 1fr auto; column-gap: calc(var(--u)*14); align-items: center; text-align: left; width: 100%; min-height: calc(var(--u)*104); padding: calc(var(--u)*6) calc(var(--u)*14) calc(var(--u)*6) calc(var(--u)*6); border-radius: 0; background: #23262499; color: #d6d5cd; font: inherit; font-size: max(12px, calc(var(--u)*22)); line-height: 1.2; } #panel .pick:hover:enabled { background: #2f3633; } #panel .pick.on { background: #2c5a57; box-shadow: inset 0 0 0 max(1.5px, calc(var(--u)*2)) var(--teal); color: #e4f3f0; }
+.pick img { width: 100%; height: calc(var(--u)*88); object-fit: contain; } .pick b { display: block; font-size: max(13px, calc(var(--u)*26)); font-weight: 600; color: #eceae2; } .pick em { font-style: normal; text-transform: uppercase; font-size: max(11px, calc(var(--u)*21)); color: #d9f3ef; }
+.vs { display: flex; flex-wrap: wrap; gap: 0 .9em; } .vs .up { color: #bfe0b0; } .vs .down { color: #ffb39f; } .vs span { white-space: nowrap; }
+#panel .shutter { left: calc(var(--u)*1500); top: calc(var(--u)*36); width: calc(var(--u)*90); min-height: 0; height: calc(var(--u)*176); padding: 0; border-radius: 0; background: none; color: #c3c6c0; font: inherit; } #panel .shutter:hover { color: #fff; background: none; } .shutter svg { width: calc(var(--u)*50); height: calc(var(--u)*50); margin: 0 auto calc(var(--u)*22); } .shutter span { display: inline-block; writing-mode: vertical-rl; transform: rotate(180deg); font-size: calc(var(--u)*27); text-transform: uppercase; }
+#app.pack #say, #app.busy #say { top: 1.5%; font-size: 15px; }
+@media (max-aspect-ratio: 1/1) { #panel > section.inv, #still canvas { --u: min(1px, calc(var(--k) * 100cqw / 820), calc(var(--k) * 100cqh / 1760)); --wide: calc(var(--u) * 820); --high: calc(var(--u) * 1760); } .inv > .edge { display: none; } .inv > .back.open { -webkit-mask: radial-gradient(ellipse calc(var(--u)*215) calc(var(--u)*335) at 50% calc(50% - calc(var(--u)*427)), #0000 78%, #000 100%); } .inv > .back { background: linear-gradient(170deg, #3a4847, #3f4842 35%, #4a493e 65%, #4c4238); }
+.stage { width: calc(var(--u)*820); height: calc(var(--u)*1760); } .stage .name { left: calc(var(--u)*30); top: calc(var(--u)*24); } .stage .left { left: calc(var(--u)*480); top: calc(var(--u)*36); } .stage .pulse { left: calc(var(--u)*30); width: calc(var(--u)*653); top: calc(var(--u)*70); } .stage .row { left: calc(var(--u)*30); width: calc(var(--u)*760); top: calc(var(--u)*94); height: calc(var(--u)*96); } #panel .row .cell { width: calc(var(--u)*92); height: calc(var(--u)*86); } #panel .row #side { height: calc(var(--u)*80); width: calc(var(--u)*170); }
+#panel .stage > .cell.l { left: calc(var(--u)*30); width: calc(var(--u)*124); height: calc(var(--u)*112); } #panel .stage > .cell.r { left: calc(var(--u)*666); width: calc(var(--u)*124); height: calc(var(--u)*90); } #wear5, #wear0 { top: calc(var(--u)*202); } #wear6 { top: calc(var(--u)*325); } #wear7 { top: calc(var(--u)*448); } #wear8 { top: calc(var(--u)*571); } #wear1 { top: calc(var(--u)*300); } #wear2 { top: calc(var(--u)*397); } #wear3 { top: calc(var(--u)*495); } #wear4 { top: calc(var(--u)*593); }
+.stage .set { left: calc(var(--u)*30); width: calc(var(--u)*760); top: calc(var(--u)*696); min-height: calc(var(--u)*74); } .stage .sums { left: calc(var(--u)*30); width: calc(var(--u)*760); top: calc(var(--u)*782); grid-template-columns: repeat(3, 1fr); gap: calc(var(--u)*3) calc(var(--u)*10); } .sums div { display: flex; align-items: baseline; gap: 4px; } .sums dt { white-space: nowrap; }
+#panel .shutter { left: calc(var(--u)*710); top: calc(var(--u)*4); width: calc(var(--u)*100); height: calc(var(--u)*88); } .shutter span { display: none; } .shutter svg { margin: calc(var(--u)*10) auto; }
+.stage .sack { left: calc(var(--u)*30); top: calc(var(--u)*930); width: calc(var(--u)*44); height: calc(var(--u)*48); } #panel .stage h2 { left: calc(var(--u)*90); top: calc(var(--u)*930); } #panel .stage h2.solo { left: calc(var(--u)*30); } .stage .room { left: calc(var(--u)*500); width: calc(var(--u)*290); top: calc(var(--u)*932); } .stage .tag { left: calc(var(--u)*24); } #t0 { top: calc(var(--u)*992); } #t1 { top: calc(var(--u)*1206); } #g0, #g1 { left: calc(var(--u)*70); } #g0 { top: calc(var(--u)*990); } #g1 { top: calc(var(--u)*1204); } .stage .rule { left: calc(var(--u)*30); width: calc(var(--u)*760); top: calc(var(--u)*1193); } .cells { grid-template-columns: repeat(4, calc(var(--u)*174)); grid-auto-rows: calc(var(--u)*94); }
+#panel .do { height: calc(var(--u)*80); } .stage .do { top: calc(var(--u)*1610); } #act { left: calc(var(--u)*70); width: calc(var(--u)*208); } #split { left: calc(var(--u)*294); width: calc(var(--u)*208); } #drop { left: calc(var(--u)*690); width: calc(var(--u)*100); } #sack { left: calc(var(--u)*30); width: calc(var(--u)*374); } .stage > #camp { left: calc(var(--u)*416); width: calc(var(--u)*374); } #panel .stage .note { left: calc(var(--u)*30); width: calc(var(--u)*760); top: calc(var(--u)*1698); max-height: calc(var(--u)*60); overflow: hidden; line-height: 1.1; }
+.stage .picks { left: calc(var(--u)*30); top: calc(var(--u)*992); width: calc(var(--u)*760); height: calc(var(--u)*604); } #panel .stage h2.kept { left: calc(var(--u)*30); top: calc(var(--u)*28); } #c0 { left: calc(var(--u)*30); top: calc(var(--u)*100); grid-template-columns: repeat(8, calc(var(--u)*88.6)); grid-auto-rows: calc(var(--u)*118); } #panel .stage .note.far { left: calc(var(--u)*30); top: calc(var(--u)*738); width: calc(var(--u)*760); } #store { left: calc(var(--u)*30); top: calc(var(--u)*810); } .stage > #side { left: calc(var(--u)*580); top: calc(var(--u)*810); } }
+"
+// El taller y la elección de lugar: mismo aire que el inventario, pero con texto que corre
+const CSS_BIG: str = "#panel > section.big { display: grid; grid-template-rows: auto minmax(0, 1fr); width: 100%; max-width: 1180px; height: 100%; max-height: 780px; padding: 0; border-radius: 0; background: linear-gradient(100deg, #4c4238, #4a493e 40%, #3f4a47 72%, #35474a); color: #d6d5cd; box-shadow: 0 0 0 1px #0006, 0 14px 50px #000a; font-size: 16px; line-height: 1.25; }
+#panel .big header { padding: 14px 20px; gap: 10px; background: #0003; } #panel .big h2 { flex: 1; font-size: 26px; font-weight: 500; text-transform: uppercase; color: #deddd5; } #panel .big h3 { font-size: 19px; font-weight: 600; color: #eceae2; } #panel .big p { margin: 0; color: #c3c4bb; } #panel .big button { border-radius: 0; font: inherit; } #panel .big header button, #panel .big .deal button { background: #0000001f; box-shadow: inset 0 0 0 1px #8b8e84; color: #e4e3dc; font-weight: 500; } #panel .big header button:hover, #panel .big .deal button:hover:enabled { background: #ffffff14; } #panel .big button.main { background: #235552; box-shadow: inset 0 0 0 1.5px var(--teal); color: #d9f3ef; font-weight: 600; } #panel .big button.main:hover:enabled { background: #2c6966; } #panel .big .deal button:disabled { color: #a3a59b; box-shadow: inset 0 0 0 1px #62665e; background: none; }
+.shop .body { display: grid; grid-template-columns: 196px minmax(0, 1fr) 316px; min-height: 0; } .shop nav { overflow-y: auto; padding: 12px 0; background: #0002; display: flex; flex-direction: column; scrollbar-width: none; } #panel .shop nav button { flex: none; display: flex; align-items: center; gap: 8px; width: 100%; min-height: 46px; padding: 0 14px 0 20px; background: none; text-align: left; color: #d6d5cd; } #panel .shop nav button:hover { background: #ffffff12; } #panel .shop nav button.on { background: #2c5a57; box-shadow: inset 4px 0 0 var(--teal); color: #fff; } .shop nav span { flex: 1; } .shop nav .lock { width: 17px; fill: currentColor; opacity: .6; } .shop nav b { min-width: 22px; padding: 1px 6px; text-align: center; background: var(--accent); color: #1c1f1a; font-weight: 700; font-size: 14px; font-variant-numeric: tabular-nums; }
+.wares, .deal, .trips { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #71746b #0000; padding: 16px 18px 24px; } #panel .wares p.key { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-bottom: 14px; font-size: 15px; } .key > * { display: inline-flex; align-items: center; gap: 6px; } #panel .wares h3 { margin-top: 26px; } #panel .wares .jump { min-height: 0; padding: 0 8px 0 0; background: none; box-shadow: inset 0 -1px 0 #a3a59b; color: inherit; } #panel .wares .jump:hover { color: #fff; background: #ffffff14; } #panel .wares .key + h3, #panel .wares .warn + h3 { margin-top: 0; } .wares h3 small { font-weight: 500; font-size: 15px; color: #c3c4bb; margin-left: 8px; } .wares h3 + p { font-size: 15px; } #panel .big p.warn { background: #23262499; padding: 10px 12px; margin-bottom: 16px; color: #ffcf9a; display: flex; align-items: center; gap: 12px; justify-content: space-between; } #panel .big p.warn button { flex: none; background: #235552; box-shadow: inset 0 0 0 1px var(--teal); }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 7px; margin-top: 10px; } #panel .tile { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; min-width: 0; min-height: 126px; padding: 8px 5px 8px; background: #23262499; color: #d6d5cd; text-align: center; font-size: 14px; line-height: 1.15; } #panel .tile:hover { background: #2f3633; } .tile img { width: 68px; height: 64px; object-fit: contain; margin-bottom: 5px; filter: drop-shadow(0 2px 2px #0006); } .tile b { font-weight: 600; font-size: 15px; } .tile small { font-size: 13px; color: #c3c4bb; }
+#panel .tile.lack { background: #2326244d; } .tile.lack img { filter: grayscale(1); opacity: .45; } .tile.lack b { color: #c3c4bb; font-weight: 500; } #panel .tile.can { box-shadow: inset 0 0 0 1.5px var(--accent); } #panel .tile.on { background: #2c5a57; box-shadow: inset 0 0 0 2px #6fd0c8; } .mark { display: block; width: 20px; height: 20px; flex: none; font: 700 14px/20px 'Avenir Next', sans-serif; text-align: center; } .tile .mark { position: absolute; right: 0; top: 0; } .mark.have { background: #4f7d3f; color: #fff; } .mark.can { background: var(--accent); color: #1c1f1a; } .mark.lack { background: #23262499; color: #a3a59b; }
+.deal { background: #00000026; display: flex; flex-direction: column; gap: 10px; } .deal .top { display: flex; gap: 14px; align-items: center; } .deal .top img { width: 92px; height: 92px; object-fit: contain; flex: none; } .deal .gives { color: #eceae2; } .deal ul { list-style: none; margin: 0; padding: 0; } #panel .deal ul { margin: 0; } #panel .deal li { display: grid; grid-template-columns: 34px 1fr auto; gap: 0 10px; align-items: center; justify-content: stretch; padding: 7px 0; border-top: 1px solid #efe6d226; } .deal li .ico { width: 34px; height: 34px; grid-row: span 2; } .deal li b { font-variant-numeric: tabular-nums; } .deal li.ok b { color: #bfe0b0; } .deal li.lack b { color: #ffb39f; } #panel .deal li small { grid-column: 2 / 4; font-size: 14px; color: #c3c4bb; } .deal button { width: 100%; min-height: 48px; } .deal .act { position: sticky; bottom: -24px; margin: auto -18px -24px; padding: 12px 18px 16px; background: #35403d; }
+.trips { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; align-content: start; grid-auto-rows: max-content; } #panel .trips button { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 5px; padding: 0 0 11px; min-width: 0; text-align: left; background: #23262499; color: #d6d5cd; position: relative; } #panel .trips button:hover { background: #2c5a57; } .trips img.photo { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #23262480; } .trips b { padding: 3px 11px 0; font-size: 18px; line-height: 1.15; font-weight: 600; color: #eceae2; } .trips .gets { display: flex; flex-wrap: wrap; gap: 2px 12px; padding: 0 9px; } .trips .gets span { display: inline-flex; align-items: center; gap: 4px; } .trips .ico { width: 26px; height: 26px; } .trips .hard { display: flex; align-items: center; gap: 4px; padding: 0 11px; margin-top: auto; font-size: 15px; } .trips .hard i { width: 14px; height: 7px; background: #efe6d233; } .trips .hard i.y { background: var(--accent); } .trips .hard.h4 i.y { background: var(--bad); } .trips .hard em { font-style: normal; margin-left: 5px; white-space: nowrap; } .trips .lost { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 5px; padding: 4px 10px 4px 6px; background: var(--accent); color: #1c1f1a; font-weight: 700; }
+@media (max-width: 980px) { .shop .body { grid-template-columns: 150px minmax(0, 1fr) 270px; } #panel .shop nav button { padding: 0 10px 0 14px; } }
+@media (max-width: 900px) and (max-height: 499px) { #panel .big header { padding: 6px 12px; } #panel .big h2 { font-size: 20px; } .shop .body { grid-template-columns: 132px minmax(0, 1fr) 250px; } .wares, .deal, .trips { padding: 10px 12px 16px; } .deal .top img { width: 60px; height: 60px; } .deal .act { bottom: -16px; margin: auto -12px -16px; padding: 8px 12px; } #panel .tile { min-height: 96px; padding: 5px 2px; font-size: 13px; } .tile b { font-size: 14px; } .tiles { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 5px; } .tile img { width: 46px; height: 42px; } .deal { gap: 7px; } #panel .deal li { padding: 4px 0; } }
+@media (max-width: 720px) { #panel .big header { flex-wrap: wrap; padding: 10px 12px; } #panel .big header h2 { flex: 1; font-size: 22px; } #panel .shop header h2 { flex: 1 1 calc(100% - 110px); } .shop #close { order: 1; } #panel .shop header .go { order: 2; flex: 1 1 auto; } .trips .hard i { width: 10px; } .shop .body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) minmax(0, 46%); } .shop nav { flex-direction: row; overflow-x: auto; padding: 0; } #panel .shop nav button { width: auto; padding: 0 12px; } #panel .shop nav button.on { box-shadow: inset 0 -4px 0 var(--teal); } .wares, .deal, .trips { padding: 12px 12px 16px; } .tiles { grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); } #panel .tile { min-height: 108px; } .tile img { width: 54px; height: 50px; } .deal .top img { width: 60px; height: 60px; } .deal .act { bottom: -16px; margin: auto -12px -16px; padding: 8px 12px 12px; } #panel .big p.warn { flex-wrap: wrap; } .deal { gap: 7px; } #panel .deal li { padding: 4px 0; } .deal li .ico { width: 28px; height: 28px; } .trips { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 9px; } .trips b { font-size: 16px; } #panel .big li > button { width: auto; } }
+"
+const CSS_REST: str = "#panel p.price { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 12px; } .price span { display: inline-flex; align-items: center; gap: 6px; } .price b { color: #efe6d2; font-variant-numeric: tabular-nums; }
+#hands { position: fixed; left: 16px; bottom: 16px; display: flex; gap: 8px; } #hands kbd, #use kbd { font: inherit; font-size: 13px; color: var(--soft); margin-left: 8px; padding: 1px 6px; border-radius: 4px; background: #efe6d21f; }
 #use { position: fixed; left: 50%; bottom: 80px; transform: translateX(-50%); background: var(--accent); color: #1c1f1a; font-weight: 600; } #use:hover { background: #f0b659; } #use kbd { color: inherit; background: #1c1f1a26; } #use.off { display: none; }
 #say { position: fixed; left: 50%; top: 22%; transform: translateX(-50%); z-index: 6; width: max-content; max-width: calc(100vw - 32px); background: #1c1f1a; border-radius: 6px; padding: 10px 16px; text-align: center; pointer-events: none; } #say.off { display: none; } #say.a { animation: say1 .18s ease-out; } #say.b { animation: say2 .18s ease-out; } #say.warn { color: #ffb39f; }
 @keyframes say1 { from { opacity: 0; translate: 0 6px; } } @keyframes say2 { from { opacity: 0; translate: 0 6px; } }
@@ -63,27 +91,27 @@ const CSS: str = "#app.game { --bad: #e0634a; }
 #panel > section { overflow: clip; margin: auto; width: 100%; max-width: 620px; background: #1c1f1a; border-radius: 10px; padding: 20px 24px 24px; } #panel header { display: flex; align-items: center; justify-content: space-between; gap: 16px; } #panel h2 { margin: 0; font-size: 26px; line-height: 1.2; font-weight: 600; } #panel h3 { margin: 0; font-size: 17px; font-weight: 600; }
 #panel p { margin: 4px 0 0; color: var(--soft); } #panel p.lack { color: #ffb39f; } #panel button { background: #2f352a; } #panel button:hover:enabled { background: #3d4437; } #panel button:disabled { color: #8d8672; background: #252922; cursor: default; }
 #panel button.main { background: var(--accent); color: #1c1f1a; font-weight: 600; } #panel button.main:hover:enabled { background: #f0b659; } #panel button.wide { width: 100%; min-height: 52px; margin-top: 20px; }
-#panel ul { list-style: none; margin: 16px 0 0; padding: 0; } #panel li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-top: 1px solid #efe6d21f; } #panel li button { flex: none; } #panel li > span { flex: 1; } #panel li b { font-variant-numeric: tabular-nums; font-weight: 600; } #panel .done { color: #b9c78c; flex: none; }
+
 [data-hold] { filter: brightness(1.5); }
 @media (max-width: 980px) { #goal { top: 124px; left: 16px; transform: none; width: 320px; } #app.game #help { top: 260px; } }
-@media (max-width: 1300px) { #bag { bottom: 72px; } #use { bottom: 136px; } } @media (max-width: 760px) { #app.game #bar { bottom: 136px; } #use { bottom: 192px; } }
+@media (max-width: 1300px) { #belt { bottom: 72px; } #use { bottom: 136px; } } @media (max-width: 760px) { #app.game #bar { bottom: 136px; } #use { bottom: 192px; } }
 @media (pointer: coarse) { #app.game #more { top: var(--t); right: var(--r); } #app.game #sheet.open { top: calc(var(--t) + 52px); right: var(--r); width: min(300px, calc(100vw - 24px)); max-height: calc(100% - var(--t) - 64px); overflow-y: auto; }
-#app.game #help { display: none; } #status { top: var(--t); left: var(--l); width: 214px; padding: 8px 12px; font-size: 15px; gap: 6px; }
-#bag { left: var(--l); bottom: auto; top: calc(var(--t) + 74px); transform: none; width: 214px; min-height: 48px; padding: 2px; gap: 2px; justify-content: space-between; font-size: 14px; } #bag span { min-width: 0; height: 40px; padding: 0 3px 0 2px; gap: 1px; background: none; } #bag .ico { width: 20px; height: 20px; } #bag em { padding: 0 6px 0 2px; }
+#app.game #help { display: none; } #corner { top: var(--t); left: var(--l); width: 214px; gap: 6px; } #status { padding: 6px 12px 2px; font-size: 15px; gap: 2px; }
+#belt { display: contents; } #bag { position: fixed; left: var(--l); top: calc(var(--t) + 72px); min-height: 44px !important; } #bag .ico { width: 26px; height: 26px; } #boosts { margin-top: 54px; }
+#quick { position: fixed; right: var(--r); bottom: calc(var(--b) + 220px); gap: 6px; } #belt #quick button { width: 48px; height: 48px; min-height: 48px; padding: 0; justify-content: center; } #quick b { position: absolute; right: 4px; bottom: 1px; font-size: 14px; text-shadow: 0 0 3px #000, 0 1px 2px #000; }
 #goal { top: calc(var(--t) + 130px); left: var(--l); right: var(--r); width: auto; max-width: 420px; transform: none; font-size: 15px; } #say { top: calc(var(--t) + 134px); }
-#eat { width: 56px; height: 56px; font-size: 14px; } #hands { left: auto; right: var(--r); bottom: var(--b); align-items: flex-end; flex-direction: row-reverse; gap: 12px; } #hands button { padding: 0; border-radius: 50%; } #hit { width: 84px; height: 84px; font-size: 17px; font-weight: 600; } #shoot { width: 64px; height: 64px; font-size: 15px; }
+#hands { left: auto; right: var(--r); bottom: var(--b); align-items: flex-end; flex-direction: row-reverse; gap: 12px; } #hands button { padding: 0; border-radius: 50%; } #hit { width: 84px; height: 84px; font-size: 17px; font-weight: 600; } #shoot { width: 64px; height: 64px; font-size: 15px; }
 #use { left: auto; right: var(--r); bottom: calc(var(--b) + 96px); transform: none; width: 164px; min-height: 52px; padding: 4px 10px; line-height: 1.15; border-radius: 26px; }
 #app.game #bar { right: var(--r); bottom: calc(var(--b) + 160px); flex-direction: row; gap: 10px; } #app.game #bar .act { width: 48px; height: 48px; font-size: 13px; }
 #panel { padding: var(--t) var(--r) var(--b) var(--l); } #panel > section { padding: 16px; } #panel h2 { font-size: 22px; } }
-@media (max-width: 720px) { #panel li { flex-wrap: wrap; } #panel li > button { width: 100%; } .work { width: 64px; height: 64px; } }
 @media (pointer: coarse) and (max-height: 480px) { #goal { top: calc(var(--t) + 126px); max-width: 300px; font-size: 14px; } #goal p + p { margin-top: 3px; } #say { top: var(--t); } }"
-const BODY: str = "<i id='hurt'></i><div id='status'><div id='life'></div><div id='row'><div id='shots' role='img'><span>Tiros</span><i></i><i></i><i></i></div></div></div><button id='bag' data-ya></button>
+const BODY: str = "<i id='hurt'></i><div id='corner'><div id='status'><div id='life'></div><div id='row'><div id='shots' role='img'><span>Tiros</span><i></i><i></i><i></i></div><div id='arrows' class='off'></div></div></div><div id='boosts' class='off'></div></div><div id='belt'><div id='quick'></div><button id='bag' data-ya></button></div>
 <div id='goal' class='off'></div><button id='use' class='off' data-ya></button>
-<div id='hands'><button id='hit' data-ya>Golpe<kbd class='keys'>J</kbd></button><button id='shoot' data-ya>Tiro<kbd class='keys'>K</kbd></button><button id='eat' class='off' data-ya>Comer<kbd class='keys'>H</kbd></button></div>
+<div id='hands'><button id='hit' data-ya>Golpe<kbd class='keys'>J</kbd></button><button id='shoot' data-ya>Tiro<kbd class='keys'>K</kbd></button></div>
 <div id='panel' class='off'></div><div id='say' class='off' role='status'></div>"
 
 pub fn open(home: bool) needs { robots.navegador.Page } {
-    robots.navegador.Page.html("game", "<style>${CSS}</style>${BODY}")
+    robots.navegador.Page.html("game", "<style>${CSS}${CSS_BAG}${CSS_BIG}${CSS_REST}</style>${BODY}")
     robots.navegador.Page.class("app", if home { "game home" } else { "game" })
 }
 // ¿Cambió? Y lo anota
@@ -92,69 +120,194 @@ fn fresh(mut seen: [f32], i: u64, x: f32) -> bool {
     seen[i] = x + 1.0
     true
 }
-fn name(what: u64) -> str { if what == 0 { "chatarra" } else if what == 1 { "madera" } else if what == 2 { "cables" } else if what == 3 { "baterías" } else { "bayas" } }
-fn title(what: u64) -> str { if what == 0 { "Chatarra" } else if what == 1 { "Madera" } else if what == 2 { "Cables" } else if what == 3 { "Baterías" } else { "Bayas" } }
-// «3 de madera», «1 cable», «2 baterías»
-fn some(what: u64, n: u32) -> str {
-    if what < 2 { "${n} de ${name(what)}" } else if n == 1 { if what == 2 { "1 cable" } else if what == 3 { "1 batería" } else { "1 baya" } } else { "${n} ${name(what)}" }
+// ---------- Palabras ----------
+fn count(x: f32) -> u32 { std.f32.max(x, 0.0).to_u32() }
+// «Coraza» → «coraza», para usarlo en el medio de una frase
+fn small(s: str) -> str {
+    if s.len() == 0 { return "" }
+    let c = s.byte(0)
+    if c < 65u8 || c > 90u8 { return "${s}" }
+    let i = (c - 65u8).to_u64()
+    "${"abcdefghijklmnopqrstuvwxyz"[i..(i + 1)]}${s[1..]}"
 }
-fn list(n: [u32; 5]) -> str {
+// Sin signo y con coma: 2,4
+fn num(x: f32) -> str {
+    let n = ((if x < 0.0 { -x } else { x }) * 10.0 + 0.5).to_u32()
+    if n % 10 == 0 { "${n / 10}" } else { "${n / 10},${n % 10}" }
+}
+fn signed(x: f32) -> str { if x < 0.0 { "−${num(x)}" } else { "+${num(x)}" } }
+// Lo que no se cuenta de a uno: chatarra, madera, piedra, hierro, cuero, tela, cobre, obsidiana, carbón, oro, coral, sal, aleación y lana
+fn bulk(k: u64) -> bool { k < 2 || (k > 4 && k < 10) || k == 11 || (k > 12 && k < 16) || k == 17 || k == 19 || k == 20 }
+// «3 de madera», «1 cable», «2 baterías»
+fn some(k: u64, n: u32) -> str {
+    let q = robots.catalogo.kind(k)
+    if bulk(k) { "${n} de ${q.one}" } else if n == 1 { "1 ${q.one}" } else { "${n} ${q.many}" }
+}
+fn list(n: [f32]) -> str {
     let kinds: u32 = 0
-    for k in 0..5 { if n[k] > 0 { kinds = kinds + 1 } }
+    for k in 0..n.len() { if n[k] > 0.0 { kinds = kinds + 1 } }
     let out = ""
     let at: u32 = 0
-    for k in 0..5 {
-        if n[k] > 0 {
+    for k in 0..n.len() {
+        if n[k] > 0.0 {
             let link = if at == 0 { "" } else if at + 1 == kinds { " y " } else { ", " }
-            out = "${out}${link}${some(k, n[k])}"
+            out = "${out}${link}${some(k, count(n[k]))}"
             at = at + 1
         }
     }
     out
 }
+// Un trabajo es cualquier cosa que se fabrica (ver catalogo)
+fn is_kind(work: u64) -> bool { work >= robots.catalogo.KIND_WORK && work < robots.catalogo.SHOP_WORK }
+fn work_title(work: u64) -> str {
+    if work >= robots.catalogo.SHOP_WORK { robots.catalogo.shop_title(work - robots.catalogo.SHOP_WORK) }
+    else if is_kind(work) { robots.catalogo.kind(work - robots.catalogo.KIND_WORK).title } else { robots.catalogo.title(work) }
+}
+fn work_file(work: u64) -> str {
+    if work >= robots.catalogo.SHOP_WORK { robots.catalogo.shop_file(work - robots.catalogo.SHOP_WORK) }
+    else if is_kind(work) { robots.catalogo.kind(work - robots.catalogo.KIND_WORK).file } else { robots.catalogo.file(work) }
+}
+fn work_about(work: u64) -> str {
+    if work >= robots.catalogo.SHOP_WORK { robots.catalogo.shop_about(work - robots.catalogo.SHOP_WORK) }
+    else if is_kind(work) { robots.catalogo.kind(work - robots.catalogo.KIND_WORK).about } else { robots.catalogo.about(work) }
+}
+// 0 el, 1 la, 2 los, 3 las
+fn gender(work: u64) -> u64 {
+    if work >= robots.catalogo.SHOP_WORK { return match work - robots.catalogo.SHOP_WORK { 2 => 1, 3 => 1, 5 => 1, _ => 0 } }
+    if is_kind(work) { return match work - robots.catalogo.KIND_WORK { 4 => 3, 21 => 3, 27 => 1, 28 => 1, 29 => 3, _ => 0 } }
+    if work < robots.catalogo.WEAPONS {
+        let i = work / robots.catalogo.PIECES
+        return match work % robots.catalogo.PIECES {
+            0 => match i { 1 => 1, 4 => 1, 10 => 1, 14 => 1, _ => 0 },
+            1 => match i { 3 => 1, 5 => 1, 7 => 1, 8 => 1, 12 => 1, _ => 0 },
+            2 => 2,
+            3 => match i { 4 => 2, 6 => 2, 11 => 0, _ => 3 },
+            _ => match i { 3 => 2, 4 => 2, 5 => 2, _ => 3 },
+        }
+    }
+    match work {
+        77 => 0, 78 => 0, 82 => 0, 84 => 0, 86 => 3, 91 => 0, 93 => 0, 80 => 0, 94 => 0, 95 => 0, 97 => 3, 98 => 0, 99 => 0, 100 => 0, 105 => 0, 106 => 3, 108 => 0, 110 => 0,
+        _ => 1,
+    }
+}
+fn the(work: u64) -> str { "${["el", "la", "los", "las"][gender(work)]} ${small(work_title(work))}" }
+fn ready(work: u64) -> str { "${["Listo", "Lista", "Listos", "Listas"][gender(work)]} ${the(work)}" }
+fn place_title(i: u64) -> str {
+    let id = robots.catalogo.place(i).id
+    for q in 0..robots.lugares.COUNT { if robots.lugares.place(q).id == id { return robots.lugares.place(q).title } }
+    id
+}
+
+// ---------- Dibujos ----------
 // Los dibujos son fotos de los modelos del juego (web/iconos)
 fn pic(name: str, class: str) -> str { "<img class='${class}' src='iconos/${name}.webp' alt='' draggable='false' decoding='sync'>" }
-fn file(what: u64) -> str { if what == 0 { "chatarra" } else if what == 1 { "madera" } else if what == 2 { "cables" } else if what == 3 { "bateria" } else { "bayas" } }
-fn icon(what: u64) -> str { pic(file(what), "ico") }
-fn raised(which: u64) -> str {
-    if which == 0 { "banco" } else if which == 1 { "cofre" } else if which == 2 { "estacion" } else if which == 3 { "casco" } else if which == 4 { "chaleco" }
-    else if which == 5 { "canilleras" } else if which == 6 { "botas" } else { "mochila" }
-}
-fn work(which: u64) -> str {
-    if which == 0 { "Banco de trabajo" } else if which == 1 { "Cofre" } else if which == 2 { "Estación del dron" } else if which == 3 { "Casco" } else if which == 4 { "Chaleco" }
-    else if which == 5 { "Canilleras" } else if which == 6 { "Botas de goma" } else { "Mochila grande" }
-}
-fn why(which: u64) -> str {
-    if which == 0 { "Tu golpe pega el doble." } else if which == 1 { "Lo que guardás ahí no se pierde si caés." } else if which == 2 { "El dron pega el doble y recarga el doble de rápido." }
-    else if which == 3 || which == 5 { "10 de armadura." } else if which == 4 { "20 de armadura." } else if which == 6 { "Los perros te oyen desde más cerca." } else { "8 lugares más." }
-}
-fn place(map: f32) -> str { if map == robots.aventura.BASE { "el valle" } else { "la selva" } }
-fn count(x: f32) -> u32 { std.f32.max(x, 0.0).to_u32() }
+fn icon(k: u64) -> str { pic(robots.catalogo.kind(k).file, "ico") }
 
+// ---------- Mejoras ----------
+fn percent(s: u64) -> bool { robots.catalogo.stat_title(s).byte(0) == 37u8 }
+// «+4% de daño», «+12 armadura», «8% menos de ruido»
+fn gain(s: u64, x: f32) -> str {
+    let less = s == robots.catalogo.QUIET || s == robots.catalogo.HIDDEN || s == robots.catalogo.FELLER
+    "${if less { num(x) } else { signed(x) }}${if percent(s) { "" } else { " " }}${robots.catalogo.stat_title(s)}"
+}
+// Lo mismo, dicho para comparar: más siempre es mejor
+fn stat_name(s: u64) -> str {
+    match s { 0 => " armadura", 1 => "% daño", 2 => "% silencio", 3 => "% velocidad", 4 => " vida cada 10 s", 5 => "% daño del dron", 6 => "% recarga del dron", 7 => " daño al que muerde", 8 => "% sigilo", 9 => "% suerte", 10 => " lugares", _ => " golpes menos por árbol" }
+}
+fn gives(id: u64) -> str {
+    let out = ""
+    if id >= robots.catalogo.WEAPONS && id < robots.catalogo.TOOLS {
+        let a = robots.catalogo.weapon(id)
+        out = "<span>${num(a.harm)} de daño</span><span>${num(a.reach)} m de alcance</span><span>${num(1.0 / a.pace)} golpes por segundo</span><span>Aturde ${num(a.daze)} s</span><span>Se oye a ${num(a.noise)} m</span>"
+    }
+    for s in 0..robots.catalogo.STATS {
+        let x = robots.catalogo.gives(id, s)
+        if x != 0.0 { out = "${out}<span>${gain(s, x)}</span>" }
+    }
+    out
+}
+fn step(x: f32, name: str, good: bool) -> str { "<span class='${if good { "up" } else { "down" }}'>${signed(x)}${name}</span>" }
+fn differs(x: f32) -> bool { x > 0.049 || x < -0.049 }
+// Qué cambia si se pone eso (o si se lo saca, con NOTHING), incluido lo que da o se pierde del juego completo
+fn versus(g: [f32], part: u64, id: u64) -> str {
+    let h = [0.0f32; 1152]
+    for i in 0..robots.aventura.SIZE { h[i] = g[i] }
+    h[robots.aventura.WORN + part] = if id < robots.aventura.NOTHING { id.to_f32() + 1.0 } else { 0.0 }
+    robots.aventura.tune(mut h)
+    let out = ""
+    if part == robots.catalogo.WEAPON {
+        let a = robots.aventura.weapon(g)
+        let b = robots.aventura.weapon(h)
+        let harm = (robots.aventura.power(h) + 0.5).floor() - (robots.aventura.power(g) + 0.5).floor()
+        if differs(harm) { out = step(harm, " daño", harm > 0.0) }
+        if differs(b.reach - a.reach) { out = "${out}${step(b.reach - a.reach, " m de alcance", b.reach > a.reach)}" }
+        let pace = 1.0 / b.pace - 1.0 / a.pace
+        if differs(pace) { out = "${out}${step(pace, " golpes por segundo", pace > 0.0)}" }
+        if differs(b.daze - a.daze) { out = "${out}${step(b.daze - a.daze, " s aturdido", b.daze > a.daze)}" }
+        if differs(b.noise - a.noise) { out = "${out}${step(b.noise - a.noise, " m de ruido", b.noise < a.noise)}" }
+    }
+    for s in 0..robots.catalogo.STATS {
+        let x = robots.aventura.stat(h, s) - robots.aventura.stat(g, s)
+        if differs(x) { out = "${out}${step(x, stat_name(s), x > 0.0)}" }
+    }
+    out
+}
+
+// ---------- Provisiones ----------
+pub fn supply(k: u64) -> bool { k == robots.catalogo.FOOD || (k >= robots.catalogo.SUPPLIES && k <= robots.catalogo.SHOCK) }
+// Las de las teclas 1 a 4: las primeras cuatro según el orden de la mochila, así las elige el que juega
+pub fn quick(g: [f32]) -> [u64; 4] {
+    let out = [robots.aventura.KINDS; 4]
+    let n: u64 = 0
+    for i in 0..robots.aventura.SACK {
+        let k = robots.aventura.slot_kind(g, i)
+        if n == 4 || !supply(k) { continue }
+        let new = true
+        for q in 0..n { if out[q] == k { new = false } }
+        if new {
+            out[n] = k
+            n = n + 1
+        }
+    }
+    out
+}
+fn use_label(g: [f32], k: u64) -> str { "Usar ${small(robots.catalogo.kind(k).title)}, tenés ${count(robots.aventura.has(g, k))}. ${robots.catalogo.kind(k).about}" }
+fn quick_bar(g: [f32], q: [u64; 4]) -> str {
+    let out = ""
+    for i in 0..4 { if q[i] < robots.aventura.KINDS { out = "${out}<button id='use${q[i]}' data-ya aria-label='${use_label(g, q[i])}' title='${robots.catalogo.kind(q[i]).title}'>${icon(q[i])}<b>${count(robots.aventura.has(g, q[i]))}</b><kbd class='keys'>${i + 1}</kbd></button>" } }
+    out
+}
+fn boost_text(i: u64, left: u32) -> str {
+    let file = match i { 0 => "guiso", 1 => "mate", 2 => "tonico", 3 => "senuelo", 4 => "humo", _ => "escudo" }
+    let name = match i { 0 => "Guiso", 1 => "Mate", 2 => "Tónico", 3 => "Señuelo", 4 => "Humo", _ => "Escudo recargando" }
+    let s = left % 60
+    "<span role='img' aria-label='${name}, quedan ${left} segundos' title='${name}'>${pic(file, "ico")}${left / 60}:${if s < 10 { "0" } else { "" }}${s}</span>"
+}
+
+// ---------- Avisos ----------
 fn use_text(g: [f32], near: [f32], many: bool) -> str {
     let at = g[26]
-    if many { return if near[0] > 1.0 { "Juntar todo" } else if near[1] == robots.aventura.A_DOG { "Revisar el perro" } else if near[1] == robots.aventura.A_BAG { "Recuperar tu mochila" } else { "Juntar ${name(near[1].to_u64())}" } }
-    if at == robots.aventura.AT_THING { "Juntar ${name(g[robots.aventura.THINGS + g[27].to_u64() * robots.aventura.THING + 2].to_u64())}" }
+    if many { return if near[0] > 1.0 { "Juntar todo" } else if near[1] == robots.aventura.A_DOG { "Revisar el perro" } else if near[1] == robots.aventura.A_BAG { "Recuperar tu mochila" } else { "Juntar ${small(robots.catalogo.kind(near[1].to_u64()).title)}" } }
+    if at == robots.aventura.AT_THING { "Juntar ${small(robots.catalogo.kind(g[robots.aventura.THINGS + g[27].to_u64() * robots.aventura.THING + 2].to_u64()).title)}" }
     else if at == robots.aventura.AT_DOG { "Revisar el perro" }
     else if at == robots.aventura.AT_BAG { "Recuperar tu mochila" }
     else if at == robots.aventura.AT_TREE { "Talar" }
     else if g[0] == robots.aventura.BASE { "Campamento" } else { "Volver a la base" }
 }
+fn used_text(k: u64) -> str {
+    match k {
+        4 => "Comiste bayas", 21 => "Te vendaste", 22 => "Usaste el botiquín: vida llena", 23 => "Comiste guiso: te sigue curando un minuto", 24 => "Tomaste mate: vas más rápido", 25 => "Tomaste el tónico: 20 de armadura por un minuto",
+        26 => "Tiraste el señuelo: los perros van ahí", 27 => "Tiraste humo: te perdieron de vista", 28 => "Descarga: aturdiste a los perros cercanos", _ => "Usaste ${small(robots.catalogo.kind(k).title)}",
+    }
+}
 fn say_text(g: [f32], code: f32, x: f32) -> str {
-    if code == robots.aventura.SAY_GOT {
-        let n = count(x)
-        "Juntaste ${some((n / 100).to_u64(), n % 100)}"
-    }
-    else if code == robots.aventura.SAY_ALL {
-        let over = x > 0.5
-        let n = [0u32; 5]
-        for k in 0..5 { n[k] = count(g[robots.aventura.GAINS + k]) }
-        "Juntaste ${list(n)}${if over { ". No entra más" } else { "" }}"
-    }
+    let id = x.to_u64()
+    if code == robots.aventura.SAY_GOT { "Juntaste ${some(id / 100, count(x) % 100)}" }
+    else if code == robots.aventura.SAY_ALL { "Juntaste ${list(g[robots.aventura.GAINS..(robots.aventura.GAINS + robots.aventura.KINDS)])}${if x > 0.5 { ". No entra más" } else { "" }}" }
     else if code == robots.aventura.SAY_FAR { "No hay por dónde llegar" }
     else if code == robots.aventura.SAY_FULL { "La mochila está llena" }
-    else if code == robots.aventura.SAY_BUILT { if x == 0.0 { "Listo el banco de trabajo" } else if x == 1.0 { "Listo el cofre" } else if x == 2.0 { "Lista la estación del dron" } else { "Te pusiste ${if x == 3.0 { "el casco" } else if x == 4.0 { "el chaleco" } else if x == 5.0 { "las canilleras" } else if x == 6.0 { "las botas" } else { "la mochila grande" }}" } }
-    else if code == robots.aventura.SAY_SHORT { "No te alcanza para fabricar eso" }
+    else if code == robots.aventura.SAY_BUILT { if is_kind(id) { "Hiciste ${some(id - robots.catalogo.KIND_WORK, count(robots.catalogo.batch(id)))}" } else { ready(id) } }
+    else if code == robots.aventura.SAY_SHORT { if robots.aventura.has_shop(g, id) { "No te alcanza para ${the(id)}" } else { "Primero construí ${the(robots.catalogo.SHOP_WORK + robots.catalogo.made_at(id))}" } }
     else if code == robots.aventura.SAY_BAG { "Recuperaste tu mochila" }
     else if code == robots.aventura.SAY_SEEN { "Te vio un perro" }
     else if code == robots.aventura.SAY_EMPTY { "El dron está recargando los tiros" }
@@ -162,7 +315,14 @@ fn say_text(g: [f32], code: f32, x: f32) -> str {
     else if code == robots.aventura.SAY_ATE { "Comiste bayas" }
     else if code == robots.aventura.SAY_FINE { "Tenés la vida llena" }
     else if code == robots.aventura.SAY_HUNGRY { "No tenés bayas" }
-    else if code == robots.aventura.SAY_NONE { "El dron no ve ningún perro cerca" }
+    else if code == robots.aventura.SAY_NONE { "No hay ningún perro cerca" }
+    else if code == robots.aventura.SAY_USED { used_text(id) }
+    else if code == robots.aventura.SAY_NO_ARROWS { "No te quedan flechas" }
+    else if code == robots.aventura.SAY_BLOCKED { "El escudo frenó la mordida" }
+    else if code == robots.aventura.SAY_WORE {
+        let part = robots.catalogo.wear_of(id)
+        if part == robots.catalogo.MODULE { "El dron lleva ${the(id)}" } else if part == robots.catalogo.WEAPON || part == robots.catalogo.TOOL { "Ahora llevás ${the(id)}" } else { "Te pusiste ${the(id)}" }
+    }
     else { "Guardaste todo en el cofre" }
 }
 // Los primeros minutos: qué hacer en la base, y qué hacer en la primera salida. Se va apenas juntás algo
@@ -172,138 +332,327 @@ fn goal(g: [f32]) -> f32 {
     if g[0] == robots.aventura.OUT && g[6] == 1.0 { return 2.0 }
     0.0
 }
-fn goal_text(k: f32) -> str {
-    if k == 1.0 { "<p>Tocá un árbol para talarlo o algo del piso para levantarlo. Con eso, construí en el campamento.</p><p>Los perros atacan si te ven. Golpealos, o mandá el dron lejos para distraerlos.</p>" }
-    else if k == 2.0 { "<p>Acá hay cables y baterías, y más perros.</p><p>Cuando tengas suficiente, volvé a este lugar para ir a la base. Si caés, la mochila queda tirada.</p>" }
-    else { "" }
+fn goal_text(g: [f32], k: f32) -> str {
+    if k == 1.0 { return "<p>Tocá un árbol para talarlo o algo del piso para levantarlo. Con eso, construí en el campamento.</p><p>Los perros atacan si te ven. Golpealos, o mandá el dron lejos para distraerlos.</p>" }
+    if k != 2.0 { return "" }
+    let q = robots.catalogo.place(g[robots.aventura.WHERE].to_u64())
+    "<p>Acá hay ${small(robots.catalogo.kind(q.a).title)} y ${small(robots.catalogo.kind(q.b).title)}, y más perros.</p><p>Cuando tengas suficiente, volvé a este lugar para ir a la base. Si caés, la mochila queda tirada.</p>"
 }
-// Provisorio, hasta que el campamento muestre todo el catálogo
-fn old(i: u64) -> u64 { match i { 0 => 300, 1 => 301, 2 => 302, 3 => 0, 4 => 1, 5 => 3, 6 => 4, _ => 102 } }
-fn cost(i: u64, k: u64) -> f32 {
-    let q = robots.catalogo.price(old(i))
-    for j in 0..4 { if q[j * 2] == k.to_u32() && q[j * 2 + 1] > 0 { return q[j * 2 + 1].to_f32() } }
-    0.0
+
+// ---------- Taller ----------
+// Lo elegido ahí adentro: OPEN + sección * 1000 + trabajo, con 999 si todavía ninguno
+pub const OPEN: u64 = 10000
+pub const SECTIONS: u64 = 8
+// En qué taller se hace cada sección. La primera son los talleres mismos
+fn section_shop(s: u64) -> u64 { [robots.catalogo.NOWHERE, robots.catalogo.NOWHERE, robots.catalogo.BENCH, robots.catalogo.LOOM, robots.catalogo.FORGE, robots.catalogo.KITCHEN, robots.catalogo.LAB, robots.catalogo.DOCK][s] }
+fn section_title(s: u64) -> str { ["Construir", "A mano", "Banco", "Telar", "Forja", "Cocina", "Laboratorio", "Dron"][s].clone() }
+pub fn section_of(work: u64) -> u64 {
+    if work >= robots.catalogo.SHOP_WORK { return 0 }
+    for s in 1..SECTIONS { if section_shop(s) == robots.catalogo.made_at(work) { return s } }
+    0
 }
-fn camp(g: [f32]) -> str {
-    let works = ""
-    for i in 0..8 {
-        if i == 3 { works = "${works}</ul><h3 class='part'>Para llevar puesto</h3><ul>" }
-        let price = ""
-        let ready = true
-        for k in 0..4 {
-            let need = cost(i, k)
-            if need < 1.0 { continue }
-            let have = g[8 + k] + g[12 + k]
-            if have < need { ready = false }
-            price = "${price}<span class='${if have < need { "lack" } else { "ok" }}'>${icon(k)}<b>${count(have)}/${count(need)}</b> ${name(k)}</span>"
-        }
-        let done = robots.aventura.made(g, old(i))
-        let end = if done { "<span class='done'>${if i < 3 { "Construido" } else { "Puesto" }}</span>" } else { "<button id='build${old(i)}'${if ready { " class='main'" } else { " disabled" }}>${if i < 3 { "Construir" } else { "Fabricar" }}</button>" }
-        works = "${works}<li>${pic(raised(i), "work")}<div><h3>${work(i)}</h3><p>${why(i)}</p>${if done { "" } else { "<p class='price'>${price}</p>" }}</div>${end}</li>"
+fn can(g: [f32], work: u64) -> bool { !robots.aventura.made(g, work) && robots.aventura.has_shop(g, work) && robots.aventura.affords(g, work) }
+fn stock(g: [f32], k: u64) -> f32 { robots.aventura.has(g, k) + robots.aventura.kept(g, k) }
+// Dónde se consigue un material
+fn whence(k: u64) -> str {
+    if k == 0 { return "Hay tirada en todos lados" }
+    if k == 1 { return "Sale de los árboles que talás" }
+    let out = ""
+    let n: u64 = 0
+    for i in 0..robots.catalogo.PLACES {
+        let q = robots.catalogo.place(i)
+        if q.a != k && q.b != k && !(k == robots.catalogo.CORE && q.hard == 4) { continue }
+        out = if n == 0 { small(place_title(i)) } else { "${out}; ${small(place_title(i))}" }
+        n = n + 1
     }
-    "<section role='dialog' aria-label='Campamento'><header><h2>Campamento</h2><button id='close'>Cerrar</button></header><ul>${works}</ul><footer><button id='chest'>${if g[17] > 0.5 { "Abrir el cofre" } else { "Inventario" }}</button><button id='leave' class='main'>Salir a la selva</button></footer></section>"
+    if k == robots.catalogo.CORE { "Lo llevan los perros de: ${out}" }
+    else if k == robots.catalogo.FOOD { "Hay arbustos con bayas en todos los lugares" }
+    else if k == 2 || k == 3 { "En los perros tumbados y en cualquier salida. Más en: ${out}" }
+    else if n == 0 { robots.catalogo.kind(k).about } else { "En: ${out}" }
 }
+fn mark(state: u64) -> str { if state == 2 { "<i class='mark have'>✓</i>" } else if state == 1 { "<i class='mark can'>+</i>" } else { "" } }
+fn tile(g: [f32], work: u64, name: str, extra: str, chosen: u64) -> str {
+    let state: u64 = if robots.aventura.made(g, work) { 2 } else if can(g, work) { 1 } else { 0 }
+    let put = work < robots.catalogo.ITEMS && robots.aventura.wears(g, work)
+    let said = if put { "lo llevás puesto" } else if state == 2 { "ya lo tenés" } else if state == 1 { "podés hacerlo" } else { "te falta algo" }
+    "<button class='tile ${["lack", "can", "have"][state]}${if chosen == work { " on" } else { "" }}' id='see${work}' aria-pressed='${chosen == work}' aria-label='${work_title(work)}: ${said}'>${pic(work_file(work), "")}<b>${name}</b><small>${if put { "Puesto" } else { extra }}</small>${mark(state)}</button>"
+}
+// Lo que va abajo del nombre
+fn brief(g: [f32], work: u64) -> str {
+    if is_kind(work) {
+        let n = count(stock(g, work - robots.catalogo.KIND_WORK))
+        return if n > 0 { "Tenés ${n}" } else { "" }
+    }
+    if work >= robots.catalogo.SHOP_WORK { return if robots.aventura.made(g, work) { "Construido" } else { "" } }
+    if work >= robots.catalogo.WEAPONS && work < robots.catalogo.TOOLS { return "${num(robots.catalogo.weapon(work).harm)} de daño" }
+    if work < robots.catalogo.WEAPONS { return "+${num(robots.catalogo.gives(work, robots.catalogo.ARMOR))} armadura" }
+    ""
+}
+fn set_head(g: [f32], i: u64) -> str {
+    let q = robots.catalogo.set(i)
+    let have: u32 = 0
+    for p in 0..robots.catalogo.PIECES { if robots.aventura.owns(g, i * robots.catalogo.PIECES + p) { have = have + 1 } }
+    let slow = if q.heavy > 0.0 { " y frena ${num(q.heavy)}%" } else { "" }
+    "<h3>Juego ${robots.catalogo.set_words(i).title}<small>${have} de 5</small></h3><p>Cada pieza: ${gain(q.each, q.much)}${slow}. Las cinco puestas: ${gain(q.full, q.bonus)}.</p>"
+}
+fn group(work: u64) -> u64 { if work < robots.catalogo.WEAPONS { work / robots.catalogo.PIECES } else if work < robots.catalogo.TOOLS { 20 } else if work < robots.catalogo.PACKS { 21 } else if work < robots.catalogo.MODULES { 22 } else if work < robots.catalogo.ITEMS { 23 } else if work < robots.catalogo.SHOP_WORK { 24 } else { 25 } }
+fn wares(g: [f32], s: u64, chosen: u64) -> str {
+    // La marca de lo que se puede hacer lleva a lo próximo de la lista
+    let next = next_can(g, s, chosen)
+    let jump = if next < 999 { "<button id='see${next}' class='jump' aria-label='Ver lo próximo que podés hacer: ${work_title(next)}'><i class='mark can'>+</i>Podés hacerlo</button>" } else { "<span><i class='mark can'>+</i>Podés hacerlo</span>" }
+    let out = "<p class='key'><span><i class='mark have'>✓</i>Lo tenés</span>${jump}<span><i class='mark lack'></i>Falta algo</span></p>"
+    let at = section_shop(s)
+    if at != robots.catalogo.NOWHERE && !robots.aventura.shop(g, at) {
+        let work = robots.catalogo.SHOP_WORK + at
+        out = "${out}<p class='warn'>Todavía no construiste ${the(work)}.<button id='see${work}'>Ver qué lleva</button></p>"
+    }
+    let was: u64 = 99
+    for work in 0..robots.catalogo.WORK_END {
+        if !in_section(work, s) { continue }
+        let k = group(work)
+        if k != was {
+            if was != 99 { out.push("</div>") }
+            if k < robots.catalogo.SETS { out.push(set_head(g, k)) } else if s != 0 { out.push("<h3>${["Armas", "Herramientas", "Mochilas", "Módulos del dron", "Provisiones"][k - 20]}</h3>") }
+            out.push("<div class='tiles'>")
+            was = k
+        }
+        out.push(tile(g, work, if k < robots.catalogo.SETS { robots.catalogo.piece_title(k, work % robots.catalogo.PIECES) } else { work_title(work) }, brief(g, work), chosen))
+    }
+    out.push("</div>")
+    out
+}
+// La receta elegida
+fn deal(g: [f32], work: u64) -> str {
+    let have = robots.aventura.made(g, work)
+    let gear = work < robots.catalogo.ITEMS
+    let out = "<div class='top'>${pic(work_file(work), "")}<div><h3>${work_title(work)}</h3><p>${work_about(work)}</p></div></div>"
+    if gear {
+        out.push("<p class='vs gives'>${gives(work)}</p>")
+    }
+    if !have {
+        let q = robots.catalogo.price(work)
+        out.push("<ul>")
+        for i in 0..4 {
+            let need = q[i * 2 + 1]
+            if need == 0 { continue }
+            let k = q[i * 2].to_u64()
+            let mine = count(stock(g, k))
+            let lack = mine < need
+            out.push("<li class='${if lack { "lack" } else { "ok" }}'>${icon(k)}<span>${some(k, need)}</span><b>${if mine == 0 { "no tenés" } else { "tenés ${mine}" }}</b>${if lack { "<small>${whence(k)}.</small>" } else { "" }}</li>")
+        }
+        out.push("</ul>")
+    }
+    if gear && !robots.aventura.wears(g, work) {
+        let vs = versus(g, robots.catalogo.wear_of(work), work)
+        if vs.len() > 0 { out.push("<p class='vs'>Contra lo que llevás puesto: ${vs}</p>") }
+    }
+    let act = if have {
+        if !gear { "<button disabled>Construido</button>" }
+        else if !robots.aventura.wears(g, work) { "<button id='put${work}' class='main'>${if robots.catalogo.wear_of(work) == robots.catalogo.MODULE { "Ponérselo al dron" } else { "Ponérmelo" }}</button>" }
+        else if robots.catalogo.wear_of(work) == robots.catalogo.WEAPON { "<button disabled>Lo llevás en la mano</button>" }
+        else { "<button id='off${robots.catalogo.wear_of(work)}'>${if robots.catalogo.wear_of(work) == robots.catalogo.MODULE { "Sacárselo al dron" } else { "Sacármelo" }}</button>" }
+    } else if !robots.aventura.has_shop(g, work) {
+        let at = robots.catalogo.SHOP_WORK + robots.catalogo.made_at(work)
+        "<button id='see${at}'>Te falta ${the(at)}</button>"
+    } else {
+        let word = if work >= robots.catalogo.SHOP_WORK { "Construir" } else if is_kind(work) { "Hacer ${some(work - robots.catalogo.KIND_WORK, count(robots.catalogo.batch(work)))}" } else { "Fabricar" }
+        "<button id='build${work}'${if robots.aventura.affords(g, work) { " class='main'" } else { " disabled" }}>${if robots.aventura.affords(g, work) { word } else { "Te faltan materiales" }}</button>"
+    }
+    "${out}<div class='act'>${act}</div>"
+}
+fn in_section(work: u64, s: u64) -> bool { robots.catalogo.valid(work) && section_of(work) == s }
+// Lo próximo que se puede hacer después de lo elegido, dando la vuelta. 999 si nada
+fn next_can(g: [f32], s: u64, chosen: u64) -> u64 {
+    for i in 1..(robots.catalogo.WORK_END + 1) {
+        let work = (chosen + i) % robots.catalogo.WORK_END
+        if in_section(work, s) && can(g, work) { return work }
+    }
+    999
+}
+// Lo que se ve al entrar a una sección: lo primero de la lista que todavía no tenés
+fn first_of(g: [f32], s: u64) -> u64 {
+    let any: u64 = 999
+    for work in 0..robots.catalogo.WORK_END {
+        if !in_section(work, s) { continue }
+        if !robots.aventura.made(g, work) { return work }
+        if any == 999 { any = work }
+    }
+    any
+}
+fn camp(g: [f32], chosen: u32) -> str {
+    let at = if chosen.to_u64() < OPEN { 999u64 } else { chosen.to_u64() - OPEN }
+    let s = std.num.min(at / 1000, SECTIONS - 1)
+    let work = at % 1000
+    if !in_section(work, s) { work = first_of(g, s) }
+    let n = [0u32; 8]
+    for i in 0..robots.catalogo.WORK_END { if robots.catalogo.valid(i) && can(g, i) { n[section_of(i)] = n[section_of(i)] + 1 } }
+    let tabs = ""
+    for i in 0..SECTIONS {
+        let shut = section_shop(i) != robots.catalogo.NOWHERE && !robots.aventura.shop(g, section_shop(i))
+        let said = if shut { ", sin construir" } else if n[i] > 0 { ", podés hacer ${n[i]}" } else { "" }
+        tabs.push("<button id='tab${i}' class='${if i == s { "on" } else { "" }}' aria-pressed='${i == s}' aria-label='${section_title(i)}${said}'><span>${section_title(i)}</span>${if shut { LOCK } else if n[i] > 0 { "<b>${n[i]}</b>" } else { "" }}</button>")
+    }
+    "<section role='dialog' tabindex='-1' aria-label='Campamento' class='big shop'><header><h2>Campamento</h2><button id='chest' class='go'>${if g[17] > 0.5 { "Cofre y mochila" } else { "Inventario" }}</button><button id='trip' class='main go'>Salir a buscar cosas</button><button id='close'>Cerrar</button></header><div class='body'><nav aria-label='Talleres' id='tabs' data-queda>${tabs}</nav><div class='wares' id='wares${s}' data-queda>${wares(g, s, work)}</div><div class='deal' aria-live='polite' id='deal${work}' data-queda>${deal(g, work)}</div></div></section>"
+}
+
+// ---------- Salir ----------
+fn trips(g: [f32]) -> str {
+    let out = ""
+    for hard in 1u32..5 {
+        for i in 1..robots.catalogo.PLACES {
+            let q = robots.catalogo.place(i)
+            if q.hard != hard { continue }
+            let lost = if g[19] > 0.0 && g[robots.aventura.LOST_WHERE].to_u64() == i { "<span class='lost'>${pic("mochila", "ico")}Tu mochila</span>" } else { "" }
+            let pips = ""
+            for k in 0u32..4 { pips = "${pips}<i${if k < hard { " class='y'" } else { "" }}></i>" }
+            out.push("<button id='go${i}'><img class='photo' src='mapas/${q.id}.jpg' alt='' loading='lazy' decoding='async'>${lost}<b>${place_title(i)}</b><span class='gets'><span>${icon(q.a)}${robots.catalogo.kind(q.a).title}</span><span>${icon(q.b)}${robots.catalogo.kind(q.b).title}</span></span><span class='hard h${hard}'>${pips}<em>Dificultad ${hard} de 4</em></span></button>")
+        }
+    }
+    "<section role='dialog' tabindex='-1' aria-label='¿Adónde vas?' class='big'><header><h2>¿Adónde vas?</h2><button id='camp'>Volver</button><button id='close'>Cerrar</button></header><div class='trips' id='trips' data-queda>${out}</div></section>"
+}
+
 // ---------- Inventario ----------
-// La ventana está pensada sobre 1600 x 900 (parada, 820 x 1700) y se achica entera hasta entrar con margen: --u es una de esas unidades y --k, cuánto ocupa.
+// La ventana está pensada sobre 1600 x 900 (parada, 820 x 1760) y se achica entera hasta entrar con margen: --u es una de esas unidades y --k, cuánto ocupa.
 // En el medio queda un hueco por donde se ve al mecánico: el centro, de -1 a 1 como lo usa la cámara, y cuántos píxeles mide de alto
 pub fn hole(wide: f32, high: f32) -> [f32; 3] {
-    let up = wide < high
-    let k: f32 = if wide < 500.0 || high < 500.0 { 0.94 } else { 0.6 }
-    let u = std.f32.min(1.0, k * (if up { std.f32.min(wide / 820.0, high / 1700.0) } else { std.f32.min(wide / 1600.0, high / 900.0) }))
-    let x: f32 = if up { 4.0 } else { 307.0 }
-    let y: f32 = if up { -397.0 } else { 53.0 }
-    [x * u * 2.0 / wide, y * u * -2.0 / high, u * (if up { 505.0f32 } else { 500.0 })]
+    let up = wide <= high
+    let k: f32 = if wide < 500.0 || high < 500.0 { 0.94 } else if wide <= 1400.0 || high <= 800.0 { 0.74 } else { 0.6 }
+    let u = std.f32.min(1.0, k * (if up { std.f32.min(wide / 820.0, high / 1760.0) } else { std.f32.min(wide / 1600.0, high / 900.0) }))
+    let x: f32 = if up { 0.0 } else { 296.0 }
+    let y: f32 = if up { -432.0 } else { 47.0 }
+    [x * u * 2.0 / wide, y * u * -2.0 / high, u * (if up { 495.0f32 } else { 520.0 })]
 }
 const SACK: str = "<svg class='sack' viewBox='0 0 57 62'><path d='M20 8a9 8 0 0 1 17 0v4h-4V9a5 4 0 0 0-9 0v3h-4zM12 27a16 15 0 0 1 33 0v27a6 6 0 0 1-6 6H18a6 6 0 0 1-6-6zm6 8v3h21v-3zm0 7v12h21V42h-8v5h-5v-5zM3 36h6v22H6a4 4 0 0 1-4-4V40zm45 0h6l1 4v14a4 4 0 0 1-4 4h-3z'/></svg>"
-const SWORD: str = "<svg viewBox='0 0 24 24'><path d='M21.5 2.5l-1 5L10 18l1.5 1.5-1.4 1.4-2.6-2.6-3.6 3.6-1.8-1.8 3.6-3.6-2.6-2.6L4.5 12.500 6 14 16.500 3.500z'/></svg>"
-const SHIELD: str = "<svg viewBox='0 0 24 24'><path fill-rule='evenodd' d='M12 1.500l9 3v7c0 5.500-3.800 9.300-9 11-5.200-1.700-9-5.500-9-11v-7zm0 2.600L5.500 6.300v5.200c0 4 2.600 6.900 6.500 8.400zm0 2.500v10.700c2.500-1.200 4-3.200 4-5.800V7.900z'/></svg>"
-const EAR: str = "<svg viewBox='0 0 24 24'><path d='M3 9h4l6-5v16l-6-5H3zM15.500 8.500a5 5 0 0 1 0 7l1.400 1.400a7 7 0 0 0 0-9.800zM18.300 5.700a9 9 0 0 1 0 12.600l1.400 1.400a11 11 0 0 0 0-15.400z'/></svg>"
-const AXE: str = "<svg viewBox='0 0 24 24'><path d='M12.500 5.500l2-2 1.600 1.600C18.500 4 21 5 22.500 7.500c-1 2.700-3 4.700-5.700 5.700-1.400-1-2-2.200-2-3.700L4.500 21.500l-2-2L13.500 8z'/></svg>"
 const DOWN: str = "<svg viewBox='0 0 24 24'><path d='M10.500 2h3v9.500H18L12 18l-6-6.500h4.500zM3 19.500h18V22H3z'/></svg>"
 const CROSS: str = "<svg viewBox='0 0 24 24'><path d='M4 2.200L12 10.200l8-8L21.800 4l-8 8 8 8-1.800 1.800-8-8-8 8L2.200 20l8-8-8-8z'/></svg>"
-const LOCK: str = "<svg class='lock' viewBox='0 0 24 24'><path d='M6 10V8a6 6 0 0 1 12 0v2h1.500v11h-15V10zm2.500 0h7V8a3.500 3.500 0 0 0-7 0z'/></svg>"
-const WEAR: u32 = 100
+const LOCK: str = "<svg class='lock' viewBox='0 0 24 24' aria-hidden='true'><path d='M6 10V8a6 6 0 0 1 12 0v2h1.500v11h-15V10zm2.500 0h7V8a3.500 3.500 0 0 0-7 0z'/></svg>"
+// Lo elegido: hasta 63, un lugar; desde WEAR, una parte del cuerpo (catalogo.wear_of)
+const WEAR: u64 = 100
 // Un lugar. Los que tienen algo se levantan; en cualquiera abierto se puede dejar
-fn cell(g: [f32], i: u64, chosen: u32) -> str {
+fn cell(g: [f32], i: u64, chosen: u64) -> str {
     let k = robots.aventura.slot_kind(g, i)
-    let on = if chosen == i.to_u32() { " on" } else { "" }
-    if !robots.aventura.usable(g, i) { return "<button class='cell shut' id='wear7' aria-label='Lugar cerrado: hace falta la mochila grande'>${LOCK}</button>" }
+    if !robots.aventura.usable(g, i) { return "<i class='cell shut' role='img' aria-label='Lugar cerrado: hace falta otra mochila' title='Hace falta otra mochila'>${LOCK}</i>" }
     if k == robots.aventura.KINDS { return "<i class='cell' data-celda='${i}'></i>" }
     let n = count(robots.aventura.slot_count(g, i))
-    "<button class='cell${on}' id='cell${i}' data-celda='${i}' data-lleva='${i}' aria-pressed='${chosen == i.to_u32()}' aria-label='${title(k)}: ${n}'>${pic(file(k), "")}<b>${n}</b></button>"
+    let q = robots.catalogo.kind(k)
+    "<button class='cell${if chosen == i { " on" } else { "" }}' id='cell${i}' data-celda='${i}' data-lleva='${i}' aria-pressed='${chosen == i}' aria-label='${q.title}: ${n}' title='${q.title}'>${pic(q.file, "")}<b>${n}</b></button>"
 }
-fn cells(g: [f32], id: str, from: u64, chosen: u32) -> str {
+fn cells(g: [f32], id: str, from: u64, to: u64, chosen: u64) -> str {
+    let out = "<div class='cells' id='${id}'>"
+    for i in from..to { out.push(cell(g, i, chosen)) }
+    out.push("</div>")
+    out
+}
+// Una parte del cuerpo con lo que lleva; vacía, la silueta. El punto avisa que tenés algo para ponerte ahí
+fn part_cell(g: [f32], part: u64, chosen: u64) -> str {
+    let id = robots.aventura.worn(g, part)
+    let on = id < robots.aventura.NOTHING
+    let more = false
+    for q in 0..robots.catalogo.ITEMS { if q != id && robots.catalogo.wear_of(q) == part && robots.aventura.owns(g, q) { more = true } }
+    let shape = match part { 0 => "casco", 1 => "chaleco", 2 => "", 3 => "canilleras", 4 => "botas", 5 => "barreta", 6 => "", 7 => "mochila", _ => "dron" }
+    let look = if on { pic(robots.catalogo.file(id), "") } else { "${if shape.len() > 0 { pic(shape, "not") } else { "" }}<small>${robots.catalogo.wear_title(part)}</small>" }
+    let name = "${robots.catalogo.wear_title(part)}: ${if on { robots.catalogo.title(id) } else { "nada" }}${if more && !on { ", tenés algo para ponerte" } else { "" }}"
+    "<button class='cell ${if part < robots.catalogo.WEAPON { "r" } else { "l" }}${if chosen == WEAR + part { " on" } else { "" }}' id='wear${part}' aria-pressed='${chosen == WEAR + part}' aria-label='${name}' title='${name}'>${look}${if more && !on { "<i class='more'></i>" } else { "" }}</button>"
+}
+// Lo que tenés para una parte: tocarlo se lo pone, o se lo saca si ya lo lleva
+fn picks(g: [f32], part: u64, near: bool) -> str {
     let out = ""
-    for i in from..from + 8 { out = "${out}${cell(g, i, chosen)}" }
-    "<div class='cells' id='${id}'>${out}</div>"
-}
-// Algo que se lleva puesto; si todavía no lo hizo, la silueta
-fn wear(g: [f32], k: u64, chosen: u32, class: str) -> str {
-    let has = k == 0 || robots.aventura.made(g, old(k))
-    let name = if k == 0 { "Barreta" } else { work(k) }
-    "<button class='cell ${class}${if chosen == WEAR + k.to_u32() { " on" } else { "" }}' id='wear${k}' aria-label='${name}${if has { "" } else { ", sin fabricar" }}'>${pic(if k == 0 { "barreta" } else { raised(k) }, if has { "" } else { "not" })}</button>"
-}
-fn about(what: u64) -> str {
-    if what == 0 { "Hay tirada por todos lados." }
-    else if what == 1 { "La dejan los árboles que talás." }
-    else if what == 2 { "Hay en la selva y en los perros tumbados." }
-    else if what == 3 { "Todavía tienen carga. Hay en la selva y en los perros tumbados." }
-    else { "Cada una te devuelve ${count(robots.aventura.MEAL)} de vida." }
-}
-fn note(g: [f32], chosen: u32, near: bool, chest: bool) -> str {
-    if chosen == WEAR { return "<b>Barreta.</b> Tu arma y tu hacha. ${if g[16] > 0.5 { "Mejorada en el banco de trabajo." } else { "Con el banco de trabajo pega el doble." }}" }
-    if chosen == WEAR + 1 { return "<b>Dron.</b> Dispara a los perros o los distrae. ${if g[18] > 0.5 { "Mejorado en la estación." } else { "Con la estación pega y recarga el doble." }}" }
-    if chosen >= WEAR + 3 && chosen < WEAR + 8 {
-        let k = (chosen - WEAR).to_u64()
-        if robots.aventura.made(g, old(k)) { return "<b>${work(k)}.</b> ${why(k)} Si caés, no se pierde." }
-        let price = ""
-        for q in 0..4 {
-            let need = cost(k, q)
-            if need < 1.0 { continue }
-            let have = robots.aventura.has(g, q) + robots.aventura.kept(g, q)
-            price = "${price}<span class='${if have < need { "lack" } else { "ok" }}'>${pic(file(q), "")}<b>${count(have)}/${count(need)}</b> ${name(q)}</span> "
+    let on = robots.aventura.worn(g, part)
+    let n: u64 = 0
+    for pass in 0..2 {
+        for id in 0..robots.catalogo.ITEMS {
+            if robots.catalogo.wear_of(id) != part || !robots.aventura.owns(g, id) || (id == on) != (pass == 0) { continue }
+            n = n + 1
+            let stuck = id == on && part == robots.catalogo.WEAPON
+            let vs = if id == on { gives(id) } else { versus(g, part, id) }
+            let word = if id != on { "Poner" } else if stuck { "En la mano" } else { "Sacar" }
+            out.push("<button class='pick${if id == on { " on" } else { "" }}' id='${if id == on { "off${part}" } else { "put${id}" }}'${if stuck { " aria-disabled='true'" } else { "" }}>${pic(robots.catalogo.file(id), "")}<span><b>${robots.catalogo.title(id)}</b>${robots.catalogo.about(id)}<span class='vs'>${vs}</span></span><em>${word}</em></button>")
         }
-        return "<b>${work(k)}.</b> ${why(k)} ${if near { "" } else { "Se fabrica en el campamento." }} ${price}"
     }
-    let at = chosen.to_u64()
+    if n == 0 { out = "<p>Todavía no tenés nada para esta parte. ${if near { "Se fabrica en el taller." } else { "Se fabrica en el campamento." }}</p>" }
+    "<h2 class='solo'>${robots.catalogo.wear_title(part)}</h2><span class='room'>${if n == 0 { "" } else if n == 1 { "1 cosa" } else { "${n} cosas" }}</span><div class='picks' id='picks${part}' data-queda>${out}</div><button id='sack' class='do'>Ver la mochila</button>${if near { "<button id='camp' class='do'>Ir al taller</button>" } else { "" }}"
+}
+fn set_note(g: [f32]) -> str {
+    let i = robots.aventura.full_set(g)
+    if i < robots.catalogo.SETS { return "<div class='set full'><b>Juego completo ${robots.catalogo.set_words(i).title}</b>${gain(robots.catalogo.set(i).full, robots.catalogo.set(i).bonus)}</div>" }
+    let most: u64 = 0
+    let best: u64 = 0
+    for i in 0..robots.catalogo.SETS {
+        let n: u64 = 0
+        for p in 0..robots.catalogo.PIECES { if robots.aventura.wears(g, i * robots.catalogo.PIECES + p) { n = n + 1 } }
+        if n > most {
+            most = n
+            best = i
+        }
+    }
+    if most == 0 { return "<div class='set'>Con las cinco piezas de un mismo juego tenés un premio.</div>" }
+    "<div class='set'><b>${most} de 5 del juego ${robots.catalogo.set_words(best).title}</b>Completo da ${gain(robots.catalogo.set(best).full, robots.catalogo.set(best).bonus)}</div>"
+}
+fn sum_row(n: str, name: str) -> str { "<div><dt>${name}</dt><dd>${n}</dd></div>" }
+fn sums(g: [f32]) -> str {
+    let out = "${sum_row("${count(robots.aventura.armor(g) + 0.5)}", "armadura")}${sum_row("${count(robots.aventura.power(g) + 0.5)}", "daño")}${sum_row("${num(robots.aventura.steps_noise(g, true))} m", "ruido al correr")}${sum_row("${count(robots.aventura.speed(g) * 100.0 + 0.5)}%", "velocidad")}"
+    for s in [robots.catalogo.HEAL, robots.catalogo.BEAM, robots.catalogo.CHARGE, robots.catalogo.THORNS, robots.catalogo.HIDDEN, robots.catalogo.LUCK, robots.catalogo.FELLER] {
+        let x = robots.aventura.stat(g, s)
+        if x == 0.0 { continue }
+        let name = match s { 4 => "vida cada 10 s", 5 => "daño del dron", 6 => "recarga del dron", 7 => "al que muerde", 8 => "sigilo", 9 => "suerte", _ => "golpes por árbol" }
+        out.push(sum_row(if s == robots.catalogo.FELLER { "−${num(x)}" } else { "${signed(x)}${if percent(s) { "%" } else { "" }}" }, name))
+    }
+    out
+}
+fn supplies(g: [f32], room: u64) -> str {
+    let out = ""
+    let n: u64 = 0
+    for k in 0..robots.aventura.KINDS {
+        if !supply(k) || robots.aventura.has(g, k) < 1.0 { continue }
+        n = n + 1
+        if n <= room { out.push("<button class='cell' id='sup${k}' aria-label='${use_label(g, k)}' title='${use_label(g, k)}'>${pic(robots.catalogo.kind(k).file, "")}<b>${count(robots.aventura.has(g, k))}</b></button>") }
+    }
+    if n == 0 { "<span>No llevás provisiones</span>" } else { out }
+}
+fn note(g: [f32], at: u64, chest: bool) -> str {
     if at < robots.aventura.PLACES && robots.aventura.slot_kind(g, at) != robots.aventura.KINDS {
-        let k = robots.aventura.slot_kind(g, at)
-        return "<b>${title(k)}.</b> ${about(k)}"
+        let q = robots.catalogo.kind(robots.aventura.slot_kind(g, at))
+        return "<b>${q.title}.</b> ${q.about}"
     }
-    if chest { "Arrastrá entre la mochila y el cofre, o tocá dos veces para pasar todo el montón." } else { "Arrastrá para acomodar. Lo que sueltes afuera queda en el piso." }
+    if chest { "" } else { "Arrastrá para acomodar; lo que sueltes afuera queda en el piso. Las primeras cuatro provisiones quedan a mano<span class='keys'>, en las teclas 1 a 4</span>." }
 }
 fn bag(g: [f32], chosen: u32, near: bool, chest: bool) -> str {
     let at = chosen.to_u64()
     let full = at < robots.aventura.PLACES && robots.aventura.slot_kind(g, at) != robots.aventura.KINDS
     let mine = full && at < robots.aventura.SACK
-    let craft = chosen >= WEAR + 3 && chosen < WEAR + 8 && !robots.aventura.made(g, old((chosen - WEAR).to_u64()))
-    // El primer botón hace lo que corresponde a lo elegido
-    let act = if craft { "Fabricar" } else if chest { if full && !mine { "Sacar" } else { "Guardar" } } else { "Usar" }
-    let able = if craft { near && robots.aventura.affords(g, old((chosen - WEAR).to_u64())) } else if chest { full } else { mine && robots.aventura.slot_kind(g, at) == robots.aventura.FOOD && g[1] < 100.0 }
-    let used: u32 = 0
-    for i in 0..robots.aventura.SACK { if robots.aventura.slot_count(g, i) > 0.0 { used = used + 1 } }
-    let left = "${SACK}<h2>Inventario</h2><span class='room'>${used} de ${robots.aventura.open_slots(g)} lugares</span><i class='tag' id='t0'>Bolsillos</i><i class='tag' id='t1'>Mochila</i><i class='rule'></i>${cells(g, "g0", 0, chosen)}${cells(g, "g1", 8, chosen)}<button id='act' class='do${if able { " go" } else { "" }}'${if able { "" } else { " disabled" }}>${act}</button><button id='split' class='do'${if full && robots.aventura.slot_count(g, at) > 1.0 { "" } else { " disabled" }}>Dividir</button><button id='drop' class='do'${if mine { "" } else { " disabled" }} aria-label='Soltar en el piso' title='Soltar en el piso'>${DOWN}</button><p class='note'>${note(g, chosen, near, chest)}</p>"
-    let life = count(std.f32.max(g[1], 0.0).ceil())
-    let right = if chest {
-        "<h2 class='kept'>Cofre</h2>${cells(g, "c0", 16, chosen)}${cells(g, "c1", 24, chosen)}<button id='store' class='do'${if robots.aventura.load(g) > 0.0 { "" } else { " disabled" }}>Guardar todo</button><button id='side' class='do'>Mecánico</button>"
-    } else {
-        let food = count(robots.aventura.has(g, robots.aventura.FOOD))
-        let other = if near && g[17] > 0.5 { "<button id='side' class='do'>Cofre</button>" } else { "" }
-        let gear = ""
-        for k in 3..7 { gear = "${gear}${wear(g, k, chosen, "r")}" }
-        "<span class='name'>Mecánico</span><span class='left'>${life}</span><div class='pulse${if life <= 30 { " low" } else { "" }}'><i style='width:${life}%'></i></div><div class='row'><button id='wear1' class='${if chosen == WEAR + 1 { "on" } else { "" }}' aria-label='Dron'>${pic("dron", "")}${count(g[4].floor())}/3 <small>tiros del dron</small></button>${other}</div>${wear(g, 0, chosen, "")}${wear(g, 7, chosen, "")}<button class='cell' id='food' aria-label='Comer bayas'>${pic("bayas", if food > 0 { "" } else { "not" })}${if food > 0 { "<b>${food}</b>" } else { "" }}</button>${gear}<div class='sums'><span>${SWORD}<b>${if g[16] > 0.5 { "34" } else { "17" }}</b><small>daño</small></span><span>${SHIELD}<b>${count(robots.aventura.armor(g))}</b><small>armadura</small></span><span>${EAR}<b>${count(robots.aventura.steps_noise(g, true))} m</b><small>ruido</small></span><span>${AXE}<b>${count(robots.aventura.blows(g))}</b><small>por árbol</small></span></div>"
+    let part = !chest && at >= WEAR && at < WEAR + robots.catalogo.WEARS
+    let left = if part { picks(g, at - WEAR, near) } else {
+        let act = if chest { if full && !mine { "Sacar" } else { "Guardar" } } else { "Usar" }
+        let able = if chest { full } else { mine && supply(robots.aventura.slot_kind(g, at)) }
+        "${SACK}<h2>Inventario</h2><span class='room'>${taken(g)} de ${robots.aventura.open_slots(g)} lugares</span><i class='tag' id='t0'>Bolsillos</i><i class='tag' id='t1'>Mochila</i><i class='rule'></i>${cells(g, "g0", 0, robots.aventura.POCKETS, at)}${cells(g, "g1", robots.aventura.POCKETS, robots.aventura.SACK, at)}<button id='act' class='do${if able { " go" } else { "" }}'${if able { "" } else { " disabled" }}>${act}</button><button id='split' class='do'${if full && robots.aventura.slot_count(g, at) > 1.0 { "" } else { " disabled" }}>Dividir</button><button id='drop' class='do'${if mine { "" } else { " disabled" }} aria-label='Soltar en el piso' title='Soltar en el piso'>${DOWN}</button><p class='note'>${note(g, at, chest)}</p>"
     }
-    "<section role='dialog' aria-label='Inventario' class='inv'><i class='back${if chest { "" } else { " open" }}'></i><i class='edge'></i><div class='stage'>${left}${right}<button id='close' class='shutter' aria-label='Cerrar'>${CROSS}<span>Cerrar</span></button></div></section>"
+    let life = count(g[1].ceil())
+    let right = if chest {
+        "<h2 class='kept'>Cofre</h2>${cells(g, "c0", robots.aventura.SACK, robots.aventura.PLACES, at)}<p class='note far'>Arrastrá, o tocá dos veces un montón para pasarlo entero. Lo que está acá no se pierde si caés.</p><button id='store' class='do'${if robots.aventura.load(g) > 0.0 { "" } else { " disabled" }}>Guardar todo</button><button id='side' class='do'>Mecánico</button>"
+    } else {
+        let box = near && g[17] > 0.5
+        let gear = ""
+        for q in [5u64, 6, 7, 8, 0, 1, 2, 3, 4] { gear.push(part_cell(g, q, at)) }
+        "<span class='name'>Mecánico</span><span class='left'>${life} de vida</span><div class='pulse${if life <= 30 { " low" } else { "" }}'><i style='width:${life}%'></i></div><div class='row'>${supplies(g, if box { 5 } else { 7 })}${if box { "<button id='side' class='do'>Cofre</button>" } else { "" }}</div>${gear}${set_note(g)}<dl class='sums'>${sums(g)}</dl>"
+    }
+    "<section role='dialog' tabindex='-1' aria-label='Inventario' class='inv'><i class='back${if chest { "" } else { " open" }}'></i><i class='edge${if chest { " slim" } else { "" }}'></i><div class='stage'>${left}${right}<button id='close' class='shutter' aria-label='Cerrar'>${CROSS}<span>Cerrar</span></button></div></section>"
 }
+fn taken(g: [f32]) -> u32 {
+    let n: u32 = 0
+    for i in 0..robots.aventura.SACK { if robots.aventura.slot_count(g, i) > 0.0 { n = n + 1 } }
+    n
+}
+
+// ---------- Otros carteles ----------
 fn home_text(g: [f32]) -> str {
-    let n = [0u32; 5]
-    for k in 0..5 { n[k] = count(robots.aventura.has(g, k)) }
-    let what = if robots.aventura.load(g) > 0.0 { "Te llevás ${list(n)}." } else { "Tenés la mochila vacía." }
-    "<section role='dialog' aria-label='Volver a la base'><header><h2>¿Volver a la base?</h2></header><p>${what}</p><button id='back' class='main wide'>Volver a la base</button><button id='close' class='wide'>Seguir acá</button></section>"
+    let out = ""
+    for k in 0..robots.aventura.KINDS { if robots.aventura.has(g, k) > 0.0 { out.push("<span>${icon(k)}${some(k, count(robots.aventura.has(g, k)))}</span>") } }
+    let what = if out.len() > 0 { "<p>Te llevás:</p><p class='price'>${out}</p>" } else { "<p>Tenés la mochila vacía.</p>" }
+    "<section role='dialog' tabindex='-1' aria-label='Volver a la base'><header><h2>¿Volver a la base?</h2></header>${what}<button id='back' class='main wide'>Volver a la base</button><button id='close' class='wide'>Seguir acá</button></section>"
 }
 fn fall(g: [f32]) -> str {
-    let what = if g[19] > 0.0 { "Tu mochila quedó en ${place(g[19])}. Podés ir a buscarla." } else { "No llevabas nada en la mochila." }
-    "<section role='alertdialog' aria-label='Te tumbaron'><header><h2>Te tumbaron</h2></header><p>${what}</p><button id='rise' class='main wide'>Volver al campamento</button></section>"
+    let what = if g[19] > 0.0 { "Tu mochila quedó en ${small(place_title(g[robots.aventura.LOST_WHERE].to_u64()))}. Podés ir a buscarla." } else { "No llevabas nada en la mochila." }
+    "<section role='alertdialog' tabindex='-1' aria-label='Te tumbaron'><header><h2>Te tumbaron</h2></header><p>${what} Lo que tenías puesto no se pierde.</p><button id='rise' class='main wide'>Volver al campamento</button></section>"
 }
 
 pub fn show(g: [f32], near: [f32], mut seen: [f32], panel: u32, chosen: u32, camp_near: bool, chest: bool) needs { robots.navegador.Page } {
@@ -315,34 +664,48 @@ pub fn show(g: [f32], near: [f32], mut seen: [f32], panel: u32, chosen: u32, cam
     }
     let shots = g[4].floor()
     if fresh(mut seen, 1, shots) { robots.navegador.Page.class("shots", if shots < 1.0 { "s0" } else if shots < 2.0 { "s1" } else if shots < 3.0 { "s2" } else { "s3" }) }
-    let used: f32 = 0.0
-    for i in 0..robots.aventura.SACK { if robots.aventura.slot_count(g, i) > 0.0 { used = used + 1.0 } }
-    let change = false
-    for k in 0..5 { if fresh(mut seen, 25 + k, robots.aventura.has(g, k)) { change = true } }
-    if fresh(mut seen, 2, used * 100.0 + robots.aventura.open_slots(g).to_f32()) || change {
-        let slots = ""
-        for k in 0..5 { slots = "${slots}<span${if robots.aventura.has(g, k) > 0.0 { "" } else { " class='none'" }} title='${title(k)}'>${icon(k)}<b>${count(robots.aventura.has(g, k))}</b></span>" }
-        robots.navegador.Page.html("bag", "${slots}<kbd class='keys'>I</kbd>")
-        robots.navegador.Page.class("bag", if used >= robots.aventura.open_slots(g).to_f32() { "full" } else { "" })
+    // Las flechas, solo con un arma que las tira
+    let bow = robots.aventura.worn(g, robots.catalogo.WEAPON) >= robots.catalogo.BOWS && robots.aventura.worn(g, robots.catalogo.WEAPON) < robots.catalogo.TOOLS
+    let arrows = robots.aventura.has(g, robots.catalogo.ARROWS)
+    if fresh(mut seen, 14, if bow { arrows } else { -5.0 }) {
+        if bow { robots.navegador.Page.html("arrows", "<span>Flechas</span><b>${count(arrows)}</b>") }
+        robots.navegador.Page.class("arrows", if !bow { "off" } else if arrows < 1.0 { "none" } else { "" })
     }
-    // Comer, solo cuando sirve
-    let hungry: f32 = if g[608] > 0.0 && g[1] < 100.0 && g[5] == robots.aventura.PLAY { 1.0 } else { 0.0 }
-    if fresh(mut seen, 30, hungry) { robots.navegador.Page.class("eat", if hungry > 0.0 { "" } else { "off" }) }
+    let used = taken(g).to_f32()
+    let room = robots.aventura.open_slots(g)
+    if fresh(mut seen, 2, used * 100.0 + room.to_f32()) {
+        robots.navegador.Page.html("bag", "${pic("mochila", "ico")}<span>Mochila</span><b>${count(used)}/${room}</b><kbd class='keys'>I</kbd>")
+        robots.navegador.Page.class("bag", if used >= room.to_f32() { "full" } else { "" })
+    }
+    // Las provisiones a mano
+    let q = quick(g)
+    let change = false
+    for i in 0..4 { if fresh(mut seen, 16 + i, if q[i] < robots.aventura.KINDS { q[i].to_f32() * 1000.0 + robots.aventura.has(g, q[i]) } else { 0.0 }) { change = true } }
+    if change { robots.navegador.Page.html("quick", quick_bar(g, q)) }
+    // Los efectos, con los segundos que quedan
+    change = false
+    for i in 0..6 { if fresh(mut seen, 32 + i, std.f32.max(g[robots.aventura.BOOSTS + i], 0.0).ceil()) { change = true } }
+    if change {
+        let out = ""
+        for i in 0..6 { if g[robots.aventura.BOOSTS + i] > 0.0 { out.push(boost_text(i, count(g[robots.aventura.BOOSTS + i].ceil()))) } }
+        robots.navegador.Page.html("boosts", out)
+        robots.navegador.Page.class("boosts", if out.len() > 0 { "" } else { "off" })
+    }
     // A mano. El tipo de cosa cambia el texto aunque el código sea el mismo
     let what = if g[26] == robots.aventura.AT_THING { g[robots.aventura.THINGS + g[27].to_u64() * robots.aventura.THING + 2] } else { 0.0 }
     // Lo que hay alrededor se junta todo de una; con la mochila llena queda lo que está a mano
     let many = near[2] > 0.0
     let any = many || g[26] > 0.0
-    if fresh(mut seen, 3, if many { 1000.0 + std.f32.min(near[0], 2.0) * 10.0 + (if near[0] > 1.0 { 0.0 } else { near[1] }) } else { g[26] * 10.0 + what }) {
+    if fresh(mut seen, 3, if many { 1000.0 + std.f32.min(near[0], 2.0) * 100.0 + (if near[0] > 1.0 { 0.0 } else { near[1] }) } else { g[26] * 40.0 + what }) {
         if any { robots.navegador.Page.html("use", "${use_text(g, near, many)}<kbd class='keys'>Espacio</kbd>") }
         robots.navegador.Page.class("use", if any { "" } else { "off" })
     }
     // Avisos: el reloj que sube quiere decir que es uno nuevo, aunque diga lo mismo
     let left = if g[28] > 0.0 { std.f32.max(g[29], 0.0) } else { 0.0 }
     if left > 0.0 && (left > seen[4] || seen[5] != g[28] || seen[6] != g[30]) {
-        if seen[5] != g[28] || seen[6] != g[30] { robots.navegador.Page.text("say", say_text(g, g[28], g[30])) }
+        robots.navegador.Page.text("say", say_text(g, g[28], g[30]))
         seen[7] = 1.0 - seen[7]
-        let warn = g[28] == robots.aventura.SAY_SEEN
+        let warn = g[28] == robots.aventura.SAY_SEEN || g[28] == robots.aventura.SAY_NO_ARROWS
         robots.navegador.Page.class("say", if seen[7] > 0.5 { if warn { "a warn" } else { "a" } } else if warn { "b warn" } else { "b" })
         seen[5] = g[28]
         seen[6] = g[30]
@@ -355,15 +718,16 @@ pub fn show(g: [f32], near: [f32], mut seen: [f32], panel: u32, chosen: u32, cam
     seen[8] = g[38]
     let tip = goal(g)
     if fresh(mut seen, 10, tip) {
-        robots.navegador.Page.html("goal", goal_text(tip))
+        robots.navegador.Page.html("goal", goal_text(g, tip))
         robots.navegador.Page.class("goal", if tip > 0.0 { "" } else { "off" })
     }
     // Paneles: se rearman si cambia algo de lo que cuentan
     let other = fresh(mut seen, 11, panel.to_f32())
+    let base = if g[0] == robots.aventura.BASE { "game home" } else { "game" }
     if panel == 0 {
         if other {
             robots.navegador.Page.class("panel", "off")
-            robots.navegador.Page.class("app", if g[0] == robots.aventura.BASE { "game home" } else { "game" })
+            robots.navegador.Page.class("app", base)
         }
         return
     }
@@ -371,14 +735,17 @@ pub fn show(g: [f32], near: [f32], mut seen: [f32], panel: u32, chosen: u32, cam
     // Todo lo que se cuenta, en una sola suma que cambia con cualquier cosa
     let sum = [0.0f32; 2]
     for i in 8..26 { sum[0] = (sum[0] * 31.0 + g[i] * 7.0 + 1.0) % 99991.0 }
-    for i in robots.aventura.OWNED..robots.aventura.SIZE { if i < robots.aventura.GAINS || i >= robots.aventura.SLOTS { sum[1] = (sum[1] * 31.0 + g[i] * 7.0 + 1.0) % 99991.0 } }
+    for i in 608..611 { sum[0] = (sum[0] * 31.0 + g[i] * 7.0 + 1.0) % 99991.0 }
+    for i in robots.aventura.OWNED..robots.aventura.GAINS { if i < robots.aventura.BOOSTS || i >= robots.aventura.BAGS { sum[1] = (sum[1] * 31.0 + g[i] * 7.0 + 1.0) % 99991.0 } }
     for i in 0..2 { if fresh(mut seen, 12 + i, sum[i]) { news = true } }
-    if fresh(mut seen, 24, chosen.to_f32() + (if camp_near { 100.0 } else { 0.0 }) + (if chest { 200.0 } else { 0.0 })) { news = true }
-    if fresh(mut seen, 31, life + shots * 1000.0) { news = true }
+    if fresh(mut seen, 24, chosen.to_f32()) { news = true }
+    if fresh(mut seen, 25, (if camp_near { 1.0f32 } else { 0.0 }) + (if chest { 2.0f32 } else { 0.0 })) { news = true }
+    if fresh(mut seen, 31, life) { news = true }
     if !news { return }
-    robots.navegador.Page.html("panel", if panel == 1 { camp(g) } else if panel == 2 { bag(g, chosen, camp_near, chest && camp_near && g[17] > 0.5) } else if panel == 3 { home_text(g) } else { fall(g) })
+    // Primero se muestra: lo que está escondido no puede recibir el foco
     if other {
         robots.navegador.Page.class("panel", if panel == 2 { "pack" } else { "" })
-        robots.navegador.Page.class("app", if panel == 2 { "game pack" } else if g[0] == robots.aventura.BASE { "game home" } else { "game" })
+        robots.navegador.Page.class("app", if panel == 2 { "game pack" } else { "${base} busy" })
     }
+    robots.navegador.Page.html("panel", if panel == 1 { camp(g, chosen) } else if panel == 2 { bag(g, chosen, camp_near, chest && camp_near && g[17] > 0.5) } else if panel == 3 { home_text(g) } else if panel == 5 { trips(g) } else { fall(g) })
 }
