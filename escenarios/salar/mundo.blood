@@ -1,0 +1,319 @@
+// El salar de las antenas: la laguna espejo con la fila de antenas, las piletas de litio, los géiseres y la isla del gran radiotelescopio.
+namespace robots.mundo
+
+pub const WATER: f32 = -0.12
+pub const CAMP: f32 = 37.0
+pub const FIRST: u64 = 56 // desde qué tipo son edificios (se cortan cuando tapan al mecánico). No tocar.
+// El robot quedó al pie de la antena que se vino abajo
+pub const WRECK_X: f32 = 4.0
+pub const WRECK_Z: f32 = -11.4
+// El fondo de la laguna está muy abajo: ahí se pinta el cielo y cuelgan las antenas dadas vuelta. Se camina por la superficie
+const DEEP: f32 = 14.0
+const YARD: f32 = 4.8 // la terraza del radiotelescopio
+const STAIR: f32 = 2.0
+const FOOT: f32 = -25.5 // pie de la escalinata, que sube a la terraza en 10 m
+const POOLS: u64 = 9
+
+// Huella de los camiones, de sur (+z) a norte (-z); la misma cuenta está en lugar.blood (camino)
+pub fn path_x(z: f32) -> f32 { 3.0 + 6.5 * sm(33.0, 20.0, z) - 7.5 * sm(-10.0, -23.0, z) }
+fn away(x: f32, z: f32, cx: f32, cz: f32) -> f32 { ((x - cx) * (x - cx) + (z - cz) * (z - cz)).sqrt() }
+// Laguna: 0 en el medio, 1 en la orilla. Va acostada a lo largo de la fila de antenas
+pub fn lagoon(x: f32, z: f32) -> f32 {
+    let a = x + 15.5
+    let b = z - 5.6
+    let s = (a * 0.83 - b * 0.56) / 24.0
+    let t = (a * 0.56 + b * 0.83) / 13.0
+    let r = (s * s + t * t).sqrt()
+    if r > 1.4 { r } else { r + (noise(x * 0.2, z * 0.2) - 0.5) * 0.2 }
+}
+// Piletas de litio: x0, z0, x1, z1. Los mismos números, con su color, están en lugar.blood
+fn pools() -> [f32; 36] {
+    [14.0f32, 12.6, 24.0, 22.0, 27.4, 14.0, 38.0, 23.0, 14.0, 0.0, 22.0, 9.2, 25.4, 1.0, 38.0, 10.8, 13.6, -13.4, 23.4, -3.2, 26.6, -13.0, 38.0, -2.2,
+     42.0, -15.0, 60.0, 4.0, 42.0, 7.6, 60.0, 27.0, 43.0, -36.0, 58.0, -18.4]
+}
+// Cuánto se está adentro de una pileta; negativo en los diques
+pub fn pool(x: f32, z: f32) -> f32 {
+    if x < 9.0 || z > 32.0 || z < -40.0 { return -9.0 }
+    let a = pools()
+    let best: f32 = -9.0
+    for i in 0..POOLS { best = high(best, low(low(x - a[i * 4], a[i * 4 + 2] - x), low(z - a[i * 4 + 1], a[i * 4 + 3] - z))) }
+    best + (noise(x * 0.7, z * 0.7) - 0.5) * 0.5
+}
+// Islas de roca volcánica: cuánto se está adentro, de 0 en la orilla a 1 en el centro
+fn isle(x: f32, z: f32, cx: f32, cz: f32, rx: f32, rz: f32, n: f32) -> f32 {
+    let a = (x - cx) / rx
+    let b = (z - cz) / rz
+    1.0 - (a * a + b * b).sqrt() + n
+}
+@derive(Copy)
+struct Land { h: f32, rock: f32 }
+fn grow(l: Land, k: f32, wide: f32, tall: f32) -> Land { Land { h: l.h + tall * sm(0.0, wide, k), rock: high(l.rock, sm(-0.03, 0.12, k)) } }
+// Terraza del radiotelescopio: 0 en el medio, 1 en el borde
+fn terrace(x: f32, z: f32) -> f32 {
+    let a = x / 18.0
+    let b = (z + 47.0) / 12.0
+    (a * a + b * b).sqrt()
+}
+fn land(x: f32, z: f32) -> Land {
+    let l = Land { h: 0.0, rock: 0.0 }
+    let n = (noise(x * 0.23, z * 0.23) - 0.5) * 0.24 + (noise(x * 0.7, z * 0.7) - 0.5) * 0.1
+    if z < -18.0 {
+        l = grow(l, isle(x, z, 1.0, -46.0, 23.0, 15.5, n), 0.34, YARD)
+        l = grow(l, isle(x, z, -52.0, -52.0, 25.0, 22.0, n), 0.8, 12.0)
+        l = grow(l, isle(x, z, 45.0, -58.0, 24.0, 15.0, n), 0.8, 9.0)
+        // Coladas que cierran el norte, atrás del radiotelescopio
+        l = grow(l, isle(x, z, -4.0, -66.0, 40.0, 10.5, n * 1.6), 0.7, 4.4)
+        l = Land { h: l.h, rock: high(l.rock, sm(1.3, 1.12, terrace(x, z) + n)) }
+    }
+    if x < -18.0 {
+        l = grow(l, isle(x, z, -31.0, -25.0, 10.5, 8.6, n), 0.75, 2.5)
+        l = grow(l, isle(x, z, -31.0, 43.0, 10.0, 6.5, n), 0.8, 1.7)
+        l = grow(l, isle(x, z, -61.0, 4.0, 14.0, 17.0, n), 0.8, 6.0)
+        l = grow(l, isle(x, z, -58.0, 52.0, 13.0, 10.0, n), 0.8, 3.0)
+    }
+    if x > 12.0 && z > 24.0 {
+        l = grow(l, isle(x, z, 28.0, 38.0, 10.5, 8.0, n), 0.8, 1.6)
+        l = grow(l, isle(x, z, 54.0, 46.0, 12.0, 9.0, n), 0.8, 2.2)
+    }
+    l
+}
+fn ramp(z: f32) -> f32 { 0.12 + (YARD - 0.12) * std.f32.clamp((FOOT - z) / 10.0, 0.0, 1.0) }
+pub fn relief(x: f32, z: f32) -> f32 {
+    let l = land(x, z)
+    let base = 0.06 + fbm(x * 0.12, z * 0.12) * 0.22 + l.h
+    // Piedra suelta y repisas en las laderas; la terraza queda pareja
+    let yard = if z < -30.0 { sm(1.08, 0.93, terrace(x, z) + (noise(x * 0.5, z * 0.5) - 0.5) * 0.08) } else { 0.0 }
+    base = base + l.rock * (1.0 - yard) * (fbm(x * 0.33, z * 0.33) - 0.4) * low(1.5, 0.3 + l.h * 0.4)
+    if yard > 0.0 { base = base + (YARD + (noise(x * 0.4, z * 0.4) - 0.5) * 0.08 - base) * yard }
+    // La salmuera se come el borde del mapa: más allá sigue el espejo
+    let w = (noise(x * 0.12 + 9.0, z * 0.12) - 0.5) * 9.0 + (noise(x * 0.4, z * 0.4) - 0.5) * 2.0
+    let edge = high(high(sm(-53.0, -58.5, x + w), sm(56.0, 60.5, x + w * 0.4)), high(sm(53.0, 59.0, z + w * 0.7), sm(-63.0, -67.5, z)))
+    base = base + (-1.6 - base) * edge
+    let d = pool(x, z)
+    if d > -3.4 { base = base + 0.27 * sm(-3.4, -1.7, d) - 1.35 * sm(-0.3, 0.9, d) }
+    let e = lagoon(x, z)
+    if e < 1.12 { base = base + (WATER - 0.2 - base) * sm(1.12, 1.0, e) - DEEP * sm(0.98, 0.7, e) }
+    // Adentro de la escalinata no asoma la ladera
+    if abs(x - STAIR) < 3.0 && z < FOOT && z > FOOT - 10.6 { base = low(base, ramp(z) - 0.12 + 2.0 * sm(2.3, 3.0, abs(x - STAIR))) }
+    base
+}
+// Altura caminable: el relieve, la superficie de la laguna o la escalinata
+pub fn ground(x: f32, z: f32) -> f32 {
+    if abs(x - STAIR) < 2.3 && z < FOOT && z > FOOT - 10.6 { return ramp(z) }
+    let h = relief(x, z)
+    if h < WATER - 0.05 && lagoon(x, z) < 1.2 { return WATER - 0.05 }
+    h
+}
+// Cuánta tierra volcánica hay; el resto es sal
+pub fn trail(x: f32, z: f32) -> f32 { land(x, z).rock }
+pub fn slope(x: f32, z: f32) -> f32 {
+    let a = relief(x + 0.4, z) - relief(x - 0.4, z)
+    let b = relief(x, z + 0.4) - relief(x, z - 0.4)
+    (a * a + b * b).sqrt() / 0.8
+}
+// ---------- Edificios (tipos 56 a 63) ----------
+@derive(Copy)
+pub struct Size { w: f32, d: f32, h: f32 } // medio ancho, medio fondo, alto
+// 56 casa de sal grande, 57 casa chica, 58 domo, 59 sala de control. Del 60 en adelante son piezas que nunca se cortan
+pub fn size(kind: u64) -> Size {
+    if kind == 0 { Size { w: 4.8, d: 3.2, h: 4.4 } } else if kind == 1 { Size { w: 3.0, d: 2.5, h: 3.4 } } else if kind == 2 { Size { w: 4.3, d: 4.3, h: 8.4 } }
+    else if kind == 3 { Size { w: 4.6, d: 2.8, h: 4.6 } } else { Size { w: -9.0, d: -9.0, h: 60.0 } }
+}
+const HOUSES: u64 = 6
+// Tipo, x, z, hacia dónde mira: 0 sur, 1 este, 2 norte, 3 oeste
+fn houses() -> [f32; 24] {
+    [0.0f32, -9.6, 42.6, 0.0, 1.0, 13.6, 41.4, 0.0, 1.0, 17.8, 28.6, 1.0, 1.0, -2.4, 47.8, 1.0, 2.0, 11.8, -44.4, 0.0, 3.0, -15.6, -20.4, 0.0]
+}
+fn house(a: [f32], i: u64, x: f32, z: f32) -> f32 {
+    let s = size(a[i * 4].to_u64())
+    let side = a[i * 4 + 3] == 1.0 || a[i * 4 + 3] == 3.0
+    high(abs(x - a[i * 4 + 1]) - (if side { s.d } else { s.w }), abs(z - a[i * 4 + 2]) - (if side { s.w } else { s.d }))
+}
+// Distancia a la pared más cercana, negativa adentro
+pub fn wall(x: f32, z: f32) -> f32 {
+    let a = houses()
+    let best: f32 = 99.0
+    for i in 0..HOUSES { best = low(best, house(a, i, x, z)) }
+    best
+}
+// Lo que el dron tiene que sobrevolar
+pub fn roof(x: f32, z: f32) -> f32 {
+    let a = houses()
+    for i in 0..HOUSES { if house(a, i, x, z) < 0.15 { return relief(a[i * 4 + 1], a[i * 4 + 2]) + size(a[i * 4].to_u64()).h } }
+    ground(x, z)
+}
+// Hasta dónde se puede caminar
+pub fn walkable(x: f32, z: f32, r: f32) -> bool {
+    if z > 51.0 || z < -51.5 || x > 39.6 || x < -40.0 { return false }
+    if ground(x, z) < WATER - 0.2 { return false }
+    // Los costados de la escalinata
+    if z < FOOT + 0.3 && z > FOOT - 9.6 && abs(abs(x - STAIR) - 2.55) < 0.45 + r * 0.5 { return false }
+    wall(x, z) > r
+}
+// Choques de las piezas propias largas (40 a 55): cuántos círculos en fila, cada cuántos metros, a lo ancho (x) o a lo largo (z)
+pub fn span(kind: u64) -> Row {
+    if kind == 46 { Row { n: 5, gap: 1.2, across: false } } else if kind == 48 { Row { n: 7, gap: 1.35, across: false } } else if kind == 49 { Row { n: 5, gap: 1.25, across: false } }
+    else if kind == 54 { Row { n: 3, gap: 0.9, across: true } } else if kind == 53 { Row { n: 3, gap: 0.8, across: true } } else { Row { n: 1, gap: 0.0, across: true } }
+}
+// Apoya algo donde se pisa y no donde está el fondo: en la laguna flota sobre la superficie
+fn set(mut o: Vec<f32>, kind: f32, x: f32, z: f32, sink: f32, yaw: f32, scale: f32, tilt: f32, r: f32) { put_at(mut o, kind, x, ground(x, z) - sink, z, yaw, scale, tilt, r) }
+// ¿Hay lugar para algo de radio r?
+fn free(o: Vec<f32>, x: f32, z: f32, r: f32) -> bool {
+    if wall(x, z) < r + 0.8 || abs(x - path_x(z)) < r + 1.9 || away(x, z, path_x(CAMP), CAMP) < 7.5 + r { return false }
+    if abs(x - STAIR) < 3.4 + r && z < FOOT + 5.0 && z > -40.0 { return false }
+    for i in 0..SPOTS { let s = spot(i); if away(x, z, s[0], s[1]) < 2.4 + r { return false } }
+    let i: u64 = 0
+    while i < o.len() {
+        let k = o[i]
+        let own: f32 = if k == 48.0 { 5.4 } else if k == 49.0 { 3.6 } else if k == 46.0 { 3.4 } else if k == 53.0 || k == 54.0 { 1.9 } else { o[i + 8] }
+        if own > 0.0 && k < 56.0 && away(x, z, o[i + 1], o[i + 3]) < r + own { return false }
+        i = i + 9
+    }
+    true
+}
+pub fn scatter(mut o: Vec<f32>) {
+    let a = houses()
+    for i in 0..HOUSES { put(mut o, FIRST.to_f32() + a[i * 4], a[i * 4 + 1], a[i * 4 + 2], 0.05, a[i * 4 + 3] * std.f32.HALF_PI, 1.0, 0.0, 0.0) }
+    // Campamento
+    let c = path_x(CAMP)
+    put(mut o, 20.0, c + 1.4, CAMP + 0.6, 0.0, 0.0, 1.0, 0.0, 0.55)
+    put(mut o, 19.0, c - 3.4, CAMP + 0.8, 0.04, 0.9, 1.0, 0.0, 1.35)
+    put(mut o, 21.0, c - 1.0, CAMP + 3.4, 0.02, 0.4, 1.0, 0.0, 0.8)
+    put(mut o, 21.0, c + 4.8, CAMP + 0.4, 0.02, 2.2, 0.85, 0.0, 0.7)
+    put(mut o, 53.0, c + 3.6, CAMP + 3.4, 0.03, 2.5, 0.62, 0.0, 0.5)
+    put(mut o, 46.0, c + 8.2, CAMP - 3.4, 0.05, 2.5, 1.0, 0.02, 1.15)
+    // La fila de antenas en la laguna, todas mirando al mismo punto del cielo
+    for i in 0..4 {
+        let s = 3.0 + i.to_f32() * 11.5
+        put_at(mut o, 40.0, -36.0 + 0.83 * s, WATER, 11.0 - 0.56 * s, 0.42, 0.88, 0.0, 1.75)
+    }
+    put(mut o, 41.0, -1.6, -17.0, 0.0, 0.35, 1.0, 0.0, 4.7)
+    for q in [[4.6f32, -17.4, 1.9, 1.0], [2.4, -21.8, 4.4, 0.8], [-6.4, -11.6, 0.6, 0.9], [7.6, -8.4, 3.0, 0.7], [-8.4, -23.4, 5.2, 0.75]] { set(mut o, 62.0, q[0], q[1], 0.05, q[2], q[3], 0.0, 0.0) }
+    // Terraza: el radiotelescopio, braseros y perros de piedra
+    put_at(mut o, 42.0, -6.4, YARD - 0.05, -49.6, 0.56, 1.0, 0.0, 6.6)
+    put_at(mut o, 60.0, STAIR, 0.0, FOOT, 0.0, 1.0, 0.0, 0.0)
+    for s in [-1.0f32, 1.0f32] {
+        put(mut o, 15.0, STAIR + s * 5.6, FOOT + 1.2, 0.05, 0.0, 1.0, 0.0, 1.15)
+        put(mut o, 34.0, STAIR + s * 3.0, FOOT + 1.4, 0.02, 0.0, 1.0, 0.0, 0.5)
+        put_at(mut o, 34.0, STAIR + s * 3.6, YARD - 0.05, FOOT - 11.6, 0.0, 1.0, 0.0, 0.5)
+    }
+    put(mut o, 15.0, 6.6, -39.8, 0.05, -0.3, 1.0, 0.0, 1.15)
+    put(mut o, 53.0, -11.6, -38.6, 0.04, 0.3, 0.9, 0.0, 0.55)
+    put(mut o, 34.0, 6.0, -48.6, 0.02, 0.0, 1.0, 0.0, 0.5)
+    put(mut o, 34.0, -14.6, -42.4, 0.02, 0.0, 1.0, 0.0, 0.5)
+    // Tren de sal: la vía viene del oeste y se pierde bajo la costra
+    for i in 0..9 { put(mut o, 61.0, -63.0 + i.to_f32() * 6.0, 31.2, 0.02, std.f32.HALF_PI, 1.0, 0.0, 0.0) }
+    put(mut o, 48.0, -14.6, 31.2, 0.02, std.f32.HALF_PI, 1.0, 0.0, 1.3)
+    put(mut o, 49.0, -24.0, 31.2, 0.02, std.f32.HALF_PI, 1.0, 0.0, 1.25)
+    put(mut o, 49.0, -31.2, 31.2, 0.02, std.f32.HALF_PI, 1.0, 0.0, 1.25)
+    put(mut o, 49.0, -38.6, 32.4, 0.25, 1.95, 1.0, 0.16, 1.25)
+    put(mut o, 49.0, -48.0, 31.2, 0.02, std.f32.HALF_PI, 1.0, 0.0, 1.25)
+    put(mut o, 14.0, -8.0, 28.4, 0.0, 0.0, 1.0, 0.0, 0.42)
+    put(mut o, 14.0, -27.6, 28.2, 0.0, 0.0, 1.0, 0.0, 0.42)
+    put(mut o, 14.0, -10.4, 37.8, 0.0, 0.0, 1.0, 0.0, 0.42)
+    put(mut o, 14.0, 15.8, 45.6, 0.0, 0.0, 1.0, 0.0, 0.42)
+    put(mut o, 14.0, -12.4, -16.4, 0.0, 0.0, 1.0, 0.0, 0.42)
+    put(mut o, 14.0, 21.8, 30.4, 0.0, 0.0, 1.0, 0.0, 0.42)
+    // Piletas: bombas y caños en los diques, un camión que no llegó
+    put(mut o, 54.0, 12.2, 11.0, 0.02, 1.57, 1.0, 0.0, 0.6)
+    put(mut o, 54.0, 36.0, 12.4, 0.02, 0.0, 1.0, 0.0, 0.6)
+    put(mut o, 54.0, 25.0, -14.8, 0.02, 0.0, 1.0, 0.0, 0.6)
+    put(mut o, 54.0, 40.2, -8.0, 0.02, 1.57, 1.0, 0.0, 0.6)
+    put(mut o, 46.0, 31.6, 25.9, 0.03, 1.72, 1.0, 0.0, 1.15)
+    put(mut o, 46.0, 40.6, 27.6, 0.1, 0.3, 1.0, 0.05, 1.15)
+    put(mut o, 46.0, 14.6, -19.6, 0.12, 0.95, 1.0, 0.09, 1.15)
+    put(mut o, 46.0, -36.0, -8.0, 0.1, 2.3, 1.0, -0.05, 1.15)
+    // Faroles solares; sus lugares también están en lugar.blood, que pinta la luz
+    for q in lamps() { put(mut o, 55.0, q[0], q[1], 0.03, 0.6 + q[0], 1.0, 0.0, 0.2) }
+    // Géiseres
+    for q in [[25.0f32, -28.6, 1.15], [30.4, -25.0, 0.8], [20.0, -31.6, 0.7], [31.6, -32.4, 1.0], [35.6, -28.4, 0.6], [26.6, -35.2, 0.65], [15.8, -27.0, 0.45]] { put(mut o, 52.0, q[0], q[1], 0.06, (hash(lattice(q[0]), 33) - 0.5) * 1.1, q[2], 0.0, 1.75 * q[2]) }
+    // Flamencos en la laguna y en las piletas
+    for q in [[-8.6f32, 8.0, 0.6], [-20.8, 13.4, 2.4], [-31.4, 17.2, 4.0], [-1.2, -4.4, 1.2], [-27.0, 9.4, 5.4], [-17.2, 3.4, 3.0]] { put_at(mut o, 51.0, q[0], WATER, q[1], q[2], 1.0, 0.0, 0.0) }
+    for q in [[17.0f32, 16.4, 0.4], [19.4, 4.0, 2.2], [33.0, 6.4, 3.6], [30.6, -7.6, 5.0], [47.0, 14.0, 1.0], [49.0, -4.0, 2.0]] { put_at(mut o, 51.0, q[0], WATER, q[1], q[2], 0.95, 0.0, 0.0) }
+    // Montañitas de sal puestas a escurrir
+    for i in 0..15 {
+        for j in 0..5 {
+            let x = -52.0 + i.to_f32() * 3.4 + (hash(i, j + 60) - 0.5) * 1.1 + (j % 2).to_f32() * 1.7
+            let z = 20.4 + j.to_f32() * 2.5 + (hash(i + 60, j) - 0.5) * 0.9
+            let e = lagoon(x, z)
+            if e < 1.02 || z > 28.0 || hash(i, j + 90) < 0.24 || !free(o, x, z, 1.1) { continue }
+            let s = 0.62 + hash(i + 20, j) * 0.5
+            put(mut o, 47.0, x, z, 0.05, hash(i, j) * 6.0, s, 0.0, s * 0.95)
+        }
+    }
+    for q in [[40.4f32, 24.6, 1.5], [44.0, 30.4, 1.9], [47.6, 33.6, 1.4], [10.6, 24.6, 0.8], [11.8, 22.4, 0.6], [24.6, 24.8, 1.0], [40.4, -17.0, 1.3], [62.0, 5.6, 2.2], [50.0, 5.8, 1.1], [54.6, 5.4, 0.9], [-43.0, -12.0, 1.6], [-46.4, -9.6, 1.1], [-40.8, -14.6, 0.9], [8.2, -30.6, 0.7]] {
+        put(mut o, 47.0, q[0], q[1], 0.05, q[0], q[2], 0.0, q[2] * 1.0)
+    }
+    // Bloques aserrados al lado de las casas
+    for q in [[-4.0f32, 41.0, 0.4, 0.9], [8.6, 42.6, 1.7, 0.8], [19.2, 24.4, 0.3, 0.9], [-15.8, 40.0, 0.2, 1.0], [-21.6, -17.0, 1.2, 0.8]] { put(mut o, 53.0, q[0], q[1], 0.04, q[2], q[3], 0.0, 0.6 * q[3]) }
+    // Cristales grandes donde brota la salmuera
+    for i in 0..46 {
+        let g = i.to_f32() * 2.39996
+        let r = 1.05 + hash(i, 811) * 0.12
+        let x = -15.5 + (g.cos() * 24.0 * 0.83 + g.sin() * 13.0 * 0.56) * r
+        let z = 5.6 + (g.sin() * 13.0 * 0.83 - g.cos() * 24.0 * 0.56) * r
+        if hash(i, 812) < 0.45 || !free(o, x, z, 0.5) { continue }
+        put(mut o, 63.0, x, z, 0.06, g, 0.45 + hash(i, 813) * 0.6, 0.0, 0.0)
+    }
+    // Las islas: cardones, queñuas, rocas y tolas
+    for i in 0..54 {
+        for j in 0..56 {
+            let x = -63.0 + (i.to_f32() + hash(i + 50, j)) * 2.3
+            let z = -66.0 + (j.to_f32() + hash(i, j + 50)) * 2.3
+            let k = land(x, z).rock
+            let e = hash(i, j)
+            let q = hash(i + 9, j)
+            if relief(x, z) < WATER + 0.1 { continue }
+            let near = abs(x) < 40.0 && z > -52.0 && z < 51.0
+            let yard = terrace(x, z) < 1.0
+            let steep = slope(x, z)
+            if k < 0.25 {
+                // Bombas volcánicas sueltas sobre la sal, pocas
+                if e < 0.022 && pool(x, z) < -3.4 && free(o, x, z, 0.8) { put(mut o, 4.0 + (q * 2.99).floor(), x, z, 0.12, e * 900.0, 0.22 + q * 0.35, 0.0, 0.2 + q * 0.4) }
+                continue
+            }
+            if yard { continue }
+            if steep > 1.0 {
+                if e < 0.62 && free(o, x, z, 0.3) { put(mut o, 4.0 + (q * 2.99).floor(), x, z, 0.35, e * 90.0, 0.55 + q * 0.95, 0.0, if near { 0.5 + q * 0.7 } else { 0.0 }) }
+                else if e < 0.78 && free(o, x, z, 0.6) { put(mut o, 43.0, x, z, 0.15, e * 50.0, 0.6 + q * 0.5, 0.0, 0.5) }
+                continue
+            }
+            // Al sur y al este, los cardones más bajos
+            let tall: f32 = if z > 20.0 { 0.62 } else { 0.95 }
+            if e < 0.15 { if free(o, x, z, 0.9) { put(mut o, 43.0, x, z, 0.15, e * 50.0, tall * (0.7 + q * 0.45), (q - 0.5) * 0.06, 0.5) } }
+            else if e < 0.33 { if free(o, x, z, 0.9) { put(mut o, 44.0, x, z, 0.12, e * 70.0, 0.8 + q * 0.35, (q - 0.5) * 0.12, 0.42) } }
+            else if e < 0.5 { if free(o, x, z, 1.1) { put(mut o, 45.0, x, z, 0.12, e * 90.0, 0.8 + q * 0.3, 0.0, 0.45) } }
+            else if e < 0.55 { if free(o, x, z, 0.9) { put(mut o, 17.0, x, z, 0.12, e * 90.0, 0.65 + q * 0.2, 0.0, 0.4) } }
+            else if e < 0.72 { if free(o, x, z, 0.6) { put(mut o, 4.0 + (q * 2.99).floor(), x, z, 0.2, e * 90.0, 0.3 + q * 0.6, 0.0, 0.3 + q * 0.6) } }
+            else if e < 0.92 { put(mut o, 8.0, x, z, 0.12, e * 90.0, 0.4 + q * 0.4, 0.0, 0.0) }
+        }
+    }
+    // Cardones gigantes que enmarcan la terraza, puestos a mano
+    for q in [[-17.6f32, -40.2, 1.2], [-17.0, -51.6, 1.35], [6.4, -53.0, 1.3], [17.4, -50.4, 1.2], [-10.4, -35.2, 0.95], [8.8, -34.9, 0.85], [17.8, -38.4, 0.9], [-33.4, -27.4, 1.25], [-27.4, -29.4, 1.0]] { set(mut o, 43.0, q[0], q[1], 0.2, q[0] * 1.7, q[2], 0.0, 0.6) }
+}
+fn lamps() -> [[f32; 2]; 10] { [[7.0f32, 27.6], [12.4, 24.6], [24.6, 11.6], [11.8, -1.6], [24.6, -1.6], [4.6, -19.0], [-6.0, 29.0], [-34.6, 27.8], [-20.6, -21.6], [18.4, -24.0]] }
+// Paja brava en las islas y en las grietas: x, y, z, giro, escala, tinte
+pub fn grass(mut o: Vec<f32>) {
+    for i in 0..310 {
+        for j in 0..320 {
+            let x = -62.0 + (i.to_f32() + hash(i, j + 500)) * 0.4
+            let z = -66.0 + (j.to_f32() + hash(i + 500, j)) * 0.4
+            let k = land(x, z).rock
+            if k < 0.3 { continue }
+            let clump = fbm(x * 0.55 + 40.0, z * 0.55)
+            if hash(i + 900, j + 900) > (clump - 0.46) * 3.4 || relief(x, z) < WATER + 0.25 || wall(x, z) < 0.1 || slope(x, z) > 1.3 { continue }
+            if abs(x - STAIR) < 2.9 && z > FOOT - 11.0 && z < FOOT + 1.0 { continue }
+            for q in [x, relief(x, z) - 0.03, z, hash(i + 31, j) * std.f32.TAU, 0.55 + clump * 0.5 + hash(i, j + 77) * 0.35, hash(i + 5, j + 7)] { o.push(q) }
+        }
+    }
+}
+// Campamento, tren, espejo, cruce de diques, antena caída, géiseres, isla del oeste, radiotelescopio
+pub const SPOTS: u64 = 8
+pub fn spot(i: u64) -> [f32; 2] {
+    if i == 0 { [path_x(CAMP - 2.6), CAMP - 2.6] } else if i == 1 { [-19.0f32, 28.0] } else if i == 2 { [-13.0f32, 10.0] } else if i == 3 { [23.8f32, 10.8] }
+    else if i == 4 { [8.4f32, -13.6] } else if i == 5 { [25.6f32, -24.4] } else if i == 6 { [-28.0f32, -21.0] } else { [1.6f32, -38.6] }
+}
+// Por dónde caen los rayos de sol: 26 puntos
+pub fn ray(i: u64) -> [f32; 2] { [(hash(i, 71) - 0.5) * 60.0, (hash(i, 72) - 0.5) * 90.0] }
+// Se talan los cardones secos y las queñuas; los cardones vivos no
+pub fn timber(kind: u64) -> bool { kind == 44 || kind == 45 }

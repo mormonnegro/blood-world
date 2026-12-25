@@ -1,0 +1,463 @@
+// Las casas del pueblo. Todas miran a +z, con piso y paredes macizas para que se vean bien cortadas.
+namespace robots.lugar
+
+// Cuatro paredes con espesor, por afuera de x0 a x1 y de z0 a z1
+fn walls4(mut m: robots.malla.Mesh, x0: f32, x1: f32, y0: f32, y1: f32, z0: f32, z1: f32) {
+    let t: f32 = 0.18
+    box(mut m, x0, x1, y0, y1, z1 - t, z1)
+    box(mut m, x0, x1, y0, y1, z0, z0 + t)
+    box(mut m, x0, x0 + t, y0, y1, z0 + t, z1 - t)
+    box(mut m, x1 - t, x1, y0, y1, z0 + t, z1 - t)
+}
+// Ventana de guillotina en la cara z del marco actual; glass: 0 oscura, 1 puede tener luz, 2 vitral
+fn window(mut m: robots.malla.Mesh, x: f32, y: f32, w: f32, t: f32, z: f32, trim: f32, glass: f32) {
+    let a = w * 0.5
+    paint(mut m, 31.0, trim)
+    for s in [-1.0f32, 1.0f32] { box(mut m, x + s * (a + 0.06) - 0.07, x + s * (a + 0.06) + 0.07, y - 0.04, y + t + 0.04, z - 0.04, z + 0.08) }
+    box(mut m, x - a - 0.18, x + a + 0.18, y + t, y + t + 0.15, z - 0.04, z + 0.12)
+    box(mut m, x - a - 0.18, x + a + 0.18, y - 0.1, y, z - 0.04, z + 0.14)
+    box(mut m, x - a, x + a, y + t * 0.5 - 0.03, y + t * 0.5 + 0.03, z, z + 0.05)
+    box(mut m, x - 0.02, x + 0.02, y, y + t, z, z + 0.04)
+    paint(mut m, 34.0, glass)
+    m.quad(p(x - a, y, z + 0.015), p(x + a, y, z + 0.015), p(x + a, y + t, z + 0.015), p(x - a, y + t, z + 0.015))
+}
+fn door(mut m: robots.malla.Mesh, x: f32, y: f32, w: f32, t: f32, z: f32, trim: f32, color: f32) {
+    let a = w * 0.5
+    paint(mut m, 31.0, trim)
+    for s in [-1.0f32, 1.0f32] { box(mut m, x + s * (a + 0.07) - 0.08, x + s * (a + 0.07) + 0.08, y, y + t, z - 0.04, z + 0.09) }
+    box(mut m, x - a - 0.2, x + a + 0.2, y + t, y + t + 0.17, z - 0.04, z + 0.13)
+    paint(mut m, 32.0, color)
+    box(mut m, x - a, x + a, y, y + t, z - 0.02, z + 0.03)
+    paint(mut m, 32.0, 1.0)
+    for q in [0.12f32, 0.58f32] { for s in [-1.0f32, 1.0f32] { box(mut m, x + s * a * 0.48 - a * 0.34, x + s * a * 0.48 + a * 0.34, y + t * q, y + t * (q + 0.32), z + 0.03, z + 0.05) } }
+    paint(mut m, 36.0, 2.0)
+    m.ball(p(x + a * 0.8, y + t * 0.47, z + 0.08), 0.045, 6)
+}
+// Agua de techo: de (y0, z0) a (y1, z1), con espesor y alero en x
+fn slope_roof(mut m: robots.malla.Mesh, x0: f32, x1: f32, y0: f32, z0: f32, y1: f32, z1: f32, part: f32) {
+    paint(mut m, 33.0, part)
+    let old = m.xf
+    let dz = z1 - z0
+    let dy = y1 - y0
+    let len = (dz * dz + dy * dy).sqrt()
+    m.xf = robots.malla.compose(old, robots.malla.compose(robots.malla.at(0.0, y0, z0), robots.malla.rot_x(-dy.atan2(dz))))
+    box(mut m, x0, x1, 0.0, 0.08, 0.0, len)
+    m.xf = old
+}
+// Techo a dos aguas con la cumbrera sobre z, y los hastiales con el material wall
+fn gable(mut m: robots.malla.Mesh, w: f32, z0: f32, z1: f32, y: f32, rise: f32, over: f32, mat: f32, part: f32) {
+    paint(mut m, mat, part)
+    m.tri(p(-w, y, z1), p(w, y, z1), p(0.0, y + rise, z1))
+    m.tri(p(w, y, z0), p(-w, y, z0), p(0.0, y + rise, z0))
+    let e = w + over
+    let drop = rise / w * over
+    let a = z0 - over
+    let b = z1 + over
+    for s in [-1.0f32, 1.0f32] {
+        let lo = p(s * e, y - drop, 0.0)
+        paint(mut m, 33.0, 0.0)
+        let q = [p(lo.x, lo.y + 0.12, if s > 0.0 { b } else { a }), p(lo.x, lo.y + 0.12, if s > 0.0 { a } else { b }), p(0.0, y + rise + 0.12, if s > 0.0 { a } else { b }), p(0.0, y + rise + 0.12, if s > 0.0 { b } else { a })]
+        m.quad(q[0], q[1], q[2], q[3])
+        paint(mut m, 32.0, 0.0)
+        m.quad(p(q[3].x, q[3].y - 0.12, q[3].z), p(q[2].x, q[2].y - 0.12, q[2].z), p(q[1].x, q[1].y - 0.12, q[1].z), p(q[0].x, q[0].y - 0.12, q[0].z))
+        paint(mut m, 32.0, 5.0)
+        for z in [a, b] { beam(mut m, p(lo.x, lo.y + 0.04, z), p(0.0, y + rise + 0.04, z), 0.07, 0.2) }
+        beam(mut m, p(lo.x, lo.y + 0.04, a), p(lo.x, lo.y + 0.04, b), 0.07, 0.14)
+    }
+    beam(mut m, p(0.0, y + rise + 0.13, a), p(0.0, y + rise + 0.13, b), 0.2, 0.07)
+}
+fn barrel(mut m: robots.malla.Mesh, x: f32, y: f32, z: f32) {
+    paint(mut m, 32.0, 3.0)
+    m.cyl(1, p(x, y + 0.24, z), 0.25, 0.31, 0.48, 12)
+    m.cyl(1, p(x, y + 0.68, z), 0.31, 0.25, 0.42, 12)
+    paint(mut m, 36.0, 3.0)
+    for q in [0.14f32, 0.74f32] { m.ring(p(x, y + q, z), 0.26, 0.312, 0.05, 12) }
+}
+fn chair(mut m: robots.malla.Mesh, x: f32, y: f32, z: f32, yaw: f32) {
+    let old = m.xf
+    m.xf = place(old, x, y, z, yaw)
+    box(mut m, -0.2, 0.2, 0.42, 0.47, -0.2, 0.2)
+    for s in [-0.17f32, 0.17f32] { box(mut m, s - 0.025, s + 0.025, 0.0, 0.95, -0.2, -0.15)
+        box(mut m, s - 0.025, s + 0.025, 0.0, 0.42, 0.14, 0.19) }
+    box(mut m, -0.2, 0.2, 0.7, 0.92, -0.2, -0.16)
+    m.xf = old
+}
+fn table(mut m: robots.malla.Mesh, x: f32, y: f32, z: f32) {
+    paint(mut m, 32.0, 3.0)
+    m.cyl(1, p(x, y + 0.76, z), 0.55, 0.55, 0.06, 14)
+    m.cyl(1, p(x, y + 0.38, z), 0.12, 0.07, 0.72, 8)
+    for i in 0..3 { let g = i.to_f32() * 2.1 + x
+        chair(mut m, x + g.sin() * 0.85, y, z + g.cos() * 0.85, g + std.f32.PI) }
+}
+// Baranda sobre x entre dos puntas, con balaustres
+fn railing(mut m: robots.malla.Mesh, x0: f32, x1: f32, y: f32, z: f32, tall: f32) {
+    box(mut m, x0, x1, y + tall, y + tall + 0.08, z - 0.05, z + 0.05)
+    box(mut m, x0, x1, y + 0.1, y + 0.16, z - 0.03, z + 0.03)
+    let n = ((x1 - x0) / 0.24).to_u64()
+    for i in 0..n { let x = x0 + (i.to_f32() + 0.5) * (x1 - x0) / n.to_f32()
+        if h(i, (y * 10.0).to_u64() + 7) > 0.08 { box(mut m, x - 0.025, x + 0.025, y + 0.14, y + tall, z - 0.025, z + 0.025) } }
+}
+
+// ---------- Salón: dos pisos, galería y balcón ----------
+fn saloon(mut m: robots.malla.Mesh) {
+    let f: f32 = 0.32
+    paint(mut m, 0.0, 0.0)
+    box(mut m, -5.4, 5.4, -0.6, f - 0.04, -4.9, 2.5)
+    paint(mut m, 32.0, 2.0)
+    box(mut m, -5.3, 5.3, f - 0.05, f, -4.8, 2.45)
+    paint(mut m, 31.0, 2.0)
+    walls4(mut m, -5.4, 5.4, 0.0, 6.7, -4.9, 2.6)
+    // Barra, estantería, mesas y piano: se ven cuando el edificio se corta
+    paint(mut m, 32.0, 1.0)
+    box(mut m, -4.2, 2.6, f, f + 0.74, -2.9, -2.5)
+    paint(mut m, 32.0, 3.0)
+    box(mut m, -4.3, 2.7, f + 0.74, f + 0.81, -3.0, -2.35)
+    box(mut m, -4.4, 2.6, f, f + 2.1, -4.7, -4.4)
+    table(mut m, -3.4, f, 0.4)
+    table(mut m, -0.7, f, -0.7)
+    table(mut m, 2.2, f, 0.6)
+    paint(mut m, 32.0, 1.0)
+    box(mut m, 3.6, 5.1, f, f + 1.3, -3.6, -3.0)
+    box(mut m, 3.6, 5.1, f + 0.6, f + 0.75, -3.0, -2.7)
+    // Vereda, galería y balcón
+    paint(mut m, 32.0, 2.0)
+    box(mut m, -5.5, 5.5, f - 0.12, f, 2.6, 4.9)
+    box(mut m, -5.5, 5.5, 3.38, 3.52, 2.6, 4.85)
+    paint(mut m, 32.0, 1.0)
+    box(mut m, -5.4, 5.4, -0.3, f - 0.12, 4.6, 4.75)
+    paint(mut m, 31.0, 1.0)
+    for i in 0..5 { let x = -5.3 + i.to_f32() * 2.65
+        box(mut m, x - 0.09, x + 0.09, f, 3.4, 4.56, 4.74)
+        box(mut m, x - 0.07, x + 0.07, 3.5, 6.1, 4.58, 4.72)
+        for s in [-1.0f32, 1.0f32] { if x * s < 5.0 { beam(mut m, p(x, 2.85, 4.65), p(x + s * 0.55, 3.36, 4.65), 0.07, 0.08) } } }
+    box(mut m, -5.5, 5.5, 3.24, 3.5, 4.72, 4.86)
+    box(mut m, -5.5, 5.5, 6.05, 6.22, 4.56, 4.76)
+    railing(mut m, -5.25, 2.6, 3.52, 4.65, 0.85)
+    // Un tramo de baranda vencido
+    let old = m.xf
+    m.xf = robots.malla.compose(robots.malla.at(2.7, 3.5, 4.7), robots.malla.compose(robots.malla.rot_y(-0.25), robots.malla.rot_z(-0.12)))
+    railing(mut m, 0.0, 2.4, 0.0, 0.0, 0.85)
+    m.xf = old
+    for s in [-1.0f32, 1.0f32] {
+        m.xf = place(old, s * 5.4, 0.0, 3.7, s * std.f32.HALF_PI)
+        railing(mut m, -0.9, 0.95, 3.52, 0.0, 0.85)
+        m.xf = old
+    }
+    slope_roof(mut m, -5.7, 5.7, 6.72, 2.55, 6.16, 5.0, 1.0)
+    // Puertas vaivén, una caída
+    paint(mut m, 34.0, 0.0)
+    m.quad(p(-0.75, f, 2.615), p(0.75, f, 2.615), p(0.75, 2.75, 2.615), p(-0.75, 2.75, 2.615))
+    paint(mut m, 31.0, 4.0)
+    m.xf = place(old, -0.75, 0.0, 2.66, -0.5)
+    box(mut m, 0.0, 0.72, 0.85, 2.0, -0.03, 0.03)
+    m.xf = robots.malla.compose(place(old, 0.75, 0.0, 2.7, 0.35), robots.malla.rot_z(0.13))
+    box(mut m, -0.72, 0.0, 0.75, 1.9, -0.03, 0.03)
+    m.xf = old
+    paint(mut m, 31.0, 1.0)
+    for s in [-1.0f32, 1.0f32] { box(mut m, s * 0.84 - 0.1, s * 0.84 + 0.1, f, 2.8, 2.56, 2.72) }
+    box(mut m, -1.05, 1.05, 2.75, 2.95, 2.56, 2.76)
+    for x in [-3.9f32, -2.1f32, 2.1f32, 3.9f32] { window(mut m, x, 0.95, 1.1, 1.6, 2.6, 1.0, 1.0) }
+    for x in [-3.9f32, -1.9f32, 1.9f32, 3.9f32] { window(mut m, x, 4.1, 0.95, 1.6, 2.6, 1.0, 1.0) }
+    door(mut m, 0.0, 3.52, 1.0, 2.2, 2.6, 1.0, 1.0)
+    for s in [1u64, 2u64, 3u64] {
+        m.xf = robots.malla.rot_y(s.to_f32() * std.f32.HALF_PI)
+        let z: f32 = if s == 2 { 4.9 } else { 5.4 }
+        for i in 0..3 {
+            let x = if s == 2 { -3.4 + i.to_f32() * 3.4 } else { (if s == 1 { 1.0f32 } else { -1.0f32 }) * (3.4 - i.to_f32() * 2.3) }
+            if !(s == 2 && i == 1) { window(mut m, x, 1.0, 0.9, 1.5, z, 1.0, 1.0) } else { door(mut m, x, 0.3, 1.0, 2.2, z, 1.0, 0.0) }
+            window(mut m, x, 4.1, 0.9, 1.5, z, 1.0, 1.0)
+        }
+    }
+    m.xf = old
+    // Frente falso con cornisa y el cartel
+    paint(mut m, 31.0, 2.0)
+    box(mut m, -5.5, 5.5, 6.6, 8.1, 2.4, 2.64)
+    box(mut m, -3.2, 3.2, 8.1, 8.5, 2.4, 2.64)
+    paint(mut m, 31.0, 1.0)
+    box(mut m, -5.65, -3.2, 8.08, 8.26, 2.3, 2.84)
+    box(mut m, 3.2, 5.65, 8.08, 8.26, 2.3, 2.84)
+    box(mut m, -3.35, 3.35, 8.48, 8.68, 2.3, 2.86)
+    for i in 0..9 { let x = -5.2 + i.to_f32() * 1.3
+        box(mut m, x - 0.06, x + 0.06, if abs(x) < 3.2 { 8.2 } else { 7.82 }, if abs(x) < 3.2 { 8.5 } else { 8.1 }, 2.64, 2.78) }
+    paint(mut m, 37.0, 0.0)
+    box(mut m, -2.9, 2.9, 6.9, 8.0, 2.64, 2.72)
+    slope_roof(mut m, -5.5, 5.5, 6.75, -5.1, 7.5, 2.45, 1.0)
+    paint(mut m, 12.0, 0.0)
+    box(mut m, 3.4, 4.1, 6.6, 8.6, -4.2, -3.5)
+    barrel(mut m, 4.8, f, 3.2)
+    barrel(mut m, 4.2, f, 3.0)
+    paint(mut m, 32.0, 0.0)
+    box(mut m, -4.6, -2.8, f + 0.4, f + 0.47, 2.75, 3.15)
+    for x in [-4.4f32, -3.0f32] { box(mut m, x - 0.05, x + 0.05, f, f + 0.4, 2.8, 3.1) }
+    poster(mut m, -1.35, 1.7, 2.63)
+    lantern(mut m, 0.0, 2.75, 3.9)
+}
+fn abs(x: f32) -> f32 { std.f32.max(x, -x) }
+// El aviso queda en una celda entera del sombreado
+fn poster(mut m: robots.malla.Mesh, x: f32, y: f32, z: f32) {
+    let cx = (x / 0.5).floor() * 0.5
+    let cy = (y / 0.68).floor() * 0.68
+    paint(mut m, 37.0, 9.0)
+    m.quad(p(cx - 0.24, cy - 0.33, z), p(cx + 0.24, cy - 0.33, z), p(cx + 0.24, cy + 0.33, z), p(cx - 0.24, cy + 0.33, z))
+}
+
+// ---------- Banco: ladrillo, cornisa y la bóveda reventada ----------
+fn bank(mut m: robots.malla.Mesh) {
+    paint(mut m, 42.0, 0.0)
+    box(mut m, -4.0, 4.0, -0.6, 0.3, -4.0, 3.2)
+    box(mut m, -1.5, 1.5, -0.4, 0.2, 3.2, 3.95)
+    paint(mut m, 21.0, 0.0)
+    box(mut m, -3.8, 3.8, 0.26, 0.31, -3.7, 3.0)
+    paint(mut m, 41.0, 0.0)
+    walls4(mut m, -3.9, 3.9, 0.2, 6.0, -3.9, 3.0)
+    box(mut m, -3.9, 3.9, 6.0, 6.3, 2.7, 3.0)
+    // Mostrador y caja fuerte
+    paint(mut m, 32.0, 1.0)
+    box(mut m, -3.6, 1.4, 0.3, 1.1, -0.6, -0.1)
+    paint(mut m, 36.0, 0.0)
+    box(mut m, 1.9, 3.6, 0.3, 2.3, -3.6, -2.1)
+    paint(mut m, 42.0, 0.0)
+    for x in [-3.7f32, -1.25f32, 1.25f32, 3.7f32] {
+        box(mut m, x - 0.24, x + 0.24, 0.3, 4.9, 2.95, 3.2)
+        box(mut m, x - 0.32, x + 0.32, 0.3, 0.7, 2.95, 3.28)
+        box(mut m, x - 0.32, x + 0.32, 4.6, 4.9, 2.95, 3.28)
+    }
+    box(mut m, -4.05, 4.05, 4.9, 5.02, -4.0, 3.32)
+    box(mut m, -4.05, 4.05, 5.88, 6.0, 2.7, 3.36)
+    box(mut m, -4.15, 4.15, 6.24, 6.42, 2.6, 3.5)
+    m.tri(p(-1.9, 6.42, 3.3), p(1.9, 6.42, 3.3), p(0.0, 7.15, 3.3))
+    m.quad(p(1.9, 6.42, 3.3), p(1.9, 6.42, 2.8), p(0.0, 7.15, 2.8), p(0.0, 7.15, 3.3))
+    m.quad(p(-1.9, 6.42, 2.8), p(-1.9, 6.42, 3.3), p(0.0, 7.15, 3.3), p(0.0, 7.15, 2.8))
+    m.tri(p(1.9, 6.42, 2.8), p(-1.9, 6.42, 2.8), p(0.0, 7.15, 2.8))
+    paint(mut m, 37.0, 1.0)
+    box(mut m, -2.9, 2.9, 5.02, 5.88, 3.0, 3.12)
+    door(mut m, 0.0, 0.3, 1.5, 2.6, 3.0, 6.0, 1.0)
+    let old = m.xf
+    for x in [-2.5f32, 2.5f32] { window(mut m, x, 1.3, 1.2, 2.0, 3.0, 6.0, 1.0)
+        paint(mut m, 36.0, 0.0)
+        for i in 0..5 { m.tube(p(x - 0.48 + i.to_f32() * 0.24, 1.3, 3.1), p(x - 0.48 + i.to_f32() * 0.24, 3.3, 3.1), 0.018, 0.018, 5) } }
+    for s in [1u64, 3u64] {
+        m.xf = robots.malla.rot_y(s.to_f32() * std.f32.HALF_PI)
+        for x in [-1.6f32, 1.9f32] { window(mut m, x, 1.4, 0.95, 1.8, 3.9, 6.0, 1.0) }
+    }
+    m.xf = robots.malla.rot_y(std.f32.PI)
+    window(mut m, -1.8, 1.4, 0.95, 1.8, 3.9, 6.0, 1.0)
+    m.xf = old
+    slope_roof(mut m, -3.9, 3.9, 5.1, -4.05, 5.75, 2.8, 1.0)
+    poster(mut m, 1.35, 2.2, 3.215)
+}
+
+// ---------- Frente falso: almacén, hotel, alguacil o barbero según el tono ----------
+fn store(mut m: robots.malla.Mesh) {
+    let f: f32 = 0.28
+    paint(mut m, 0.0, 0.0)
+    box(mut m, -3.4, 3.4, -0.6, f - 0.05, -3.9, 2.0)
+    paint(mut m, 32.0, 2.0)
+    box(mut m, -3.4, 3.4, f - 0.06, f, -3.8, 2.0)
+    box(mut m, -3.55, 3.55, f - 0.12, f, 2.0, 3.95)
+    paint(mut m, 31.0, 5.0)
+    walls4(mut m, -3.45, 3.45, 0.0, 3.5, -3.9, 2.1)
+    box(mut m, -3.55, 3.55, 3.3, 5.2, 1.9, 2.14)
+    paint(mut m, 32.0, 1.0)
+    box(mut m, -2.9, 0.8, f, f + 0.78, -1.9, -1.4)
+    box(mut m, -3.2, 3.2, f, f + 1.9, -3.7, -3.4)
+    paint(mut m, 6.0, 0.0)
+    m.block(1.9, f + 0.3, 0.6, 0.7, 0.6, 0.6, 0.02)
+    m.block(2.3, f + 0.25, -0.5, 0.5, 0.5, 0.5, 0.02)
+    paint(mut m, 31.0, 1.0)
+    box(mut m, -3.7, 3.7, 5.16, 5.34, 1.85, 2.4)
+    box(mut m, -1.5, 1.5, 5.34, 5.62, 1.95, 2.2)
+    for i in 0..7 { let x = -3.3 + i.to_f32() * 1.1
+        box(mut m, x - 0.05, x + 0.05, 4.98, 5.18, 2.14, 2.3) }
+    for x in [-3.45f32, 3.45f32] { box(mut m, x - 0.1, x + 0.1, f, 5.18, 2.06, 2.22) }
+    paint(mut m, 37.0, 2.0)
+    box(mut m, -2.95, 2.95, 4.24, 5.0, 2.14, 2.22)
+    // Galería
+    paint(mut m, 32.0, 0.0)
+    for x in [-3.35f32, -1.1f32, 1.1f32, 3.35f32] { beam(mut m, p(x, f, 3.75), p(x, 2.95, 3.75), 0.13, 0.13) }
+    box(mut m, -3.5, 3.5, 2.9, 3.04, 3.68, 3.82)
+    slope_roof(mut m, -3.7, 3.7, 3.62, 2.05, 3.0, 4.05, 1.0)
+    door(mut m, 0.0, f, 1.05, 2.2, 2.1, 1.0, 3.0)
+    window(mut m, -2.0, 0.95, 1.5, 1.6, 2.1, 1.0, 1.0)
+    window(mut m, 2.0, 0.95, 1.5, 1.6, 2.1, 1.0, 1.0)
+    let old = m.xf
+    for s in [1u64, 3u64] {
+        m.xf = robots.malla.rot_y(s.to_f32() * std.f32.HALF_PI)
+        window(mut m, 0.9, 1.1, 0.9, 1.35, 3.45, 1.0, 1.0)
+    }
+    m.xf = robots.malla.rot_y(std.f32.PI)
+    door(mut m, 1.2, f, 1.0, 2.1, 3.9, 0.0, 0.0)
+    window(mut m, -1.4, 1.2, 0.9, 1.2, 3.9, 0.0, 1.0)
+    m.xf = old
+    slope_roof(mut m, -3.6, 3.6, 3.42, -4.15, 4.2, 1.95, 1.0)
+    paint(mut m, 36.0, 3.0)
+    m.cyl(1, p(2.2, 4.3, -2.6), 0.13, 0.13, 1.8, 8)
+    m.cyl(1, p(2.2, 5.3, -2.6), 0.24, 0.04, 0.22, 8)
+    barrel(mut m, 3.05, f, 2.55)
+    barrel(mut m, 2.45, f, 2.42)
+    paint(mut m, 32.0, 3.0)
+    box(mut m, -2.9, -1.2, f + 0.4, f + 0.47, 2.25, 2.62)
+    for x in [-2.75f32, -1.35f32] { box(mut m, x - 0.05, x + 0.05, f, f + 0.4, 2.28, 2.58) }
+    poster(mut m, 1.2, 1.8, 2.125)
+}
+
+// ---------- Iglesia blanca con campanario ----------
+fn church(mut m: robots.malla.Mesh) {
+    paint(mut m, 0.0, 0.0)
+    box(mut m, -3.35, 3.35, -0.6, 0.45, -6.95, 3.7)
+    for i in 0..3 { box(mut m, -1.5, 1.5, -0.4, 0.45 - i.to_f32() * 0.15, 5.9 + i.to_f32() * 0.33, 6.25 + i.to_f32() * 0.33) }
+    box(mut m, -1.6, 1.6, -0.6, 0.45, 3.0, 6.0)
+    paint(mut m, 32.0, 2.0)
+    box(mut m, -3.1, 3.1, 0.42, 0.47, -6.7, 3.5)
+    paint(mut m, 31.0, 1.0)
+    walls4(mut m, -3.2, 3.2, 0.4, 4.4, -6.8, 3.5)
+    gable(mut m, 3.2, -6.8, 3.5, 4.4, 3.3, 0.35, 31.0, 1.0)
+    // Bancos y altar
+    paint(mut m, 32.0, 3.0)
+    for i in 0..5 { for s in [-1.0f32, 1.0f32] {
+        let z = 2.0 - i.to_f32() * 1.35
+        box(mut m, s * 1.65 - 0.95, s * 1.65 + 0.95, 0.86, 0.92, z - 0.2, z + 0.2)
+        box(mut m, s * 1.65 - 0.95, s * 1.65 + 0.95, 0.47, 1.35, z + 0.2, z + 0.26)
+    } }
+    paint(mut m, 0.0, 0.0)
+    box(mut m, -0.9, 0.9, 0.47, 1.35, -5.9, -5.2)
+    // Torre
+    paint(mut m, 31.0, 1.0)
+    walls4(mut m, -1.4, 1.4, 0.4, 8.7, 3.1, 5.9)
+    box(mut m, -1.4, 1.4, 8.5, 8.7, 3.1, 5.9)
+    for y in [4.5f32, 8.7f32, 11.0f32] { box(mut m, -1.58, 1.58, y, y + 0.16, 2.92, 6.08) }
+    for x in [-1.22f32, 1.22f32] { for z in [3.28f32, 5.72f32] { box(mut m, x - 0.15, x + 0.15, 8.8, 11.05, z - 0.15, z + 0.15) } }
+    for x in [-1.32f32, 1.32f32] { box(mut m, x - 0.04, x + 0.04, 9.5, 9.58, 3.3, 5.7) }
+    for z in [3.18f32, 5.82f32] { box(mut m, -1.2, 1.2, 9.5, 9.58, z - 0.04, z + 0.04) }
+    paint(mut m, 36.0, 2.0)
+    m.cyl(1, p(0.0, 10.05, 4.5), 0.52, 0.3, 0.72, 16)
+    m.ring(p(0.0, 9.7, 4.5), 0.46, 0.6, 0.12, 18)
+    m.ball(p(0.0, 10.5, 4.5), 0.2, 8)
+    paint(mut m, 32.0, 1.0)
+    beam(mut m, p(-1.2, 10.72, 4.5), p(1.2, 10.72, 4.5), 0.14, 0.16)
+    // Aguja de tejuelas y cruz torcida
+    paint(mut m, 33.0, 0.0)
+    let b = [p(-1.62, 11.16, 6.12), p(1.62, 11.16, 6.12), p(1.62, 11.16, 2.88), p(-1.62, 11.16, 2.88)]
+    let c = [p(-1.05, 11.75, 5.55), p(1.05, 11.75, 5.55), p(1.05, 11.75, 3.45), p(-1.05, 11.75, 3.45)]
+    for i in 0..4 { m.quad(b[i], b[(i + 1) % 4], c[(i + 1) % 4], c[i])
+        m.tri(c[i], c[(i + 1) % 4], p(0.0, 15.4, 4.5)) }
+    paint(mut m, 36.0, 0.0)
+    beam(mut m, p(0.0, 15.1, 4.5), p(0.1, 16.5, 4.5), 0.09, 0.09)
+    beam(mut m, p(-0.36, 15.95, 4.5), p(0.5, 16.05, 4.5), 0.09, 0.09)
+    door(mut m, 0.0, 0.45, 1.5, 2.5, 5.9, 1.0, 1.0)
+    // Rosetón y ventanas en punta
+    paint(mut m, 34.0, 2.0)
+    m.cyl(2, p(0.0, 6.4, 5.9), 0.62, 0.62, 0.05, 20)
+    let old = m.xf
+    paint(mut m, 31.0, 1.0)
+    m.xf = robots.malla.compose(robots.malla.at(0.0, 6.4, 5.92), robots.malla.rot_x(std.f32.HALF_PI))
+    m.ring(p(0.0, 0.0, 0.0), 0.6, 0.76, 0.12, 20)
+    for i in 0..4 { let g = i.to_f32() * 0.7854
+        beam(mut m, p(g.cos() * 0.62, 0.0, g.sin() * 0.62), p(-g.cos() * 0.62, 0.0, -g.sin() * 0.62), 0.04, 0.06) }
+    for s in [1u64, 3u64] {
+        m.xf = robots.malla.rot_y(s.to_f32() * std.f32.HALF_PI)
+        for i in 0..4 {
+            let x = (-1.9 + i.to_f32() * 2.45) * (if s == 1 { 1.0 } else { -1.0 })
+            window(mut m, x, 1.4, 0.75, 1.9, 3.2, 1.0, 2.0)
+            paint(mut m, 34.0, 2.0)
+            m.tri(p(x - 0.4, 3.42, 3.215), p(x + 0.4, 3.42, 3.215), p(x, 3.95, 3.215))
+            paint(mut m, 31.0, 1.0)
+            for q in [-1.0f32, 1.0f32] { beam(mut m, p(x + q * 0.48, 3.38, 3.23), p(x, 4.0, 3.23), 0.1, 0.1) }
+        }
+    }
+    m.xf = old
+    // Las cruces del cementerio, al oeste
+    paint(mut m, 32.0, 5.0)
+    for i in 0..9 {
+        let x = -17.6 + (i % 5).to_f32() * 2.1 + h(i, 91) * 0.5
+        let z = 1.0 - (i / 5).to_f32() * 2.6 - h(i, 92) * 0.7
+        m.xf = robots.malla.compose(place(old, x, 0.0, z, (h(i, 93) - 0.5) * 0.5), robots.malla.rot_z((h(i, 94) - 0.5) * 0.35))
+        box(mut m, -0.06, 0.06, -0.3, 1.05, -0.04, 0.04)
+        box(mut m, -0.34, 0.34, 0.66, 0.78, -0.03, 0.05)
+        m.xf = old
+        paint(mut m, 4.0, 0.0)
+        m.blob(p(x, -0.02, z + 0.95), p(0.42, 0.2, 0.85), 0.2)
+        paint(mut m, 32.0, 5.0)
+    }
+}
+
+// ---------- Herrería: galpón abierto con la fragua prendida ----------
+fn smithy(mut m: robots.malla.Mesh) {
+    paint(mut m, 32.0, 1.0)
+    for x in [-3.8f32, 0.0f32, 3.8f32] { beam(mut m, p(x, -0.3, 3.2), p(x, 3.4, 3.2), 0.2, 0.2) }
+    beam(mut m, p(-4.0, 3.45, 3.2), p(4.0, 3.45, 3.2), 0.2, 0.22)
+    beam(mut m, p(0.0, 3.4, 3.2), p(0.0, 4.4, -3.2), 0.16, 0.2)
+    paint(mut m, 32.0, 0.0)
+    box(mut m, -3.9, 3.9, -0.3, 4.3, -3.4, -3.24)
+    box(mut m, -3.95, -3.8, -0.3, 3.6, -3.3, 0.6)
+    box(mut m, 3.8, 3.95, -0.3, 3.4, -3.3, -0.4)
+    slope_roof(mut m, -4.2, 4.2, 4.5, -3.6, 3.62, 3.6, 1.0)
+    // Fragua de piedra con campana
+    paint(mut m, 0.0, 0.0)
+    m.block(0.0, 0.4, 0.0, 1.5, 0.95, 1.2, 0.06)
+    m.block(-0.55, 0.95, 0.0, 0.3, 0.28, 1.1, 0.04)
+    paint(mut m, 8.0, 0.0)
+    for i in 0..10 { m.ball(p((h(i, 71) - 0.5) * 0.7 + 0.1, 0.92 + h(i, 73) * 0.05, (h(i, 72) - 0.5) * 0.7), 0.09, 6) }
+    paint(mut m, 36.0, 3.0)
+    m.cyl(1, p(0.0, 2.75, -0.1), 0.75, 0.22, 0.7, 4)
+    m.cyl(1, p(0.0, 4.2, -0.1), 0.2, 0.2, 2.4, 8)
+    // Yunque sobre un tronco
+    paint(mut m, 1.0, 0.0)
+    m.cyl(1, p(1.9, 0.26, 1.2), 0.32, 0.29, 0.62, 10)
+    paint(mut m, 36.0, 0.0)
+    m.block(1.9, 0.64, 1.2, 0.5, 0.12, 0.26, 0.02)
+    m.block(1.9, 0.76, 1.2, 0.3, 0.16, 0.16, 0.02)
+    m.block(1.95, 0.9, 1.2, 0.66, 0.15, 0.24, 0.02)
+    m.cyl(0, p(1.5, 0.9, 1.2), 0.02, 0.09, 0.34, 8)
+    // Fuelle, ruedas, tambor de agua y herraduras colgadas
+    paint(mut m, 32.0, 3.0)
+    box(mut m, -2.1, -0.9, 0.7, 0.78, -0.4, 0.4)
+    box(mut m, -2.1, -0.9, 1.1, 1.18, -0.4, 0.4)
+    paint(mut m, 5.0, 0.0)
+    m.block(-1.5, 0.94, 0.0, 1.0, 0.34, 0.7, 0.1)
+    paint(mut m, 32.0, 5.0)
+    let old = m.xf
+    m.xf = robots.malla.compose(robots.malla.at(-3.5, 0.0, 1.5), robots.malla.rot_z(-0.18))
+    wheel(mut m, 0.0, 0.7, 0.0, 0.72, 10, 0.09)
+    m.xf = robots.malla.compose(place(old, 2.4, 0.0, -3.05, -std.f32.HALF_PI), robots.malla.rot_z(0.14))
+    wheel(mut m, 0.0, 0.62, 0.0, 0.62, 8, 0.08)
+    m.xf = old
+    barrel(mut m, 1.1, 0.0, -0.9)
+    barrel(mut m, 3.3, 0.0, 2.6)
+    paint(mut m, 36.0, 3.0)
+    for i in 0..7 { m.tube(p(-2.4 + i.to_f32() * 0.42, 2.2, -3.2), p(-2.4 + i.to_f32() * 0.42, 1.5 + h(i, 75) * 0.4, -3.18), 0.03, 0.03, 4) }
+    paint(mut m, 37.0, 6.0)
+    box(mut m, -1.7, 1.7, 3.36, 3.88, 3.62, 3.68)
+}
+
+// ---------- Cabaña de minero ----------
+fn cabin(mut m: robots.malla.Mesh) {
+    paint(mut m, 0.0, 0.0)
+    box(mut m, -2.65, 2.65, -0.7, 0.2, -2.45, 2.0)
+    paint(mut m, 32.0, 2.0)
+    box(mut m, -2.5, 2.5, 0.17, 0.22, -2.3, 1.9)
+    box(mut m, -1.4, 1.4, 0.06, 0.18, 2.0, 2.58)
+    paint(mut m, 32.0, 0.0)
+    walls4(mut m, -2.6, 2.6, 0.15, 2.7, -2.4, 1.95)
+    let old = m.xf
+    m.xf = robots.malla.compose(robots.malla.at(0.0, 0.0, -0.22), robots.malla.rot_y(std.f32.HALF_PI))
+    gable(mut m, 2.18, -2.6, 2.6, 2.7, 1.35, 0.32, 32.0, 0.0)
+    m.xf = old
+    door(mut m, -0.7, 0.2, 0.95, 2.05, 1.95, 0.0, 3.0)
+    window(mut m, 1.25, 1.05, 0.85, 0.95, 1.95, 0.0, 1.0)
+    m.xf = robots.malla.rot_y(std.f32.HALF_PI)
+    window(mut m, 0.3, 1.05, 0.8, 0.95, 2.6, 0.0, 1.0)
+    m.xf = old
+    // Chimenea de piedra apoyada en el hastial
+    paint(mut m, 0.0, 0.0)
+    for i in 0..9 { m.block(-2.9 + (h(i, 81) - 0.5) * 0.06, 0.1 + i.to_f32() * 0.52, -0.2, if i < 4 { 0.75 } else { 0.55 }, 0.54, if i < 4 { 1.2 } else { 0.75 }, 0.07) }
+    // Catre y mesa
+    paint(mut m, 32.0, 3.0)
+    box(mut m, 0.9, 2.3, 0.6, 0.68, -2.1, -1.2)
+    box(mut m, -1.9, -1.1, 0.9, 0.96, -1.6, -0.8)
+    box(mut m, -1.55, -1.45, 0.2, 0.9, -1.25, -1.15)
+    paint(mut m, 5.0, 0.0)
+    box(mut m, 0.92, 2.28, 0.68, 0.8, -2.08, -1.22)
+    paint(mut m, 6.0, 0.0)
+    for i in 0..5 { m.cyl(2, p(1.7 + (i % 3).to_f32() * 0.24 + (i / 3).to_f32() * 0.12, 0.14 + (i / 3).to_f32() * 0.2, 2.2), 0.11, 0.11, 0.5, 7) }
+}
