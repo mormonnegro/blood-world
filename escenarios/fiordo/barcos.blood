@@ -1,0 +1,271 @@
+// Drakkars, y lo que se usa en la costa.
+namespace robots.fiordo
+
+// Casco de tingladillo a lo largo de z, proa en +z. t: -1 popa a 1 proa; u: 0 quilla a 1 borda
+fn sheer(t: f32, deep: f32) -> f32 { deep * (0.95 + 1.25 * t * t * t * t) }
+fn keel(t: f32, deep: f32) -> f32 { deep * (-0.75 + 1.15 * t * t * t * t * t * t) }
+// Tres cuartos de potencia
+pub fn soft(a: f32) -> f32 { a.sqrt() * a.sqrt().sqrt() }
+fn beam(t: f32, wide: f32) -> f32 {
+    let a = std.f32.max(t, -t)
+    wide * soft(std.f32.max(1.0 - a * a * a.sqrt(), 0.0))
+}
+fn rib(long: f32, wide: f32, deep: f32, t: f32, u: f32, s: f32) -> robots.malla.V {
+    let k = keel(t, deep)
+    let up = (sheer(t, deep) - k) * u * u.sqrt()
+    // Las puntas acompañan la curva de la roda
+    let e = 1.0 - std.f32.min(up / (2.0 * deep), 1.0)
+    let t4 = t * t * t * t
+    let bow = (0.55 * (1.0 - e * e) - 0.02) * deep * t4 * t4 * (if t < 0.0 { -1.0f32 } else { 1.0f32 })
+    p(s * (0.06 + beam(t, wide) * (u * 1.5708).sin().sqrt() * (0.75 + 0.25 * u)), k + up, t * long + bow)
+}
+// rows: cuántas tracas de las siete están puestas; broken: de cada cien, cuántas faltan
+pub fn hull(mut m: robots.malla.Mesh, long: f32, wide: f32, deep: f32, rows: u64, broken: u64, mat: f32) {
+    let n: u64 = 22
+    m.mat = mat
+    for j in 0..n {
+        let ta = j.to_f32() / n.to_f32() * 2.0 - 1.0
+        let tb = (j + 1).to_f32() / n.to_f32() * 2.0 - 1.0
+        for r in 0..rows {
+            if (h(j / 2, r + 700) * 100.0).to_u64() < broken && r > 1 { continue }
+            let ua = r.to_f32() / 7.0
+            let ub = (r + 1).to_f32() / 7.0
+            m.part = h(j / 4, r + 40)
+            for s in [1.0f32, -1.0f32] {
+                let f = s < 0.0
+                let lap = 1.035
+                let a = rib(long, wide, deep, ta, ua, s)
+                let b = rib(long, wide, deep, tb, ua, s)
+                let c = rib(long, wide, deep, tb, ub, s)
+                let d = rib(long, wide, deep, ta, ub, s)
+                let a1 = p(a.x * lap, a.y - 0.03, a.z)
+                let b1 = p(b.x * lap, b.y - 0.03, b.z)
+                face(mut m, !f, a1, b1, c, d)
+                face(mut m, !f, a, b, b1, a1)
+                face(mut m, f, p(a.x * 0.95, a.y, a.z), p(b.x * 0.95, b.y, b.z), p(c.x * 0.95, c.y, c.z), p(d.x * 0.95, d.y, d.z))
+                if r == 6 { face(mut m, f, p(d.x * 0.92, d.y + 0.05, d.z), p(c.x * 0.92, c.y + 0.05, c.z), p(c.x * 1.06, c.y + 0.05, c.z), p(d.x * 1.06, d.y + 0.05, d.z)); face(mut m, !f, p(d.x * 1.06, d.y - 0.08, d.z), p(c.x * 1.06, c.y - 0.08, c.z), p(c.x * 1.06, c.y + 0.05, c.z), p(d.x * 1.06, d.y + 0.05, d.z)) }
+            }
+        }
+    }
+    m.part = 0.0
+}
+fn spine(mut m: robots.malla.Mesh, long: f32, deep: f32, mat: f32, head: bool) {
+    m.mat = mat
+    for i in 0..10 {
+        let a = i.to_f32() / 5.0 - 1.0
+        let b = (i + 1).to_f32() / 5.0 - 1.0
+        m.tube(p(0.0, keel(a, deep) - 0.06, a * long), p(0.0, keel(b, deep) - 0.06, b * long), 0.13, 0.13, 6)
+    }
+    // Roda y codaste: suben en curva
+    let y = keel(1.0, deep) - 0.1
+    for s in [-1.0f32, 1.0f32] {
+        let q = [p(0.0, y, s * (long - 0.05)), p(0.0, y + deep * 0.9, s * (long + 0.38)), p(0.0, y + deep * 1.9, s * (long + 0.55)), p(0.0, y + deep * 2.6, s * (long + 0.5))]
+        for i in 0..3 { m.tube(q[i], q[i + 1], 0.16 - i.to_f32() * 0.01, 0.15 - i.to_f32() * 0.01, 7) }
+        if head && s > 0.0 { upright(mut m, p(0.0, y + deep * 2.55, long + 0.5), 1.0, 0.15, 1.35) }
+        if s < 0.0 || !head {
+            // Voluta de la popa
+            let c = p(0.0, y + deep * 2.6 + 0.1, s * (long + 0.12))
+            let prev = q[3]
+            m.mat = mat
+            for i in 1..9 {
+                let g = i.to_f32() * 0.62
+                let r = 0.42 - i.to_f32() * 0.04
+                let to = p(0.0, c.y + g.sin() * r * 1.3, c.z + s * g.cos() * r)
+                m.tube(prev, to, 0.13 - i.to_f32() * 0.008, 0.122 - i.to_f32() * 0.008, 5)
+                prev = to
+            }
+        }
+    }
+}
+const LONG: f32 = 8.6
+const WIDE: f32 = 2.0
+const DEEP: f32 = 1.05
+fn thwarts(mut m: robots.malla.Mesh, n: u64, mat: f32) {
+    m.mat = mat
+    for i in 0..n {
+        let t = (i.to_f32() + 0.5) / n.to_f32() * 1.5 - 0.75
+        m.cube(0.0, 0.42 + 0.3 * t * t, t * LONG, beam(t, WIDE) * 1.86, 0.08, 0.3)
+    }
+}
+// Paño inflado: i a lo ancho, j de arriba abajo
+fn sail_at(i: u64, j: u64) -> robots.malla.V {
+    let u = i.to_f32() / 10.0 * 2.0 - 1.0
+    let v = j.to_f32() / 8.0
+    p(u * (2.9 + 0.25 * v), 6.7 - v * 4.5 + 0.12 * u * u * v, (1.0 - u * u * 0.8) * (v * 3.14).sin() * 0.95 + 0.25 * v)
+}
+pub fn drakkar(mut m: robots.malla.Mesh) {
+    hull(mut m, LONG, WIDE, DEEP, 7, 0, 30.0)
+    spine(mut m, LONG, DEEP, 33.0, true)
+    // Piso de tablas y bancos
+    m.mat = 48.0
+    for i in 0..26 { let t = (i.to_f32() + 0.5) / 13.0 - 1.0; if t * t < 0.72 { m.cube(0.0, -0.12 + t * t * 0.35, t * LONG, beam(t, WIDE) * 1.5, 0.06, LONG / 13.0 - 0.04) } }
+    thwarts(mut m, 9, 48.0)
+    for s in [-1.0f32, 1.0f32] {
+        for i in 0..12 {
+            let t = (i.to_f32() + 0.5) / 12.0 * 1.36 - 0.68
+            let q = rib(LONG, WIDE, DEEP, t, 0.98, s)
+            shield(mut m, hold(q.x * 1.06 + s * 0.06, q.y - 0.02, q.z, robots.malla.compose(robots.malla.rot_y(s * 1.5708 - t * s * 0.35), robots.malla.rot_x(-0.12))), 0.42, i % 7)
+        }
+        // Remos recogidos sobre los bancos
+        m.mat = 48.0
+        for i in 0..4 { m.tube(p(s * (0.5 + i.to_f32() * 0.12), 0.56 + (i % 2).to_f32() * 0.07, -4.4), p(s * (0.45 + i.to_f32() * 0.14), 0.56 + (i % 2).to_f32() * 0.07, 3.2), 0.04, 0.035, 5) }
+    }
+    // Palo, verga, vela y jarcia
+    m.mat = 48.0
+    m.tube(p(0.0, -0.4, 0.3), p(0.0, 7.7, 0.3), 0.16, 0.09, 9)
+    m.tube(p(-3.2, 6.75, 0.42), p(3.2, 6.75, 0.42), 0.09, 0.09, 7)
+    m.xf = robots.malla.at(0.0, 0.0, 0.5)
+    m.mat = 37.0
+    for i in 0..10 { for j in 0..8 {
+        let a = sail_at(i, j + 1)
+        let b = sail_at(i + 1, j + 1)
+        let c = sail_at(i + 1, j)
+        let d = sail_at(i, j)
+        m.quad(a, b, c, d)
+        m.quad(p(d.x, d.y, d.z - 0.03), p(c.x, c.y, c.z - 0.03), p(b.x, b.y, b.z - 0.03), p(a.x, a.y, a.z - 0.03))
+    } }
+    m.smooth(0.7)
+    m.xf = robots.malla.ident()
+    m.mat = 38.0
+    for s in [-1.0f32, 1.0f32] {
+        m.pipe(p(s * 1.95, 1.0, -0.9), p(0.0, 7.5, 0.3), 0.022, 0.022, 4)
+        m.pipe(p(s * 1.9, 1.0, -2.2), p(0.0, 7.5, 0.3), 0.022, 0.022, 4)
+        m.pipe(p(s * 1.6, 1.3, -4.0), p(s * 3.1, 2.3, 0.8), 0.02, 0.02, 4)
+    }
+    m.pipe(p(0.0, 1.9, LONG - 0.2), p(0.0, 7.6, 0.3), 0.022, 0.022, 4)
+    m.pipe(p(0.0, 7.6, 0.3), p(0.0, 1.9, 0.2 - LONG), 0.022, 0.022, 4)
+    m.mat = 42.0
+    m.tri(p(0.0, 7.7, 0.3), p(0.0, 7.75, -0.5), p(0.0, 8.15, 0.2))
+    m.tri(p(0.0, 8.15, 0.2), p(0.0, 7.75, -0.5), p(0.0, 7.7, 0.3))
+}
+// En construcción: quilla, cuadernas, pocas tracas, sobre soportes
+pub fn frame(mut m: robots.malla.Mesh) {
+    m.xf = robots.malla.at(0.0, 1.55, 0.0)
+    hull(mut m, LONG, WIDE, DEEP, 4, 6, 49.0)
+    m.xf = robots.malla.at(0.0, 1.55, 0.0)
+    // spine y las costillas trabajan en el mismo marco
+    m.mat = 49.0
+    for i in 0..15 {
+        let t = (i.to_f32() - 7.0) / 8.4
+        for s in [-1.0f32, 1.0f32] {
+            for k in 0..6 {
+                let a = rib(LONG, WIDE * 0.95, DEEP, t, k.to_f32() / 6.0, s)
+                let b = rib(LONG, WIDE * 0.95, DEEP, t, (k + 1).to_f32() / 6.0 * 1.04, s)
+                m.tube(a, b, 0.085, 0.08, 4)
+            }
+        }
+        if i % 3 == 1 { m.cube(0.0, 0.4, t * LONG, beam(t, WIDE) * 1.8, 0.1, 0.16) }
+    }
+    for i in 0..10 {
+        let a = i.to_f32() / 5.0 - 1.0
+        let b = (i + 1).to_f32() / 5.0 - 1.0
+        m.tube(p(0.0, keel(a, DEEP) - 0.06, a * LONG), p(0.0, keel(b, DEEP) - 0.06, b * LONG), 0.14, 0.14, 6)
+    }
+    let y = keel(1.0, DEEP) - 0.1
+    for s in [-1.0f32, 1.0f32] {
+        m.tube(p(0.0, y, s * (LONG - 0.05)), p(0.0, y + 1.0, s * (LONG + 0.38)), 0.17, 0.16, 7)
+        m.tube(p(0.0, y + 1.0, s * (LONG + 0.38)), p(0.0, y + 2.1, s * (LONG + 0.5)), 0.16, 0.14, 7)
+    }
+    m.xf = robots.malla.ident()
+    // Soportes, puntales y caballetes
+    for i in 0..5 {
+        let z = (i.to_f32() - 2.0) * 3.0
+        m.mat = 48.0
+        m.block(0.0, 0.3, z, 1.5, 0.6, 0.5, 0.05)
+        m.block(0.0, 0.62, z, 0.8, 0.3, 0.4, 0.04)
+        for s in [-1.0f32, 1.0f32] { let t = z / LONG; m.tube(p(s * 2.6, -0.1, z), p(s * (0.1 + beam(t, WIDE) * 0.86), 1.75, z), 0.09, 0.07, 5) }
+    }
+    // Tablas nuevas, virutas, hacha y mazo
+    m.mat = 49.0
+    for i in 0..7 { m.xf = hold(-2.9 - (i % 3).to_f32() * 0.32, 0.12 + (i / 3).to_f32() * 0.09, 1.4, robots.malla.rot_y((h(i, 77) - 0.5) * 0.12)); m.cube(0.0, 0.0, 0.0, 0.28, 0.07, 5.2) }
+    m.xf = robots.malla.ident()
+    for i in 0..26 { m.xf = hold(-1.0 + (h(i, 78) - 0.5) * 6.0, 0.05, (h(i, 79) - 0.5) * 15.0, robots.malla.rot_y(h(i, 80) * 6.0)); m.cube(0.0, 0.0, 0.0, 0.3, 0.03, 0.09) }
+    m.xf = robots.malla.ident()
+    // Mascarón terminado, esperando en el piso
+    m.xf = robots.malla.ident()
+    upright(mut m, p(-2.7, 0.05, 6.4), 1.0, 0.0, 1.2)
+    m.mat = 48.0
+    for s in [-1.0f32, 1.0f32] { m.tube(p(-2.7 + s * 0.7, 0.0, 6.0), p(-2.7, 0.7, 6.4), 0.05, 0.05, 5) }
+}
+// Hundido: le faltan tracas, el palo partido, sogas colgando
+pub fn sunken(mut m: robots.malla.Mesh) {
+    hull(mut m, LONG, WIDE, DEEP, 7, 26, 30.0)
+    spine(mut m, LONG, DEEP, 33.0, true)
+    m.mat = 48.0
+    for i in 0..13 {
+        let t = (i.to_f32() - 6.0) / 7.4
+        for s in [-1.0f32, 1.0f32] { for k in 1..6 { m.tube(rib(LONG, WIDE * 0.94, DEEP, t, k.to_f32() / 6.0, s), rib(LONG, WIDE * 0.94, DEEP, t, (k + 1).to_f32() / 6.0, s), 0.07, 0.065, 4) } }
+    }
+    m.tube(p(0.0, -0.4, 0.3), p(0.25, 2.8, 0.1), 0.17, 0.14, 8)
+    m.tube(p(0.3, 2.6, 0.1), p(3.8, 0.6, -2.6), 0.13, 0.09, 8)
+    m.mat = 37.0
+    m.part = 1.0
+    for i in 0..5 { let x = 1.0 + i.to_f32() * 0.55; let y = 2.15 - i.to_f32() * 0.33; let z = -0.5 - i.to_f32() * 0.42; m.quad(p(x, y - 1.0 - h(i, 5) * 0.8, z + 0.3), p(x + 0.55, y - 1.3 - h(i + 1, 5) * 0.8, z - 0.12), p(x + 0.55, y - 0.33, z - 0.42), p(x, y, z)); m.quad(p(x, y, z), p(x + 0.55, y - 0.33, z - 0.42), p(x + 0.55, y - 1.3 - h(i + 1, 5) * 0.8, z - 0.12), p(x, y - 1.0 - h(i, 5) * 0.8, z + 0.3)) }
+    m.part = 0.0
+    for i in 0..3 { let t = 0.2 + i.to_f32() * 0.16; let q = rib(LONG, WIDE, DEEP, t, 0.95, 1.0); shield(mut m, hold(q.x * 1.08, q.y, q.z, robots.malla.compose(robots.malla.rot_y(1.5), robots.malla.rot_x(-0.1))), 0.42, i * 2) }
+}
+// Secadero: dos caballetes, tres varas y el pescado colgado de a pares
+pub fn drying(mut m: robots.malla.Mesh) {
+    m.mat = 48.0
+    for s in [-1.0f32, 0.0, 1.0] {
+        let x = s * 2.3
+        m.tube(p(x, -0.2, -0.85), p(x, 2.5, 0.12), 0.07, 0.055, 5)
+        m.tube(p(x, -0.2, 0.85), p(x, 2.5, -0.12), 0.07, 0.055, 5)
+        m.tube(p(x, 1.2, -0.42), p(x, 1.2, 0.42), 0.05, 0.05, 5)
+    }
+    let bars = [(2.36f32, 0.0f32), (1.68f32, 0.34f32), (1.68f32, -0.34f32)]
+    for b in 0..3 {
+        m.mat = 48.0
+        m.tube(p(-2.7, bars[b].0, bars[b].1), p(2.7, bars[b].0 + 0.03, bars[b].1), 0.05, 0.045, 5)
+        for i in 0..17 {
+            if h(i, b + 500) < 0.14 { continue }
+            let x = -2.45 + i.to_f32() * 0.305 + h(i, b + 510) * 0.08
+            let l = 0.44 + h(i, b + 520) * 0.2
+            let y = bars[b].0 - 0.06
+            let z = bars[b].1
+            let g = (h(i, b + 530) - 0.5) * 0.9
+            let w = 0.085
+            let q = [p(x, y, z), p(x - g.sin() * 0.03, y - l * 0.45, z + 0.045), p(x + w * g.cos(), y - l * 0.4, z + w * g.sin()), p(x - w * g.cos(), y - l * 0.4, z - w * g.sin()), p(x, y - l, z), p(x + 0.03, y - l * 0.45, z - 0.045)]
+            m.mat = 43.0
+            m.part = h(i, b + 540)
+            m.tri(q[0], q[1], q[2])
+            m.tri(q[0], q[3], q[1])
+            m.tri(q[1], q[4], q[2])
+            m.tri(q[3], q[4], q[1])
+            m.tri(q[0], q[2], q[5])
+            m.tri(q[0], q[5], q[3])
+            m.tri(q[5], q[2], q[4])
+            m.tri(q[3], q[5], q[4])
+        }
+        m.part = 0.0
+    }
+}
+// Percha con escudos y lanzas
+pub fn armory(mut m: robots.malla.Mesh) {
+    m.mat = 48.0
+    for s in [-1.0f32, 1.0f32] { m.tube(p(s * 1.45, -0.2, 0.0), p(s * 1.45, 1.35, 0.0), 0.08, 0.07, 6); m.tube(p(s * 1.45, 0.9, 0.0), p(s * 1.45, -0.1, -0.6), 0.05, 0.05, 5) }
+    m.tube(p(-1.65, 1.2, 0.0), p(1.65, 1.2, 0.0), 0.06, 0.06, 6)
+    for i in 0..3 { shield(mut m, hold((i.to_f32() - 1.0) * 0.92, 0.66, 0.16, robots.malla.compose(robots.malla.rot_z(h(i, 3) * 2.0), robots.malla.rot_x(-0.18))), 0.43, i * 2 + 1) }
+    for i in 0..4 {
+        let x = -1.15 + i.to_f32() * 0.75
+        m.mat = 48.0
+        m.tube(p(x, -0.05, -0.35), p(x + 0.06, 2.15, 0.1), 0.026, 0.024, 5)
+        m.mat = 7.0
+        m.tube(p(x + 0.06, 2.12, 0.1), p(x + 0.07, 2.5, 0.17), 0.05, 0.005, 4)
+    }
+}
+// Poste tallado que termina en dragón
+pub fn totem(mut m: robots.malla.Mesh) {
+    m.mat = 4.0
+    for i in 0..6 { let g = i.to_f32() * 1.047; m.block(g.cos() * 0.34, 0.12, g.sin() * 0.34, 0.36, 0.36 + h(i, 2) * 0.16, 0.34, 0.08) }
+    m.mat = 33.0
+    m.part = 1.0
+    m.tube(p(0.0, -0.3, 0.0), p(0.0, 2.7, 0.0), 0.2, 0.16, 8)
+    m.part = 0.0
+    m.mat = 38.0
+    for i in 0..3 { m.ring(p(0.0, 1.0 + i.to_f32() * 0.09, 0.0), 0.17, 0.23, 0.09, 9) }
+    m.mat = 42.0
+    m.ring(p(0.0, 2.2, 0.0), 0.15, 0.22, 0.12, 10)
+    upright(mut m, p(0.0, 2.65, 0.0), 1.0, 0.0, 1.05)
+    m.xf = robots.malla.ident()
+}

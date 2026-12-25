@@ -1,0 +1,585 @@
+// Lo que tiene paredes: el portón del payaso, los puestos, la carpa del circo, la pista de autitos, el túnel del terror y las casas rodantes
+namespace robots.lugar
+
+// ---------- Portón: la cara del payaso con la boca de entrada ----------
+fn hill(x: f32, y: f32, ax: f32, ay: f32, r: f32) -> f32 { (-((x - ax) * (x - ax) + (y - ay) * (y - ay)) / (r * r)).exp() }
+// Punto de la cara: a de costado y b de alto, en ángulos
+fn face(a: f32, b: f32) -> robots.malla.V {
+    let x = 4.5 * a.sin() * b.cos()
+    let y = 5.7 + 4.7 * b.sin()
+    let z = 0.1 + 2.3 * a.cos() * b.cos()
+    let s = abs(x)
+    // Cachetes, arco de las cejas, cuencas y labio
+    p(x, y, z + 0.75 * hill(s, y, 2.5, 4.5, 1.2) + 0.35 * hill(s, y, 1.5, 7.9, 1.1) - 0.45 * hill(s, y, 1.45, 6.6, 0.8) + 0.55 * hill(s, y, 0.0, 4.2, 1.6))
+}
+// La boca: medio ancho según la altura
+fn mouth(y: f32) -> f32 { if y < 0.6 { 2.1 } else { 2.1 * std.f32.max(0.0, 1.0 - ((y - 0.6) / 2.75) * ((y - 0.6) / 2.75)).sqrt() } }
+fn gate(mut m: robots.malla.Mesh) {
+    paint(mut m, 36.0, 0.0)
+    let nu: u64 = 44
+    let nv: u64 = 40
+    let g = Vec.new<robots.malla.V>()
+    for j in 0..=nv { for i in 0..=nu {
+        let q = face((i.to_f32() / nu.to_f32() - 0.5) * 3.1, -1.52 + j.to_f32() / nv.to_f32() * 3.08)
+        g.push(p(q.x, std.f32.max(q.y, -0.2), q.z))
+    } }
+    skin(mut m, g, nu, nv, false)
+    // El hueco oscuro que se ve por la rajadura
+    paint(mut m, 43.0, 0.0)
+    let e = Vec.new<robots.malla.V>()
+    for j in 0..=12 { for i in 0..=18 { let q = face((i.to_f32() / 18.0 - 0.5) * 3.0, -0.2 + j.to_f32() / 12.0 * 1.72); e.push(p(q.x * 0.95, q.y - 0.12, q.z * 0.86 - 0.1)) } }
+    skin(mut m, e, 18, 12, false)
+    // Labios, siguiendo la boca
+    let lip = Vec.new<f32>()
+    for i in 0..=20 {
+        let t = i.to_f32() / 10.0 - 1.0
+        let c = abs(t)
+        let x = if c > 0.8 { 2.32 } else { 2.32 * (c / 0.8 * std.f32.HALF_PI).sin() }
+        let y = if c > 0.8 { 0.5 - (c - 0.8) * 4.0 } else { 0.5 + 3.1 * (c / 0.8 * std.f32.HALF_PI).cos() }
+        let s = if t < 0.0 { -x } else { x }
+        for v in [s, y, lip_z(s, y), 0.36 + 0.12 * (1.0 - c)] { lip.push(v) }
+    }
+    paint(mut m, 31.0, 4.0)
+    hose(mut m, lip, 10)
+    // Dientes: dos faltan
+    paint(mut m, 39.0, 5.0)
+    for i in 0..7 {
+        if i == 2 { continue }
+        paint(mut m, 39.0, if i == 4 { 7.0 } else { 2.0 })
+        let x = (i.to_f32() - 3.0) * 0.5
+        let y = 0.5 + 3.0 * (1.0 - (x / 2.3) * (x / 2.3)).sqrt()
+        m.block(x, y - 0.42, lip_z(x, y) - 0.12, 0.46, 0.66, 0.26, 0.07)
+    }
+    // Nariz que todavía prende
+    paint(mut m, 35.0, 6.3)
+    egg(mut m, p(0.0, 5.15, 3.1), p(0.95, 0.9, 0.9), 18)
+    // Ojos: uno mira para arriba y el otro perdió la tapa
+    for s in [-1.0f32, 1.0f32] {
+        paint(mut m, 39.0, 5.0)
+        egg(mut m, p(s * 1.45, 6.7, 1.75), p(0.72, 0.95, 0.4), 16)
+        paint(mut m, 39.0, if s > 0.0 { 0.0 } else { 6.0 })
+        egg(mut m, p(s * 1.38, 6.62 + s * 0.12, 2.06), p(0.36, 0.42, 0.14), 14)
+        paint(mut m, 43.0, 0.0)
+        egg(mut m, p(s * 1.36, 6.62 + s * 0.14, 2.17), p(0.17, 0.22, 0.07), 10)
+        hose(mut m, [s * 0.65, 8.05 + s * 0.1, 2.1, 0.08, s * 1.1, 8.55 + s * 0.15, 1.95, 0.17, s * 1.7, 8.65 + s * 0.15, 1.6, 0.19, s * 2.35, 8.2 + s * 0.1, 1.3, 0.06], 8)
+        // Orejas y los dos mechones de pelo
+        paint(mut m, 36.0, 1.0)
+        egg(mut m, p(s * 4.45, 5.6, 0.1), p(0.45, 0.9, 0.35), 12)
+        paint(mut m, 39.0, 7.0)
+        for i in 0..13 {
+            let a = h(i, 60) * 6.28
+            let y = 5.9 + i.to_f32() * 0.24
+            egg(mut m, p(s * (4.75 - 0.07 * i.to_f32() + a.cos() * 0.5), y + a.sin() * 0.3, -0.1 + (h(i, 61) - 0.5) * 1.3), p(0.62 + h(i, 62) * 0.3, 0.6 + h(i, 63) * 0.25, 0.6), 9)
+        }
+    }
+    // Armazón de atrás, a la vista desde el parque
+    paint(mut m, 30.0, 2.0)
+    for x in [-3.6f32, -2.5f32, 2.5f32, 3.6f32] { box(mut m, x - 0.1, x + 0.1, -0.2, 8.6 - abs(x) * 0.3, -0.75, -0.55) }
+    for y in [3.9f32, 6.0f32, 8.0f32] { box(mut m, -4.0, 4.0, y - 0.1, y + 0.1, -0.85, -0.7) }
+    for s in [-1.0f32, 1.0f32] { beam(mut m, p(s * 3.6, 0.2, -0.8), p(s * 2.5, 3.9, -0.8), 0.14, 0.1); beam(mut m, p(s * 2.5, 3.9, -0.8), p(s * -2.5, 8.0, -0.8), 0.14, 0.1) }
+    // Paredes de abajo: rombos pintados y la ventanilla de los boletos
+    for s in [-1.0f32, 1.0f32] {
+        paint(mut m, 31.0, 0.0)
+        box(mut m, s * 5.3 - 1.3, s * 5.3 + 1.3, 0.0, 3.6, -1.0, 0.5)
+        for i in 0..3 { for j in 0..3 { paint(mut m, 31.0, if (i + j) % 2 == 0 { 1.0 } else { 2.0 }); let x = s * 5.3 + (i.to_f32() - 1.0) * 0.84; let y = 0.62 + j.to_f32() * 1.1; m.quad(p(x, y - 0.5, 0.52), p(x + 0.38, y, 0.52), p(x, y + 0.5, 0.52), p(x - 0.38, y, 0.52)) } }
+        paint(mut m, 37.0, 0.0)
+        box(mut m, s * 5.3 - 1.36, s * 5.3 + 1.36, 3.55, 3.75, -1.05, 0.6)
+        tower(mut m, s * 7.6, s)
+    }
+    paint(mut m, 43.0, 0.0)
+    box(mut m, 4.7, 5.9, 1.2, 2.3, 0.4, 0.56)
+    paint(mut m, 33.0, 3.0)
+    cloth(mut m, p(4.4, 2.3, 1.5), p(6.2, 2.3, 1.5), p(6.2, 2.9, 0.5), p(4.4, 2.9, 0.5))
+    letters(mut m, "BOLETOS", 5.25, 3.02, 0.56, 0.29, 0.0, 2.0)
+    // Arco con el nombre
+    let last = p(-6.6, 9.4, 0.1)
+    for i in 1..=14 {
+        let t = i.to_f32() / 7.0 - 1.0
+        let q = p(t * 6.6, 9.4 + 1.75 * (1.0 - t * t), 0.1)
+        paint(mut m, 31.0, 5.0)
+        m.quad(p(last.x, last.y, 0.36), p(q.x, q.y, 0.36), p(q.x, q.y + 1.35, 0.36), p(last.x, last.y + 1.35, 0.36))
+        m.quad(p(q.x, q.y, 0.12), p(last.x, last.y, 0.12), p(last.x, last.y + 1.35, 0.12), p(q.x, q.y + 1.35, 0.12))
+        paint(mut m, 31.0, 4.0)
+        beam(mut m, p(last.x, last.y + 1.38, 0.24), p(q.x, q.y + 1.38, 0.24), 0.34, 0.12)
+        beam(mut m, p(last.x, last.y, 0.24), p(q.x, q.y, 0.24), 0.34, 0.12)
+        string(mut m, p(last.x, last.y + 1.52, 0.3), p(q.x, q.y + 1.52, 0.3), 3, 0.1, 2.0, i * 3)
+        string(mut m, p(last.x, last.y + 0.04, 0.46), p(q.x, q.y + 0.04, 0.46), 3, 0.08, 1.0, i * 3)
+        last = q
+    }
+    letters(mut m, "SONRISAS", 0.0, 9.95, 0.38, 0.95, 1.3, 0.0)
+}
+fn lip_z(x: f32, y: f32) -> f32 {
+    let b = std.f32.clamp((y - 5.7) / 4.7, -0.98, 0.98)
+    let c = (1.0 - b * b).sqrt()
+    let a = std.f32.clamp(x / (4.5 * c), -0.98, 0.98)
+    0.1 + 2.3 * (1.0 - a * a).sqrt() * c + 0.75 * hill(abs(x), y, 2.5, 4.5, 1.2) + 0.55 * hill(abs(x), y, 0.0, 4.2, 1.6)
+}
+fn tower(mut m: robots.malla.Mesh, x: f32, s: f32) {
+    for i in 0..6 {
+        paint(mut m, 31.0, if i % 2 == 0 { 2.0 } else if s > 0.0 { 0.0 } else { 1.0 })
+        m.cyl(1, p(x, 0.75 + i.to_f32() * 1.5, 0.0), 1.12 - i.to_f32() * 0.03, 1.1 - i.to_f32() * 0.03, 1.5, 12)
+    }
+    paint(mut m, 37.0, 0.0)
+    for y in [3.0f32, 9.0f32] { m.ring(p(x, y, 0.0), 0.9, 1.28, 0.2, 16) }
+    paint(mut m, 33.0, 4.0)
+    lathe(mut m, p(x, 9.1, 0.0), [1.3f32, 0.0, 1.45, 0.5, 1.25, 1.1, 0.7, 1.7, 0.25, 2.2, 0.03, 2.9], 16)
+    paint(mut m, 37.0, 0.0)
+    star(mut m, p(x, 12.5, 0.0), 0.62, 0.12)
+    for i in 0..14 { let a = i.to_f32() / 14.0 * std.f32.TAU; bulb(mut m, x + a.sin() * 1.34, 9.0, a.cos() * 1.34, 0.12, 2.0, i); bulb(mut m, x + a.sin() * 1.34, 3.0, a.cos() * 1.34, 0.11, 1.0, i) }
+    for i in 0..18 { let a = i.to_f32() * 0.5 + 0.2; bulb(mut m, x + a.sin() * 1.14, 3.4 + i.to_f32() * 0.3, a.cos() * 1.14, 0.09, 0.0, i) }
+}
+
+// ---------- Puestos: el frente mira a +z ----------
+fn booth(mut m: robots.malla.Mesh, name: str, awning: f32, sign: f32) {
+    let w: f32 = 2.2
+    paint(mut m, 42.0, 0.0)
+    box(mut m, -w, w, 0.0, 0.16, -1.5, 1.5)
+    // Costados y fondo de tablas
+    for s in [-1.0f32, 1.0f32] {
+        for i in 0..6 { paint(mut m, 30.0, if i % 2 == 0 { 30.0 } else { 2.0 }); let z = -1.22 + i.to_f32() * 0.42; m.cube(s * (w - 0.05), 1.45, z, 0.08, 2.7, 0.4) }
+        paint(mut m, 30.0, 5.0)
+        for z in [-1.45f32, 1.45f32] { box(mut m, s * w - 0.09, s * w + 0.09, 0.0, 3.1, z - 0.09, z + 0.09) }
+    }
+    paint(mut m, 30.0, 0.0)
+    box(mut m, -w, w, 0.1, 2.9, -1.5, -1.4)
+    // Mostrador
+    for i in 0..10 { paint(mut m, 30.0, if i % 2 == 0 { 30.0 } else { 2.0 }); m.cube(-1.98 + i.to_f32() * 0.44, 0.58, 1.42, 0.42, 0.9, 0.08) }
+    paint(mut m, 30.0, 5.0)
+    m.block(0.0, 1.06, 1.36, 4.5, 0.1, 0.56, 0.03)
+    // Toldo a rayas con volado
+    paint(mut m, 33.0, awning)
+    cloth(mut m, p(-2.4, 2.45, 2.4), p(2.4, 2.38, 2.4), p(2.4, 3.2, 1.2), p(-2.4, 3.2, 1.2))
+    for i in 0..12 {
+        let x = -2.4 + i.to_f32() * 0.4
+        m.tri(p(x, 2.44, 2.4), p(x + 0.2, 2.12, 2.42), p(x + 0.4, 2.43, 2.4))
+        m.tri(p(x + 0.4, 2.43, 2.4), p(x + 0.2, 2.12, 2.42), p(x, 2.44, 2.4))
+    }
+    // Techo de lona a cuatro aguas
+    paint(mut m, 30.0, 2.0)
+    m.cube(0.0, 3.1, -0.1, 4.6, 0.1, 2.9)
+    paint(mut m, 33.0, awning)
+    let a = p(-2.45, 3.16, 1.3)
+    let b = p(2.45, 3.16, 1.3)
+    let c = p(2.45, 3.16, -1.7)
+    let d = p(-2.45, 3.16, -1.7)
+    let e = p(-1.1, 3.85, -0.3)
+    let f = p(1.1, 3.85, -0.3)
+    m.quad(a, b, f, e)
+    m.quad(c, d, e, f)
+    m.tri(b, c, f)
+    m.tri(d, a, e)
+    // Cartel con marco de lamparitas
+    paint(mut m, 31.0, sign)
+    m.block(0.0, 3.72, 1.2, 4.5, 1.05, 0.14, 0.05)
+    letters(mut m, name, 0.0, 3.44, 1.28, 0.56, 0.0, 2.0)
+    string(mut m, p(-2.2, 4.3, 1.24), p(2.2, 4.3, 1.24), 14, 0.08, 2.0, 0)
+    string(mut m, p(-2.2, 3.14, 1.3), p(2.2, 3.14, 1.3), 14, 0.08, 1.0, 5)
+    for s in [-1.0f32, 1.0f32] { string(mut m, p(s * 2.24, 3.2, 1.3), p(s * 2.24, 4.25, 1.3), 4, 0.08, 2.0, 0) }
+    // Tubo de luz adentro
+    neon(mut m, p(-1.7, 2.9, 0.6), p(1.7, 2.9, 0.6), 0.04, 5.0, 0.4)
+}
+fn shooting(mut m: robots.malla.Mesh) {
+    booth(mut m, "TIRO", 1.0, 0.0)
+    // Estantes con patitos y blancos; peluches colgados
+    for r in 0..3 {
+        let y = 1.0 + r.to_f32() * 0.62
+        paint(mut m, 30.0, 5.0)
+        box(mut m, -2.0, 2.0, y - 0.05, y, -1.4 + r.to_f32() * 0.02, -1.0)
+        for i in 0..7 {
+            if h(i, r + 65) < 0.25 { continue }
+            let x = -1.7 + i.to_f32() * 0.56
+            paint(mut m, 39.0, if r == 1 { 5.0 } else { 7.0 })
+            if r == 2 { m.cyl(2, p(x, y + 0.24, -1.15), 0.22, 0.22, 0.05, 12); paint(mut m, 39.0, 4.0); m.cyl(2, p(x, y + 0.24, -1.12), 0.13, 0.13, 0.05, 10) }
+            else { egg(mut m, p(x, y + 0.13, -1.15), p(0.17, 0.12, 0.1), 8); m.ball(p(x + 0.13, y + 0.3, -1.15), 0.09, 6) }
+        }
+    }
+    for i in 0..5 {
+        let x = -1.7 + i.to_f32() * 0.85
+        if i == 3 { continue }
+        paint(mut m, 39.0, [1.0f32, 6.0, 0.0, 2.0, 1.0][i])
+        egg(mut m, p(x, 2.35, 0.9), p(0.19, 0.24, 0.17), 8)
+        egg(mut m, p(x, 2.68, 0.92), p(0.17, 0.16, 0.15), 8)
+        for s in [-1.0f32, 1.0f32] { m.ball(p(x + s * 0.13, 2.82, 0.9), 0.07, 6); egg(mut m, p(x + s * 0.12, 2.12, 0.96), p(0.08, 0.13, 0.08), 6); egg(mut m, p(x + s * 0.2, 2.42, 0.96), p(0.07, 0.13, 0.07), 6) }
+    }
+    paint(mut m, 43.0, 0.0)
+    for x in [-1.1f32, 0.3f32, 1.4f32] { beam(mut m, p(x, 1.16, 1.5), p(x + 0.2, 1.2, 0.6), 0.05, 0.08) }
+}
+fn hotdogs(mut m: robots.malla.Mesh) {
+    booth(mut m, "PANCHOS", 0.0, 1.0)
+    // El pancho gigante del techo
+    let old = m.xf
+    m.xf = robots.malla.compose(old, robots.malla.compose(robots.malla.at(0.0, 4.75, 0.0), robots.malla.rot_z(0.12)))
+    paint(mut m, 39.0, 9.0)
+    for s in [-1.0f32, 1.0f32] { hose(mut m, [-1.75f32, 0.0, s * 0.32, 0.1, -1.55, -0.02, s * 0.32, 0.36, -0.8, -0.06, s * 0.33, 0.44, 0.0, -0.08, s * 0.33, 0.46, 0.8, -0.06, s * 0.33, 0.44, 1.55, -0.02, s * 0.32, 0.36, 1.75, 0.0, s * 0.32, 0.1], 10) }
+    paint(mut m, 39.0, 4.0)
+    hose(mut m, [-2.05f32, 0.32, 0.0, 0.08, -1.9, 0.3, 0.0, 0.26, -1.0, 0.24, 0.0, 0.3, 0.0, 0.22, 0.0, 0.3, 1.0, 0.24, 0.0, 0.3, 1.9, 0.3, 0.0, 0.26, 2.05, 0.32, 0.0, 0.08], 10)
+    paint(mut m, 39.0, 7.0)
+    let mustard = Vec.new<f32>()
+    for i in 0..=16 { let x = -1.7 + i.to_f32() * 0.2125; for v in [x, 0.55, (i.to_f32() * 1.57).sin() * 0.16, 0.06] { mustard.push(v) } }
+    hose(mut m, mustard, 6)
+    m.xf = old
+    paint(mut m, 32.0, 0.0)
+    for x in [-1.2f32, 1.2f32] { box(mut m, x - 0.05, x + 0.05, 3.1, 4.6, -0.3, -0.2) }
+    // Plancha y frascos
+    paint(mut m, 43.0, 0.0)
+    m.block(-0.8, 1.2, 0.2, 1.6, 0.16, 0.8, 0.03)
+    box(mut m, -1.7, 1.9, 0.16, 1.1, -0.2, 0.5)
+    for i in 0..4 { paint(mut m, 39.0, if i % 2 == 0 { 4.0 } else { 7.0 }); m.cyl(1, p(0.8 + i.to_f32() * 0.24, 1.26, 1.36), 0.07, 0.05, 0.3, 8) }
+}
+fn icecream(mut m: robots.malla.Mesh) {
+    booth(mut m, "HELADOS", 4.0, 6.0)
+    // Cucurucho gigante
+    let old = m.xf
+    m.xf = robots.malla.compose(old, robots.malla.compose(robots.malla.at(0.5, 3.2, -0.2), robots.malla.rot_z(-0.16)))
+    paint(mut m, 39.0, 9.0)
+    lathe(mut m, p(0.0, 0.0, 0.0), [0.1f32, 0.0, 0.5, 1.1, 0.72, 1.6, 0.78, 1.62, 0.78, 1.8, 0.6, 1.8], 14)
+    paint(mut m, 39.0, 1.0)
+    egg(mut m, p(0.0, 2.1, 0.0), p(0.84, 0.62, 0.84), 16)
+    paint(mut m, 39.0, 0.0)
+    egg(mut m, p(0.08, 2.75, 0.0), p(0.7, 0.55, 0.7), 14)
+    paint(mut m, 39.0, 5.0)
+    egg(mut m, p(0.0, 3.3, 0.05), p(0.52, 0.46, 0.52), 14)
+    paint(mut m, 39.0, 4.0)
+    m.ball(p(0.0, 3.78, 0.05), 0.17, 10)
+    m.xf = old
+    paint(mut m, 31.0, 2.0)
+    m.block(-0.6, 0.66, 0.1, 2.2, 1.0, 0.8, 0.06)
+    paint(mut m, 38.0, 0.0)
+    m.block(-0.6, 1.22, 0.1, 2.1, 0.14, 0.7, 0.04)
+}
+
+// ---------- Circo ----------
+// Alto de la lona a r metros del centro, en el rumbo a. Un poste se cayó y ese lado se vino abajo
+fn canvas_at(a: f32, u: f32) -> robots.malla.V {
+    let r = mix(robots.mundo.CIRCO_R + 0.35, 0.5, u)
+    let x = a.sin() * r - 2.4 * u * u
+    let z = a.cos() * r - 1.0 * u * u
+    let fold = (a * 12.0).cos()
+    let y = 3.05 + 7.2 * swell(u) + 0.35 * fold * (1.0 - u) * (0.35 + u)
+    let dx = x - 4.2
+    let dz = z + 2.6
+    p(x, std.f32.max(y - 4.0 * (-(dx * dx + dz * dz) / 17.0).exp(), 1.7), z)
+}
+fn circus(mut m: robots.malla.Mesh) {
+    let n: u64 = 48
+    let rows: u64 = 10
+    let r = robots.mundo.CIRCO_R
+    // Lona: afuera y su revés
+    let g = Vec.new<robots.malla.V>()
+    for j in 0..=rows { for i in 0..=n {
+        let a = (i % n).to_f32() / n.to_f32() * std.f32.TAU
+        g.push(canvas_at(a, j.to_f32() / rows.to_f32()))
+    } }
+    paint(mut m, 33.0, 0.0)
+    skin(mut m, g, n, rows, true)
+    lining(mut m, g, n, rows, 0.08)
+    // Volado de puntas y paredes; la entrada mira a la plaza
+    for i in 0..n {
+        let a = i.to_f32() / n.to_f32() * std.f32.TAU
+        let b = (i + 1).to_f32() / n.to_f32() * std.f32.TAU
+        let c = (a + b) * 0.5
+        let q0 = canvas_at(a, 0.0)
+        let q1 = canvas_at(b, 0.0)
+        paint(mut m, 33.0, 0.0)
+        let mid = p((q0.x + q1.x) * 0.505, (q0.y + q1.y) * 0.5 - 0.75, (q0.z + q1.z) * 0.505)
+        m.tri(q0, mid, q1)
+        m.tri(q1, mid, q0)
+        let door = abs(c - 1.685) < 0.2
+        if !door {
+            let w0 = p(a.sin() * r, -0.1, a.cos() * r)
+            let w1 = p(b.sin() * r, -0.1, b.cos() * r)
+            let k: f32 = if i % 2 == 0 { 0.16 } else { -0.1 }
+            let t0 = p(a.sin() * (r + 0.1), q0.y - 0.1, a.cos() * (r + 0.1))
+            let t1 = p(b.sin() * (r + 0.1), q1.y - 0.1, b.cos() * (r + 0.1))
+            let bend = p(c.sin() * (r + k), 1.4, c.cos() * (r + k))
+            for q in [[w0, w1, bend], [w1, t1, bend], [t1, t0, bend], [t0, w0, bend]] { m.tri(q[0], q[1], q[2]); m.tri(q[2], q[1], q[0]) }
+        }
+        if i % 4 == 0 && !door {
+            // Estacas y vientos
+            paint(mut m, 30.0, 5.0)
+            m.pipe(p(a.sin() * (r + 0.2), q0.y, a.cos() * (r + 0.2)), p(a.sin() * (r + 2.1), 0.1, a.cos() * (r + 2.1)), 0.025, 0.025, 4)
+            beam(mut m, p(a.sin() * (r + 2.2), -0.2, a.cos() * (r + 2.2)), p(a.sin() * (r + 2.3), 0.5, a.cos() * (r + 2.3)), 0.09, 0.09)
+            m.pipe(p(a.sin() * (r - 0.15), 0.0, a.cos() * (r - 0.15)), p(a.sin() * (r - 0.15), 3.0, a.cos() * (r - 0.15)), 0.08, 0.08, 6)
+        }
+        bulb(mut m, mid.x * 1.01, mid.y - 0.1, mid.z * 1.01, 0.1, if i % 2 == 0 { 2.0 } else { 1.0 }, i)
+    }
+    // Pórtico de la entrada
+    let gate_at = robots.malla.compose(robots.malla.at((1.685f32).sin() * 10.8, 0.0, (1.685f32).cos() * 10.8), robots.malla.rot_y(1.685))
+    m.xf = gate_at
+    for s in [-1.0f32, 1.0f32] {
+        for i in 0..5 { paint(mut m, 31.0, if i % 2 == 0 { 4.0 } else { 5.0 }); m.cyl(1, p(s * 2.25, 0.35 + i.to_f32() * 0.7, 0.2), 0.2, 0.2, 0.7, 10) }
+        paint(mut m, 37.0, 0.0)
+        m.ball(p(s * 2.25, 3.7, 0.2), 0.3, 10)
+        paint(mut m, 33.0, 0.0)
+        // Cortinas recogidas
+        hose(mut m, [s * 1.0, 3.3, 0.1, 0.2, s * 1.55, 2.5, 0.1, 0.32, s * 1.95, 1.4, 0.1, 0.16, s * 1.9, 0.1, 0.1, 0.36], 8)
+    }
+    paint(mut m, 31.0, 4.0)
+    m.block(0.0, 3.9, 0.3, 4.4, 1.05, 0.16, 0.05)
+    letters(mut m, "CIRCO", 0.0, 3.6, 0.4, 0.62, 0.0, 2.0)
+    string(mut m, p(-2.1, 4.5, 0.36), p(2.1, 4.5, 0.36), 12, 0.09, 2.0, 0)
+    m.xf = robots.malla.ident()
+    // Poste mayor con sus banderas, y el que se cayó
+    paint(mut m, 30.0, 4.0)
+    m.tube(p(-2.4, -0.2, -1.0), p(-2.45, 11.2, -1.0), 0.22, 0.14, 10)
+    paint(mut m, 33.0, 23.0)
+    cloth(mut m, p(-2.45, 10.6, -1.0), p(-0.9, 10.5, -0.8), p(-0.9, 10.8, -0.8), p(-2.45, 11.2, -1.0))
+    paint(mut m, 30.0, 1.0)
+    m.tube(p(-1.4, 0.35, -6.4), p(2.6, 0.5, -4.4), 0.2, 0.17, 10)
+    // Pista, gradas, cañón y pedestales
+    for i in 0..28 {
+        let a = i.to_f32() / 28.0 * std.f32.TAU
+        if i > 5 && i < 9 { continue }
+        stand(mut m, robots.malla.ident(), a.sin() * 5.2, 0.2, a.cos() * 5.2, a)
+        paint(mut m, 31.0, if i % 2 == 0 { 4.0 } else { 5.0 })
+        m.block(0.0, 0.0, 0.0, 1.17, 0.42, 0.34, 0.04)
+        if i % 2 == 0 { paint(mut m, 37.0, 0.0); star(mut m, p(0.0, 0.0, 0.17), 0.15, 0.03) }
+    }
+    for i in 0..12 {
+        let a = 3.0 + i.to_f32() * 0.235
+        for k in 0..3 {
+            stand(mut m, robots.malla.ident(), a.sin() * (7.2 + k.to_f32() * 0.9), 0.0, a.cos() * (7.2 + k.to_f32() * 0.9), a)
+            paint(mut m, 31.0, if k == 1 { 2.0 } else { 0.0 })
+            m.cube(0.0, 0.42 + k.to_f32() * 0.32, 0.0, 1.75 + k.to_f32() * 0.2, 0.09, 0.44)
+            paint(mut m, 30.0, 5.0)
+            box(mut m, -0.05, 0.05, 0.0, 0.4 + k.to_f32() * 0.32, -0.15, 0.2)
+        }
+    }
+    // Pelotas con estrellas, aros, bancos y baúles que quedaron en la pista
+    for q in [[-1.6f32, 4.0, 0.62, 3.0], [2.7, -1.4, 0.5, 7.0], [-6.4, 5.0, 0.55, 1.0], [6.6, -3.4, 0.6, 0.0]] {
+        paint(mut m, 40.0, q[3])
+        egg(mut m, p(q[0], q[2], q[1]), p(q[2], q[2], q[2]), 14)
+    }
+    for q in [[3.0f32, 1.8, 0.0], [-4.0, -1.8, 1.0], [7.0, 4.4, 4.0]] {
+        paint(mut m, 31.0, q[2])
+        m.ring(p(q[0], 0.05, q[1]), 0.72, 0.82, 0.08, 18)
+    }
+    for q in [[6.6f32, -5.8, 0.5, 4.0], [5.4, -6.9, 1.1, 0.0], [7.7, -4.9, 0.2, 7.0], [5.0, 7.4, 2.4, 1.0]] {
+        stand(mut m, robots.malla.ident(), q[0], 0.0, q[1], q[2])
+        paint(mut m, 30.0, q[3])
+        m.block(0.0, 0.4, 0.0, 1.25, 0.72, 0.75, 0.05)
+        paint(mut m, 37.0, 0.0)
+        for x in [-0.42f32, 0.42f32] { m.cube(x, 0.4, 0.0, 0.08, 0.75, 0.79) }
+    }
+    // Trapecio caído, con sus sogas
+    m.xf = robots.malla.ident()
+    paint(mut m, 37.0, 0.0)
+    m.tube(p(0.4, 0.12, -2.6), p(1.6, 0.12, -2.0), 0.05, 0.05, 6)
+    paint(mut m, 30.0, 2.0)
+    hose(mut m, [0.4f32, 0.12, -2.6, 0.025, -0.4, 0.05, -3.0, 0.025, -1.2, 0.05, -2.4, 0.025, -2.0, 0.4, -1.4, 0.025, -2.3, 3.6, -1.1, 0.025], 5)
+    hose(mut m, [1.6f32, 0.12, -2.0, 0.025, 1.2, 0.05, -0.8, 0.025, -0.2, 0.05, -0.6, 0.025, -2.0, 0.6, -0.9, 0.025, -2.3, 3.4, -0.9, 0.025], 5)
+    stand(mut m, robots.malla.ident(), 3.4, 0.0, 6.2, -2.3)
+    paint(mut m, 31.0, 4.0)
+    hose(mut m, [0.0f32, 0.56, -0.8, 0.08, 0.0, 0.58, -0.68, 0.4, 0.0, 0.62, 0.2, 0.38, 0.0, 0.68, 1.5, 0.32, 0.0, 0.68, 1.56, 0.4, 0.0, 0.69, 1.7, 0.4, 0.0, 0.69, 1.6, 0.26, 0.0, 0.64, 0.8, 0.22], 14)
+    paint(mut m, 31.0, 2.0)
+    for s in [-0.55f32, 0.55f32] { m.cyl(0, p(s, 0.46, 0.0), 0.46, 0.46, 0.14, 14) }
+    for q in [[-3.2f32, 2.6, 0.55], [1.4, 3.0, 0.4]] {
+        stand(mut m, robots.malla.ident(), q[0], 0.0, q[1], 0.0)
+        paint(mut m, 31.0, 0.0)
+        m.cyl(1, p(0.0, q[2] * 0.5, 0.0), 0.62, 0.44, q[2], 12)
+        paint(mut m, 37.0, 0.0)
+        m.ring(p(0.0, q[2], 0.0), 0.36, 0.52, 0.08, 14)
+    }
+    m.xf = robots.malla.ident()
+}
+
+// ---------- Pista de autitos chocadores ----------
+fn arena(mut m: robots.malla.Mesh) {
+    let w: f32 = 8.5
+    let d: f32 = 5.5
+    paint(mut m, 44.0, 0.0)
+    box(mut m, -w + 0.2, w - 0.2, 0.0, 0.26, -d + 0.2, d - 0.2)
+    // Borde de goma, abierto en las puntas
+    for s in [-1.0f32, 1.0f32] {
+        paint(mut m, 31.0, 0.0)
+        box(mut m, -w, w, 0.0, 0.24, s * d - 0.22, s * d + 0.22)
+        box(mut m, s * w - 0.22, s * w + 0.22, 0.0, 0.24, -d, d)
+        paint(mut m, 43.0, 0.0)
+        box(mut m, -w, w, 0.1, 0.2, s * d - 0.25, s * d + 0.25)
+        box(mut m, s * w - 0.25, s * w + 0.25, 0.1, 0.2, -d, d)
+        paint(mut m, 31.0, 2.0)
+        for k in 0..4 { let x = -6.4 + k.to_f32() * 4.27; box(mut m, x - 1.05, x + 1.05, 0.23, 0.26, s * d - 0.2, s * d + 0.2) }
+    }
+    // Columnas con aro de neón
+    for x in [-8.3f32, -2.8f32, 2.8f32, 8.3f32] { for z in [-5.3f32, 5.3f32] {
+        paint(mut m, 31.0, 5.0)
+        m.cyl(1, p(x, 2.2, z), 0.2, 0.2, 4.4, 12)
+        paint(mut m, 31.0, 1.0)
+        m.cyl(1, p(x, 0.5, z), 0.3, 0.22, 0.6, 12)
+        paint(mut m, 35.0, 3.0 + 0.1 + h((x + 9.0).to_u64(), 70) * 0.8)
+        for k in 0..4 { m.ring(p(x, 1.6 + k.to_f32() * 0.35, z), 0.2, 0.25, 0.05, 12) }
+    } }
+    // Techo ancho de puntas redondas; la esquina sureste se desplomó
+    let g = Vec.new<robots.malla.V>()
+    let e = Vec.new<robots.malla.V>()
+    let nu: u64 = 24
+    let nv: u64 = 14
+    for j in 0..=nv { for i in 0..=nu {
+        let u = i.to_f32() / nu.to_f32() * 2.0 - 1.0
+        let v = j.to_f32() / nv.to_f32() * 2.0 - 1.0
+        let q = lid(u, v)
+        g.push(lid(u, -v))
+        e.push(p(q.x, q.y - 0.22, q.z))
+    } }
+    paint(mut m, 33.0, 5.0)
+    skin(mut m, g, nu, nv, false)
+    paint(mut m, 32.0, 2.0)
+    skin(mut m, e, nu, nv, false)
+    let edge = Vec.new<robots.malla.V>()
+    for k in 0..=64 { let a = k.to_f32() / 64.0 * std.f32.TAU; let c = std.f32.max(abs(a.sin()), abs(a.cos())); edge.push(lid(a.sin() / c, a.cos() / c)) }
+    for k in 0..64 {
+        let a = edge[k]
+        let b = edge[k + 1]
+        paint(mut m, 31.0, if k % 2 == 0 { 0.0 } else { 5.0 })
+        m.quad(p(a.x, a.y - 0.62, a.z), p(b.x, b.y - 0.62, b.z), p(b.x, b.y + 0.12, b.z), p(a.x, a.y + 0.12, a.z))
+        m.quad(p(b.x, b.y - 0.62, b.z), p(a.x, a.y - 0.62, a.z), p(a.x, a.y + 0.12, a.z), p(b.x, b.y + 0.12, b.z))
+        if h(k, 71) > 0.08 {
+            neon(mut m, p(a.x * 1.008, a.y + 0.1, a.z * 1.012), p(b.x * 1.008, b.y + 0.1, b.z * 1.012), 0.05, 1.0, 0.1 + (k / 8).to_f32() * 0.1)
+            neon(mut m, p(a.x * 1.008, a.y - 0.6, a.z * 1.012), p(b.x * 1.008, b.y - 0.6, b.z * 1.012), 0.05, 3.0, 0.15 + (k / 8).to_f32() * 0.1)
+        }
+        bulb(mut m, a.x * 1.01, a.y - 0.25, a.z * 1.014, 0.1, 2.0, k)
+    }
+    // Cartel parado sobre el techo
+    paint(mut m, 31.0, 4.0)
+    m.xf = robots.malla.compose(robots.malla.at(-2.0, 5.1, 3.2), robots.malla.rot_x(-0.06))
+    m.block(0.0, 0.6, -0.12, 8.0, 1.3, 0.14, 0.06)
+    letters(mut m, "AUTITOS", 0.0, 0.16, 0.0, 0.9, 0.0, 2.0)
+    paint(mut m, 32.0, 0.0)
+    for x in [-3.0f32, 0.0f32, 3.0f32] { beam(mut m, p(x, 0.9, -0.2), p(x, -0.4, -1.6), 0.08, 0.08) }
+    m.xf = robots.malla.ident()
+}
+fn lid(u: f32, v: f32) -> robots.malla.V {
+    // Un rectángulo con las esquinas comidas por un arco
+    let k = 1.0 - 0.13 * u * u * u * u * v * v * v * v
+    let x = u * 9.3 * k
+    let z = v * 6.3 * k
+    let fall = std.f32.max(0.0, u + v - 0.75)
+    p(x, 4.75 + 0.3 * (1.0 - v * v) - 1.5 * fall * fall, z)
+}
+
+// ---------- Túnel del terror ----------
+fn brute(a: f32, b: f32) -> robots.malla.V {
+    let x = 5.6 * a.sin() * b.cos()
+    let y = 4.4 + 5.2 * b.sin()
+    let s = abs(x)
+    let z = 1.9 * a.cos() * b.cos() + 1.1 * hill(s, y, 1.7, 7.7, 1.0) - 0.5 * hill(s, y, 1.8, 6.5, 0.75) + 0.9 * hill(s, y, 0.0, 5.7, 0.9) + 0.6 * hill(s, y, 3.2, 4.7, 1.2)
+    let knob = (x * 3.1).sin() * (y * 2.7 + x).cos() * 0.09
+    p(x, y, z + knob)
+}
+fn horror(mut m: robots.malla.Mesh) {
+    // Caja: paredes de chapa violeta, piso de tablas y techo
+    paint(mut m, 42.0, 0.0)
+    box(mut m, -7.8, 7.8, -0.1, 0.16, -5.8, 6.2)
+    paint(mut m, 30.0, 6.0)
+    box(mut m, -8.05, -7.55, 0.0, 6.2, -6.0, 5.6)
+    box(mut m, 7.55, 8.05, 0.0, 6.2, -6.0, 5.6)
+    box(mut m, -8.0, 8.0, 0.0, 6.2, -6.05, -5.55)
+    for s in [-1.0f32, 1.0f32] { box(mut m, s * 4.9 - 3.1, s * 4.9 + 3.1, 0.0, 6.6, 5.2, 5.9) }
+    box(mut m, -1.9, 1.9, 3.9, 6.6, 5.2, 5.9)
+    paint(mut m, 32.0, 2.0)
+    box(mut m, -8.0, 8.0, 6.1, 6.25, -6.0, 5.3)
+    // Cabeza: la boca es la puerta
+    m.xf = robots.malla.at(0.0, 0.0, 5.7)
+    paint(mut m, 41.0, 0.0)
+    let nu: u64 = 40
+    let nv: u64 = 34
+    let g = Vec.new<robots.malla.V>()
+    for j in 0..=nv { for i in 0..=nu { let q = brute((i.to_f32() / nu.to_f32() - 0.5) * 3.1, -1.1 + j.to_f32() / nv.to_f32() * 2.66); g.push(p(q.x, std.f32.max(q.y, -0.2), q.z)) } }
+    skin(mut m, g, nu, nv, false)
+    paint(mut m, 31.0, 4.0)
+    let lip = Vec.new<f32>()
+    for i in 0..=20 {
+        let t = (i.to_f32() / 20.0 - 0.5) * 3.7
+        let x = 2.35 * t.sin()
+        let y = std.f32.max(0.0, 1.5 + 2.5 * t.cos())
+        for v in [x, y, brute_z(x, y), 0.26] { lip.push(v) }
+    }
+    hose(mut m, lip, 8)
+    // Colmillos, ojos, cuernos y garras
+    for i in 0..8 {
+        let x = -1.9 + i.to_f32() * 0.543
+        let y = 1.5 + 2.45 * (1.0 - (x / 2.4) * (x / 2.4)).sqrt()
+        let big: f32 = if i == 1 || i == 6 { 1.35 } else { 0.7 }
+        paint(mut m, 39.0, 5.0)
+        hose(mut m, [x, y + 0.1, brute_z(x, y) + 0.02, 0.22, x, y - big * 0.5, brute_z(x, y) + 0.12, 0.15, x, y - big, brute_z(x, y) + 0.02, 0.02], 7)
+    }
+    for s in [-1.0f32, 1.0f32] {
+        paint(mut m, 35.0, if s > 0.0 { 2.45 } else { 2.15 })
+        egg(mut m, p(s * 1.75, 6.5, 1.35), p(0.72, 0.56, 0.42), 14)
+        paint(mut m, 43.0, 0.0)
+        egg(mut m, p(s * 1.68, 6.45, 1.74), p(0.13, 0.4, 0.09), 8)
+        paint(mut m, 39.0, 9.0)
+        hose(mut m, [s * 2.6, 8.5, 0.4, 0.62, s * 3.7, 9.4, 0.4, 0.52, s * 4.5, 10.4, 0.6, 0.36, s * 4.4, 11.4, 1.1, 0.18, s * 4.0, 11.9, 1.5, 0.03], 10)
+        // Manos agarradas del techo
+        paint(mut m, 41.0, 0.0)
+        egg(mut m, p(s * 6.5, 6.75, 0.1), p(0.95, 0.5, 0.8), 12)
+        for k in 0..4 {
+            let x = s * (5.75 + k.to_f32() * 0.5)
+            paint(mut m, 41.0, 0.0)
+            hose(mut m, [x, 6.9, 0.2, 0.24, x, 6.85, 0.75, 0.24, x, 6.2, 0.95, 0.2, x, 5.6, 0.8, 0.15], 7)
+            paint(mut m, 39.0, 8.0)
+            hose(mut m, [x, 5.72, 0.84, 0.15, x, 5.35, 0.9, 0.1, x, 5.05, 0.72, 0.01], 6)
+        }
+    }
+    paint(mut m, 43.0, 0.0)
+    for s in [-1.0f32, 1.0f32] { egg(mut m, p(s * 0.36, 5.45, 2.72), p(0.2, 0.14, 0.12), 8) }
+    letters(mut m, "TERROR", 0.0, 9.9, 0.2, 1.05, 0.7, 4.0)
+    paint(mut m, 32.0, 0.0)
+    for x in [-3.2f32, -1.9f32, -0.6f32, 0.7f32, 2.0f32, 3.2f32] { box(mut m, x - 0.04, x + 0.04, 6.4, 10.3, 0.12, 0.2) }
+    letters(mut m, "SALIDA", 5.4, 2.7, 0.3, 0.4, 0.0, 1.0)
+    paint(mut m, 43.0, 0.0)
+    box(mut m, 4.6, 6.2, 0.0, 2.4, 0.18, 0.26)
+    for s in [-1.0f32, 1.0f32] { neon(mut m, p(s * 7.9, 0.4, 0.3), p(s * 7.9, 6.4, 0.3), 0.06, 4.0, 0.2); neon(mut m, p(s * 7.9, 6.7, 0.3), p(s * 5.0, 6.7, 0.3), 0.06, 4.0, 0.5) }
+    m.xf = robots.malla.ident()
+    // Adentro: vías, un carrito, cajones y telones con luz verde
+    paint(mut m, 32.0, 1.0)
+    for x in [-0.42f32, 0.42f32] { box(mut m, x - 0.04, x + 0.04, 0.16, 0.22, -3.2, 7.4) }
+    paint(mut m, 30.0, 6.0)
+    box(mut m, -7.5, -2.6, 0.1, 2.9, 0.9, 1.05)
+    box(mut m, 2.6, 7.5, 0.1, 2.9, 0.1, 0.25)
+    paint(mut m, 6.0, 0.0)
+    for q in [[3.6f32, -1.0, 0.0], [3.6, -3.2, 0.3]] {
+        stand(mut m, robots.malla.ident(), q[0], 0.16, q[1], q[2])
+        m.loft([robots.malla.st(-0.95, 0.0, 0.3, 0.26, 0.3, 0.02), robots.malla.st(0.4, 0.0, 0.3, 0.44, 0.3, 0.02), robots.malla.st(0.95, 0.0, 0.3, 0.28, 0.3, 0.02)])
+        m.xf = robots.malla.compose(m.xf, robots.malla.compose(robots.malla.at(0.3, 0.68, 0.0), robots.malla.rot_y(0.3)))
+        m.loft([robots.malla.st(-0.95, 0.0, 0.0, 0.26, 0.05, 0.02), robots.malla.st(0.4, 0.0, 0.0, 0.44, 0.05, 0.02), robots.malla.st(0.95, 0.0, 0.0, 0.28, 0.05, 0.02)])
+    }
+    m.xf = robots.malla.ident()
+    paint(mut m, 17.0, 0.0)
+    for q in [[-4.6f32, 2.0, 1.1], [-5.2, -2.6, 0.9], [-3.8, -3.4, 1.2]] { m.block(q[0], q[2] * 0.5, q[1], 0.7, q[2], 0.2, 0.08); m.cyl(2, p(q[0], q[2], q[1]), 0.35, 0.35, 0.2, 12) }
+    neon(mut m, p(-7.4, 0.4, 0.8), p(-2.7, 0.4, 0.8), 0.04, 4.0, 0.3)
+    neon(mut m, p(2.7, 0.4, 0.0), p(7.4, 0.4, 0.0), 0.04, 4.0, 0.6)
+    neon(mut m, p(-7.4, 0.5, -5.4), p(7.4, 0.5, -5.4), 0.04, 6.0, 0.2)
+}
+fn brute_z(x: f32, y: f32) -> f32 {
+    let b = std.f32.clamp((y - 4.4) / 5.2, -0.98, 0.98)
+    let c = (1.0 - b * b).sqrt()
+    let a = std.f32.clamp(x / (5.6 * c), -0.98, 0.98)
+    1.9 * (1.0 - a * a).sqrt() * c + 0.9 * hill(abs(x), y, 0.0, 5.7, 0.9) + 0.6 * hill(abs(x), y, 3.2, 4.7, 1.2)
+}
+
+// ---------- Casa rodante de los feriantes, larga sobre x ----------
+fn caravan(mut m: robots.malla.Mesh) {
+    let old = m.xf
+    m.xf = robots.malla.compose(old, robots.malla.rot_y(1.5708))
+    paint(mut m, 31.0, 30.0)
+    m.loft([robots.malla.st(-2.5, 0.0, 1.5, 0.95, 0.75, 0.3), robots.malla.st(-2.2, 0.0, 1.6, 1.12, 1.05, 0.35), robots.malla.st(1.9, 0.0, 1.6, 1.12, 1.05, 0.35), robots.malla.st(2.4, 0.0, 1.4, 0.95, 0.75, 0.3)])
+    paint(mut m, 31.0, 5.0)
+    m.loft([robots.malla.st(-2.3, 0.0, 1.16, 1.14, 0.12, 0.05), robots.malla.st(2.0, 0.0, 1.16, 1.14, 0.12, 0.05)])
+    m.xf = old
+    paint(mut m, 43.0, 0.0)
+    for x in [-0.55f32, 0.55f32] { for z in [-1.0f32, 1.0f32] { m.cyl(2, p(x, 0.36, z), 0.36, 0.36, 0.2, 14) } }
+    paint(mut m, 13.0, 0.97)
+    for x in [-1.5f32, 0.35f32] { box(mut m, x - 0.42, x + 0.42, 1.5, 2.15, 1.08, 1.14) }
+    paint(mut m, 30.0, 4.0)
+    box(mut m, 1.15, 1.8, 0.7, 2.35, 1.08, 1.16)
+    paint(mut m, 32.0, 0.0)
+    for x in [-2.0f32, 1.6f32] { box(mut m, x - 0.05, x + 0.05, 0.0, 0.7, -0.05, 0.05) }
+    beam(mut m, p(2.4, 0.6, 0.0), p(3.3, 0.45, 0.0), 0.1, 0.1)
+    m.block(1.5, 0.2, 1.45, 0.7, 0.3, 0.4, 0.03)
+    // Toldito
+    paint(mut m, 33.0, 2.0)
+    cloth(mut m, p(-2.2, 1.95, 2.6), p(0.9, 1.9, 2.6), p(0.9, 2.5, 1.1), p(-2.2, 2.5, 1.1))
+    paint(mut m, 32.0, 0.0)
+    for x in [-2.15f32, 0.85f32] { m.pipe(p(x, 0.0, 2.55), p(x, 1.94, 2.55), 0.03, 0.03, 5) }
+}

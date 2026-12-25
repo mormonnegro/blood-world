@@ -1,0 +1,462 @@
+// La feria abandonada: un parque de diversiones de los sesenta que nadie desarmó. Sale de fórmulas: el mismo mapa en cada partida.
+namespace robots.mundo
+
+pub const WATER: f32 = -0.6
+pub const CAMP: f32 = 44.0
+pub const FIRST: u64 = 56 // desde qué tipo son edificios (se cortan cuando tapan al mecánico). No tocar.
+// El robot que cayó entre los autitos chocadores
+pub const WRECK_X: f32 = 26.4
+pub const WRECK_Z: f32 = 8.6
+// Centros de cada juego. El sombreado repite estos números en PALETTE
+pub const RONDA_X: f32 = -1.0
+pub const RONDA_Z: f32 = 5.0
+pub const RONDA_R: f32 = 5.4
+pub const CIRCO_X: f32 = -26.0
+pub const CIRCO_Z: f32 = 13.0
+pub const CIRCO_R: f32 = 10.5
+pub const AUTOS_X: f32 = 25.0
+pub const AUTOS_Z: f32 = 9.0
+pub const TAZAS_X: f32 = 24.0
+pub const TAZAS_Z: f32 = -13.0
+pub const TAZAS_R: f32 = 6.6
+pub const RUEDA_X: f32 = 1.0
+pub const RUEDA_Z: f32 = -44.0
+const PORTON: f32 = 31.0
+const ALTO: f32 = 1.5
+
+fn far(x: f32, z: f32) -> f32 { (x * x + z * z).sqrt() }
+fn seg(x: f32, z: f32, ax: f32, az: f32, bx: f32, bz: f32) -> f32 {
+    let dx = bx - ax
+    let dz = bz - az
+    let t = std.f32.clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0.0, 1.0)
+    far(x - ax - dx * t, z - az - dz * t)
+}
+// Recorrido de sur (+z) a norte (-z): portón, avenida, vuelta a la calesita, escalinata y rueda
+pub fn path_x(z: f32) -> f32 { 7.4 * bump(z, RONDA_Z, 7.0) }
+
+// Metros hasta el borde de las baldosas; negativo adentro
+fn paved(x: f32, z: f32) -> f32 {
+    let d = high(abs(x) - 4.3, high(z - 33.0, -25.0 - z))
+    d = low(d, far(x - RONDA_X, z - RONDA_Z) - 11.0)
+    d = low(d, seg(x, z, -8.0, 7.0, -15.0, 11.6) - 2.3)
+    d = low(d, seg(x, z, 8.0, 7.0, 17.0, 9.0) - 2.3)
+    d = low(d, seg(x, z, 2.0, -11.5, 18.0, -13.0) - 2.0)
+    d = low(d, far(x - TAZAS_X, z - TAZAS_Z) - TAZAS_R - 1.6)
+    d = low(d, high(abs(x - 0.5) - 13.0, high(z + 27.4, -37.5 - z)))
+    d = low(d, seg(x, z, 10.0, -31.0, 31.0, -29.4) - 2.0)
+    low(d, seg(x, z, -10.0, -31.5, -17.0, -31.5) - 1.8)
+}
+// Laguna de los cisnes: 1 en el borde, menos adentro
+fn pond(x: f32, z: f32) -> f32 { far((x - 27.0) / 9.4, (z - 23.4) / 4.6) + (noise(x * 0.4, z * 0.4) - 0.5) * 0.22 }
+
+pub fn relief(x: f32, z: f32) -> f32 {
+    let calm = sm(0.5, 3.0, paved(x, z)) * sm(33.0, 30.0, z) + sm(52.0, 55.0, z)
+    let h = (fbm(x * 0.16 + 4.0, z * 0.16) - 0.45) * 1.1 * calm + noise(x * 0.4, z * 0.4) * 0.05
+    // Las cosas grandes están sobre piso parejo
+    if x < -13.0 && x > -39.0 && z > 0.0 && z < 26.0 { h = h * sm(11.0, 14.0, far(x - CIRCO_X, z - CIRCO_Z)) }
+    if x > 14.0 && x < 36.0 && z > 1.0 && z < 17.0 { h = h * sm(-0.2, 2.0, high(abs(x - AUTOS_X) - 8.5, abs(z - AUTOS_Z) - 5.5)) }
+    if x > 18.0 && z < -29.0 && z > -45.0 { h = h * sm(-0.2, 1.5, high(abs(x - 28.0) - 8.0, abs(z + 37.0) - 6.0)) }
+    if z < -20.0 {
+        // Barranca de pasto: el parque de la rueda está más alto
+        let wob = (noise(x * 0.2, 7.0) - 0.5) * 3.0 * sm(4.8, 8.0, abs(x))
+        h = h + ALTO * sm(-24.0, -27.8, z + wob)
+    }
+    if x > 14.0 && z > 14.0 && z < 31.0 { let e = pond(x, z); h = h * sm(0.9, 1.3, e) - 1.75 * sm(1.08, 0.62, e) }
+    // Lomas alrededor, altas al oeste y al norte
+    if x < -41.0 { h = h + 7.0 * sm(-42.0, -58.0, x + (noise(z * 0.12, 2.0) - 0.5) * 7.0) }
+    if z < -53.0 { h = h + 8.0 * sm(-53.0, -66.0, z + (noise(x * 0.12, 5.0) - 0.5) * 6.0) }
+    if x > 42.0 { h = h + 1.3 * sm(42.0, 58.0, x) }
+    h
+}
+fn stairs(z: f32) -> f32 { std.f32.clamp((-24.2 - z) / 3.4, 0.0, 1.0) * ALTO }
+// Altura caminable: el relieve, o las plataformas de los juegos por encima
+pub fn ground(x: f32, z: f32) -> f32 {
+    let h = relief(x, z)
+    let a = far(x - RONDA_X, z - RONDA_Z)
+    if a < 6.0 { return high(h, 0.36 * sm(5.9, 5.2, a)) }
+    if x > 15.0 {
+        if z < 0.0 && z > -21.0 { return high(h, 0.34 * sm(7.1, 6.4, far(x - TAZAS_X, z - TAZAS_Z))) }
+        if z > 0.0 && z < 16.0 { return high(h, 0.26 * sm(0.5, -0.1, high(abs(x - AUTOS_X) - 8.5, abs(z - AUTOS_Z) - 5.5))) }
+        if z < -29.0 { return high(h, (ALTO + 0.16) * sm(0.8, 0.2, high(abs(x - 28.0) - 8.0, abs(z + 37.0) - 6.0))) }
+    }
+    if z < -24.0 && z > -28.6 && abs(x) < 4.6 { return high(h, stairs(z)) }
+    h
+}
+// Senderos de tierra que abrió la gente cortando camino
+fn dirt(x: f32, z: f32) -> f32 {
+    let q = [-15.0f32, 11.0, -13.6, -3.0, -23.0, -13.0, -30.4, -20.0, -28.0, -33.0, -17.0, -31.5]
+    let d: f32 = 99.0
+    for i in 0..5 { d = low(d, seg(x, z, q[i * 2], q[i * 2 + 1], q[i * 2 + 2], q[i * 2 + 3])) }
+    d = low(d, low(seg(x, z, -32.0, 32.0, -29.0, 26.4), seg(x, z, -29.0, 26.4, -6.0, 15.6)))
+    d = low(d, low(seg(x, z, 24.0, -19.0, 27.4, -29.0), low(seg(x, z, 25.0, 15.0, 15.4, 20.4), seg(x, z, 15.4, 20.4, 4.0, 22.4))))
+    d = low(d, low(seg(x, z, 33.0, 9.0, 36.0, -8.0), seg(x, z, 36.0, -8.0, 30.4, -13.0)))
+    d + (noise(x * 0.5, z * 0.5) - 0.5) * 1.5
+}
+// 0 a 1: cuánto le ganó el pasto al piso
+pub fn trail(x: f32, z: f32) -> f32 {
+    let n = fbm(x * 0.28 + 11.0, z * 0.28)
+    // Adentro de los juegos no crece
+    if far(x - RONDA_X, z - RONDA_Z) < 5.6 || far(x - TAZAS_X, z - TAZAS_Z) < 6.8 || wall(x, z) < 0.05 || indoor(x, z) { return 0.0 }
+    let h = relief(x, z)
+    if h < WATER + 0.1 { return 0.0 }
+    if z > PORTON + 1.0 && z < 53.0 && x > -45.0 && x < 45.0 {
+        // Playa de estacionamiento: yuyos en las rajaduras
+        let crack = sm(0.5, 0.2, abs(z - 41.5 - 3.0 * (x * 0.13).sin())) * sm(0.45, 0.6, noise(x * 0.4, 3.0))
+        return high(high(sm(0.55, 0.72, n), crack * 0.8), sm(38.0, 43.0, abs(x)))
+    }
+    let d = paved(x, z) + (n - 0.5) * 2.6
+    let joint = sm(0.52, 0.72, noise(x * 0.5 + 9.0, z * 0.5)) * 0.62
+    let worn = sm(0.8, 3.2, high(abs(x - 25.0) - 11.0, abs(z - 9.0) - 8.0))
+    let path = 0.16 + 0.84 * sm(0.7, 1.9, dirt(x, z))
+    std.f32.clamp(high(path * sm(-0.3, 1.1, d) * (0.45 + 0.55 * worn) * (0.55 + 0.8 * n), joint), 0.0, 1.0)
+}
+// Al suelo no le hace falta la pendiente (la saca de la normal): por ese lugar viaja cuánta baldosa hay
+pub fn slope(x: f32, z: f32) -> f32 { sm(0.7, -0.5, paved(x, z) + (noise(x * 0.8, z * 0.8) - 0.5) * 1.5) }
+
+// ---------- La montaña rusa: un circuito cerrado de curvas que pasan por estos puntos (x, z, alto de la vía) ----------
+pub const NUDOS: u64 = 17
+fn knots() -> [f32; 51] {
+    [
+        -21.0f32, -27.0, 1.7, -21.0, -36.0, 1.7, -25.0, -44.0, 2.6, -33.0, -45.5, 5.0, -38.0, -38.0, 9.6, -38.2, -26.0, 14.2, -37.8, -13.5, 11.0, -33.0, -4.6, 7.4, -23.5, -3.6, 9.4,
+        -12.5, -7.0, 7.4, -1.0, -9.4, 6.6, 8.0, -10.6, 6.5, 12.6, -15.4, 6.3, 8.0, -20.0, 6.2, -1.0, -20.8, 6.1, -11.0, -20.2, 5.2, -19.0, -19.6, 3.2,
+    ]
+}
+// Punto de la vía, t de 0 a 17. El alto es sobre el piso del parque, no sobre el relieve
+pub fn rail(t: f32) -> [f32; 3] {
+    let a = knots()
+    let i = t.floor().to_u64() % NUDOS
+    let u = t - t.floor()
+    let o = [0.0f32; 3]
+    for k in 0..3 {
+        let p0 = a[(i + NUDOS - 1) % NUDOS * 3 + k]
+        let p1 = a[i * 3 + k]
+        let p2 = a[(i + 1) % NUDOS * 3 + k]
+        let p3 = a[(i + 2) % NUDOS * 3 + k]
+        o[k] = 0.5 * (2.0 * p1 + (p2 - p0) * u + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * u * u + (3.0 * p1 - p0 - 3.0 * p2 + p3) * u * u * u)
+    }
+    // En la terraza la vía sube con el piso
+    o[2] = o[2] + ALTO * sm(-24.0, -27.8, o[1])
+    o
+}
+// El tramo caído, justo arriba del camino
+pub fn broken(x: f32, z: f32) -> bool { z < -16.5 && z > -23.0 && x > -4.2 && x < 4.6 }
+// Caballetes cada tantos metros: x, alto, z y rumbo de la vía (dx, dz)
+pub fn bents(mut o: Vec<f32>, gap: f32) {
+    let last = rail(0.0)
+    let run = gap
+    for i in 1..NUDOS * 60 {
+        let q = rail(i.to_f32() / 60.0)
+        let dx = q[0] - last[0]
+        let dz = q[1] - last[1]
+        let d = far(dx, dz)
+        run = run + d
+        if run >= gap {
+            run = run - gap
+            for v in [q[0], q[2], q[1], dx / d, dz / d] { o.push(v) }
+        }
+        last = q
+    }
+}
+
+// ---------- Edificios (tipos 56 a 63) ----------
+// 56 portón, 57 tiro al blanco, 58 panchos, 59 circo, 60 autitos, 61 túnel del terror, 62 casa rodante, 63 helados
+@derive(Copy)
+pub struct Size { w: f32, d: f32, h: f32 } // medio ancho, medio fondo, alto
+pub fn size(kind: u64) -> Size {
+    if kind == 0 { Size { w: 9.0, d: 1.7, h: 13.0 } }
+    else if kind == 3 { Size { w: 10.7, d: 10.7, h: 11.0 } }
+    else if kind == 4 { Size { w: 8.7, d: 5.7, h: 6.5 } }
+    else if kind == 5 { Size { w: 8.2, d: 6.4, h: 11.0 } }
+    else if kind == 6 { Size { w: 2.9, d: 1.3, h: 3.0 } }
+    else { Size { w: 2.3, d: 1.6, h: 5.0 } }
+}
+const HOUSES: u64 = 15
+// Tipo, x, z, hacia dónde mira: 0 sur, 1 este, 2 norte, 3 oeste
+fn houses() -> [f32; 60] {
+    [
+        0.0f32, 0.0, PORTON, 0.0, 3.0, CIRCO_X, CIRCO_Z, 0.0, 4.0, AUTOS_X, AUTOS_Z, 0.0, 5.0, 28.0, -37.0, 0.0,
+        1.0, -7.3, 25.2, 1.0, 2.0, 7.4, 25.6, 3.0, 7.0, -7.3, 19.2, 1.0, 1.0, 7.4, 19.8, 3.0, 2.0, -13.0, -2.6, 1.0,
+        7.0, 12.4, -3.4, 3.0, 1.0, 12.6, -35.2, 3.0, 2.0, -12.2, -36.0, 1.0,
+        6.0, -38.0, 5.4, 1.0, 6.0, 16.6, -50.2, 0.0, 6.0, 30.0, -49.8, 0.0,
+    ]
+}
+// Paredes largas con sus puertas: x, z, medio ancho, medio fondo, alto para el dron
+const WALLS: u64 = 10
+fn walls() -> [f32; 50] {
+    [
+        -5.6f32, PORTON, 3.3, 1.1, 9.0, 5.6, PORTON, 3.3, 1.1, 9.0,
+        -19.3, PORTON, 10.4, 0.15, 2.4, -37.2, PORTON, 4.6, 0.15, 2.4, 25.4, PORTON, 16.4, 0.15, 2.4,
+        20.2, -37.0, 0.25, 6.0, 6.6, 35.8, -37.0, 0.25, 6.0, 6.6, 28.0, -42.8, 8.0, 0.25, 6.6, 23.1, -31.3, 3.1, 0.6, 8.0, 32.9, -31.3, 3.1, 0.6, 8.0,
+    ]
+}
+@derive(Copy)
+struct Near { d: f32, roof: f32 }
+// La lona del circo es un aro con la entrada hacia la plaza
+fn canvas(x: f32, z: f32) -> f32 {
+    let dx = x - CIRCO_X
+    let dz = z - CIRCO_Z
+    let r = far(dx, dz)
+    let g = (dz + 1.2).atan2(dx)
+    if dx > 0.0 && abs(g) < 0.19 {
+        let a = far(dx - 10.3, dz - 0.95)
+        let b = far(dx - 9.9, dz + 3.35)
+        return low(a, b) - 0.2
+    }
+    abs(r - CIRCO_R) - 0.2
+}
+fn near(x: f32, z: f32) -> Near {
+    let best = Near { d: canvas(x, z), roof: 4.0 }
+    let w = walls()
+    for i in 0..WALLS {
+        let d = high(abs(x - w[i * 5]) - w[i * 5 + 2], abs(z - w[i * 5 + 1]) - w[i * 5 + 3])
+        if d < best.d { best = Near { d: d, roof: w[i * 5 + 4] } }
+    }
+    let a = houses()
+    for i in 4..HOUSES {
+        let s = size(a[i * 4].to_u64())
+        let side = a[i * 4 + 3] == 1.0 || a[i * 4 + 3] == 3.0
+        let d = high(abs(x - a[i * 4 + 1]) - (if side { s.d } else { s.w }), abs(z - a[i * 4 + 2]) - (if side { s.w } else { s.d }))
+        if d < best.d { best = Near { d: d, roof: s.h } }
+    }
+    best
+}
+// Distancia a la pared más cercana, negativa adentro. Sin edificios: 99
+pub fn wall(x: f32, z: f32) -> f32 { near(x, z).d }
+// Lo que el dron tiene que sobrevolar
+pub fn roof(x: f32, z: f32) -> f32 {
+    let n = near(x, z)
+    if n.d < 0.15 { ground(x, z) + n.roof } else { ground(x, z) }
+}
+// Bajo techo: ahí no crece nada
+fn indoor(x: f32, z: f32) -> bool {
+    far(x - CIRCO_X, z - CIRCO_Z) < CIRCO_R || (abs(x - AUTOS_X) < 8.8 && abs(z - AUTOS_Z) < 5.8) || (abs(x - 28.0) < 8.2 && abs(z + 37.0) < 6.2) || (abs(x) < 9.0 && abs(z - PORTON) < 1.6) || (abs(x) < 4.8 && z < -24.0 && z > -27.8)
+}
+// Hasta dónde se puede caminar
+pub fn walkable(x: f32, z: f32, r: f32) -> bool {
+    if z > 51.0 || z < -51.6 || x > 40.0 || x < -40.0 { return false }
+    if ground(x, z) < WATER - 0.12 { return false }
+    wall(x, z) > r
+}
+// Choques de las piezas propias largas (40 a 55): cuántos círculos en fila, cada cuántos metros, a lo ancho (x) o a lo largo (z)
+pub fn span(kind: u64) -> Row {
+    if kind == 46 || kind == 49 { Row { n: 3, gap: 0.8, across: false } }
+    else if kind == 48 { Row { n: 2, gap: 9.4, across: true } }
+    else { Row { n: 1, gap: 0.0, across: true } }
+}
+// Piezas propias (de la 40 en adelante) que se pueden talar
+pub fn timber(_kind: u64) -> bool { false }
+
+// Un choque sin dibujo (un papel de un centímetro)
+fn block(mut o: Vec<f32>, x: f32, z: f32, r: f32) { put(mut o, 13.0, x, z, 0.0, 0.0, 0.01, 0.0, r) }
+fn tone(mut o: Vec<f32>, t: f32) {
+    let n = o.len()
+    o[n - 2] = t
+}
+// Una luz cálida a la altura h: es un farol de un centímetro, el motor le cuelga la luz igual
+fn light(mut o: Vec<f32>, x: f32, h: f32, z: f32) {
+    put_at(mut o, 11.0, x, relief(x, z) + h - 5.15, z - 1.7, 0.0, 0.01, 0.0, 0.0)
+    tone(mut o, 0.9)
+}
+// ¿Entra algo de radio r sin pisar otra cosa?
+fn free(hits: Vec<f32>, x: f32, z: f32, r: f32) -> bool {
+    if wall(x, z) < r + 0.2 || indoor(x, z) { return false }
+    let i: u64 = 0
+    while i < hits.len() {
+        let dx = x - hits[i]
+        let dz = z - hits[i + 1]
+        if dx * dx + dz * dz < (r + hits[i + 2]) * (r + hits[i + 2]) { return false }
+        i = i + 3
+    }
+    true
+}
+fn camp(x: f32, z: f32) -> f32 { far(x - 2.0, z - CAMP + 2.6) }
+
+pub fn scatter(mut o: Vec<f32>) {
+    let a = houses()
+    for i in 0..HOUSES {
+        let x = a[i * 4 + 1]
+        let z = a[i * 4 + 2]
+        put(mut o, FIRST.to_f32() + a[i * 4], x, z, 0.0, a[i * 4 + 3] * std.f32.HALF_PI, 1.0, 0.0, 0.0)
+        tone(mut o, hash(i, 40))
+    }
+    // Campamento, en la playa de estacionamiento
+    put(mut o, 20.0, 3.6, CAMP - 0.4, 0.0, 0.0, 1.0, 0.0, 0.55)
+    put(mut o, 19.0, -1.4, CAMP + 1.6, 0.04, 1.1, 1.0, 0.0, 1.35)
+    put(mut o, 21.0, 7.0, CAMP + 0.8, 0.02, 0.5, 0.9, 0.0, 0.7)
+    put(mut o, 21.0, -3.0, CAMP - 2.2, 0.02, 2.1, 0.7, 0.0, 0.55)
+    put(mut o, 10.0, 3.0, CAMP + 5.6, 0.0, 1.5, 1.0, 0.0, 1.3)
+    // Vuelta al mundo y sus patas
+    put_at(mut o, 40.0, RUEDA_X, ALTO, RUEDA_Z, 0.0, 1.0, 0.0, 0.0)
+    for q in [[-6.6f32, 3.4], [6.8, 2.2], [-5.4, -4.6], [7.6, -4.4], [-2.4, 0.4], [0.0, 0.2], [2.4, 0.0], [4.6, 0.6], [-4.6, 0.6]] { block(mut o, RUEDA_X + q[0], RUEDA_Z + q[1], 1.25) }
+    // Montaña rusa: la parte alta del oeste y el dedo que cruza la avenida
+    put_at(mut o, 41.0, -28.0, 0.0, -24.0, 0.0, 1.0, 0.0, 0.0)
+    put_at(mut o, 42.0, 0.0, 0.0, -14.0, 0.0, 1.0, 0.0, 0.0)
+    let v = Vec.new<f32>()
+    bents(mut v, 2.6)
+    let i: u64 = 0
+    while i < v.len() {
+        let x = v[i]
+        let z = v[i + 2]
+        let h = v[i + 1] - relief(x, z)
+        let w = 0.75 + 0.1 * h
+        i = i + 5
+        if abs(x) < 4.6 && z > -23.0 { continue }
+        for s in [-1.0f32, 0.0f32, 1.0f32] { block(mut o, x - v[i - 1] * s * w, z + v[i - 2] * s * w, if h < 3.0 { 0.8 } else { 0.5 }) }
+        // Donde la vía va al ras no se puede cruzar
+        if h < 2.9 { block(mut o, x + v[i - 2] * 1.3, z + v[i - 1] * 1.3, 0.85) }
+    }
+    for k in 0..6 { block(mut o, -17.8, -36.0 + k.to_f32() * 1.7, 1.2) }
+    // El tramo caído quedó apoyado al costado del camino
+    for k in 0..4 { block(mut o, 2.6 + k.to_f32() * 0.75, -20.4 + k.to_f32() * 0.55, 0.7) }
+    // Los vagones frenaron justo en el borde
+    put_at(mut o, 46.0, -5.0, 5.86, -20.86, 1.6, 1.0, 0.34, 0.0)
+    put_at(mut o, 46.0, -7.8, 6.02, -20.76, 1.58, 1.0, -0.06, 0.0)
+    put_at(mut o, 46.0, -21.0, 1.7 + ALTO + 0.12, -31.0, 0.0, 1.0, 0.0, 0.0)
+    put(mut o, 46.0, 4.6, -16.6, 0.12, 2.3, 1.0, 0.3, 0.8)
+    // Calesita, tazas
+    put_at(mut o, 44.0, RONDA_X, 0.0, RONDA_Z, 0.0, 1.0, 0.0, 1.7)
+    for k in 0..9 { let g = k.to_f32() / 9.0 * std.f32.TAU; if k != 1 { block(mut o, RONDA_X + g.sin() * 4.3, RONDA_Z + g.cos() * 4.3, 0.42) } }
+    for k in 0..6 { let g = (k.to_f32() + 0.5) / 6.0 * std.f32.TAU; block(mut o, RONDA_X + g.sin() * 2.8, RONDA_Z + g.cos() * 2.8, 0.4) }
+    put_at(mut o, 45.0, TAZAS_X, 0.0, TAZAS_Z, 0.0, 1.0, 0.0, 1.7)
+    for k in 0..6 { let g = k.to_f32() / 6.0 * std.f32.TAU + 0.3; block(mut o, TAZAS_X + g.sin() * 4.5, TAZAS_Z + g.cos() * 4.5, 1.2) }
+    put(mut o, 51.0, 7.6, -1.6, 0.05, 2.2, 1.0, 0.0, 0.7)
+    // Escalinata
+    put_at(mut o, 53.0, 0.0, 0.0, -24.2, 0.0, 1.0, 0.0, 0.0)
+    for s in [-1.0f32, 1.0f32] { for k in 0..3 { block(mut o, s * 5.1, -24.5 - k.to_f32() * 1.4, 0.55) } }
+    // Autitos: los de la pista y uno que se escapó
+    for q in [[19.4f32, 6.4, 0.6], [21.6, 11.6, 2.2], [23.4, 6.0, 1.2], [29.4, 6.6, 4.0], [31.4, 11.4, 5.4], [28.4, 12.2, 3.4], [22.6, 8.6, 4.6]] {
+        put_at(mut o, 50.0, q[0], 0.26, q[1], q[2], 1.0, 0.0, 0.75)
+        tone(mut o, hash(lattice(q[0]), 9))
+    }
+    put(mut o, 50.0, 13.6, 13.4, 0.04, 1.0, 1.0, 0.12, 0.75)
+    for x in [16.7f32, 33.3f32] { for z in [3.7f32, 14.3f32] { block(mut o, x, z, 0.3) } }
+    for x in [22.2f32, 27.8f32] { block(mut o, x, 3.7, 0.3); block(mut o, x, 14.3, 0.3) }
+    // Adentro del circo: gradas al fondo, el poste caído y el cañón
+    for k in 0..9 { let g = 2.0 + k.to_f32() * 0.33; block(mut o, CIRCO_X + g.cos() * 8.4, CIRCO_Z + g.sin() * 8.4, 1.35) }
+    block(mut o, CIRCO_X - 2.4, CIRCO_Z - 1.0, 0.35)
+    for k in 0..3 { block(mut o, CIRCO_X - 0.4 + k.to_f32() * 0.7, CIRCO_Z - 5.6 + k.to_f32() * 0.35, 0.6) }
+    block(mut o, CIRCO_X + 3.4, CIRCO_Z + 6.2, 0.6)
+    for q in [[-1.6f32, 4.0], [2.7, -1.4], [-6.4, 5.0], [6.6, -3.4], [6.6, -5.8], [5.4, -6.9], [7.7, -4.9], [5.0, 7.4], [-3.2, 2.6], [1.4, 3.0]] { block(mut o, CIRCO_X + q[0], CIRCO_Z + q[1], 0.6) }
+    // Adentro del túnel
+    for q in [[31.6f32, -38.0, 1.1], [31.6, -40.2, 1.0], [23.0, -39.6, 1.0], [23.4, -35.0, 0.6]] { block(mut o, q[0], q[1], q[2]) }
+    // Fuerza, cartel de neón, cisnes, guirnaldas
+    put(mut o, 54.0, 10.6, 12.8, 0.0, -0.9, 1.0, 0.0, 0.8)
+    put(mut o, 52.0, -8.6, 14.8, 0.0, 0.5, 1.0, 0.0, 0.45)
+    put(mut o, 52.0, 15.6, -27.6, 0.0, 0.2, 0.9, 0.05, 0.42)
+    put(mut o, 52.0, 13.4, 36.4, 0.0, 0.3, 1.15, 0.0, 0.5)
+    for q in [[22.6f32, 23.4, 0.7, 0.0], [28.4, 21.8, 2.4, 0.0], [31.6, 25.0, 4.2, 0.12]] { put_at(mut o, 49.0, q[0], WATER - 0.14, q[1], q[2], 1.0, q[3], 0.0) }
+    put(mut o, 49.0, 17.4, 27.6, 0.05, 2.0, 1.0, 0.1, 0.8)
+    for q in [[0.0f32, 28.2, 0.04], [0.0, 22.6, -0.05], [0.2, 17.0, 0.03], [-0.4, -14.6, 0.05], [0.4, -30.4, -0.03], [-12.4, 10.0, 1.02], [12.6, 8.2, 1.35], [9.6, -12.4, 1.5], [18.4, -30.2, 1.5]] {
+        put(mut o, 48.0, q[0], q[1], 0.0, q[2], 1.0, 0.0, 0.16)
+    }
+    // Cerco de tablas de colores: alrededor y a los lados del portón
+    for k in 0..19 { let x = -38.0 + k.to_f32() * 4.0; if abs(x) > 9.5 && (x < -34.0 || x > -30.0) { put(mut o, 47.0, x, PORTON, 0.0, 0.0, 1.0, (hash(k, 8) - 0.5) * 0.12, 0.0) } }
+    for k in 0..21 {
+        let z = 28.6 - k.to_f32() * 4.0
+        put(mut o, 47.0, -41.0, z, 0.0, 1.5708, 1.0, (hash(k, 18) - 0.5) * 0.12, 0.0)
+        put(mut o, 47.0, 41.0, z, 0.0, 1.5708, 1.0, (hash(k, 28) - 0.5) * 0.12, 0.0)
+        put(mut o, 47.0, -40.0 + k.to_f32() * 4.0, -52.6, 0.0, 0.0, 1.0, (hash(k, 38) - 0.5) * 0.12, 0.0)
+    }
+    // Estacionamiento: autos en sus lugares desde el último domingo, y el cerco que da a la ruta
+    for k in 0..26 {
+        let e = hash(k, 61)
+        let x = -37.0 + (k % 13).to_f32() * 6.1
+        let z: f32 = if k < 13 { 35.8 } else { 48.4 }
+        if e > 0.66 || camp(x, z) < 11.0 { continue }
+        put(mut o, 9.0, x + e, z + hash(k, 62) * 0.8, 0.0, (if e > 0.3 { 0.0f32 } else { 3.1416f32 }) + (hash(k, 63) - 0.5) * 0.3, 1.0, 0.0, 0.95)
+    }
+    put(mut o, 10.0, -24.0, 42.6, 0.0, 1.35, 1.0, 0.0, 1.3)
+    for k in 0..21 { put(mut o, 47.0, -40.0 + k.to_f32() * 4.0, 52.4, 0.0, 0.0, 1.0, (hash(k, 64) - 0.5) * 0.12, 0.0) }
+    // Al pie de la montaña rusa, lo que dieron de baja: vagones, autitos y un caballito
+    put(mut o, 46.0, -33.2, -14.6, 0.1, 0.5, 1.0, 0.1, 0.8)
+    put(mut o, 46.0, -26.4, -27.6, 0.2, 2.4, 1.0, -0.12, 0.8)
+    for q in [[-34.4f32, -25.6, 2.0], [-25.8, -20.4, 0.6]] { put(mut o, 50.0, q[0], q[1], 0.12, q[2], 1.0, 0.12, 0.8) }
+    for q in [[-35.4f32, -30.4, 1.0, 0.0], [-33.6, -31.6, 2.4, 0.16], [-31.8, -10.6, 4.0, 0.0], [36.4, -18.2, 0.6, 0.1]] { put(mut o, 50.0, q[0], q[1], 0.08, q[2], 1.0, q[3], 0.75) }
+    for q in [[-27.4f32, -11.6, 4.0], [34.6, -14.6, 1.0], [-10.6, 24.6, 2.6]] { put(mut o, 51.0, q[0], q[1], 0.06, q[2], 1.0, 0.0, 0.7) }
+    // Fuegos y faroles
+    for q in [[-4.9f32, 34.4], [5.4, 13.4], [-16.6, 6.0], [17.0, -5.0], [-9.4, -28.8], [24.6, -28.0], [-25.6, -14.0], [33.6, 17.2]] { put(mut o, 14.0, q[0], q[1], 0.0, 0.0, 1.0, 0.0, 0.42) }
+    for q in [[9.6f32, 36.6, 3.1], [-5.0, 15.4, 1.57], [-10.6, -9.6, 1.0], [15.8, 3.0, -1.0], [10.4, -28.4, 0.4], [-13.6, -28.6, 0.4], [-13.4, 5.2, 0.2], [31.8, 1.0, 2.8]] {
+        put(mut o, 11.0, q[0], q[1], 0.0, q[2], 0.92, 0.04, 0.2)
+        tone(mut o, hash(lattice(q[0]), 77) * 0.6 + 0.36)
+    }
+    light(mut o, RONDA_X + 2.4, 3.4, RONDA_Z + 2.8)
+    light(mut o, RONDA_X - 3.0, 3.4, RONDA_Z + 1.0)
+    light(mut o, 0.0, 4.0, 22.0)
+    light(mut o, CIRCO_X, 3.6, CIRCO_Z)
+    light(mut o, -15.6, 3.0, 11.6)
+    light(mut o, -19.4, 3.6, -31.0)
+    light(mut o, 2.0, 4.4, -36.6)
+    light(mut o, 0.0, 4.0, -14.6)
+    put(mut o, 15.0, -9.0, -30.0, 0.05, 0.5, 1.0, 0.0, 1.2)
+    put(mut o, 15.0, 14.6, 6.0, 0.1, -0.4, 1.0, 0.0, 1.2)
+    for q in [[6.4f32, 14.8, 3.8], [-9.4, 0.4, 1.2], [-6.6, 13.6, 2.6], [9.6, 1.4, 4.6], [5.2, -8.6, 0.2], [-5.4, -13.0, 1.57], [15.0, -16.6, 1.2], [6.0, -28.8, 3.1], [-5.0, -29.0, 3.2], [20.4, 17.2, 0.1], [-4.9, 21.8, 1.57]] { put(mut o, 16.0, q[0], q[1], 0.0, q[2], 1.0, 0.0, 0.36) }
+    for q in [[-15.6f32, 19.0, 0.4], [10.6, -6.6, 1.4], [38.0, 6.0, 1.6], [-13.0, -33.0, 0.2]] { put(mut o, 21.0, q[0], q[1], 0.02, q[2], 1.0, 0.0, 0.7) }
+    for q in [[-10.2f32, 22.4, 0.3], [10.0, 22.6, 1.2], [-15.0, -0.4, 0.8], [35.0, -7.6, 2.0], [-30.6, 26.6, 0.4], [14.0, -31.6, 1.0], [21.4, -28.8, 0.1], [-14.6, -25.0, 0.7]] { put(mut o, 21.0, q[0], q[1], 0.02, q[2], 0.85, 0.0, 0.65) }
+
+    let hits = Vec.new<f32>()
+    solids(o, mut hits)
+    for v in [WRECK_X, WRECK_Z, 1.4] { hits.push(v) }
+    for i in 0..SPOTS { let s = spot(i); for v in [s[0], s[1], 2.2] { hits.push(v) } }
+    // Árboles: los que se plantaron en hilera, los que crecieron solos y el monte de afuera
+    for i in 0..42 {
+        for j in 0..44 {
+            let e = hash(i, j + 200)
+            let f = hash(i + 200, j)
+            let x = -63.0 + (i.to_f32() + hash(i, j + 50)) * 3.0
+            let z = -66.0 + (j.to_f32() + hash(i + 50, j)) * 3.0
+            let out = x < -42.5 || x > 42.5 || z < -54.0 || z > 54.5
+            if relief(x, z) < WATER + 0.5 || camp(x, z) < 9.0 { continue }
+            if out {
+                let much: f32 = if x < -42.0 || z < -54.0 { 0.17 } else { 0.09 }
+                if e < much { put(mut o, if f < 0.06 { 17.0 } else if f < 0.7 { 1.0 } else { 2.0 }, x, z, 0.12, e * 50.0, if f < 0.7 { 1.1 + f * 0.8 } else { 0.6 + f * 0.6 }, 0.0, 0.0) }
+                else if e < much + 0.07 { put(mut o, 8.0, x, z, 0.1, e * 70.0, 0.9 + f * 0.9, 0.0, 0.0) }
+                continue
+            }
+            let road = if z > PORTON { abs(abs(x) - 38.0) - 1.0 } else { 1.2 - paved(x, z) }
+            if e < 0.15 && road < 0.0 && free(hits, x, z, 1.5) {
+                put(mut o, if f < 0.18 { 17.0 } else { 2.0 }, x, z, 0.1, e * 50.0, 0.72 + f * 0.3, (f - 0.5) * 0.1, 0.4)
+                for v in [x, z, 1.4] { hits.push(v) }
+            }
+        }
+    }
+    // Lo chico: arbustos y yuyos altos
+    for i in 0..46 {
+        for j in 0..58 {
+            let e = hash(i, j + 300)
+            let f = hash(i + 300, j)
+            let x = -41.0 + (i.to_f32() + hash(i, j + 350)) * 1.8
+            let z = -52.0 + (j.to_f32() + hash(i + 350, j)) * 1.8
+            let green = trail(x, z)
+            let y = relief(x, z)
+            if wall(x, z) < 0.4 || indoor(x, z) || camp(x, z) < 3.2 || y < WATER - 0.05 { continue }
+            let turn = f * std.f32.TAU
+            let edge = wall(x, z) < 1.5 || abs(abs(x) - 40.0) < 1.4
+            if x > 15.0 && z > 14.0 && z < 31.0 && y < WATER + 0.5 { if e < 0.5 { put(mut o, 55.0, x, z, 0.06, turn, 0.8 + f * 0.4, 0.0, 0.0) }; continue }
+            if e < green * 0.1 && (abs(x) > 5.0 || z > -22.0) { put(mut o, 55.0, x, z, 0.05, turn, 0.55 + f * 0.45, 0.0, 0.0) }
+            else if e < green * 0.155 || (edge && e < 0.12) { put(mut o, 8.0, x, z, 0.08, turn, 0.4 + f * 0.6, 0.0, 0.0) }
+            else if e < green * 0.19 { put(mut o, 8.0, x, z, 0.06, turn, 0.3 + f * 0.3, 0.0, 0.0) }
+        }
+    }
+}
+// Pasto: x, y, z, giro, escala, tinte
+pub fn grass(mut o: Vec<f32>) {
+    for i in 0..310 {
+        for j in 0..330 {
+            let x = -50.0 + (i.to_f32() + hash(i, j + 500)) * 0.335
+            let z = -58.0 + (j.to_f32() + hash(i + 500, j)) * 0.35
+            if abs(x) > 42.4 || z < -53.4 || z > 51.6 { continue }
+            let t = trail(x, z)
+            if hash(i + 900, j + 900) > t * 0.8 - 0.12 { continue }
+            let clump = fbm(x * 0.33 + 40.0, z * 0.33)
+            for q in [x, relief(x, z) - 0.03, z, hash(i + 31, j) * std.f32.TAU, 0.46 + t * 0.32 + clump * 0.64 + hash(i, j + 77) * 0.25, clump * 0.6 + hash(i + 5, j + 7) * 0.4] { o.push(q) }
+        }
+    }
+}
+// Lugares a los que se tiene que poder llegar; el 0 es donde arranca la partida.
+// 0 campamento, 1 plaza de la calesita, 2 circo, 3 autitos, 4 tazas, 5 bajo la montaña rusa, 6 pie de la rueda, 7 túnel del terror
+pub const SPOTS: u64 = 8
+pub fn spot(i: u64) -> [f32; 2] {
+    if i == 0 { [2.0f32, CAMP - 2.6] } else if i == 1 { [6.8f32, 9.0] } else if i == 2 { [-23.4f32, 13.6] } else if i == 3 { [24.4f32, 10.4] } else if i == 4 { [16.0f32, -12.6] } else if i == 5 { [-30.4f32, -20.0] } else if i == 6 { [0.6f32, -33.4] } else { [28.0f32, -28.6] }
+}
+// Por dónde caen los rayos de sol: 26 puntos
+pub fn ray(i: u64) -> [f32; 2] { if i < 6 { [CIRCO_X + (hash(i, 71) - 0.3) * 8.0, CIRCO_Z + (hash(i, 72) - 0.3) * 8.0] } else { [(hash(i, 71) - 0.5) * 60.0, (hash(i, 72) - 0.5) * 80.0] } }
