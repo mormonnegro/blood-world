@@ -1,0 +1,384 @@
+// El campo de los gigantes caídos: la última batalla, tapada por la lavanda y las amapolas. Sale de fórmulas: el mismo mapa en cada partida.
+namespace robots.mundo
+
+pub const WATER: f32 = -1.5
+pub const CAMP: f32 = 34.0
+pub const FIRST: u64 = 56 // desde qué tipo son edificios (se cortan cuando tapan al mecánico). No tocar.
+// El perro robot que cayó al lado de la mano abierta del gigante
+pub const WRECK_X: f32 = -8.6
+pub const WRECK_Z: f32 = -42.4
+
+// Cráter grande y la pierna que lo cruza: centro, y seno y coseno de su rumbo
+const CX: f32 = 3.0
+const CZ: f32 = 3.0
+const LS: f32 = 0.29552
+const LC: f32 = 0.95534
+// Los demás caídos
+const TX: f32 = -24.0 // torso
+const TZ: f32 = -4.0
+const TS: f32 = 0.38942 // su rumbo es 0,4
+const TC: f32 = 0.92106
+const HX: f32 = 20.0 // cabeza
+const HZ: f32 = -20.0
+const GX: f32 = 3.0 // gigante sentado
+const GZ: f32 = -57.0
+
+fn far(x: f32, z: f32) -> f32 { (x * x + z * z).sqrt() }
+fn mix(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
+fn seg(x: f32, z: f32, ax: f32, az: f32, bx: f32, bz: f32) -> f32 {
+    let dx = bx - ax
+    let dz = bz - az
+    let t = std.f32.clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0.0, 1.0)
+    far(x - ax - dx * t, z - az - dz * t)
+}
+// Sendero de sur (+z) a norte (-z): campamento, trinchera, pierna y gigante
+pub fn path_x(z: f32) -> f32 {
+    if z > 15.5 { return mix(6.87, 0.0, sm(15.5, 31.0, z)) }
+    if z > -9.5 { return CX + (z - CZ) * LS / LC }
+    mix(-0.87, 3.2, sm(-9.5, -36.0, z)) - 2.4 * bump(z, -22.0, 6.0)
+}
+
+// ---------- Trincheras ----------
+const KNOTS: u64 = 12
+// Dos zanjas en zigzag: los puntos 0 a 5 al oeste y 6 a 11 al este
+fn knots() -> [f32; 24] { [-37.0f32, 13.0, -30.0, 17.5, -22.5, 14.0, -15.0, 18.0, -8.0, 14.6, -2.0, 18.4, 13.4, 17.4, 18.5, 13.4, 24.0, 16.6, 29.0, 12.6, 33.5, 15.6, 38.0, 13.0] }
+// Metros hasta el eje de la zanja más cercana
+fn trench(x: f32, z: f32) -> f32 {
+    if z < 8.0 || z > 24.0 { return 99.0 }
+    let a = knots()
+    let best: f32 = 99.0
+    for i in 0..KNOTS - 1 { if i != 5 { best = low(best, seg(x, z, a[i * 2], a[i * 2 + 1], a[i * 2 + 2], a[i * 2 + 3])) } }
+    best
+}
+// Cuánto baja: las puntas son rampas
+fn dug(x: f32, z: f32) -> f32 { 1.25 * sm(-3.2, -7.0, x) * sm(-38.5, -33.5, x) + 1.25 * sm(14.0, 18.0, x) * sm(39.5, 34.5, x) }
+
+// ---------- Cráteres chicos: x, z, radio, hondo ----------
+fn pits() -> [f32; 28] { [-14.0f32, 25.5, 3.4, 0.8, 17.0, 27.5, 3.8, 0.9, 25.0, 1.0, 4.6, 1.25, -12.0, -17.0, 3.8, 1.0, 11.0, -29.0, 3.4, 0.8, -33.0, -21.0, 4.0, 1.0, 34.0, -12.0, 4.2, 1.1] }
+fn crater(x: f32, z: f32) -> f32 { far(x - CX, z - CZ) + (noise(x * 0.35, z * 0.35) - 0.5) * 2.0 }
+pub fn relief(x: f32, z: f32) -> f32 {
+    let w = (fbm(x * 0.09 + 4.0, z * 0.09) - 0.5)
+    // Lomas: el gigante se recuesta en la del norte; al oeste también suben y al este y al sur quedan bajas
+    let north = 12.0 * sm(-56.0, -68.0, z + w * 8.0) * (0.55 + 0.45 * bump(x, GX, 26.0))
+    let west = 8.5 * sm(-41.0, -58.0, x + w * 9.0)
+    let rest = 1.9 * sm(41.0, 56.0, x + w * 8.0) + 1.6 * sm(53.0, 63.0, z + w * 6.0)
+    let h = high(north, west) + rest + (fbm(x * 0.12, z * 0.12) - 0.42) * 1.5 + fbm(x * 0.45, z * 0.45) * 0.24
+    let c = crater(x, z)
+    if c < 17.0 {
+        h = mix(h, 0.15, sm(13.0, 9.0, c)) + 0.5 * bump(c, 9.6, 1.5) - 3.6 * sm(8.8, 4.2, c)
+        // Terraplén en las dos puntas de la pierna
+        let t = (x - CX) * LS + (z - CZ) * LC
+        let u = (x - CX) * LC - (z - CZ) * LS
+        let k = sm(4.8, 1.9, abs(u)) * sm(2.6, 0.6, abs(abs(t) - 12.4) - 0.2)
+        h = h + high(1.07 - h, 0.0) * k
+    }
+    let a = pits()
+    for i in 0..7 {
+        let d = far(x - a[i * 4], z - a[i * 4 + 1]) / a[i * 4 + 2]
+        if d < 1.6 { h = h - a[i * 4 + 3] * sm(0.95, 0.25, d + w * 0.6) + 0.26 * bump(d, 1.12, 0.2) }
+    }
+    let q = trench(x, z)
+    if q < 4.0 {
+        let k = dug(x, z)
+        h = mix(h, 0.2, sm(4.0, 1.8, q) * low(k, 1.0)) - k * sm(1.55, 0.75, q) + 0.2 * k * bump(q, 2.2, 0.6)
+    }
+    // Llanos donde se apoyan el torso, la cabeza y el gigante
+    let flat = high(sm(10.5, 6.5, far((x - TX) * 1.1, z - TZ)), high(sm(9.0, 4.0, far(x - HX, z - HZ)), sm(17.0, 11.0, far((x - GX) * 0.9, z + 48.0))))
+    h = mix(h, 0.1, flat * 0.9)
+    // Tierra corrida contra la cabeza
+    h + 0.9 * sm(6.0, 3.2, far(x - HX, (z - HZ + 1.0) * 1.1)) + 1.1 * sm(5.0, 1.0, far(x + 27.5, z + 34.5))
+}
+// Lomo de la pierna, o -99
+fn deck(x: f32, z: f32) -> f32 {
+    let u = (x - CX) * LC - (z - CZ) * LS
+    let t = abs((x - CX) * LS + (z - CZ) * LC)
+    if t < 12.9 && u > -1.3 && u < 1.3 { 1.0 + 0.8 * (1.0 - t / 12.9) } else { -99.0 }
+}
+pub fn ground(x: f32, z: f32) -> f32 { high(relief(x, z), deck(x, z)) }
+
+// ---------- Qué crece en cada parte ----------
+// Metros hasta el borde de lo pisado: el sendero y los desvíos
+fn track(x: f32, z: f32) -> f32 {
+    let d = abs(x - path_x(z)) - 1.0
+    d = low(d, seg(x, z, -1.4, -11.0, -13.0, -8.0) - 0.8)
+    d = low(d, seg(x, z, -13.0, -8.0, TX + 3.6, TZ + 8.6) - 0.8)
+    d = low(d, seg(x, z, TX, TZ - 7.0, -24.0, -28.0) - 0.8)
+    d = low(d, seg(x, z, -24.0, -28.0, 1.0, -36.0) - 0.7)
+    d = low(d, seg(x, z, -2.4, -18.0, 14.0, -14.0) - 0.8)
+    d = low(d, seg(x, z, 14.0, -14.0, 28.0, 4.0) - 0.7)
+    d = low(d, seg(x, z, 28.0, 4.0, 26.0, 21.0) - 0.7)
+    d = low(d, seg(x, z, 26.0, 21.0, 4.0, 29.0) - 0.8)
+    low(d, seg(x, z, -28.0, 26.0, 0.0, 31.0) - 0.7)
+}
+// 0 a 1: tierra pisada, quemada o removida. Le llega a suelo() en vI.x
+pub fn trail(x: f32, z: f32) -> f32 {
+    let n = (noise(x * 0.8, z * 0.8) - 0.5) * 1.5
+    let k = sm(1.0, -0.7, track(x, z) + n)
+    k = high(k, sm(4.4, 2.6, far(x - path_x(CAMP), z - CAMP) + n))
+    k = high(k, sm(11.6, 9.4, crater(x, z) + n))
+    if z > 8.0 && z < 24.0 { k = high(k, sm(2.7, 1.5, trench(x, z) + n * 0.6) * low(dug(x, z), 1.0)) }
+    let a = pits()
+    for i in 0..7 { k = high(k, sm(1.05, 0.7, far(x - a[i * 4], z - a[i * 4 + 1]) / a[i * 4 + 2] + n * 0.12)) }
+    high(k, sm(3.6, 2.4, abs((x - TX) * TC - (z - TZ) * TS) + n * 0.4) * sm(9.0, 7.0, abs((x - TX) * TS + (z - TZ) * TC)))
+}
+// Lavanda de 0 a 1: manchones grandes que todavía guardan las hileras de cuando era un cultivo
+fn field(x: f32, z: f32) -> f32 {
+    let n = fbm(x * 0.075 + 9.0, z * 0.075 + 2.0)
+    sm(0.44, 0.54, n) * (1.0 - 0.8 * sm(44.0, 54.0, abs(x)))
+}
+fn rows(x: f32, z: f32) -> f32 {
+    let t = x * 0.86 + z * 0.51 + (noise(x * 0.12, z * 0.12) - 0.5) * 3.0
+    let wild = sm(0.5, 0.62, fbm(x * 0.09 + 50.0, z * 0.09))
+    high(sm(0.3, 0.62, 0.5 + 0.5 * (t * 3.3).cos()), wild * 0.75)
+}
+fn poppy(x: f32, z: f32) -> f32 { sm(0.53, 0.66, fbm(x * 0.13 + 31.0, z * 0.13 + 17.0)) }
+// La pendiente ya la sabe el suelo por la normal: por este lugar viaja la lavanda
+pub fn slope(x: f32, z: f32) -> f32 { field(x, z) * (0.05 + 0.95 * rows(x, z)) * (1.0 - trail(x, z)) }
+
+// ---------- Edificios ----------
+// No hay ninguno: los tipos 56 a 63 son piezas que nunca quedan delante del mecánico
+@derive(Copy)
+pub struct Size { w: f32, d: f32, h: f32 } // medio ancho, medio fondo, alto
+pub fn size(_kind: u64) -> Size { Size { w: -9.0, d: -9.0, h: 30.0 } }
+pub fn wall(_x: f32, _z: f32) -> f32 { 99.0 }
+// Lo que el dron tiene que sobrevolar
+pub fn roof(x: f32, z: f32) -> f32 {
+    let g = ground(x, z)
+    let a = 7.6 * sm(5.4, 3.6, abs((x - TX) * TC - (z - TZ) * TS)) * sm(9.5, 7.5, abs((x - TX) * TS + (z - TZ) * TC))
+    let b = 7.4 * sm(6.4, 4.2, far(x - HX, z - HZ))
+    let c = 13.0 * sm(-47.0, -53.0, z) * sm(11.0, 8.0, abs(x - GX))
+    g + high(a, high(b, c))
+}
+// Hasta dónde se puede caminar
+pub fn walkable(x: f32, z: f32, _r: f32) -> bool {
+    if z > 51.0 || z < -50.0 || x > 40.0 || x < -40.0 { return false }
+    if z < -46.0 && abs(x - GX) > 14.0 { return false }
+    if ground(x, z) < WATER - 0.1 { return false }
+    // El borde de la pierna no se salta
+    let u = abs((x - CX) * LC - (z - CZ) * LS)
+    let t = abs((x - CX) * LS + (z - CZ) * LC)
+    if t < 11.6 && u > 1.05 && u < 2.5 { return false }
+    true
+}
+// Choques de las piezas propias largas (40 a 55): cuántos círculos en fila, cada cuántos metros, a lo ancho (x) o a lo largo (z)
+pub fn span(kind: u64) -> Row {
+    if kind == 44 { Row { n: 4, gap: 1.75, across: false } }
+    else if kind == 47 { Row { n: 4, gap: 0.72, across: true } }
+    else if kind == 48 { Row { n: 5, gap: 0.8, across: true } }
+    else if kind == 57 { Row { n: 3, gap: 1.5, across: false } }
+    else { Row { n: 1, gap: 0.0, across: true } }
+}
+
+// Un choque sin dibujo (un papel de un centímetro), para las piezas que no son una fila de círculos
+fn block(mut o: Vec<f32>, x: f32, z: f32, r: f32) { put(mut o, 13.0, x, z, 0.3, 0.0, 0.01, 0.0, r) }
+// Lo mismo, en las medidas de una pieza puesta en (cx, cz) con ese giro
+fn blocks(mut o: Vec<f32>, cx: f32, cz: f32, yaw: f32, list: [f32]) {
+    let i: u64 = 0
+    while i + 2 < list.len() {
+        block(mut o, cx + list[i] * yaw.cos() + list[i + 1] * yaw.sin(), cz - list[i] * yaw.sin() + list[i + 1] * yaw.cos(), list[i + 2])
+        i = i + 3
+    }
+}
+// Una luz naranja a la altura y: es un farol de un centímetro, el motor le cuelga la luz igual
+fn lamp(mut o: Vec<f32>, x: f32, y: f32, z: f32) {
+    put_at(mut o, 11.0, x, y - 5.15, z - 1.7, 0.0, 0.01, 0.0, 0.0)
+    let n = o.len()
+    o[n - 2] = 0.9
+}
+fn beacon(mut o: Vec<f32>, x: f32, z: f32) {
+    put(mut o, 49.0, x, z, 0.0, x * 3.0, 1.0, 0.0, 0.4)
+    lamp(mut o, x, relief(x, z) + 1.9, z)
+}
+// ¿Entra algo de radio r sin tocar lo ya puesto?
+fn free(hits: [f32], x: f32, z: f32, r: f32) -> bool {
+    let i: u64 = 0
+    while i + 2 < hits.len() {
+        let dx = x - hits[i]
+        let dz = z - hits[i + 1]
+        if dx * dx + dz * dz < (r + hits[i + 2]) * (r + hits[i + 2]) { return false }
+        i = i + 3
+    }
+    true
+}
+
+// 40 mano, 41 torso, 42 pierna puente, 43 cabeza, 44 tanque, 45 pierna del gigante, 46 misil, 47 bolsas, 48 alambre, 49 baliza, 50 lavanda, 51 amapolas,
+// 52 brazo con cañón, 53 tronco quemado, 54 tablas de trinchera, 55 chapas, 56 gigante, 57 cañón, 58 munición, 59 piernas paradas, 60 pie, 61 piso de tablas
+pub fn scatter(mut o: Vec<f32>) {
+    // Campamento
+    let c = path_x(CAMP)
+    put(mut o, 20.0, c + 0.9, CAMP + 0.6, 0.0, 0.0, 1.0, 0.0, 0.55)
+    put(mut o, 19.0, c - 3.4, CAMP + 2.4, 0.04, 0.9, 1.0, 0.0, 1.35)
+    put(mut o, 21.0, c + 4.2, CAMP + 2.4, 0.02, 0.5, 0.9, 0.0, 0.7)
+    put(mut o, 58.0, c - 4.8, CAMP - 1.2, 0.02, 1.9, 0.9, 0.0, 0.9)
+    put(mut o, 40.0, -11.4, 32.0, 1.2, 0.12, 1.0, -0.3, 1.5)
+    // Los gigantes
+    let leg = (LS).atan2(LC)
+    put_at(mut o, 42.0, CX, 0.0, CZ, leg, 1.0, 0.0, 0.0)
+    put_at(mut o, 41.0, TX, -0.25, TZ, 0.4, 1.0, 0.0, 0.0)
+    for k in 0..11 { let z = -7.0 + k.to_f32() * 1.4
+        blocks(mut o, TX, TZ, 0.4, [-3.15, z, 0.85, 3.15, z, 0.85]) }
+    blocks(mut o, TX, TZ, 0.4, [4.6, 3.6, 1.6, -4.6, 3.6, 1.6, -6.4, 4.2, 1.2])
+    put_at(mut o, 43.0, HX, 0.2, HZ, -0.25, 1.0, 0.0, 0.0)
+    blocks(mut o, HX, HZ, -0.25, [0.0, 0.0, 3.6, 0.0, 2.6, 2.0, -2.2, 1.6, 2.2, 2.2, 1.6, 2.2, -2.6, -1.0, 2.0, 2.6, -1.0, 2.0])
+    put_at(mut o, 56.0, GX, -0.5, GZ, 0.12, 1.0, 0.0, 0.0)
+    for s in [-1.0f32, 1.0f32] {
+        let yaw = 0.12 + s * 0.24
+        put_at(mut o, 45.0, GX + s * 2.7, 1.1, GZ + 0.4 - s * 0.3, yaw, 1.0, 0.0, 0.0)
+        for k in 0..12 { let d = 1.0 + k.to_f32() * 1.45
+            block(mut o, GX + s * 2.7 + yaw.sin() * d, GZ + 0.4 + yaw.cos() * d, 1.55) }
+    }
+    blocks(mut o, GX, GZ, 0.12, [0.0, 0.0, 3.4, -5.4, 1.0, 1.8, 5.4, 1.0, 1.8, -6.3, 3.4, 1.5, 6.6, 3.0, 1.5, -6.6, 5.4, 1.4, 6.3, 5.0, 1.4, -6.9, 7.4, 1.4, 5.8, 7.0, 1.2, -7.0, 9.6, 1.4, 5.3, 9.0, 1.2, -7.2, 11.6, 1.2])
+    // El árbol que le nació en el hombro
+    put_at(mut o, 2.0, GX + 4.9, 8.3, GZ + 0.6, 0.6, 0.95, 0.06, 0.0)
+    put_at(mut o, 8.0, GX + 4.4, 8.4, GZ + 1.2, 0.6, 0.8, 0.0, 0.0)
+    put_at(mut o, 8.0, GX - 4.4, 8.5, GZ + 0.9, 0.6, 0.6, 0.0, 0.0)
+    // Brazo con el cañón rotativo, mano que sostiene un árbol, pie y piernas
+    put_at(mut o, 52.0, 34.5, 1.5, -40.0, -0.62, 1.0, 0.0, 0.0)
+    for k in 0..11 { block(mut o, 34.5 - (0.62f32).sin() * (k.to_f32() * 1.5 - 1.5), -40.0 + (0.62f32).cos() * (k.to_f32() * 1.5 - 1.5), if k > 4 && k < 8 { 1.9 } else { 1.4 }) }
+    put(mut o, 40.0, -28.4, -35.4, 3.0, 0.55, 1.45, -0.62, 2.4)
+    put(mut o, 2.0, -29.4, -37.0, -0.5, 1.0, 0.62, 0.1, 0.0)
+    blocks(mut o, -28.4, -35.4, 0.55, [-2.2, -1.6, 1.6, 2.4, -1.4, 1.6, 0.0, -3.0, 2.2])
+    put(mut o, 60.0, -8.2, -12.6, 0.15, 2.2, 1.05, 0.05, 0.0)
+    blocks(mut o, -8.2, -12.6, 2.2, [0.0, 0.0, 1.7, 0.0, 1.8, 1.5, 0.0, 3.0, 1.3])
+    put(mut o, 59.0, -45.5, -17.0, 0.8, 1.1, 1.1, 0.0, 0.0)
+    put(mut o, 40.0, 30.0, 34.0, 0.9, -0.5, 0.8, 0.12, 1.2)
+    put(mut o, 40.0, -36.0, 3.0, 1.2, 1.3, 0.75, 0.0, 1.1)
+    // Tanques: x, z, giro, vuelco
+    for q in [[-27.5f32, 29.6, 0.7, 0.03], [-34.4, 21.6, 1.9, -0.05], [13.6, -7.6, -0.8, 0.08], [-16.6, -25.6, 2.5, 0.0], [33.0, -24.6, 0.4, 0.05], [15.0, 38.6, -1.2, 0.0], [-20.0, 42.0, 0.2, 0.04]] { put(mut o, 44.0, q[0], q[1], 0.12, q[2], 1.0, q[3], 1.35) }
+    // Batería del este, apuntando al norte
+    for q in [[21.4f32, 21.8, 3.0], [28.4, 20.0, 3.3], [34.2, 21.6, 3.5]] {
+        put(mut o, 57.0, q[0], q[1], 0.03, q[2], 1.0, 0.0, 0.85)
+        put(mut o, 58.0, q[0] + 2.6, q[1] + 3.0, 0.02, q[2] * 2.0, 1.0, 0.0, 0.9)
+        for k in 0..4 { let g = q[2] - 1.05 + k.to_f32() * 0.7
+            put(mut o, 47.0, q[0] + g.sin() * 3.7, q[1] + g.cos() * 3.7, 0.04, g, 1.0, 0.0, 0.42) }
+    }
+    // Misiles sin explotar: x, z, giro, tumbo
+    for q in [[10.4f32, 22.6, 0.4, 0.35], [-6.0, 7.4, 2.0, 0.28], [12.0, 9.4, 3.4, 0.4], [24.6, -5.6, 1.0, 0.3], [-13.4, 4.4, 4.0, 0.45], [6.6, -24.0, 5.2, 0.32], [-35.0, -10.0, 0.8, 0.3], [29.6, -14.0, 2.6, 0.42], [-19.0, 33.0, 5.6, 0.36], [18.0, -36.6, 1.7, 0.3], [-14.4, -36.0, 0.2, 0.4], [35.6, 6.6, 4.4, 0.35], [37.4, 28.6, 0.9, 0.3], [-9.6, 44.0, 2.9, 0.36], [22.0, 45.0, 3.8, 0.3]] {
+        put(mut o, 46.0, q[0], q[1], 0.5, q[2], 1.0, q[3], 0.62) }
+    // Trincheras: tablas en las dos paredes, bolsas arriba del lado norte y alambre más adelante
+    let a = knots()
+    for i in 0..KNOTS - 1 {
+        if i == 5 { continue }
+        let dx = a[i * 2 + 2] - a[i * 2]
+        let dz = a[i * 2 + 3] - a[i * 2 + 1]
+        let l = far(dx, dz)
+        let ux = dx / l
+        let uz = dz / l
+        let yaw = (-uz).atan2(ux)
+        let n = (l / 2.5).to_u64()
+        for k in 0..n {
+            let t = (k.to_f32() + 0.5) * l / n.to_f32()
+            let x = a[i * 2] + ux * t
+            let z = a[i * 2 + 1] + uz * t
+            let deep = dug(x, z)
+            if deep < 0.7 { continue }
+            let e = hash(i * 9 + k, 1201)
+            // La normal hacia el norte
+            put_at(mut o, 54.0, x + uz * 1.18, relief(x, z) - 0.05, z - ux * 1.18, yaw, 1.0, -0.08, 0.0)
+            if e > 0.25 { put_at(mut o, 54.0, x - uz * 1.18, relief(x, z) - 0.05, z + ux * 1.18, yaw + std.f32.PI, 1.0, -0.08, 0.0) }
+            put(mut o, 61.0, x, z, 0.0, yaw + (e - 0.5) * 0.1, 1.0, 0.0, 0.0)
+            if e < 0.86 { put(mut o, 47.0, x + uz * 2.15, z - ux * 2.15, 0.03, yaw + (e - 0.5) * 0.16, 1.0, 0.0, 0.42) }
+            if e > 0.5 { put(mut o, 47.0, x - uz * 2.2, z + ux * 2.2, 0.06, yaw + (e - 0.7) * 0.3, 0.9, 0.0, 0.4) }
+            if k % 2 == 0 && e < 0.8 { put(mut o, 48.0, x + uz * 5.4, z - ux * 5.4 - e, 0.02, yaw + (e - 0.5) * 0.5, 1.0, 0.0, 0.4) }
+        }
+    }
+    for q in [[-5.6f32, 26.0, 0.5], [5.8, 38.4, 2.7], [-31.0, -31.0, 1.0], [9.0, -14.4, 0.2], [-19.0, -14.6, 1.9], [24.0, -29.6, 0.7], [38.0, -2.0, 1.4], [-38.0, 30.0, 1.3], [12.6, 44.0, 0.2], [-29.0, 46.0, 2.8]] { put(mut o, 48.0, q[0], q[1], 0.02, q[2], 1.0, 0.0, 0.4) }
+    // Balizas y fuegos
+    for q in [[10.2f32, 14.0], [-4.4, -10.6], [-18.0, 6.4], [-29.8, -13.0], [13.0, -15.0], [27.0, 9.4], [-2.6, -36.4], [10.0, -38.4], [-22.0, -30.4], [25.4, -30.6], [-10.0, 20.4], [20.4, 31.4]] { beacon(mut o, q[0], q[1]) }
+    for q in [[-23.6f32, 25.8], [31.4, 25.6], [-14.6, -5.0], [11.6, -18.4], [7.4, 30.0]] { put(mut o, 14.0, q[0], q[1], 0.0, 0.0, 1.0, 0.0, 0.42) }
+    lamp(mut o, TX - 0.6, 3.6, TZ - 1.0)
+    lamp(mut o, GX - 0.4, 4.4, GZ + 7.0)
+    // Estatuas del enemigo: una mira al gigante y otra cuida el cruce
+    put(mut o, 15.0, 9.6, -33.6, 0.05, 3.0, 1.0, 0.0, 1.2)
+    put(mut o, 15.0, -7.0, 23.0, 0.05, 0.6, 1.0, 0.0, 1.2)
+    for q in [[-17.6f32, 1.8, 0.4, 1.2], [-27.4, 6.8, 2.0, 1.4], [14.6, -20.6, 1.0, 1.3], [24.8, -14.4, 3.0, 1.1], [-3.8, -15.6, 0.0, 1.0], [9.2, -44.4, 1.0, 1.0], [-12.4, -40.0, 2.0, 1.2], [28.8, -36.4, 4.0, 1.2], [-32.0, -4.0, 5.0, 1.3], [16.6, 4.6, 0.7, 1.0], [-7.4, 38.6, 1.8, 0.9], [37.0, -8.6, 2.2, 1.2], [-21.8, 20.8, 2.4, 0.9]] { put(mut o, 55.0, q[0], q[1], 0.03, q[2], q[3], 0.0, 1.1 * q[3]) }
+    // En el cráter, lo que resbaló hasta el agua: chapas, piedras y un tronco
+    for k in 0..26 {
+        let g = k.to_f32() * 0.2417 + hash(k, 1301) * 0.16
+        let r = 6.0 + hash(k, 1302) * 2.6
+        let x = CX + g.sin() * r
+        let z = CZ + g.cos() * r
+        if abs((x - CX) * LC - (z - CZ) * LS) < 2.6 { continue }
+        if k % 5 == 2 { put(mut o, 55.0, x, z, 0.1, g * 5.0, 0.55 + hash(k, 1303) * 0.4, (hash(k, 1304) - 0.5) * 0.7, 0.0) }
+        else { put(mut o, 4.0 + (hash(k, 1305) * 2.99).floor(), x, z, 0.1, g * 3.0, 0.14 + hash(k, 1306) * hash(k, 1307) * 0.42, 0.2, 0.0) }
+    }
+    put_at(mut o, 53.0, -3.4, -1.75, 6.6, 0.9, 0.95, 1.25, 0.0)
+    put_at(mut o, 46.0, 8.2, -2.3, -0.6, 1.2, 1.0, 0.75, 0.0)
+    plants(mut o)
+}
+// Árboles, piedras y flores
+fn plants(mut o: Vec<f32>) {
+    let hits = Vec.new<f32>()
+    solids(o, mut hits)
+    for i in 0..SPOTS { let q = spot(i)
+        for v in [q[0], q[1], 3.0, q[0] + 4.0, q[1] + 6.0, 3.4] { hits.push(v) } }
+    // Las bocas del torso, la cara de la cabeza y el patio del gigante van despejados
+    for v in [-20.0f32, 6.5, 5.0, -17.0, 12.0, 3.0, -27.6, -12.0, 4.0, 19.0, -11.0, 5.0, 23.0, -6.0, 3.0, 4.0, -45.0, 9.0, 8.0, -34.0, 6.0, 12.0, -28.0, 4.0] { hits.push(v) }
+    for i in 0..40 {
+        for j in 0..42 {
+            let e = hash(i, j)
+            let k = hash(i + 40, j + 11)
+            let x = -62.0 + (i.to_f32() + hash(i + 50, j)) * 3.1
+            let z = -65.0 + (j.to_f32() + hash(i, j + 50)) * 3.05
+            let edge = high(abs(x) - 39.0, high(z - 50.0, -51.0 - z))
+            let y = relief(x, z)
+            if y < WATER + 0.5 || (z < -46.0 && z > -64.0 && abs(x - GX) < 11.0) { continue }
+            if edge > 0.0 {
+                if far(x + 45.5, z + 17.0) < 7.0 { continue }
+                // Afuera de lo caminable: montes de robles y cipreses, más bajos y ralos al sur y al este
+                let thick: f32 = if x < -39.0 || z < -51.0 { 0.36 } else { 0.18 }
+                if e < thick { put(mut o, if k < 0.1 { 2.0 + (k * 19.9).floor() } else if k < 0.74 { (k * 9.0).floor() % 2.0 } else { 53.0 }, x, z, 0.15, e * 60.0, 0.75 + k * 0.5, 0.0, 0.0) }
+                else if e < thick + 0.16 { put(mut o, 8.0, x, z, 0.08, e * 70.0, 0.9 + k * 0.7, 0.0, 0.0) }
+                continue
+            }
+            if track(x, z) < 1.2 || trench(x, z) < 3.2 || crater(x, z) < 11.0 || !free(hits, x, z, 1.3) { continue }
+            if e < 0.085 { put(mut o, 53.0, x, z, 0.1, e * 90.0, 0.8 + k * 0.35, (k - 0.5) * 0.16, 0.36) }
+            else if e < 0.15 { put(mut o, 2.0 + (k * 1.99).floor(), x, z, 0.1, e * 50.0, 0.66 + k * 0.3, 0.0, 0.4) }
+            else if e < 0.2 { put(mut o, (k * 1.99).floor(), x, z, 0.1, e * 50.0, 0.75 + k * 0.3, 0.0, 0.4) }
+            else if e < 0.23 { put(mut o, 4.0 + (k * 2.99).floor(), x, z, 0.2, e * 90.0, 0.3 + k * 0.4, 0.0, 0.42 + k * 0.4) }
+            else if e < 0.29 { put(mut o, 8.0, x, z, 0.06, e * 70.0, 0.6 + k * 0.5, 0.0, 0.0) }
+        }
+    }
+    // Matas de lavanda en las hileras y amapolas a manchones
+    for i in 0..70 {
+        for j in 0..80 {
+            let x = -46.0 + (i.to_f32() + hash(i, j + 300)) * 1.3
+            let z = -52.0 + (j.to_f32() + hash(i + 300, j)) * 1.3
+            let e = hash(i + 310, j + 7)
+            if trail(x, z) > 0.35 || relief(x, z) < WATER + 0.5 { continue }
+            let l = field(x, z) * (0.05 + 0.95 * rows(x, z))
+            if e < l * 0.34 { put(mut o, 50.0, x, z, 0.02, e * 90.0, 0.9 + hash(i, j + 311) * 0.6, 0.0, 0.0) }
+            else if e > 0.99 - 0.13 * poppy(x, z) { put(mut o, 51.0, x, z, 0.02, e * 900.0, 0.85 + hash(i, j + 312) * 0.4, 0.0, 0.0) }
+        }
+    }
+}
+// Pasto: x, y, z, giro, escala, tinte. El tinte también dice qué es: 0 a 1 trigo y pasto seco, 2 a 3 lavanda, 4 a 5 amapola
+pub fn grass(mut o: Vec<f32>) {
+    for i in 0..300 {
+        for j in 0..330 {
+            let x = -50.0 + (i.to_f32() + hash(i, j + 500)) * 0.333
+            let z = -60.0 + (j.to_f32() + hash(i + 500, j)) * 0.355
+            let e = hash(i + 900, j + 900)
+            let t = trail(x, z)
+            if e > 0.97 - t * 1.1 || relief(x, z) < WATER + 0.25 || deck(x, z) > -9.0 { continue }
+            let l = field(x, z) * (0.04 + 0.96 * rows(x, z))
+            let f = hash(i + 5, j + 7)
+            let kind: f32 = if f < l { 2.0 } else if f > 1.0 - 0.2 * poppy(x, z) { 4.0 } else { 0.0 }
+            if e > (if kind == 0.0 { 0.46f32 } else { 0.73 }) { continue }
+            // Afuera de lo caminable, ralo
+            if (abs(x) > 41.0 || z > 52.0 || z < -52.0) && hash(i + 41, j + 43) < 0.55 { continue }
+            let tall = if kind == 2.0 { 0.95f32 } else if kind == 4.0 { 0.9 } else { 0.55 + 0.5 * fbm(x * 0.2, z * 0.2 + 8.0) }
+            for q in [x, relief(x, z) - 0.03, z, hash(i + 31, j) * std.f32.TAU, tall * (0.75 + hash(i, j + 77) * 0.4) * (1.0 - 0.4 * t), kind + hash(i + 15, j + 27) * 0.99] { o.push(q) }
+        }
+    }
+}
+// Lugares a los que se tiene que poder llegar; el 0 es donde arranca la partida.
+// 0 campamento, 1 pierna sobre el cráter, 2 batería, 3 torso, 4 cabeza, 5 gigante, 6 mano con el árbol, 7 tanques
+pub const SPOTS: u64 = 8
+pub fn spot(i: u64) -> [f32; 2] {
+    if i == 0 { [0.0f32, CAMP - 2.6] } else if i == 1 { [CX, CZ] } else if i == 2 { [25.0f32, 25.6] } else if i == 3 { [TX, TZ] } else if i == 4 { [17.0f32, -12.6] } else if i == 5 { [3.6f32, -44.0] } else if i == 6 { [-24.8f32, -30.8] } else { [-24.0f32, 24.0] }
+}
+// Por dónde caen los rayos de sol: 26 puntos
+pub fn ray(i: u64) -> [f32; 2] { if i < 4 { [TX + (hash(i, 71) - 0.5) * 3.0, TZ - 4.0 + i.to_f32() * 2.6] } else { [(hash(i, 71) - 0.5) * 64.0, -4.0 + (hash(i, 72) - 0.5) * 84.0] } }
+// Piezas propias (de la 40 en adelante) que se pueden talar
+pub fn timber(kind: u64) -> bool { kind == 53 }
