@@ -73,10 +73,6 @@ fn open_quest(mut w: World) needs { robots.navegador.Gl, robots.navegador.Page }
         w.shade_n = off(d.len() / 8)
         w.shade = mesh_layout(d)
     }
-    for i in 0..g[40].to_u64() {
-        let at = robots.aventura.THINGS + i * robots.aventura.THING
-        set_down(mut w, i, g[at], g[at + 1], g[at + 5])
-    }
     if home() { for k in 0..robots.aventura.BUILDS { raise(mut w, k) } }
     if g[19] == g[0] { set_down(mut w, LOST, g[20], g[21], 0.7) }
     w.spots[BAR] = robots.navegador.Gl.buffer()
@@ -156,7 +152,11 @@ fn panel(mut w: World, k: u32) needs { robots.navegador.Page } {
     w.panel = k
     if k == NONE { return }
     // Que un aviso viejo no tape el inventario
-    if k == BAG { w.g[29] = 0.0 }
+    if k == BAG {
+        w.g[29] = 0.0
+        w.chosen = 8
+        for q in 0..4 { if w.g[11 - q] > 0.0 { w.chosen = off(3 - q) } }
+    }
     sheet(mut w, false)
     for i in 0..6 { w.keys[i] = 0 }
     w.has_goal = 0
@@ -169,6 +169,10 @@ fn gather(mut w: World) needs { robots.navegador.Page } {
     let done = robots.aventura.sweep(mut g, w.s)
     w.g = g
     if done { keep(mut w) }
+}
+fn by_camp(w: World) -> bool {
+    let c = robots.mundo.spot(0)
+    gap(w, c[0], c[1]) < 5.0
 }
 fn use_it(mut w: World) needs { robots.navegador.Page } {
     if !play(w) { return }
@@ -466,24 +470,42 @@ fn quest_button(mut w: World, d: [u8]) needs { robots.navegador.Page } {
     if is(d, "close") { panel(mut w, NONE) }
     if (is(d, "leave") && home()) || (is(d, "back") && !home()) {
         // Solo desde el lugar de salida
-        if w.g[26] != robots.aventura.AT_CAMP { return }
+        if !by_camp(w) { return }
         keep(mut w)
         robots.navegador.Page.go(away())
         return
     }
     let g = w.g
-    let camp = w.g[26] == robots.aventura.AT_CAMP && home()
+    let camp = by_camp(w) && home()
     let which = digit(d, "build")
     let made = which < 3 && camp && robots.aventura.build(mut g, which)
     if camp && is(d, "store") { robots.aventura.store(mut g) }
     let t = digit(d, "take")
-    if camp && t < 4 { robots.aventura.take(mut g, t) }
+    if camp && t < 4 { robots.aventura.take(mut g, t, 1.0) }
+    let ta = digit(d, "takeall")
+    if camp && ta < 4 { robots.aventura.take(mut g, ta, 99.0) }
+    let p1 = digit(d, "stow")
+    if camp && p1 < 4 { robots.aventura.stow(mut g, p1, 1.0) }
+    let pa = digit(d, "stowall")
+    if camp && pa < 4 { robots.aventura.stow(mut g, pa, 99.0) }
     let q = digit(d, "drop")
-    if q < 4 { robots.aventura.drop(mut g, q) }
+    let qa = digit(d, "dropall")
+    let n = w.solid_n.to_u64()
+    if q < 4 { let _d = robots.aventura.drop(mut g, w.s, w.solid[0..n], q, 1.0) }
+    if qa < 4 { let _d = robots.aventura.drop(mut g, w.s, w.solid[0..n], qa, 99.0) }
     w.g = g
+    // Qué está mirando del inventario: 0-3 mochila, 4-7 cofre, 8 barreta, 9 dron
+    let see = digit(d, "pick")
+    if see < 4 { w.chosen = off(see) }
+    let inside = digit(d, "kept")
+    if inside < 4 { w.chosen = off(inside) + 4 }
+    let tool = digit(d, "tool")
+    if tool < 2 { w.chosen = off(tool) + 8 }
+    if is(d, "chest") { panel(mut w, BAG) }
+    if is(d, "camp") && camp { panel(mut w, CAMP) }
     // Lo nuevo se levanta en el próximo cuadro, que es el que puede dibujar
     if made { w.raising = off(which) + 1 }
-    if made || is(d, "store") || t < 4 || q < 4 { keep(mut w) }
+    if made || is(d, "store") || t < 4 || q < 4 || ta < 4 || pa < 4 || p1 < 4 || qa < 4 { keep(mut w) }
 }
 fn quest_key(mut w: World, d: [u8]) needs { robots.navegador.Page } {
     if is(d, "KeyJ") { strike(mut w) }
@@ -761,10 +783,19 @@ fn quest_tick(mut w: World, dt: f32) needs { robots.navegador.Gl, robots.navegad
     if g[5] == robots.aventura.DOWN {
         w.fell = w.fell + dt
         if w.fell > 1.4 { w.panel = FELL }
-    } else if (w.panel == CAMP || w.panel == BACK) && g[26] != robots.aventura.AT_CAMP { w.panel = NONE }
+    } else if (w.panel == CAMP || w.panel == BACK) && !by_camp(w) { w.panel = NONE }
     else if w.t - w.saved > 6.0 || w.t < w.saved { keep(mut w) }
+    // Lo que se dejó en el piso se dibuja donde quedó
+    for i in 0..g[40].to_u64() {
+        let at = robots.aventura.THINGS + i * robots.aventura.THING
+        if g[at + 4] < 0.5 && (w.laid[i * 2] != g[at] || w.laid[i * 2 + 1] != g[at + 1]) {
+            set_down(mut w, i, g[at], g[at + 1], g[at + 5])
+            w.laid[i * 2] = g[at]
+            w.laid[i * 2 + 1] = g[at + 1]
+        }
+    }
     let seen = w.seen
-    robots.tablero.show(w.g, robots.aventura.around(w.g, w.s), mut seen, w.panel)
+    robots.tablero.show(w.g, robots.aventura.around(w.g, w.s), mut seen, w.panel, w.chosen, by_camp(w) && home())
     w.seen = seen
 }
 // ---------- Dibujo ----------

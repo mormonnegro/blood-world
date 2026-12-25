@@ -47,7 +47,7 @@ Hace falta Blood 0.0.21, LLVM (`clang` y `wasm-ld`) y Node. Las rutas se cambian
 
 En la compu: WASD o mantener apretado para caminar, Shift para correr, clic derecho o E para mandar el dron, F para el faro, V para primera persona, M para cambiar de lugar.
 
-En la aventura: un clic (o un toque) en un árbol, algo del piso, un perro o la fogata va hasta ahí y lo hace; Espacio levanta todo lo que hay cerca e I abre el inventario.
+En la aventura: un clic (o un toque) en un árbol, algo del piso, un perro o la fogata va hasta ahí y lo hace; Espacio levanta todo lo que hay cerca e I abre el inventario: ahí se arrastra lo que llevás al cofre, o afuera para dejarlo en el piso.
 
 En el teléfono: palanca fija para caminar (al borde, corre), tocar un lugar para ir, dos dedos para acercar. Arranca con gráficos livianos y ajusta la calidad solo; se cambia en el menú.
 

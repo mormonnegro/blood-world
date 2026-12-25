@@ -382,7 +382,7 @@ test "caer deja la mochila y se la puede ir a buscar" {
     // Entran tres; el resto sigue ahí
     assert robots.aventura.grab(mut g)
     assert robots.aventura.load(g) == 12.0 && g[19] == robots.aventura.OUT
-    for k in 0..4 { for _i in 0..12 { robots.aventura.drop(mut g, k) } }
+    for k in 0..4 { for _i in 0..12 { let _d = robots.aventura.drop(mut g, s, solid, k, 1.0) } }
     assert robots.aventura.load(g) == 0.0
     tick(mut g, mut t, solid, 0.0, 0.0, 0.0)
     assert robots.aventura.grab(mut g)
@@ -407,7 +407,7 @@ test "construir gasta lo justo y el cofre guarda" {
     assert g[8] == 0.0 && g[9] == 4.0
     robots.aventura.store(mut g)
     assert g[9] == 0.0 && g[13] == 4.0
-    robots.aventura.take(mut g, 1)
+    robots.aventura.take(mut g, 1, 1.0)
     assert g[9] == 1.0 && g[13] == 3.0
     // Paga entre la mochila y el cofre
     g[8] = 1.0
@@ -843,4 +843,48 @@ test "la barra levanta todo lo que hay cerca, y solo eso" {
     let rest = robots.aventura.around(full, s)
     assert rest[0] == 3.0
     assert !robots.aventura.sweep(mut full, s) && full[28] == robots.aventura.SAY_FULL
+}
+
+test "lo que se deja en el piso se puede volver a levantar" {
+    let solid = robots.noche.obstacles()
+    let g = game(solid, 5.0, robots.aventura.BASE)
+    let s = hero()
+    for i in 0..g[40].to_u64() { g[robots.aventura.THINGS + i * robots.aventura.THING + 4] = 1.0 }
+    let had = g[40]
+    g[8] = 2.0
+    g[9] = 7.0
+    g[11] = 1.0
+    // De a uno se apilan; cada cosa va a un lugar distinto
+    for _i in 0..3 { assert robots.aventura.drop(mut g, s, solid, 1, 1.0) }
+    assert g[9] == 4.0 && g[40] == had + 1.0
+    assert robots.aventura.drop(mut g, s, solid, 1, 99.0) && g[9] == 0.0
+    assert robots.aventura.drop(mut g, s, solid, 0, 99.0) && robots.aventura.drop(mut g, s, solid, 3, 1.0)
+    assert !robots.aventura.drop(mut g, s, solid, 2, 1.0)
+    assert robots.aventura.load(g) == 0.0 && g[40] == had + 3.0
+    let q = robots.aventura.around(g, s)
+    assert q[0] == 3.0
+    assert robots.aventura.sweep(mut g, s)
+    assert g[8] == 2.0 && g[9] == 7.0 && g[11] == 1.0
+    // Los lugares se vuelven a usar
+    for _i in 0..60 {
+        assert robots.aventura.drop(mut g, s, solid, 1, 2.0) && robots.aventura.sweep(mut g, s)
+        assert robots.aventura.load(g) == 10.0
+    }
+    assert g[40] == had + 3.0
+}
+test "del cofre sale solo lo que entra" {
+    let g = game(robots.noche.obstacles(), 5.0, robots.aventura.BASE)
+    g[8] = 9.0
+    robots.aventura.stow(mut g, 0, 4.0)
+    assert g[8] == 9.0 // sin cofre
+    g[17] = 1.0
+    robots.aventura.stow(mut g, 0, 4.0)
+    assert g[8] == 5.0 && g[12] == 4.0
+    g[13] = 30.0
+    robots.aventura.take(mut g, 1, 99.0)
+    assert g[9] == 7.0 && g[13] == 23.0 && robots.aventura.load(g) == robots.aventura.ROOM
+    robots.aventura.take(mut g, 0, 1.0)
+    assert g[12] == 4.0
+    robots.aventura.stow(mut g, 1, 99.0)
+    assert g[9] == 0.0 && g[13] == 30.0
 }

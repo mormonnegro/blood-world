@@ -176,6 +176,9 @@ const wood = () => Array.from({ length: 24 }, (_, i) => m.g(514 + i * 4)).reduce
 run(400, () => wood() > 0); assert.equal(wood(), 3, "el clic no taló"); run(180); const loaded = load(m);
 m.tell(5, 0, 0, 0, "Space"); m.frame(); assert.equal(m.g(9), 3, "la barra no levantó toda la leña"); if (loaded < 3) assert.equal(m.g(28), 11);
 m.tell(5, 0, 0, 0, "KeyI"); m.frame(); assert.equal(m.g(1000), 2, "no abrió el inventario"); m.tell(5, 0, 0, 0, "KeyI"); m.frame(); assert.equal(m.g(1000), 0);
+// Lo que suelta queda en el piso y se vuelve a levantar
+m.tell(5, 0, 0, 0, "KeyI"); m.frame(); const carried = load(m), lying = m.g(40); m.press("drop1"); m.press("dropall1"); m.frame(); assert.equal(m.g(9), 0); assert.equal(m.g(40), lying + 1);
+m.press("stowall0"); m.frame(); assert.equal(m.g(12), 0, "guardó sin cofre"); m.press("close"); m.tell(5, 0, 0, 0, "Space"); m.frame(); assert.equal(load(m), carried, "lo soltado no volvió");
 // Una tecla de caminar corta lo que iba a hacer, y dejar apretado también: ahí quiere caminar
 click(5); m.tell(5, 0, 0, 0, "KeyW"); m.frame(); assert.equal(m.g(1003), 0, "caminar no cortó"); m.tell(6, 0, 0, 0, "KeyW"); m.frame();
 click(5, 40); assert.equal(m.g(1003), 0, "dejar apretado no camina");

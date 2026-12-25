@@ -1164,17 +1164,68 @@ pub fn store(mut g: [f32]) {
     say(mut g, SAY_STORED, 0.0)
 }
 // De a uno, del cofre a la mochila
-pub fn take(mut g: [f32], what: u64) {
-    if g[0] != BASE || g[5] != PLAY || what > 3 || g[12 + what] < 1.0 { return }
+// Pasa de la mochila al cofre, o al revés, hasta donde entre
+pub fn stow(mut g: [f32], what: u64, many: f32) {
+    if g[0] != BASE || g[5] != PLAY || g[17] < 0.5 || what > 3 { return }
+    let n = low(many, g[8 + what])
+    g[8 + what] = g[8 + what] - n
+    g[12 + what] = low(999.0, g[12 + what] + n)
+}
+pub fn take(mut g: [f32], what: u64, many: f32) {
+    if g[0] != BASE || g[5] != PLAY || g[17] < 0.5 || what > 3 || g[12 + what] < 1.0 { return }
     if load(g) >= ROOM {
         say(mut g, SAY_FULL, 0.0)
         return
     }
-    g[12 + what] = g[12 + what] - 1.0
-    g[8 + what] = g[8 + what] + 1.0
+    g[12 + what] = g[12 + what] - pack(mut g, what, low(many, g[12 + what]))
 }
 // De a uno, se pierde
-pub fn drop(mut g: [f32], what: u64) { if what < 4 && g[8 + what] >= 1.0 { g[8 + what] = g[8 + what] - 1.0 } }
+// Deja cosas en el piso, un paso adelante: se pueden volver a levantar mientras no cambie de mapa
+pub fn drop(mut g: [f32], s: [f32], solid: [f32], what: u64, many: f32) -> bool {
+    if g[5] != PLAY || what > 3 || g[8 + what] < 1.0 { return false }
+    let n = low(many, g[8 + what])
+    let y = robots.mundo.ground(s[0], s[2])
+    let x = s[0]
+    let z = s[2]
+    for k in [0.0f32, 0.7f32, -0.7f32, 1.5f32, -1.5f32, 2.4f32, -2.4f32, 3.1f32] {
+        let ax = s[0] + (s[3] + k).sin() * 1.2
+        let az = s[2] + (s[3] + k).cos() * 1.2
+        if !robots.juego.free(solid, ax, az, y, 0.3) { continue }
+        // Al lado de otra cosa no: que se vean las dos
+        let apart = true
+        for i in 0..g[40].to_u64() {
+            let at = THINGS + i * THING
+            if g[at + 4] < 0.5 && g[at + 2] != what.to_f32() && hyp(g[at] - ax, g[at + 1] - az) < 0.8 { apart = false }
+        }
+        if !apart { continue }
+        x = ax
+        z = az
+        break
+    }
+    // Lo mismo ya tirado al lado se junta en una pila
+    for i in 0..g[40].to_u64() {
+        let at = THINGS + i * THING
+        if g[at + 4] < 0.5 && g[at + 2] == what.to_f32() && hyp(g[at] - x, g[at + 1] - z) < 1.6 {
+            g[at + 3] = g[at + 3] + n
+            g[8 + what] = g[8 + what] - n
+            return true
+        }
+    }
+    // Un lugar usado de algo que también se había dejado, o uno nuevo
+    let slot = g[40].to_u64()
+    for i in things_in(g[0])..g[40].to_u64() { if g[THINGS + i * THING + 4] > 0.5 { slot = i } }
+    if slot >= MAX_THINGS { return false }
+    if slot == g[40].to_u64() { g[40] = g[40] + 1.0 }
+    let at = THINGS + slot * THING
+    g[at] = x
+    g[at + 1] = z
+    g[at + 2] = what.to_f32()
+    g[at + 3] = n
+    g[at + 4] = 0.0
+    g[at + 5] = s[3] + 2.0
+    g[8 + what] = g[8 + what] - n
+    true
+}
 // Después de caer: vida llena, mochila vacía. El motor cambia de página a la base
 pub fn rise(mut g: [f32]) {
     g[1] = 100.0

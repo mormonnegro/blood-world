@@ -247,6 +247,28 @@ const press = (v) => {
   b.dataset.hold = ""; setTimeout(() => delete b.dataset.hold, 130); tell(8, 0, 0, 0, b.id);
 };
 addEventListener("touchstart", press, { passive: false }); addEventListener("pointerdown", press);
+// Con mouse, lo del inventario se arrastra: entre mochila y cofre, o afuera para dejarlo en el piso. Dos clics lo pasan de lado
+let lift, twice = "", when = 0, moved = false;
+const other = { bag: "chest", chest: "bag" }, order = { chest: "stowall", bag: "takeall", floor: "dropall" };
+const zone = (to) => document.querySelector(`#panel [data-zona="${to}"]`);
+addEventListener("pointerdown", (v) => { moved = false; const b = v.target.closest?.("[data-lleva]"); if (b && v.pointerType !== "touch" && !v.button) lift = { k: b.dataset.lleva, from: b.dataset.de, x: v.clientX, y: v.clientY, src: b.querySelector("img").src }; });
+addEventListener("pointermove", (v) => {
+  if (!lift) return; const panel = document.getElementById("panel");
+  if (!lift.ghost) {
+    if (Math.hypot(v.clientX - lift.x, v.clientY - lift.y) < 6) return;
+    lift.ghost = Object.assign(new Image(), { id: "ghost", src: lift.src }); panel.append(lift.ghost); panel.classList.add("drag"); zone(other[lift.from])?.classList.add("to");
+    if (lift.from === "bag") panel.append(Object.assign(document.createElement("div"), { id: "floor", textContent: "Soltalo afuera para dejarlo en el piso" }));
+  }
+  lift.ghost.style.left = v.clientX + "px"; lift.ghost.style.top = v.clientY + "px";
+});
+const letGo = (v) => {
+  const l = lift; lift = undefined; if (!l?.ghost) return; moved = true;
+  l.ghost.remove(); document.getElementById("floor")?.remove(); document.getElementById("panel").classList.remove("drag"); zone(other[l.from])?.classList.remove("to");
+  if (v.type !== "pointerup") return;
+  const at = document.elementFromPoint(v.clientX, v.clientY), to = at?.closest("[data-zona]")?.dataset.zona ?? (at?.closest("#panel > section") ? "" : "floor");
+  if (to === other[l.from] || (to === "floor" && l.from === "bag")) tell(8, 0, 0, 0, order[to] + l.k);
+};
+addEventListener("pointerup", letGo); addEventListener("pointercancel", letGo);
 // Empezar de nuevo pide dos toques
 const again = (b) => {
   if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = "¿Borrar la partida? Tocá otra vez"; setTimeout(() => { delete b.dataset.sure; b.textContent = "Empezar de nuevo"; }, 4000); return; }
@@ -254,6 +276,11 @@ const again = (b) => {
 };
 addEventListener("click", (v) => { const b = v.target.closest?.("button"); if (!b) return;
   if (b.dataset.ya !== undefined && v.detail) return; // ya respondió al apoyar; sin detail es el teclado
+  if (b.dataset.lleva) {
+    if (moved) return void (moved = false); // recién lo soltó: no fue un clic
+    const now = performance.now(), again = twice === b.id && now - when < 400; twice = again ? "" : b.id; when = now;
+    if (again && zone(other[b.dataset.de])) return tell(8, 0, 0, 0, order[other[b.dataset.de]] + b.dataset.lleva);
+  }
   if (b.id === "again") return again(b);
   if (b.id === "full") return void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen({ navigationUI: "hide" }).catch(() => {}));
   // Los shaders cambian con la calidad: hay que volver a armar el mundo, en el mismo lugar

@@ -166,6 +166,8 @@ pub struct World {
     ping_z: f32,
     close: f32, // lo más cerca que estuvo de donde va, y cuándo
     close_t: f32,
+    chosen: u32, // qué mira del inventario
+    laid: [f32; 80], // dónde se dibujó cada cosa suelta
     camp: [f32; 2], // la fogata del campamento, o el lugar de llegada
     fine: u32, // hay mouse: lo que se puede usar se ilumina al pasarle por encima
     hot: u32, // qué está señalando (ver Aim) y cuál

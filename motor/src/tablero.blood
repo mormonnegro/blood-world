@@ -16,11 +16,20 @@ const CSS: str = "#app.game { --bad: #e0634a; }
 #status > div { display: flex; align-items: center; gap: 10px; } #status span { flex: none; } #life b { flex: 1; height: 8px; border-radius: 4px; background: #efe6d226; overflow: hidden; } #life i { display: block; height: 100%; border-radius: 4px; background: #a9b87a; }
 #life em { flex: none; min-width: 26px; text-align: right; font-style: normal; font-variant-numeric: tabular-nums; } #life.low i { background: var(--bad); } #life.low em { color: var(--bad); }
 #row { justify-content: space-between; } #shots { display: flex; align-items: center; gap: 5px; } #shots i { width: 9px; height: 16px; border-radius: 3px; background: #efe6d226; } #shots.s1 i:nth-of-type(-n+1), #shots.s2 i:nth-of-type(-n+2), #shots.s3 i { background: var(--accent); } #shots span { margin-right: 4px; }
-.ico { width: 26px; height: 26px; flex: none; display: block; }
+.ico { width: 28px; height: 28px; object-fit: contain; flex: none; display: block; }
 #bag { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; min-height: 52px; padding: 4px 6px; background: var(--panel); font-variant-numeric: tabular-nums; white-space: nowrap; } #bag:hover { background: #2b3027; }
 #bag span { display: flex; align-items: center; gap: 4px; min-width: 58px; height: 42px; padding: 0 8px 0 6px; border-radius: 4px; background: #efe6d214; } #bag span.none { opacity: .45; } #bag span b { font-weight: 600; } #bag em { font-style: normal; padding: 0 8px; } #bag.full em { color: var(--accent); font-weight: 600; } #bag kbd { font: inherit; font-size: 13px; color: var(--soft); padding: 1px 6px; margin-right: 4px; border-radius: 4px; background: #efe6d21f; }
-#cells { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-top: 16px; } #cells i { aspect-ratio: 1; max-height: 84px; width: 100%; display: grid; place-items: center; border-radius: 6px; background: #252922; box-shadow: inset 0 0 0 1px #efe6d214; } #cells i.has { background: #343a2e; } #cells .ico { width: 58%; height: auto; }
-@media (min-width: 640px) { #panel #cells + ul { display: grid; grid-template-columns: 1fr 1fr; column-gap: 32px; } } #panel li > .ico + span { margin-left: -4px; } #panel dl.kit { margin: 8px 0 0; } #panel .kit div { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; border-top: 1px solid #efe6d21f; } #panel .kit dt { flex: none; } #panel .kit dd { margin: 0; color: var(--soft); text-align: right; }
+.slots { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; } .slot { position: relative; display: grid; place-items: center; aspect-ratio: 1; width: 100%; min-height: 0; padding: 6px; border-radius: 8px; background: #252a21; box-shadow: inset 0 0 0 1px #efe6d214; } #panel button.slot { background: #343b2d; box-shadow: inset 0 0 0 1px #efe6d226; } #panel button.slot:hover { background: #414a38; } #panel button.slot.on { background: #4a4a30; box-shadow: inset 0 0 0 2px var(--accent); }
+.slot .ico { width: 82%; height: 82%; object-fit: contain; } .slot b { position: absolute; right: 7px; bottom: 5px; min-width: 24px; padding: 1px 6px; border-radius: 5px; background: #14160fd9; font-size: 16px; line-height: 1.3; font-variant-numeric: tabular-nums; } .slots.far { opacity: .5; }
+[data-lleva] { cursor: grab; } #ghost { position: fixed; z-index: 9; width: 84px; height: 84px; margin: -42px 0 0 -42px; object-fit: contain; pointer-events: none; filter: drop-shadow(0 6px 8px #0009); } #panel.drag .to { outline: 2px dashed var(--accent); outline-offset: 5px; border-radius: 8px; } #floor { display: none; } #panel.drag #floor { display: block; position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); padding: 8px 16px; border-radius: 6px; background: #1c1f1a; pointer-events: none; }
+#panel > section.inv { max-width: 860px; display: grid; grid-template-columns: 268px 1fr; column-gap: 28px; } .inv > header, .inv > .detail { grid-column: 1 / -1; }
+.me { margin-top: 14px; display: flex; flex-direction: column; } .body { position: relative; flex: 1; min-height: 330px; border-radius: 10px; background: radial-gradient(closest-side, #4a5240, #262b22); } .hero { position: absolute; left: 0; bottom: 8px; width: 66%; height: calc(100% - 16px); object-fit: contain; } #panel .slot.tool { position: absolute; right: 12px; top: 12px; width: 76px; } #panel #tool1.slot { top: 98px; } .tool .ico { width: 100%; height: 100%; }
+#panel p.life { display: flex; align-items: center; gap: 10px; margin-top: 12px; color: inherit; } .life > i, .weight > i { flex: 1; height: 8px; border-radius: 4px; background: #efe6d226; overflow: hidden; } .life > i i, .weight > i i { display: block; height: 100%; border-radius: 4px; background: #a9b87a; }
+.head { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 44px; margin: 8px 0; } .bags .slots + .head { margin-top: 14px; } .weight { display: flex; align-items: center; gap: 10px; width: 170px; font-variant-numeric: tabular-nums; } .weight.full { color: var(--accent); } .weight.full > i i { background: var(--accent); }
+#panel p.note { display: flex; align-items: center; gap: 12px; margin-top: 8px; } .note .ico { width: 48px; height: 48px; }
+.detail { display: flex; align-items: center; gap: 20px; min-height: 132px; margin-top: 20px; padding: 14px 18px; border-radius: 10px; background: #252a21; } .detail > div:nth-of-type(1) { flex: 1; } .big { width: 92px; height: 92px; object-fit: contain; flex: none; } .acts { display: grid; grid-template-columns: auto auto; gap: 8px; } .acts:empty { display: none; } .acts button { padding: 0 14px; }
+#panel p.price { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 8px; } .price span { display: inline-flex; align-items: center; gap: 6px; } .price b { color: #efe6d2; font-variant-numeric: tabular-nums; } .price .lack b { color: #ffb39f; } .price .ok b { color: #b9c78c; } .work { width: 84px; height: 84px; object-fit: contain; flex: none; } #panel li > .work + div { flex: 1; }
+#panel footer { position: sticky; bottom: 0; display: flex; gap: 12px; margin-top: 16px; background: #1c1f1a; box-shadow: 0 0 0 16px #1c1f1a, 0 40px 0 16px #1c1f1a; } #panel footer button { flex: 1; min-height: 52px; }
 #hands { position: fixed; left: 16px; bottom: 16px; display: flex; gap: 8px; } #hands kbd, #use kbd { font: inherit; font-size: 13px; color: var(--soft); margin-left: 8px; padding: 1px 6px; border-radius: 4px; background: #efe6d21f; }
 #use { position: fixed; left: 50%; bottom: 80px; transform: translateX(-50%); background: var(--accent); color: #1c1f1a; font-weight: 600; } #use:hover { background: #f0b659; } #use kbd { color: inherit; background: #1c1f1a26; } #use.off { display: none; }
 #say { position: fixed; left: 50%; top: 22%; transform: translateX(-50%); z-index: 6; width: max-content; max-width: calc(100vw - 32px); background: #1c1f1a; border-radius: 6px; padding: 10px 16px; text-align: center; pointer-events: none; } #say.off { display: none; } #say.a { animation: say1 .18s ease-out; } #say.b { animation: say2 .18s ease-out; } #say.warn { color: #ffb39f; }
@@ -32,19 +41,18 @@ const CSS: str = "#app.game { --bad: #e0634a; }
 #panel p { margin: 4px 0 0; color: var(--soft); } #panel p.lack { color: #ffb39f; } #panel button { background: #2f352a; } #panel button:hover:enabled { background: #3d4437; } #panel button:disabled { color: #8d8672; background: #252922; cursor: default; }
 #panel button.main { background: var(--accent); color: #1c1f1a; font-weight: 600; } #panel button.main:hover:enabled { background: #f0b659; } #panel button.wide { width: 100%; min-height: 52px; margin-top: 20px; }
 #panel ul { list-style: none; margin: 16px 0 0; padding: 0; } #panel li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-top: 1px solid #efe6d21f; } #panel li button { flex: none; } #panel li > span { flex: 1; } #panel li b { font-variant-numeric: tabular-nums; font-weight: 600; } #panel .done { color: #b9c78c; flex: none; }
-#panel #leave { position: sticky; bottom: 0; box-shadow: 0 0 0 16px #1c1f1a, 0 40px 0 16px #1c1f1a; }
-#stock { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 16px 0 0; } #stock div { background: #252922; border-radius: 6px; padding: 8px 10px; } #stock dt { color: var(--soft); font-size: 14px; } #stock dd { margin: 0; font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; } #panel h3.apart { margin-top: 24px; } #panel h3.apart + ul { margin-top: 8px; }
 [data-hold] { filter: brightness(1.5); }
 @media (max-width: 980px) { #goal { top: 124px; left: 16px; transform: none; width: 320px; } #app.game #help { top: 260px; } }
 @media (max-width: 1300px) { #bag { bottom: 72px; } #use { bottom: 136px; } } @media (max-width: 760px) { #app.game #bar { bottom: 136px; } #use { bottom: 192px; } }
 @media (pointer: coarse) { #app.game #more { top: var(--t); right: var(--r); } #app.game #sheet.open { top: calc(var(--t) + 52px); right: var(--r); width: min(300px, calc(100vw - 24px)); max-height: calc(100% - var(--t) - 64px); overflow-y: auto; }
 #app.game #help { display: none; } #status { top: var(--t); left: var(--l); width: 214px; padding: 8px 12px; font-size: 15px; gap: 6px; }
 #bag { left: var(--l); bottom: auto; top: calc(var(--t) + 74px); transform: none; width: 214px; min-height: 48px; padding: 2px; gap: 2px; justify-content: space-between; font-size: 14px; } #bag span { min-width: 0; height: 40px; padding: 0 3px 0 2px; gap: 1px; background: none; } #bag .ico { width: 20px; height: 20px; } #bag em { padding: 0 6px 0 2px; }
-#cells { gap: 5px; } #goal { top: calc(var(--t) + 130px); left: var(--l); right: var(--r); width: auto; max-width: 420px; transform: none; font-size: 15px; } #say { top: calc(var(--t) + 134px); }
+#goal { top: calc(var(--t) + 130px); left: var(--l); right: var(--r); width: auto; max-width: 420px; transform: none; font-size: 15px; } #say { top: calc(var(--t) + 134px); }
 #hands { left: auto; right: var(--r); bottom: var(--b); align-items: flex-end; flex-direction: row-reverse; gap: 12px; } #hands button { padding: 0; border-radius: 50%; } #hit { width: 84px; height: 84px; font-size: 17px; font-weight: 600; } #shoot { width: 64px; height: 64px; font-size: 15px; }
 #use { left: auto; right: var(--r); bottom: calc(var(--b) + 96px); transform: none; width: 164px; min-height: 52px; padding: 4px 10px; line-height: 1.15; border-radius: 26px; }
 #app.game #bar { right: var(--r); bottom: calc(var(--b) + 160px); flex-direction: row; gap: 10px; } #app.game #bar .act { width: 48px; height: 48px; font-size: 13px; }
 #panel { padding: var(--t) var(--r) var(--b) var(--l); } #panel > section { padding: 16px; } #panel h2 { font-size: 22px; } }
+@media (max-width: 720px) { #panel > section.inv { display: flex; flex-direction: column; } .inv .me { order: 5; } .body { min-height: 250px; } .detail { flex-wrap: wrap; gap: 12px 14px; padding: 12px; margin-top: 14px; } .detail > div:nth-of-type(1) { min-width: 200px; } .big { width: 68px; height: 68px; } .acts { width: 100%; grid-template-columns: 1fr 1fr; } .slots { gap: 6px; } #panel li { flex-wrap: wrap; } #panel li > button { width: 100%; } .work { width: 64px; height: 64px; } }
 @media (pointer: coarse) and (max-height: 480px) { #goal { top: calc(var(--t) + 126px); max-width: 300px; font-size: 14px; } #goal p + p { margin-top: 3px; } #say { top: var(--t); } }"
 const BODY: str = "<i id='hurt'></i><div id='status'><div id='life'></div><div id='row'><div id='shots' role='img'><span>Tiros</span><i></i><i></i><i></i></div></div></div><button id='bag' data-ya></button>
 <div id='goal' class='off'></div><button id='use' class='off' data-ya></button>
@@ -81,14 +89,11 @@ fn list(n: [u32; 4]) -> str {
     }
     out
 }
-// Los dibujos de cada cosa: tuerca oxidada, leño, rollo de cable y batería
-fn icon(what: u64) -> str {
-    let shape = if what == 0 { "<path fill='#b5673a' d='M9.500 3h13L29 16l-6.500 13h-13L3 16z'/><path fill='#d98a55' d='M9.500 3h13L26 10H6z'/><circle cx='16' cy='16' r='6' fill='#1c1f1a'/><path fill='none' stroke='#8a4a28' stroke-width='1.500' d='M16 8.500a7.500 7.500 0 0 1 7.500 7.500'/>" }
-    else if what == 1 { "<path fill='#7a5230' d='M8 9h17a4 7 0 0 1 0 14H8z'/><path fill='none' stroke='#5a3a20' stroke-width='1.500' d='M14 12h9M15 16.500h11M14 20.500h8'/><ellipse cx='8.500' cy='16' rx='5' ry='7' fill='#e0b27a'/><ellipse cx='8.500' cy='16' rx='2.600' ry='3.900' fill='none' stroke='#a8763f' stroke-width='1.300'/>" }
-    else if what == 2 { "<g fill='none' stroke-width='3.200'><circle cx='15' cy='15' r='10.500' stroke='#c8402f'/><circle cx='15' cy='15' r='6.300' stroke='#e8685a'/><path stroke='#c8402f' stroke-linecap='round' d='M22 23c2 3 4 4 6 4'/></g><path stroke='#e8b04a' stroke-width='3' d='M28 25v5'/>" }
-    else { "<rect x='7' y='6' width='18' height='23' rx='2.500' fill='#3d6f8a'/><rect x='12' y='2.500' width='8' height='4.500' rx='1' fill='#c9cfd0'/><rect x='7' y='11' width='18' height='3' fill='#e8b04a'/><path fill='#f6eddc' d='M17.500 15l-5.500 7.500h3.700L14.500 28l5.500-7.500h-3.700z'/>" }
-    "<svg class='ico' viewBox='0 0 32 32' aria-hidden='true'>${shape}</svg>"
-}
+// Los dibujos son fotos de los modelos del juego (web/iconos)
+fn pic(name: str, class: str) -> str { "<img class='${class}' src='iconos/${name}.webp' alt='' draggable='false' decoding='sync'>" }
+fn file(what: u64) -> str { if what == 0 { "chatarra" } else if what == 1 { "madera" } else if what == 2 { "cables" } else { "bateria" } }
+fn icon(what: u64) -> str { pic(file(what), "ico") }
+fn raised(which: u64) -> str { if which == 0 { "banco" } else if which == 1 { "cofre" } else { "estacion" } }
 fn work(which: u64) -> str { if which == 0 { "Banco de trabajo" } else if which == 1 { "Cofre" } else { "Estación del dron" } }
 fn why(which: u64) -> str { if which == 0 { "Tu golpe pega el doble." } else if which == 1 { "Lo que guardás ahí no se pierde si caés." } else { "El dron pega el doble y recarga el doble de rápido." } }
 fn place(map: f32) -> str { if map == robots.aventura.BASE { "el valle" } else { "la selva" } }
@@ -138,47 +143,86 @@ fn goal_text(k: f32) -> str {
     else { "" }
 }
 fn camp(g: [f32]) -> str {
-    let have = ""
-    for k in 0..4 { have = "${have}<div><dt>${title(k)}</dt><dd>${count(g[8 + k] + g[12 + k])}</dd></div>" }
     let works = ""
     for i in 0..robots.aventura.BUILDS {
-        let price = [0u32; 4]
-        let lack = [0u32; 4]
-        let total: u32 = 0
+        let price = ""
+        let ready = true
         for k in 0..4 {
-            price[k] = count(robots.aventura.cost(i, k))
-            lack[k] = count(robots.aventura.cost(i, k) - g[8 + k] - g[12 + k])
-            total = total + lack[k]
+            let need = robots.aventura.cost(i, k)
+            if need < 1.0 { continue }
+            let have = g[8 + k] + g[12 + k]
+            if have < need { ready = false }
+            price = "${price}<span class='${if have < need { "lack" } else { "ok" }}'>${icon(k)}<b>${count(have)}/${count(need)}</b> ${name(k)}</span>"
         }
         let done = g[16 + i] > 0.5
-        let state = if done { "" } else if total == 0 { "<p>Cuesta ${list(price)}.</p>" } else { "<p>Cuesta ${list(price)}.</p><p class='lack'>Te ${if total == 1 { "falta" } else { "faltan" }} ${list(lack)}.</p>" }
-        let end = if done { "<span class='done'>Construido</span>" } else { "<button id='build${i}'${if total == 0 { " class='main'" } else { " disabled" }}>Construir</button>" }
-        works = "${works}<li><div><h3>${work(i)}</h3><p>${why(i)}</p>${state}</div>${end}</li>"
+        let end = if done { "<span class='done'>Construido</span>" } else { "<button id='build${i}'${if ready { " class='main'" } else { " disabled" }}>Construir</button>" }
+        works = "${works}<li>${pic(raised(i), "work")}<div><h3>${work(i)}</h3><p>${why(i)}</p>${if done { "" } else { "<p class='price'>${price}</p>" }}</div>${end}</li>"
     }
-    let chest = ""
-    if g[17] > 0.5 {
-        let room = robots.aventura.load(g) < robots.aventura.ROOM
-        for k in 0..4 { chest = "${chest}<li><span>${title(k)}</span><b>${count(g[12 + k])}</b><button id='take${k}'${if room && g[12 + k] > 0.0 { "" } else { " disabled" }} aria-label='Sacar: ${name(k)}'>Sacar uno</button></li>" }
-        chest = "<h3 class='apart'>En el cofre</h3><ul>${chest}</ul><button id='store' class='wide'${if robots.aventura.load(g) > 0.0 { "" } else { " disabled" }}>Guardar toda la mochila</button>"
-    }
-    "<section role='dialog' aria-label='Campamento'><header><h2>Campamento</h2><button id='close'>Cerrar</button></header><dl id='stock'>${have}</dl><ul>${works}</ul>${chest}<button id='leave' class='main wide'>Salir a la selva</button></section>"
+    "<section role='dialog' aria-label='Campamento'><header><h2>Campamento</h2><button id='close'>Cerrar</button></header><ul>${works}</ul><footer><button id='chest'>${if g[17] > 0.5 { "Mochila y cofre" } else { "Ver la mochila" }}</button><button id='leave' class='main'>Salir a la selva</button></footer></section>"
 }
-fn bag(g: [f32]) -> str {
-    let rows = ""
-    let cells = ""
-    let used: u32 = 0
-    // Un lugar por cada cosa que llevás
-    for k in 0..4 { for _i in 0..count(g[8 + k]) {
-        cells = "${cells}<i class='has'>${icon(k)}</i>"
-        used = used + 1
-    } }
-    for _i in used..count(robots.aventura.ROOM) { cells = "${cells}<i></i>" }
-    for k in 0..4 { rows = "${rows}<li>${icon(k)}<span>${title(k)}</span><b>${count(g[8 + k])}</b><button id='drop${k}'${if g[8 + k] > 0.0 { "" } else { " disabled" }} aria-label='Tirar: ${name(k)}'>Tirar uno</button></li>" }
-    let kept = [0u32; 4]
-    for k in 0..4 { kept[k] = count(g[12 + k]) }
-    let chest = if g[17] < 0.5 { "Todavía no lo construiste" } else if kept[0] + kept[1] + kept[2] + kept[3] == 0 { "Vacío" } else { list(kept) }
-    let kit = "<h3 class='apart'>Equipo</h3><dl class='kit'><div><dt>Barreta</dt><dd>${if g[16] > 0.5 { "Pega el doble" } else { "Golpe normal" }}</dd></div><div><dt>Dron</dt><dd>${if g[18] > 0.5 { "Pega y recarga el doble" } else { "Tres tiros" }}</dd></div><div><dt>Cofre</dt><dd>${chest}</dd></div></dl>"
-    "<section role='dialog' aria-label='Inventario'><header><h2>Inventario</h2><button id='close'>Cerrar</button></header><p>Llevás ${used} de ${count(robots.aventura.ROOM)}. Lo que tirás se pierde.</p><div id='cells' aria-hidden='true'>${cells}</div><ul>${rows}</ul>${kit}</section>"
+// Un lugar de la mochila o del cofre. Con mouse se arrastra al otro lado, o afuera
+fn slot(id: str, what: u64, n: f32, on: bool, side: str) -> str {
+    if n < 1.0 { return "<i class='slot'></i>" }
+    "<button class='slot${if on { " on" } else { "" }}' id='${id}${what}' data-lleva='${what}' data-de='${side}' aria-pressed='${on}' aria-label='${title(what)}: ${count(n)}'>${icon(what)}<b>${count(n)}</b></button>"
+}
+fn about(what: u64) -> str {
+    if what == 0 { "Chapas, tuercas y engranajes. Hay tirada por todos lados." }
+    else if what == 1 { "La dejan los árboles que talás." }
+    else if what == 2 { "Cobre todavía sano. Hay en la selva y en los perros tumbados." }
+    else { "Todavía tienen carga. Hay en la selva y en los perros tumbados." }
+}
+fn detail(g: [f32], chosen: u32, near: bool) -> str {
+    if chosen > 7 {
+        let better = if chosen == 8 { g[16] > 0.5 } else { g[18] > 0.5 }
+        let text = if chosen == 8 { if better { "Tu arma y tu hacha. Mejorada en el banco de trabajo." } else { "Tu arma y tu hacha. Con el banco de trabajo pega el doble." } }
+            else if better { "Dispara a los perros o los distrae. Mejorado en la estación." } else { "Dispara a los perros o los distrae. Con la estación pega y recarga el doble." }
+        let facts = if chosen == 8 { "<span>Daño <b>${if better { "34" } else { "17" }}</b></span><span>Golpes por árbol <b>${count(robots.aventura.blows(g))}</b></span>" }
+            else { "<span>Daño <b>${if better { "60" } else { "30" }}</b></span><span>Tiros <b>3</b></span><span>Recarga cada uno en <b>${if better { "4" } else { "8" }} s</b></span>" }
+        return "${if chosen == 8 { pic("barreta", "big") } else { pic("dron", "big") }}<div><h3>${if chosen == 8 { "Barreta" } else { "Dron" }}</h3><p>${text}</p><p class='price'>${facts}</p></div>"
+    }
+    let k = (chosen % 4).to_u64()
+    let kept = chosen > 3
+    let uses = ""
+    for i in 0..robots.aventura.BUILDS {
+        let need = robots.aventura.cost(i, k)
+        let have = g[8 + k] + g[12 + k]
+        if need > 0.0 && g[16 + i] < 0.5 { uses = "${uses}<span class='${if have < need { "lack" } else { "ok" }}'>${pic(raised(i), "ico")}${work(i)} <b>${count(have)}/${count(need)}</b></span>" }
+    }
+    let n = if kept { g[12 + k] } else { g[8 + k] }
+    let acts = if kept { if near { "<button id='take${k}'>Sacar uno</button><button id='takeall${k}' class='main'>Sacar todo</button>" } else { "" } } else {
+        let put = if near && g[17] > 0.5 { "<button id='stow${k}'>Guardar uno</button><button id='stowall${k}' class='main'>Guardar todo</button>" } else { "" }
+        "${put}<button id='drop${k}'>Soltar uno</button>${if n > 1.0 { "<button id='dropall${k}'>Soltar todo</button>" } else { "" }}"
+    }
+    "${pic(file(k), "big")}<div><h3>${title(k)}</h3><p>${about(k)}</p>${if uses.len() > 0 { "<p class='price'>${uses}</p>" } else { "<p>Por ahora no te hace falta para construir.</p>" }}</div><div class='acts'>${acts}</div>"
+}
+fn bag(g: [f32], want: u32, near: bool) -> str {
+    // Si se terminó lo que estaba mirando, pasa a lo que haya
+    let chosen = want
+    if chosen < 8 && g[8 + chosen.to_u64()] < 1.0 {
+        chosen = 8
+        for k in 0..4 { if g[15 - k] > 0.0 { chosen = 7 - k.to_u32() } }
+        for k in 0..4 { if g[11 - k] > 0.0 { chosen = 3 - k.to_u32() } }
+    }
+    let load = robots.aventura.load(g)
+    let mine = ""
+    let kept = ""
+    let blank = ""
+    // Primero lo que hay, después los lugares libres
+    for k in 0..4 {
+        if g[8 + k] > 0.0 { mine = "${mine}${slot("pick", k, g[8 + k], chosen == k.to_u32(), "bag")}" } else { blank = "${blank}<i class='slot'></i>" }
+    }
+    mine = "${mine}${blank}"
+    let gone = ""
+    for k in 0..4 {
+        if g[12 + k] > 0.0 { kept = "${kept}${slot("kept", k, g[12 + k], chosen == k.to_u32() + 4, "chest")}" } else { gone = "${gone}<i class='slot'></i>" }
+    }
+    kept = "${kept}${gone}"
+    let chest = if g[17] < 0.5 { "<p class='note'>${pic("cofre", "ico")}Construí un cofre en el campamento para guardar cosas sin riesgo.</p>" }
+        else { "<div class='slots${if near { "" } else { " far" }}'${if near { " data-zona='chest'" } else { "" }}>${kept}</div>${if near { "" } else { "<p class='note'>Para usarlo, volvé al campamento.</p>" }}" }
+    let all = if near && g[17] > 0.5 { "<button id='store'${if load > 0.0 { "" } else { " disabled" }}>Guardar todo</button>" } else { "" }
+    let life = count(std.f32.max(g[1], 0.0).ceil())
+    let me = "<div class='me'><div class='body'>${pic("mecanico", "hero")}<button class='slot tool${if chosen == 8 { " on" } else { "" }}' id='tool0' aria-pressed='${chosen == 8}' aria-label='Barreta'>${pic("barreta", "ico")}${if g[16] > 0.5 { "<b>x2</b>" } else { "" }}</button><button class='slot tool${if chosen == 9 { " on" } else { "" }}' id='tool1' aria-pressed='${chosen == 9}' aria-label='Dron'>${pic("dron", "ico")}${if g[18] > 0.5 { "<b>x2</b>" } else { "" }}</button></div><p class='life'><span>Vida</span><i><i style='width:${life}%'></i></i><b>${life}</b></p></div>"
+    "<section role='dialog' aria-label='Inventario' class='inv'><header><h2>Inventario</h2><button id='close'>Cerrar</button></header>${me}<div class='bags'><div class='head'><h3>Mochila</h3><span class='weight${if load >= robots.aventura.ROOM { " full" } else { "" }}'><i><i style='width:${count(load * 100.0 / robots.aventura.ROOM)}%'></i></i>${count(load)}/${count(robots.aventura.ROOM)}</span></div><div class='slots' data-zona='bag'>${mine}</div><div class='head'><h3>Cofre</h3>${all}</div>${chest}</div><div class='detail'>${detail(g, chosen, near)}</div></section>"
 }
 fn home_text(g: [f32]) -> str {
     let n = [0u32; 4]
@@ -191,7 +235,7 @@ fn fall(g: [f32]) -> str {
     "<section role='alertdialog' aria-label='Te tumbaron'><header><h2>Te tumbaron</h2></header><p>${what}</p><button id='rise' class='main wide'>Volver al campamento</button></section>"
 }
 
-pub fn show(g: [f32], near: [f32], mut seen: [f32], panel: u32) needs { robots.navegador.Page } {
+pub fn show(g: [f32], near: [f32], mut seen: [f32], panel: u32, chosen: u32, camp_near: bool) needs { robots.navegador.Page } {
     // La vida se redondea para arriba: con 0 a la vista ya caíste
     let life = std.f32.max(g[1], 0.0).ceil()
     if fresh(mut seen, 0, life) {
@@ -245,7 +289,8 @@ pub fn show(g: [f32], near: [f32], mut seen: [f32], panel: u32) needs { robots.n
     }
     let news = other
     for i in 0..12 { if fresh(mut seen, 12 + i, g[8 + i]) { news = true } }
+    if fresh(mut seen, 24, chosen.to_f32() + (if camp_near { 100.0 } else { 0.0 })) { news = true }
     if !news { return }
-    robots.navegador.Page.html("panel", if panel == 1 { camp(g) } else if panel == 2 { bag(g) } else if panel == 3 { home_text(g) } else { fall(g) })
+    robots.navegador.Page.html("panel", if panel == 1 { camp(g) } else if panel == 2 { bag(g, chosen, camp_near) } else if panel == 3 { home_text(g) } else { fall(g) })
     if other { robots.navegador.Page.class("panel", "") }
 }
