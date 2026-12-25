@@ -222,7 +222,7 @@ out vec3 vP, vN, vO; out vec2 vW; flat out int vM; void main() { mat4 m = uPose[
 const BARE: str = "uniform vec4 uDress, uBare;
 bool gone(int k, vec3 q) { if (k < 31 || k > 45) return false; bool hard = k > 36 && k < 41; float x = abs(q.x);
   // Una prenda sola, para mirarla en el inventario: 2 nada, 3 campera, 4 guantes, 5 pantalón, 6 botas
-  if (uBare.x > 1.5) { int o = int(uBare.x + .5); return !(o == 3 && k == 31 || o == 4 && k == 34 && x > .36 || o == 5 && k == 33 || o == 6 && q.y < .36 && (k == 34 || k == 36 || k == 35 && q.y < .08)); }
+  if (uBare.x > 1.5) { int o = int(uBare.x + .5); return !(o == 3 && k == 31 || o == 4 && k == 34 && x > .36 || o == 5 && k == 33 || o == 6 && q.y < .24 && (k == 34 || k == 36 || k == 35 && q.y < .08)); }
   return k == 32 && (q.y > 1.475 ? uBare.x : uBare.y) > .5 || uBare.y > .5 && (k == 36 && q.y > 1.03 && (x > .075 && q.y < 1.54 || q.y < 1.44) || hard && x > .2 && q.y > 1.2 && q.z > -.12)
     || uBare.z > .5 && q.y < .7 && (k == 36 || hard && q.z > .05) || uBare.w > .5 && q.y > 1.54 && q.z > .05 && (k == 35 || hard); }
 "
