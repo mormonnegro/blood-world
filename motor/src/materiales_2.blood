@@ -1,0 +1,375 @@
+// Provisiones (21 a 29) y el núcleo (30). Las herramientas de dibujo están en materiales.
+namespace robots.materiales_2
+
+pub fn build(mut m: robots.malla.Mesh, kind: u64) {
+    match kind {
+        21 => bandage(mut m), 22 => medkit(mut m), 23 => stew(mut m), 24 => mate(mut m), 25 => tonic(mut m), 26 => decoy(mut m), 27 => smoke(mut m), 28 => shock(mut m), 29 => arrows(mut m), _ => core(mut m),
+    }
+    // Que todas ocupen parecido
+    let k: f32 = match kind { 25 => 1.18, 26 => 1.14, 29 => 0.86, 30 => 1.12, _ => 1.0 }
+    if k != 1.0 { for i in 0..m.data.len() / 8 { for j in 0..3 { m.data[i * 8 + j] = m.data[i * 8 + j] * k } } }
+}
+fn p(x: f32, y: f32, z: f32) -> robots.malla.V { robots.malla.v(x, y, z) }
+fn s(t: f32, x: f32, y: f32, w: f32, h: f32, c: f32) -> robots.malla.St { robots.malla.st(t, x, y, w, h, c) }
+fn put(mut m: robots.malla.Mesh, x: f32, y: f32, z: f32, turn: f32, nod: f32, roll: f32) { robots.materiales.put(mut m, x, y, z, turn, nod, roll) }
+fn home(mut m: robots.malla.Mesh) { robots.materiales.home(mut m) }
+fn lathe(mut m: robots.malla.Mesh, q: [[f32; 2]], n: u64) { robots.materiales.lathe(mut m, q, n) }
+fn hose(mut m: robots.malla.Mesh, q: [robots.malla.V], r0: f32, r1: f32, n: u64) { robots.materiales.hose(mut m, q, r0, r1, n, false) }
+fn loop_of(mut m: robots.malla.Mesh, rx: f32, rz: f32, r: f32, steps: u64, n: u64) { robots.materiales.hose(mut m, robots.materiales.oval(rx, rz, steps), r, r, n, true) }
+fn arc(a: robots.malla.V, c: robots.malla.V, b: robots.malla.V, n: u64) -> Vec<robots.malla.V> { robots.materiales.arc(a, c, b, n) }
+
+// Un rollo que se desenrolla hacia adelante y otro parado, con su ganchito
+fn bandage(mut m: robots.malla.Mesh) {
+    let q = Vec.new<robots.malla.V>()
+    for c in [p(0.09, 0.012, 0.29), p(0.09, 0.02, 0.24), p(0.09, 0.03, 0.18), p(0.09, 0.016, 0.11), p(0.09, 0.012, 0.03)] { q.push(c) }
+    robots.materiales.curl(mut q, 0.09, 0.15, -0.04, 0.142, 0.02, 4.2, 38)
+    put(mut m, -0.09, 0.0, 0.0, 0.25, 0.0, 0.0)
+    robots.materiales.strip(mut m, q, 0.018, 60.0, 60.0, 71.0)
+    m.mat = 62.0
+    m.xf = robots.malla.compose(m.xf, robots.malla.moved(robots.malla.rot_x(-1.46), 0.0, 0.03, 0.19))
+    robots.materiales.plus(mut m, 0.0, 0.0, 0.0, 0.11, 0.036, 0.016)
+    put(mut m, 0.16, 0.0, 0.03, 0.3, 0.0, 0.0)
+    m.mat = 60.0
+    lathe(mut m, [[0.0, 0.0], [0.088, 0.0], [0.092, 0.01], [0.092, 0.17], [0.086, 0.18], [0.07, 0.18], [0.068, 0.17], [0.052, 0.17], [0.05, 0.18], [0.03, 0.18], [0.026, 0.12], [0.0, 0.12]], 14)
+    m.smooth(0.7)
+    m.mat = 62.0
+    lathe(mut m, [[0.092, 0.075], [0.0945, 0.077], [0.0945, 0.105], [0.092, 0.107]], 14)
+    m.mat = 49.0
+    m.cube(0.0, 0.09, 0.094, 0.05, 0.06, 0.012)
+}
+fn medkit(mut m: robots.malla.Mesh) {
+    m.fine = true
+    m.mat = 22.0
+    put(mut m, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    robots.materiales.rise(mut m)
+    m.loft([s(0.0, 0.0, 0.0, 0.215, 0.1, 0.045), s(0.02, 0.0, 0.0, 0.232, 0.118, 0.055), s(0.205, 0.0, 0.0, 0.232, 0.118, 0.055)])
+    m.loft([s(0.222, 0.0, 0.0, 0.232, 0.118, 0.055), s(0.27, 0.0, 0.0, 0.23, 0.116, 0.055), s(0.3, 0.0, 0.0, 0.205, 0.09, 0.045)])
+    m.fine = false
+    m.mat = 71.0
+    m.loft([s(0.2, 0.0, 0.0, 0.224, 0.11, 0.05), s(0.226, 0.0, 0.0, 0.224, 0.11, 0.05)])
+    home(mut m)
+    for t in [0.0f32, std.f32.PI] {
+        put(mut m, 0.0, 0.0, 0.0, t, 0.0, 0.0)
+        m.mat = 71.0
+        robots.materiales.plus(mut m, 0.0, 0.142, 0.118, 0.19, 0.066, 0.022)
+        m.mat = 49.0
+        for x in [-0.155f32, 0.155f32] { m.block(x, 0.215, 0.12, 0.05, 0.075, 0.024, 0.006) }
+    }
+    home(mut m)
+    m.mat = 50.0
+    hose(mut m, [p(-0.095, 0.28, 0.0), p(-0.09, 0.345, 0.0), p(-0.06, 0.37, 0.0), p(0.06, 0.37, 0.0), p(0.09, 0.345, 0.0), p(0.095, 0.28, 0.0)], 0.018, 0.018, 7)
+    m.mat = 49.0
+    for x in [-0.095f32, 0.095f32] { m.cyl(1, p(x, 0.3, 0.0), 0.034, 0.03, 0.022, 7) }
+    m.smooth(0.7)
+}
+fn stew(mut m: robots.malla.Mesh) {
+    m.mat = 54.0
+    put(mut m, 0.0, 0.035, 0.0, 0.0, 0.0, 0.0)
+    lathe(mut m, [[0.0, 0.0], [0.11, 0.004], [0.175, 0.05], [0.198, 0.12], [0.185, 0.19], [0.175, 0.205]], 16)
+    m.mat = 49.0
+    lathe(mut m, [[0.175, 0.2], [0.208, 0.205], [0.208, 0.225], [0.172, 0.225], [0.168, 0.185]], 16)
+    m.mat = 20.0
+    lathe(mut m, [[0.17, 0.198], [0.09, 0.212], [0.0, 0.215]], 14)
+    m.mat = 50.0
+    for i in 0..3 {
+        let a = i.to_f32() * 2.094 + 1.047
+        hose(mut m, [p(a.sin() * 0.12, 0.04, a.cos() * 0.12), p(a.sin() * 0.155, -0.035, a.cos() * 0.155)], 0.03, 0.02, 5)
+    }
+    // Asa levantada
+    m.mat = 5.0
+    hose(mut m, [p(-0.215, 0.19, 0.0), p(-0.205, 0.3, -0.015), p(-0.13, 0.4, -0.03), p(0.0, 0.435, -0.035), p(0.13, 0.4, -0.03), p(0.205, 0.3, -0.015), p(0.215, 0.19, 0.0)], 0.011, 0.011, 5)
+    m.mat = 28.0
+    hose(mut m, [p(-0.06, 0.433, -0.034), p(0.06, 0.433, -0.034)], 0.02, 0.02, 6)
+    m.mat = 50.0
+    for x in [-0.205f32, 0.205f32] { m.ball(p(x, 0.185, 0.0), 0.028, 6) }
+    // Cucharón de madera
+    m.mat = 18.0
+    hose(mut m, [p(-0.05, 0.19, 0.0), p(-0.12, 0.32, 0.07), p(-0.165, 0.4, 0.11)], 0.014, 0.018, 6)
+    m.smooth(0.7)
+    // Zanahoria, papa y hojas
+    m.mat = 2.0
+    for c in [[0.06f32, 0.07, 0.4], [-0.07, 0.09, 1.9], [0.1, -0.05, 2.6], [-0.03, -0.09, 0.9]] {
+        put(mut m, c[0], 0.255, c[1], c[2], 0.35, 0.0)
+        m.cyl(1, robots.materiales.none(), 0.034, 0.03, 0.026, 6)
+    }
+    home(mut m)
+    m.mat = 57.0
+    m.ball(p(0.01, 0.25, 0.01), 0.036, 6)
+    m.ball(p(-0.11, 0.245, -0.01), 0.03, 6)
+    m.mat = 79.0
+    for c in [[0.0f32, 0.11, 0.3], [0.11, 0.02, 1.4], [0.04, -0.06, 2.2]] {
+        put(mut m, c[0], 0.258, c[1], c[2], 0.2, 0.0)
+        m.cube(0.0, 0.0, 0.0, 0.045, 0.012, 0.018)
+    }
+}
+// Termo celeste, mate forrado en cuero y la bombilla
+fn mate(mut m: robots.malla.Mesh) {
+    put(mut m, -0.115, 0.0, -0.05, 0.0, 0.0, 0.0)
+    m.mat = 49.0
+    lathe(mut m, [[0.0, 0.0], [0.08, 0.0], [0.084, 0.03]], 13)
+    m.mat = 67.0
+    lathe(mut m, [[0.084, 0.03], [0.086, 0.28], [0.07, 0.315]], 13)
+    m.mat = 49.0
+    lathe(mut m, [[0.07, 0.315], [0.055, 0.33], [0.055, 0.35], [0.064, 0.352], [0.06, 0.44], [0.052, 0.45], [0.0, 0.452]], 13)
+    m.mat = 50.0
+    hose(mut m, [p(-0.08, 0.27, 0.0), p(-0.145, 0.26, 0.0), p(-0.15, 0.17, 0.0), p(-0.14, 0.09, 0.0), p(-0.08, 0.08, 0.0)], 0.015, 0.015, 5)
+    m.mat = 71.0
+    lathe(mut m, [[0.085, 0.17], [0.088, 0.172], [0.088, 0.2], [0.085, 0.202]], 13)
+    put(mut m, 0.115, 0.0, 0.07, 0.0, 0.0, 0.0)
+    m.xf = grown(m.xf, 1.18)
+    m.mat = 55.0
+    lathe(mut m, [[0.0, 0.0], [0.055, 0.0], [0.07, 0.012], [0.098, 0.07], [0.1, 0.11], [0.08, 0.165]], 13)
+    m.mat = 46.0
+    lathe(mut m, [[0.08, 0.16], [0.088, 0.165], [0.086, 0.2], [0.072, 0.2], [0.07, 0.18]], 13)
+    m.mat = 79.0
+    lathe(mut m, [[0.072, 0.186], [0.04, 0.2], [0.0, 0.205]], 10)
+    m.mat = 47.0
+    hose(mut m, [p(0.0, 0.16, 0.0), p(0.055, 0.29, -0.01), p(0.085, 0.35, -0.015), p(0.135, 0.385, -0.02)], 0.011, 0.012, 6)
+    m.ball(p(0.055, 0.29, -0.01), 0.02, 6)
+    m.smooth(0.7)
+}
+fn grown(a: robots.malla.Xf, k: f32) -> robots.malla.Xf { robots.malla.Xf { x: robots.malla.mul(a.x, k), y: robots.malla.mul(a.y, k), z: robots.malla.mul(a.z, k), o: a.o } }
+// Frasco de piedra partida: lo de adentro se ve por las grietas
+fn tonic(mut m: robots.malla.Mesh) {
+    let q = [[0.0f32, 0.0], [0.115, 0.0], [0.17, 0.05], [0.185, 0.13], [0.15, 0.215], [0.075, 0.265]]
+    let n: u64 = 9
+    for j in 0..5 {
+        for k in 0..n {
+            let hot = j > 0 && j < 4 && (k + 5 - j) % 4 == 2
+            let i: f32 = if hot { 0.95 } else { 1.0 }
+            m.mat = if hot { 52.0f32 } else if (j * 2 + k) % 5 == 1 { 59.0 } else { 75.0 }
+            m.quad(chip(q[j], j, k, n, i), chip(q[j], j, k + 1, n, i), chip(q[j + 1], j + 1, k + 1, n, i), chip(q[j + 1], j + 1, k, n, i))
+        }
+    }
+    m.mat = 1.0
+    lathe(mut m, [[0.09, 0.02], [0.135, 0.06], [0.148, 0.13], [0.118, 0.2], [0.05, 0.25]], 9)
+    m.mat = 75.0
+    lathe(mut m, [[0.075, 0.255], [0.05, 0.3], [0.05, 0.345], [0.075, 0.35], [0.075, 0.38], [0.045, 0.385]], 9)
+    m.mat = 18.0
+    lathe(mut m, [[0.045, 0.37], [0.043, 0.39], [0.052, 0.435], [0.045, 0.445], [0.0, 0.447]], 9)
+    m.mat = 31.0
+    for i in 0..2 {
+        put(mut m, 0.0, 0.302 + 0.022 * i.to_f32(), 0.0, 0.0, 0.0, 0.0)
+        loop_of(mut m, 0.057, 0.057, 0.013, 10, 4)
+    }
+    home(mut m)
+    // Chapita con un escudo
+    hose(mut m, [p(0.03, 0.3, 0.05), p(0.05, 0.27, 0.1), p(0.055, 0.24, 0.135)], 0.007, 0.007, 4)
+    put(mut m, 0.055, 0.2, 0.145, 0.35, -0.45, 0.0)
+    m.mat = 46.0
+    robots.materiales.plate(mut m, [[0.0, -0.055], [0.036, -0.02], [0.04, 0.035], [0.0, 0.045], [-0.04, 0.035], [-0.036, -0.02]], 0.0, 0.016, 0.2)
+}
+fn chip(q: [f32; 2], j: u64, k: u64, n: u64, i: f32) -> robots.malla.V {
+    let a = ((k % n).to_f32() + 0.3 * (j % 2).to_f32()) / n.to_f32() * std.f32.TAU
+    let r = q[0] * i * (0.95 + 0.1 * robots.materiales.rnd(j.to_f32(), (k % n).to_f32()))
+    p(r * a.sin(), q[1], r * a.cos())
+}
+// Perrito a cuerda
+fn decoy(mut m: robots.malla.Mesh) {
+    m.mat = 74.0
+    m.loft([s(-0.16, 0.0, 0.17, 0.05, 0.045, 0.025), s(-0.14, 0.0, 0.17, 0.078, 0.07, 0.035), s(0.06, 0.0, 0.175, 0.082, 0.075, 0.035), s(0.09, 0.0, 0.18, 0.055, 0.05, 0.025)])
+    m.mat = 22.0
+    m.loft([s(-0.07, 0.0, 0.172, 0.085, 0.077, 0.036), s(-0.015, 0.0, 0.174, 0.086, 0.078, 0.036)])
+    m.mat = 74.0
+    m.loft([s(0.04, 0.0, 0.3, 0.06, 0.05, 0.025), s(0.06, 0.0, 0.3, 0.082, 0.07, 0.03), s(0.16, 0.0, 0.295, 0.076, 0.064, 0.03), s(0.18, 0.0, 0.28, 0.05, 0.04, 0.02)])
+    m.mat = 71.0
+    m.loft([s(0.17, 0.0, 0.268, 0.046, 0.035, 0.018), s(0.235, 0.0, 0.265, 0.038, 0.03, 0.016)])
+    m.mat = 1.0
+    m.ball(p(0.0, 0.285, 0.235), 0.018, 6)
+    hose(mut m, [p(0.0, 0.2, 0.06), p(0.0, 0.26, 0.09)], 0.035, 0.035, 6)
+    for x in [-1.0f32, 1.0f32] {
+        m.mat = 22.0
+        hose(mut m, [p(0.055 * x, 0.35, 0.08), p(0.075 * x, 0.43, 0.065)], 0.032, 0.01, 4)
+        m.mat = 23.0
+        m.cube(0.036 * x, 0.315, 0.176, 0.034, 0.034, 0.02)
+        for z in [-0.11f32, 0.05f32] {
+            m.mat = 5.0
+            hose(mut m, [p(0.07 * x, 0.15, z), p(0.082 * x, 0.03, z + 0.01)], 0.02, 0.016, 5)
+            m.mat = 22.0
+            m.block(0.082 * x, 0.02, z + 0.02, 0.055, 0.04, 0.08, 0.01)
+        }
+    }
+    // Cuerda al costado, antena con luz y cola de resorte
+    m.mat = 47.0
+    hose(mut m, [p(-0.07, 0.18, -0.04), p(-0.15, 0.18, -0.04)], 0.014, 0.014, 5)
+    for z in [-0.042f32, 0.042f32] {
+        put(mut m, -0.155, 0.18 + z, -0.04 + z, 0.0, 0.0, std.f32.HALF_PI)
+        loop_of(mut m, 0.042, 0.042, 0.014, 8, 4)
+    }
+    home(mut m)
+    m.mat = 50.0
+    hose(mut m, [p(-0.02, 0.36, 0.1), p(-0.035, 0.49, 0.07)], 0.007, 0.006, 4)
+    hose(mut m, [p(0.0, 0.2, -0.15), p(0.02, 0.22, -0.18), p(-0.02, 0.24, -0.19), p(0.02, 0.26, -0.21), p(-0.015, 0.28, -0.22), p(0.0, 0.31, -0.24)], 0.011, 0.011, 4)
+    m.mat = 52.0
+    m.ball(p(-0.036, 0.5, 0.069), 0.024, 6)
+    m.smooth(0.7)
+}
+fn canister(mut m: robots.malla.Mesh) {
+    m.mat = 73.0
+    lathe(mut m, [[0.0, 0.0], [0.078, 0.0], [0.088, 0.012], [0.088, 0.09]], 12)
+    m.mat = 79.0
+    lathe(mut m, [[0.088, 0.09], [0.091, 0.092], [0.091, 0.168], [0.088, 0.17]], 12)
+    m.mat = 73.0
+    lathe(mut m, [[0.088, 0.17], [0.088, 0.235], [0.07, 0.265], [0.0, 0.272]], 12)
+    m.mat = 1.0
+    for i in 0..4 {
+        let a = i.to_f32() * 1.571 + 0.785
+        m.cube(a.sin() * 0.055, 0.268, a.cos() * 0.055, 0.024, 0.014, 0.024)
+    }
+}
+// Dos latas de humo: una parada, con palanca y anilla, y otra que pierde
+fn smoke(mut m: robots.malla.Mesh) {
+    put(mut m, -0.1, 0.0, 0.03, 0.2, 0.0, 0.0)
+    canister(mut m)
+    m.mat = 49.0
+    lathe(mut m, [[0.036, 0.265], [0.036, 0.31], [0.028, 0.325], [0.0, 0.325]], 8)
+    m.mat = 2.0
+    robots.materiales.strip(mut m, [p(0.02, 0.11, 0.125), p(0.022, 0.2, 0.118), p(0.024, 0.285, 0.09), p(0.026, 0.335, 0.045), p(0.026, 0.338, -0.03)], 0.012, 2.0, 2.0, 2.0)
+    m.mat = 47.0
+    let at = m.xf
+    m.xf = robots.malla.compose(at, robots.malla.moved(robots.malla.rot_x(1.571), -0.085, 0.3, 0.0))
+    loop_of(mut m, 0.044, 0.044, 0.009, 12, 4)
+    put(mut m, 0.14, 0.09, -0.17, 0.15, 1.571, 0.3)
+    canister(mut m)
+    // El humo que se escapa
+    home(mut m)
+    m.mat = 60.0
+    for c in [[0.185f32, 0.115, 0.145, 0.05], [0.235, 0.18, 0.15, 0.068], [0.17, 0.235, 0.12, 0.056], [0.22, 0.3, 0.11, 0.042]] { m.ball(p(c[0], c[1], c[2]), c[3], 8) }
+    m.smooth(0.7)
+}
+// Bobina: base con franjas de peligro, cobre enrollado y una bola que chispea
+fn shock(mut m: robots.malla.Mesh) {
+    m.mat = 5.0
+    lathe(mut m, [[0.0, 0.0], [0.2, 0.0], [0.21, 0.015], [0.205, 0.05]], 16)
+    for k in 0..16 {
+        m.mat = if k % 2 == 0 { 74.0 } else { 1.0 }
+        let a = k.to_f32() / 16.0 * std.f32.TAU
+        let b = (k + 1).to_f32() / 16.0 * std.f32.TAU
+        m.quad(p(0.205 * a.sin(), 0.05, 0.205 * a.cos()), p(0.205 * b.sin(), 0.05, 0.205 * b.cos()), p(0.15 * b.sin(), 0.095, 0.15 * b.cos()), p(0.15 * a.sin(), 0.095, 0.15 * a.cos()))
+    }
+    m.mat = 50.0
+    lathe(mut m, [[0.15, 0.095], [0.1, 0.11], [0.05, 0.11]], 16)
+    m.mat = 48.0
+    lathe(mut m, [[0.06, 0.11], [0.078, 0.122], [0.06, 0.135], [0.074, 0.148], [0.057, 0.161], [0.07, 0.174], [0.054, 0.187], [0.066, 0.2], [0.05, 0.213], [0.062, 0.226], [0.046, 0.24]], 12)
+    m.mat = 49.0
+    lathe(mut m, [[0.04, 0.24], [0.1, 0.25], [0.12, 0.27], [0.1, 0.29], [0.04, 0.295]], 14)
+    m.mat = 23.0
+    m.ball(p(0.0, 0.35, 0.0), 0.075, 10)
+    // Rayos hasta las tres puntas
+    for i in 0..3 {
+        let a = i.to_f32() * 2.094 + 0.5
+        let x = a.sin()
+        let z = a.cos()
+        m.mat = 49.0
+        hose(mut m, [p(x * 0.17, 0.08, z * 0.17), p(x * 0.21, 0.18, z * 0.21), p(x * 0.2, 0.27, z * 0.2)], 0.018, 0.008, 5)
+        m.mat = 23.0
+        hose(mut m, [p(x * 0.2, 0.27, z * 0.2), p(x * 0.17 + z * 0.03, 0.33, z * 0.17 - x * 0.03), p(x * 0.13 - z * 0.03, 0.31, z * 0.13 + x * 0.03), p(x * 0.06, 0.36, z * 0.06)], 0.007, 0.009, 3)
+    }
+    m.smooth(0.75)
+}
+// El atado y dos sueltas cruzadas
+fn arrows(mut m: robots.malla.Mesh) {
+    put(mut m, 0.0, 0.125, -0.05, 0.95, -0.2, 0.0)
+    let at = m.xf
+    for i in 0..9 {
+        let w = i.to_f32()
+        let a = w * 1.0472
+        let out: f32 = if i == 0 { 0.0 } else { 0.046 }
+        let x = out * a.cos()
+        let y = out * a.sin()
+        // Se abren un poco desde el nudo
+        if i < 7 { m.xf = robots.malla.compose(at, robots.malla.moved(robots.malla.compose(robots.malla.rot_y(x * 3.0), robots.malla.compose(robots.malla.rot_x(-y * 2.6), robots.malla.rot_z(w))), x, y, 0.06 * (robots.materiales.rnd(w, 2.0) - 0.5))) }
+        else { put(mut m, 0.02, 0.028, 0.1 + 0.08 * (w - 7.0), 1.3 + 0.32 * (w - 7.0), 0.0, 0.52) }
+        arrow(mut m, if i % 3 == 0 { 74.0 } else { 62.0 })
+    }
+    m.mat = 55.0
+    for z in [-0.03f32, 0.0f32, 0.03f32] {
+        m.xf = robots.malla.compose(at, robots.malla.moved(robots.malla.rot_x(1.571), 0.0, 0.0, z))
+        loop_of(mut m, 0.062, 0.062, 0.018, 10, 4)
+    }
+}
+fn arrow(mut m: robots.malla.Mesh, mat: f32) {
+    m.mat = 18.0
+    hose(mut m, [p(0.0, 0.0, -0.27), p(0.0, 0.0, 0.2)], 0.012, 0.012, 4)
+    m.mat = 49.0
+    for k in 0..4 {
+        let c = quarter(k)
+        let d = quarter(k + 1)
+        m.tri(p(c[0] * 0.04, c[1] * 0.014, 0.185), p(d[0] * 0.04, d[1] * 0.014, 0.185), p(0.0, 0.0, 0.295))
+        m.tri(p(0.0, 0.0, 0.205), p(d[0] * 0.04, d[1] * 0.014, 0.185), p(c[0] * 0.04, c[1] * 0.014, 0.185))
+    }
+    m.mat = mat
+    for k in 0..3 {
+        let g = k.to_f32() * 2.094
+        let u = p(g.cos(), g.sin(), 0.0)
+        for e in [-0.002f32, 0.002f32] {
+            let x = -u.y * e
+            let y = u.x * e
+            let q = [p(u.x * 0.008 + x, u.y * 0.008 + y, -0.265), p(u.x * 0.052 + x, u.y * 0.052 + y, -0.29), p(u.x * 0.052 + x, u.y * 0.052 + y, -0.19), p(u.x * 0.008 + x, u.y * 0.008 + y, -0.12)]
+            if e < 0.0 { m.quad(q[0], q[1], q[2], q[3]) } else { m.quad(q[3], q[2], q[1], q[0]) }
+        }
+    }
+}
+fn quarter(k: u64) -> [f32; 2] { match k % 4 { 0 => [1.0f32, 0.0], 1 => [0.0f32, 1.0], 2 => [-1.0f32, 0.0], _ => [0.0f32, -1.0] } }
+
+// Punto del corazón: a de -1 (punta) a 1 (arriba), g la vuelta, k la escala
+fn beat(a: f32, g: f32, k: f32) -> robots.malla.V {
+    let e = a * std.f32.HALF_PI
+    let w = e.cos() * (1.0 + 0.32 * e.sin())
+    let x = 0.165 * k * w * g.sin()
+    let dip = if a > 0.0 { 0.075 * a * (1.0 - std.f32.min(1.0, x * x * 160.0)) } else { 0.0 }
+    p(x + 0.02 * a, 0.185 + 0.165 * k * e.sin() - dip, 0.125 * k * w * g.cos())
+}
+// Corazón de perro de guerra: brasa adentro, blindaje de laca con filo dorado, arterias cortadas y cables que todavía buscan el cuerpo
+fn core(mut m: robots.malla.Mesh) {
+    m.mat = 52.0
+    for j in 0..6 {
+        for k in 0..12 {
+            let a = j.to_f32() / 3.0 - 1.0
+            let b = a + 1.0 / 3.0
+            let g = k.to_f32() * 0.5236
+            m.quad(beat(a, g, 0.9), beat(a, g + 0.5236, 0.9), beat(b, g + 0.5236, 0.9), beat(b, g, 0.9))
+        }
+    }
+    for i in 0..4 {
+        let g = i.to_f32() * 1.5708
+        panel(mut m, -0.88, -0.2, g + 0.13, g + 1.44, 50.0, 49.0)
+        panel(mut m, -0.09, 0.78, g + 0.13, g + 1.44, 53.0, 46.0)
+    }
+    for q in [[-0.08f32, -0.01, -0.14, 0.4, 0.02], [0.03, 0.0, 0.02, 0.43, 0.0], [0.12, 0.0, 0.2, 0.36, 0.03]] {
+        let end = p(q[2], q[3], q[4])
+        let mid = p(q[0], 0.35, q[1])
+        m.mat = 50.0
+        hose(mut m, arc(p(q[0], 0.25, q[1]), mid, end, 3), 0.036, 0.034, 7)
+        // Boca cortada, con la brasa a la vista
+        let out = robots.malla.unit(robots.malla.sub(end, mid))
+        let far = robots.malla.add(end, robots.malla.mul(out, 0.02))
+        m.mat = 46.0
+        hose(mut m, [robots.malla.sub(end, robots.malla.mul(out, 0.02)), far], 0.046, 0.046, 8)
+        m.mat = 52.0
+        hose(mut m, [end, robots.malla.add(far, robots.malla.mul(out, 0.004))], 0.03, 0.03, 6)
+    }
+    m.mat = 4.0
+    hose(mut m, [p(-0.02, 0.04, 0.0), p(-0.1, 0.015, 0.06), p(-0.2, 0.012, 0.09)], 0.022, 0.014, 5)
+    hose(mut m, [p(0.0, 0.04, 0.0), p(0.08, 0.015, 0.08), p(0.12, 0.012, 0.18)], 0.022, 0.014, 5)
+    hose(mut m, [p(0.0, 0.04, 0.0), p(0.05, 0.015, -0.1), p(0.0, 0.012, -0.19)], 0.022, 0.014, 5)
+    m.smooth(0.7)
+}
+fn panel(mut m: robots.malla.Mesh, a0: f32, a1: f32, g0: f32, g1: f32, face: f32, edge: f32) {
+    let k: f32 = 1.07
+    let n: f32 = 0.88
+    for i in 0..2 {
+        for j in 0..4 {
+            let a = robots.materiales.mix(a0, a1, i.to_f32() / 2.0)
+            let b = robots.materiales.mix(a0, a1, (i + 1).to_f32() / 2.0)
+            let g = robots.materiales.mix(g0, g1, j.to_f32() / 4.0)
+            let h = robots.materiales.mix(g0, g1, (j + 1).to_f32() / 4.0)
+            m.mat = face
+            m.quad(beat(a, g, k), beat(a, h, k), beat(b, h, k), beat(b, g, k))
+            m.mat = edge
+            if i == 0 { m.quad(beat(a, h, k), beat(a, g, k), beat(a, g, n), beat(a, h, n)) } else { m.quad(beat(b, g, k), beat(b, h, k), beat(b, h, n), beat(b, g, n)) }
+            if j == 0 { m.quad(beat(a, g, k), beat(b, g, k), beat(b, g, n), beat(a, g, n)) }
+            if j == 3 { m.quad(beat(b, h, k), beat(a, h, k), beat(a, h, n), beat(b, h, n)) }
+        }
+    }
+}
