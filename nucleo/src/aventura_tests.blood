@@ -775,3 +775,72 @@ test "un jugador automático construye las tres cosas" {
     assert first == 3
     assert trips / 3.0 >= 1.0 && trips / 3.0 <= 4.5
 }
+
+test "el camino de un clic rodea lo que hay en el medio" {
+    let solid = robots.noche.obstacles()
+    let s = hero()
+    let far = Vec.new<u32>()
+    let order = Vec.new<u32>()
+    robots.aventura.flood(solid, s[0], s[2], mut far, mut order)
+    let way = [0.0f32; 128]
+    let longest: u64 = 0
+    for k in 1..24 {
+        // Lugares cada vez más lejanos, todos alcanzables
+        let c = order[std.num.min(order.len() - 1, k * order.len() / 24)].to_u64()
+        let x = robots.aventura.cell_x(c)
+        let z = robots.aventura.cell_z(c)
+        let n = robots.aventura.route(solid, s, x, z, 1.0, mut way)
+        assert n > 0
+        longest = std.num.max(longest, n)
+        if n < robots.aventura.WAY { assert dist(way[n * 2 - 2], way[n * 2 - 1], x, z) < 1.0 }
+    }
+    assert longest > 1
+    // Fuera del mapa no hay camino
+    assert robots.aventura.route(solid, s, 500.0, 500.0, 1.0, mut way) == 0
+}
+test "la barra levanta todo lo que hay cerca, y solo eso" {
+    let solid = robots.noche.obstacles()
+    let g = game(solid, 3.0, robots.aventura.OUT)
+    let s = hero()
+    for i in 0..g[40].to_u64() { g[robots.aventura.THINGS + i * robots.aventura.THING + 4] = 1.0 }
+    for i in 0..g[41].to_u64() {
+        g[robots.aventura.DOGS + i * robots.aventura.DOG] = 60.0
+        g[robots.aventura.DOGS + i * robots.aventura.DOG + 1] = 60.0
+    }
+    assert !robots.aventura.sweep(mut g, s)
+    // Dos cosas cerca, una lejos, un leño, un perro tumbado
+    for i in 0..3 {
+        let at = robots.aventura.THINGS + i * robots.aventura.THING
+        g[at] = s[0] + (if i == 2 { 6.0f32 } else { 2.0f32 })
+        g[at + 1] = s[2] + i.to_f32()
+        g[at + 2] = if i == 0 { 0.0 } else { 2.0 }
+        g[at + 3] = 2.0
+        g[at + 4] = 0.0
+    }
+    let l = robots.aventura.LOGS
+    g[l] = s[0] - 3.0
+    g[l + 1] = s[2]
+    g[l + 2] = 1.0
+    g[l + 3] = 9.0
+    let d = robots.aventura.DOGS
+    g[d] = s[0]
+    g[d + 1] = s[2] - 3.0
+    g[d + 5] = robots.aventura.DEAD
+    let q = robots.aventura.around(g, s)
+    assert q[0] == 4.0
+    let full = g
+    assert robots.aventura.sweep(mut g, s)
+    // Chatarra 2+2, un leño, cables 2+1, una batería
+    assert g[8] == 4.0 && g[9] == 1.0 && g[10] == 3.0 && g[11] == 1.0
+    assert g[28] == robots.aventura.SAY_ALL && g[30] == ((4.0 * 13.0 + 1.0) * 13.0 + 3.0) * 13.0 + 1.0
+    assert g[robots.aventura.THINGS + 2 * robots.aventura.THING + 4] == 0.0
+    let after = robots.aventura.around(g, s)
+    assert after[0] == 0.0 && !robots.aventura.sweep(mut g, s)
+    // Casi llena: entra lo que entra, avisa que quedó algo y no se pierde nada de lo suelto
+    full[8] = 7.0
+    assert robots.aventura.sweep(mut full, s)
+    assert robots.aventura.load(full) == 12.0 && full[30] >= robots.aventura.PACKED
+    let rest = robots.aventura.around(full, s)
+    assert rest[0] == 3.0
+    assert !robots.aventura.sweep(mut full, s) && full[28] == robots.aventura.SAY_FULL
+}

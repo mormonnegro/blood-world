@@ -28,6 +28,13 @@ const text = (p, n) => new TextDecoder().decode(u8(p, n));
 const where = (p, name, n) => { const o = at(p), k = text(name, n); return o.at[k] ??= gl.getUniformLocation(o.p, k); };
 const shader = (kind, src) => { const s = gl.createShader(kind); gl.shaderSource(s, src); gl.compileShader(s); return s; };
 
+// Cursores del juego: cada dibujo va dos veces, abajo gordo y oscuro para que se vea sobre cualquier piso
+const drawn = (x, y, body, other) => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='36' height='36' viewBox='0 0 36 36' stroke-linecap='round' stroke-linejoin='round'><g fill='none' stroke='#14160f' stroke-width='4.5'>${body}</g>${body}</svg>`)}") ${x} ${y}, ${other}`;
+const cursors = ["",
+  drawn(17, 16, "<g fill='#f6eddc'><rect x='9.5' y='8' width='4' height='14' rx='2'/><rect x='14' y='5' width='4' height='16' rx='2'/><rect x='18.5' y='6' width='4' height='15' rx='2'/><rect x='23' y='9' width='4' height='13' rx='2'/><path d='M9.5 18h17.5v5a8 8 0 0 1-8 8h-2c-3 0-5-1.200-6.500-3.200L4.300 20.600a2.100 2.100 0 0 1 3.200-2.700L9.500 20z'/></g>", "grab"),
+  drawn(8, 10, "<path fill='#c98b4a' d='M13.500 11.500l2.600-2.600L31 27.600a2.100 2.100 0 0 1-3 3z'/><path fill='#eef1ee' d='M17.800 5.200l2.400 5.200-6.600 6.800-5.400-2.200C7 18.500 5.500 20 3.500 21 2 13.500 8.500 5 17.800 5.200z'/>", "pointer"),
+  drawn(18, 18, "<path fill='none' stroke='#ff6a4a' stroke-width='2.4' d='M18 4v7M18 25v7M4 18h7M25 18h7M18 9.500a8.500 8.500 0 1 0 .01 0'/><circle cx='18' cy='18' r='1.600' fill='#ff6a4a'/>", "crosshair"),
+  "pointer"];
 const env = {
   gl_program(a, an, b, bn) {
     const p = gl.createProgram(), parts = [shader(gl.VERTEX_SHADER, text(a, an)), shader(gl.FRAGMENT_SHADER, text(b, bn))];
@@ -99,6 +106,7 @@ const env = {
   page_weight: () => weight / 1024,
   page_ask: (p, n) => fetch(text(p, n)).then((r) => (r.ok ? r.text() : Promise.reject())).then((s) => tell(13, 1, 0, 0, s), () => tell(13)),
   page_enabled: (id, n, on) => (document.getElementById(text(id, n)).disabled = !on),
+  page_cursor: (k) => (canvas.style.cursor = cursors[k] ?? ""),
   page_calm: () => +matchMedia("(prefers-reduced-motion: reduce)").matches,
   page_memory: () => e.memory.buffer.byteLength / 1048576,
   page_save: (p, n) => { if (!gone) { save("partida", text(p, n)); save("partidaMapa", place); } },

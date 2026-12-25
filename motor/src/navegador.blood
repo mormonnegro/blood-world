@@ -61,6 +61,8 @@ pub extern service Page {
     fn ask(url: [u8]) = "page_ask"
     fn enabled(id: [u8], on: u32) = "page_enabled"
     fn calm() -> u32 = "page_calm"
+    // El cursor sobre el juego: 0 el común, 1 mano (levantar), 2 hacha (talar), 3 mira (atacar), 4 dedo (abrir)
+    fn cursor(k: u32) = "page_cursor"
     // En MB: la del juego y la que pidió a la placa de video
     fn memory() -> f32 = "page_memory"
     fn video_memory() -> f32 = "page_video_memory"

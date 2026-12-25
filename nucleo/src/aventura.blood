@@ -83,6 +83,10 @@ pub const SAY_EMPTY: f32 = 7.0 // el dron está sin tiros
 pub const SAY_DOG: f32 = 8.0 // tumbaste un perro
 pub const SAY_STORED: f32 = 9.0 // guardaste todo en el cofre
 pub const SAY_NONE: f32 = 10.0 // el dron no ve ningún perro cerca
+pub const SAY_ALL: f32 = 11.0 // levantaste varias cosas. 30: cuánto de cada una, en base 13; más PACKED si algo quedó sin entrar
+pub const SAY_FAR: f32 = 12.0 // no hay camino hasta lo que tocó
+pub const PACKED: f32 = 28561.0
+pub const AROUND: f32 = 5.0 // hasta dónde se levanta todo de una
 
 // Construcciones: 0 banco (el golpe pega el doble), 1 cofre (guarda, y lo guardado no se pierde), 2 estación (el dron pega el doble y recarga el doble de rápido)
 pub const BUILDS: u64 = 3
@@ -119,18 +123,23 @@ fn cut_of(g: [f32], tree: u64) -> u64 {
     MAX_CUTS
 }
 // El árbol en pie más cercano, a menos de reach de la corteza, mirando hacia aim si importa. MAX_TREES si no hay
+pub fn standing(g: [f32], tree: u64) -> bool {
+    let c = cut_of(g, tree)
+    c == MAX_CUTS || g[CUTS + c * CUT + 1] != FELLED
+}
 pub fn tree_near(g: [f32], s: [f32], trees: [f32], reach: f32, aim: f32, facing: bool) -> u64 {
-    let best = reach
+    let best: f32 = 99.0
     let who = MAX_TREES
     for i in 0..std.num.min(trees.len() / 3, MAX_TREES) {
         let x = trees[i * 3] - s[0]
         let z = trees[i * 3 + 1] - s[2]
         if x > 3.0 || x < -3.0 || z > 3.0 || z < -3.0 { continue }
         let d = hyp(x, z)
-        if d - trees[i * 3 + 2] >= best || (facing && (x * aim.sin() + z * aim.cos()) / high(d, 0.01) < 0.35) { continue }
-        let c = cut_of(g, i)
-        if c < MAX_CUTS && g[CUTS + c * CUT + 1] == FELLED { continue }
-        best = d - trees[i * 3 + 2]
+        let turn = if facing { (x * aim.sin() + z * aim.cos()) / high(d, 0.01) } else { 1.0 }
+        // Entre dos que alcanza, el que tiene más de frente
+        let far = d - trees[i * 3 + 2] + (1.0 - turn) * 1.5
+        if d - trees[i * 3 + 2] >= reach || turn < 0.35 || far >= best || !standing(g, i) { continue }
+        best = far
         who = i
     }
     who
@@ -302,6 +311,55 @@ fn passes(from: u64, to: u64, y: f32) -> bool {
 }
 // Llena far con los pasos de medio metro que hay hasta cada celda (NEVER si no se llega) y order con las celdas, de la más cerca a la más lejos
 pub fn flood(solid: [f32], x: f32, z: f32, mut far: Vec<u32>, mut order: Vec<u32>) {
+    shut(solid, x, z, mut far, mut order)
+    let _all = spread(mut far, mut order, 0.0, 0.0, -1.0)
+    for i in 0..(WIDE * TALL) { if far[i] == SHUT { far[i] = NEVER } }
+}
+pub const WAY: u64 = 64
+pub fn no_way(mut g: [f32]) { say(mut g, SAY_FAR, 0.0) }
+// El camino desde el mecánico hasta quedar a menos de near de un punto, en tramos derechos: x, z de cada esquina.
+// Devuelve cuántas esquinas, o 0 si no se llega
+pub fn route(solid: [f32], s: [f32], x: f32, z: f32, near: f32, mut way: [f32]) -> u64 {
+    let far = Vec.new<u32>()
+    let order = Vec.new<u32>()
+    shut(solid, s[0], s[2], mut far, mut order)
+    let c = spread(mut far, mut order, x, z, near)
+    if c == WIDE * TALL { return 0 }
+    // De atrás para adelante, siempre a una celda más cerca de la salida
+    let back = Vec.new<u32>()
+    back.push(c.to_u32())
+    while far[c] > 0 {
+        let k = far[c] - 1u32
+        c = if far[c + 1] == k { c + 1 } else if far[c - 1] == k { c - 1 } else if far[c + WIDE] == k { c + WIDE } else { c - WIDE }
+        back.push(c.to_u32())
+    }
+    let n: u64 = 0
+    let i = back.len()
+    let ax = s[0]
+    let az = s[2]
+    // Saltea todas las celdas que se ven derecho
+    while i > 0 && n < WAY {
+        let to = i - 1
+        for jump in [48u64, 32, 20, 12, 7, 4, 2] {
+            if jump <= i {
+                let q = back[i - jump].to_u64()
+                if straight(solid, ax, az, cell_x(q), cell_z(q)) {
+                    to = i - jump
+                    break
+                }
+            }
+        }
+        let q = back[to].to_u64()
+        ax = cell_x(q)
+        az = cell_z(q)
+        way[n * 2] = ax
+        way[n * 2 + 1] = az
+        n = n + 1
+        i = to
+    }
+    n
+}
+fn shut(solid: [f32], x: f32, z: f32, mut far: Vec<u32>, mut order: Vec<u32>) {
     far.clear()
     order.clear()
     for i in 0..(WIDE * TALL) { far.push(NEVER) }
@@ -350,9 +408,13 @@ pub fn flood(solid: [f32], x: f32, z: f32, mut far: Vec<u32>, mut order: Vec<u32
     }
     far[pick] = 0u32
     order.push(pick.to_u32())
+}
+// Se expande de a una celda. Con near, para en la primera que queda a esa distancia del punto y la devuelve
+fn spread(mut far: Vec<u32>, mut order: Vec<u32>, x: f32, z: f32, near: f32) -> u64 {
     let at: u64 = 0
     while at < order.len() {
         let c = order[at].to_u64()
+        if hyp(cell_x(c) - x, cell_z(c) - z) < near { return c }
         let y = robots.mundo.ground(cell_x(c), cell_z(c))
         for k in 0..4 {
             let q = if k == 0 { c + 1 } else if k == 1 { c - 1 } else if k == 2 { c + WIDE } else { c - WIDE }
@@ -363,7 +425,7 @@ pub fn flood(solid: [f32], x: f32, z: f32, mut far: Vec<u32>, mut order: Vec<u32
         }
         at = at + 1
     }
-    for i in 0..(WIDE * TALL) { if far[i] == SHUT { far[i] = NEVER } }
+    WIDE * TALL
 }
 
 // Para dibujar. Avance de la mordida según el reloj 11 de un perro en BITE: sube a 1, que es el tarascón, y vuelve a 0
@@ -1003,6 +1065,78 @@ pub fn grab(mut g: [f32]) -> bool {
     }
     // Para que un segundo toque en el mismo paso no use lo que ya no está
     g[26] = AT_NOTHING
+    true
+}
+// Lo que hay para levantar a la redonda: cuántas cosas, y qué es la última (0 a 3; 4, un perro; 5, tu mochila)
+pub fn around(g: [f32], s: [f32]) -> [f32; 2] {
+    let n: f32 = 0.0
+    let what: f32 = 0.0
+    if g[5] != PLAY { return [n, what] }
+    for i in 0..g[40].to_u64() {
+        let at = THINGS + i * THING
+        if g[at + 4] < 0.5 && hyp(g[at] - s[0], g[at + 1] - s[2]) < AROUND {
+            n = n + 1.0
+            what = g[at + 2]
+        }
+    }
+    for i in 0..MAX_LOGS {
+        let at = LOGS + i * LOG
+        if g[at + 2] > 0.5 && g[at + 3] >= HOP && hyp(g[at] - s[0], g[at + 1] - s[2]) < AROUND {
+            n = n + 1.0
+            what = 1.0
+        }
+    }
+    for i in 0..g[41].to_u64() {
+        let d = DOGS + i * DOG
+        if g[d + 5] == DEAD && g[d + 15] < 0.5 && hyp(g[d] - s[0], g[d + 1] - s[2]) < AROUND {
+            n = n + 1.0
+            what = 4.0
+        }
+    }
+    if g[19] == g[0] && hyp(g[20] - s[0], g[21] - s[2]) < AROUND {
+        n = n + 1.0
+        what = 5.0
+    }
+    [n, what]
+}
+// Levanta todo lo que hay a la redonda hasta llenar la mochila. Primero lo tuyo y lo que más vale
+pub fn sweep(mut g: [f32], s: [f32]) -> bool {
+    let q = around(g, s)
+    if q[0] < 1.0 { return false }
+    if load(g) >= ROOM {
+        say(mut g, SAY_FULL, 0.0)
+        return false
+    }
+    let had = [g[8], g[9], g[10], g[11]]
+    if g[19] == g[0] && hyp(g[20] - s[0], g[21] - s[2]) < AROUND {
+        g[26] = AT_BAG
+        let _b = grab(mut g)
+    }
+    for i in 0..g[41].to_u64() {
+        let d = DOGS + i * DOG
+        if load(g) >= ROOM || g[d + 5] != DEAD || g[d + 15] > 0.5 || hyp(g[d] - s[0], g[d + 1] - s[2]) >= AROUND { continue }
+        g[26] = AT_DOG
+        g[27] = i.to_f32()
+        let _d = grab(mut g)
+    }
+    for i in 0..g[40].to_u64() {
+        let at = THINGS + i * THING
+        if load(g) >= ROOM || g[at + 4] > 0.5 || hyp(g[at] - s[0], g[at + 1] - s[2]) >= AROUND { continue }
+        g[26] = AT_THING
+        g[27] = i.to_f32()
+        let _t = grab(mut g)
+    }
+    for i in 0..MAX_LOGS {
+        let at = LOGS + i * LOG
+        if load(g) >= ROOM || g[at + 2] < 0.5 || g[at + 3] < HOP || hyp(g[at] - s[0], g[at + 1] - s[2]) >= AROUND { continue }
+        g[at + 2] = 0.0
+        let _l = pack(mut g, 1, 1.0)
+    }
+    g[26] = AT_NOTHING
+    let sum: f32 = 0.0
+    for k in 0..4 { sum = sum * 13.0 + g[8 + k] - had[k] }
+    let left = around(g, s)
+    say(mut g, SAY_ALL, if left[0] > 0.0 { sum + PACKED } else { sum })
     true
 }
 pub fn build(mut g: [f32], which: u64) -> bool {

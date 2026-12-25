@@ -9,13 +9,13 @@ const COST = [[6, 4, 0, 0], [2, 6, 0, 0], [3, 0, 4, 3]];
 const module = {}, chart = {}, woods = {};
 let partida = "", saves = 0, longest = 0;
 
-async function visit(map, first) {
+async function visit(map, first, mouse = 0) {
   module[map] ??= await WebAssembly.compile(readFileSync(new URL(`./web/mapas/${map}.wasm`, import.meta.url)));
-  let e, went = null;
+  let e, page, went = null;
   const read = (p, n) => new TextDecoder().decode(new Uint8Array(e.memory.buffer, p, n).slice());
   const own = {
     page_save: (p, n) => { partida = read(p, n); saves++; longest = Math.max(longest, partida.length); },
-    page_go: (p, n) => { went = read(p, n); }, page_fine_pointer: () => 0, gl_buffer: () => 1, gl_layout: () => 1,
+    page_go: (p, n) => { went = read(p, n); }, page_fine_pointer: () => mouse, page_cursor: (k) => { page.cursor = k; }, gl_buffer: () => 1, gl_layout: () => 1,
   };
   const instance = await WebAssembly.instantiate(module[map], { env: new Proxy(own, { get: (o, k) => o[k] ?? (() => 0) }) });
   e = instance.exports; e.__wasm_call_ctors?.();
@@ -25,7 +25,7 @@ async function visit(map, first) {
   if (partida) assert(e.world_load(w, 1, text, put(partida)) === 1, "no entendió su propia partida: " + partida);
   e.world_start(w, 1, text, put(`juego=1&liviano=1${first ? "&primera=1" : ""}`));
   let now = 1000;
-  const page = {
+  page = {
     g: (i) => e.world_quest(w, 1, i), s: (i) => e.world_peek(w, 1, i), went: () => went,
     tell: (kind, x, y, n, s = "") => e.world_event(w, 1, kind, x, y, n, text, put(s)),
     press: (id) => page.tell(8, 0, 0, 0, id),
@@ -164,4 +164,24 @@ for (let turn = 0; turn < 30 && !(p.g(16) && p.g(17) && p.g(18)); turn++) {
 console.log(Object.entries(tally).map(([k, v]) => `${k} ${Math.round(v)}`).join(" | "), "| guardó", saves, "veces, hasta", longest, "letras");
 assert(p.g(16) && p.g(17) && p.g(18), "no llegó a construir todo"); assert(cut, "no probó cortar la página"); assert(longest < 2048);
 const broken = await visit("valle"); assert.equal(broken.g(17), 1, "se perdió lo construido");
+// Con mouse: lo que está debajo se señala, un clic va y lo hace, y la barra levanta todo
+partida = "";
+const m = await visit("valle", false, 1), run = (n, done = () => false) => { for (let i = 0; i < n && !done(); i++) m.frame(); };
+const seek = (kind) => { for (let y = 120; y < 700; y += 12) for (let x = 6; x < 390; x += 12) { m.tell(2, x, y); m.frame(); if (m.g(1001) === kind) return [x, y]; } };
+run(60); const cursors = { 1: 1, 5: 2, 7: 4 };
+const click = (kind, long = 3) => { const at = seek(kind); assert(at, "no encontró qué señalar: " + kind); assert.equal(m.cursor, cursors[kind], "cursor equivocado"); m.tell(1, ...at, 0); run(long); m.tell(3, ...at, 0); m.tell(2, 1, 1); };
+click(7); run(400, () => m.g(1000) === 1); assert.equal(m.g(1000), 1, "el clic en la fogata no abrió el campamento"); m.press("close");
+click(5); assert.equal(m.g(1003), 5); run(900, () => m.g(1004) > 0); assert(m.g(1004) > 0, "el clic no llegó al árbol");
+const wood = () => Array.from({ length: 24 }, (_, i) => m.g(514 + i * 4)).reduce((a, b) => a + b, 0);
+run(400, () => wood() > 0); assert.equal(wood(), 3, "el clic no taló"); run(180); const loaded = load(m);
+m.tell(5, 0, 0, 0, "Space"); m.frame(); assert.equal(m.g(9), 3, "la barra no levantó toda la leña"); if (loaded < 3) assert.equal(m.g(28), 11);
+m.tell(5, 0, 0, 0, "KeyI"); m.frame(); assert.equal(m.g(1000), 2, "no abrió el inventario"); m.tell(5, 0, 0, 0, "KeyI"); m.frame(); assert.equal(m.g(1000), 0);
+// Una tecla de caminar corta lo que iba a hacer, y dejar apretado también: ahí quiere caminar
+click(5); m.tell(5, 0, 0, 0, "KeyW"); m.frame(); assert.equal(m.g(1003), 0, "caminar no cortó"); m.tell(6, 0, 0, 0, "KeyW"); m.frame();
+click(5, 40); assert.equal(m.g(1003), 0, "dejar apretado no camina");
+// En el teléfono, lo mismo con un toque
+{ const at = seek(5); assert(at); run(30); const q = seek(5); m.tell(1, ...q, 8 + 16); m.frame(); m.tell(3, ...q, 8 + 16); m.frame(); assert(m.g(1003) === 5 || m.g(1004) > 0, "el toque no mandó a talar"); }
+// Una cosa suelta: se acerca hasta verla y le hace clic
+const thing = Array.from({ length: m.g(40) }, (_, i) => THINGS + i * THING).filter((at) => !m.g(at + 4)).sort((a, b) => Math.hypot(m.g(a) - m.s(0), m.g(a + 1) - m.s(2)) - Math.hypot(m.g(b) - m.s(0), m.g(b + 1) - m.s(2)))[0];
+if (go(m, m.g(thing), m.g(thing + 1), 5)) { const had = load(m); click(1); run(400, () => load(m) > had); assert(load(m) > had, "el clic no levantó la cosa"); }
 console.log("la aventura entera: bien");

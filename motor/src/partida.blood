@@ -161,6 +161,19 @@ pub struct World {
     panel: u32,
     raising: u32, // construcción recién hecha, más uno
     g: [f32; 608],
+    camp: [f32; 2], // la fogata del campamento, o el lugar de llegada
+    fine: u32, // hay mouse: lo que se puede usar se ilumina al pasarle por encima
+    hot: u32, // qué está señalando (ver Aim) y cuál
+    hot_id: u32,
+    heat: f32,
+    job: u32, // qué fue a hacer con un clic, y sobre cuál
+    job_id: u32,
+    hold: f32,
+    way: [f32; 128], // por dónde va: las esquinas del camino, x y z
+    way_n: u32,
+    way_at: u32,
+    cursor: u32,
+    glowing: u32, // se está dibujando el color de los cuerpos
     trees: [f32; 1200], // árboles que se pueden talar: x, z, radio
     trees_n: u32,
     tree_at: [u32; 400], // qué objeto es cada uno
@@ -869,7 +882,9 @@ pub fn is(d: [u8], k: str) -> bool {
 }
 @derive(Copy)
 struct Spot { hit: bool, x: f32, z: f32 }
-fn pick(w: World) -> Spot {
+struct Ray { eye: robots.malla.V, dir: robots.malla.V }
+// Desde el ojo hacia donde está el mouse
+fn ray(w: World) -> Ray {
     let eye = p(w.eye[0], w.eye[1], w.eye[2])
     let front = p(w.front[0], w.front[1], w.front[2])
     let right = robots.malla.unit(robots.malla.cross(front, p(0.0, 1.0, 0.0)))
@@ -879,6 +894,12 @@ fn pick(w: World) -> Spot {
     let nx = if w.first == 1 && w.film.on == 0 { 0.0 } else { w.mx / w.css_w * 2.0 - 1.0 }
     let ny = if w.first == 1 && w.film.on == 0 { 0.0 } else { 1.0 - w.my / w.css_h * 2.0 }
     let d = robots.malla.unit(robots.malla.add(front, robots.malla.add(robots.malla.mul(right, nx * s * w.css_w / w.css_h), robots.malla.mul(up, ny * s))))
+    Ray { eye: eye, dir: d }
+}
+fn pick(w: World) -> Spot {
+    let line = ray(w)
+    let eye = line.eye
+    let d = line.dir
     let k: f32 = if w.first == 1 { 1.0 } else { 5.0 }
     while k < 90.0 {
         let q = robots.malla.add(eye, robots.malla.mul(d, k))
@@ -938,7 +959,7 @@ fn fingers(mut w: World, kind: u32, x: f32, y: f32, n: u32) needs { robots.naveg
             w.turn_x = x
             w.turn_y = y
             if !touch {
-                if w.quest == 1 && w.locked == 1 && (n & 7) == 0 { strike(mut w) }
+                if w.quest == 1 && w.locked == 1 && (n & 7) == 0 { poke(mut w) }
                 robots.navegador.Page.lock(1)
             }
         }
@@ -1032,7 +1053,7 @@ fn thumbs(mut w: World, kind: u32, x: f32, y: f32, id: u32) needs { robots.naveg
         // -10000: el teléfono se quedó con el dedo, no fue un toque
         if w.slid == 0 && x > -5000.0 && w.stick_id == 0 {
             let at = pick(w)
-            if slap(mut w, at) { w.slid = 1 } else { goal(mut w, at) }
+            if !slap(mut w, at) && !order(mut w, 1.35) { goal(mut w, at) }
             if at.hit && w.has_goal == 1 { robots.navegador.Page.stick(w.mx, w.my, 0.0, 0.0, 3) }
         }
         w.slid = 1
@@ -1081,7 +1102,7 @@ fn event(mut w: World, kind: u32, x: f32, y: f32, n: u32, text: [u8]) needs { ro
         } else if (n & 7) == 0 {
             if !slap(mut w, at) {
                 w.held = 1
-                goal(mut w, at)
+                if !order(mut w, 1.0) { goal(mut w, at) }
             }
         }
     } else if kind == 3 { w.held = 0 } else if kind == 4 { w.zoom_goal = std.f32.clamp(w.zoom_goal * (y * 0.001).exp(), 9.0, 30.0) } else if kind == 5 {
@@ -1133,6 +1154,7 @@ fn travel(mut w: World, on: bool) needs { robots.navegador.Page } {
     robots.interfaz.travel(on)
 }
 fn goal(mut w: World, at: Spot) {
+    w.job = 0
     if at.hit {
         w.has_goal = 1
         w.gx = at.x
@@ -1163,7 +1185,7 @@ fn walk(mut w: World, dt: f32) needs { robots.navegador.Page } {
         mx = (-bx * a + bz * b) / n
         mz = (-bz * a - bx * b) / n
     } else {
-        if w.held == 1 {
+        if w.held == 1 && w.job == 0 {
             let at = pick(w)
             goal(mut w, at)
         }
@@ -1171,11 +1193,11 @@ fn walk(mut w: World, dt: f32) needs { robots.navegador.Page } {
             let dx = w.gx - w.s[0]
             let dz = w.gz - w.s[2]
             let d = (dx * dx + dz * dz).sqrt()
-            if d < 0.25 { w.has_goal = 0 } else {
+            if d < 0.25 && w.job == 0 { w.has_goal = 0 } else {
                 // Si está rodeando un obstáculo, se desvía a un lado
                 let tries = w.tries.to_f32()
                 let a = if w.t < w.dodge { (if w.tries % 2 == 1 { 1.0f32 } else { -1.0f32 }) * (1.2 + tries * 0.3) } else { 0.0 }
-                let k = low(1.0, d / 0.8) / d
+                let k = (if w.job == 0 { low(1.0, d / 0.8) } else { 1.0 }) / high(d, 0.01)
                 mx = (dx * a.cos() + dz * a.sin()) * k
                 mz = (dz * a.cos() - dx * a.sin()) * k
             }
@@ -1689,7 +1711,9 @@ fn render(mut w: World, dt: f32) needs { robots.navegador.Gl } {
     robots.navegador.Gl.viewport(w.w, w.h)
     robots.navegador.Gl.clear(w.frame[60], w.frame[61], w.frame[62], 16640)
     robots.navegador.Gl.use_program(w.prog[4])
+    w.glowing = 1
     bodies(mut w, 0)
+    w.glowing = 0
     robots.navegador.Gl.use_program(w.prog[1])
     items(mut w, 0, false)
     robots.navegador.Gl.enable(robots.navegador.COVERAGE, 1)
@@ -1825,7 +1849,7 @@ pub fn world_load(mut ws: [World], text: [u8]) -> u32 {
 }
 // Para las pruebas: el estado de la aventura
 @export("world_quest")
-pub fn world_quest(ws: [World], i: u32) -> f32 { if i == 1000 { ws[0].panel.to_f32() } else { ws[0].g[i.to_u64()] } }
+pub fn world_quest(ws: [World], i: u32) -> f32 { if i == 1000 { ws[0].panel.to_f32() } else if i == 1001 { ws[0].hot.to_f32() } else if i == 1002 { ws[0].hot_id.to_f32() } else if i == 1003 { ws[0].job.to_f32() } else if i == 1004 { ws[0].chopping.to_f32() } else if i == 1005 { ws[0].cursor.to_f32() } else if i == 1006 { ws[0].way_n.to_f32() } else if i == 1007 { ws[0].way_at.to_f32() } else { ws[0].g[i.to_u64()] } }
 // Para las pruebas: huesos del mecánico en un momento del paso, como matrices
 @export("world_bones")
 pub fn world_bones(phase: f32, amt: f32, run: f32, mut out: [f32]) -> u32 {

@@ -92,6 +92,8 @@ vec3 bump(vec3 n, vec3 pos, float h) { vec3 dx = dFdx(pos), dy = dFdy(pos), r1 =
 // Lo que tapa al mecánico se vuelve transparente con un tramado
 void see(vec3 p) { if (FIRST) return; vec3 h = uHero + vec3(0., .9, 0.), dir = normalize(uCam - h), v = p - h; float t = dot(v, dir), r = length(v - dir * t);
   float keep = max(smoothstep(1.9, 2.9, r), 1. - smoothstep(.9, 2., t)); if (keep < .999 && keep < grain() + .001) discard; }
+// El árbol que está señalando el mouse trae en el corte 1100 y cuánto se ilumina
+float picked(float cut) { return cut > 1100. && cut < 1102. ? cut - 1100. : 0.; }
 void stone(inout vec3 col, out float h, vec3 a, vec3 b, float up, float y) {
   col *= mix(.62, 1.12, a.r) * (.68 + .5 * b.g); col = mix(col, hex(STONE_STAIN), smoothstep(.55, .85, a.g) * .35);
   float moss = smoothstep(.5, .72, a.r * .55 + b.g * .2 + up - y * .035) * MOSS;
@@ -145,6 +147,7 @@ void bricks(inout vec3 col, inout float h, vec2 uv, vec3 a, vec3 b) {
 const SOLID_END: str = "
 void main() {
   if (vP.y > vCut) discard; if (vCut > 900. && vP.y > uHero.y + 1.5) see(vP);
+  float lit1 = picked(vCut); if (lit1 > 0. && grain() < .3 * lit1) discard;
   vec3 n = normalize(vN), q = vP, col, glow = vec3(0.); float s = .21, t = .85, h = 0., rough = .9, metal = 0.; int c = STONE;
   // El interior de un muro cortado se ve macizo
   if (vCut < 900. && !gl_FrontFacing && (vM > 10 || vM == 0 || vM == 4) && vM != 13 && vM != 19) { vec3 b = tri(vP, vec3(0., 1., 0.), .9); outColor = vec4(mist(lit(Mat(hex(0x4a423a) * (.6 + .6 * b.g), vec3(0.), .95, 0., false), vP, vec3(0., 1., 0.)), vP), 1.); return; }
@@ -181,7 +184,7 @@ void main() {
   else if (vM == 22) { col = mix(hex(0x4f8a78), hex(0x2f4a40), smoothstep(.35, .7, a.r * .6 + b.g * .4)); col = mix(col, hex(0x5a3d22), smoothstep(.62, .75, b.r) * .7); rough = .65; metal = .2; }
   else if (vM == 23) { col = mix(hex(0x0d1417), hex(0x5a5648), smoothstep(.45, .8, a.r) * .55 + .25 * smoothstep(.5, 1., n.y)); rough = .1 + .5 * smoothstep(.4, .7, a.r); }
   else if (vM == 24) { float on2 = vR > .8 ? step(.5, fract(uTime * .7 + vT)) : step(.66, vT) * (.75 + .25 * step(.1, fract(sin(floor(uTime * 11.) + vT * 90.) * 43.7))); col = hex(0x8a6a30); glow = hex(0xffae48) * on2 * (.25 + 3.2 * uNight); }
-  capa(vM, a, b, n, col, h, rough, metal);
+  capa(vM, a, b, n, col, h, rough, metal); glow += (col * 1.1 + hex(0xffb347) * .05) * lit1;
   outColor = vec4(mist(lit(Mat(col, glow, rough, metal, false), vP, bump(n, vP, h)), vP), 1.);
 }"
 const LEAF_F: str = "uniform sampler2DArray uLeaf; in vec3 vP, vN, vO; in vec2 vUv; flat in int vM; flat in float vT, vCut;
@@ -189,9 +192,11 @@ const LEAF_F: str = "uniform sampler2DArray uLeaf; in vec3 vP, vN, vO; in vec2 v
 const LEAF_END: str = "
 void main() {
   vec4 c = texture(uLeaf, vec3(vUv, vM == 2 || vM == 26 ? 0 : vM == 3 || vM == 27 ? 1 : vM == 9 || vM == 28 ? 2 : 3)); float a = smoothstep(.42, .42 + fwidth(c.a), c.a); if (a <= 0. || vP.y > vCut) discard; if ((vM < 9 || vM == 26 || vM == 27) && vCut > 900.) see(vP);
+  float lit1 = picked(vCut); if (lit1 > 0. && grain() < .22 * lit1) discard;
   vec3 col = c.rgb * (vM == 10 || vM == 29 ? vec3(.88 + .24 * vT) : vec3(.85 + .55 * vT, .92 + .2 * vT, .75 + .2 * vT)) * (.5 + .85 * texture(uNoise, vP.xz * .06 + vP.y * .03).r);
   hojas(vM, normalize(vN), col);
   vec3 back = col * uSunCol * pow(max(dot(normalize(vP - uCam), uSun), 0.) * .6 + .4, 3.) * .1;
+  back += (col * 1.8 + hex(0xffb347) * .07) * lit1;
   outColor = vec4(mist(lit(Mat(col, back, 1., 0., true), vP, normalize(vN)), vP), a);
 }"
 // El pasto se mueve con el viento, se abre al paso del mecánico y con el aire del dron
@@ -213,7 +218,7 @@ void main() { gOcc = hug(vP, vec3(0., 1., 0.)) * mix(.75, 1., vY); vec3 back = v
 // Figuras articuladas: cada vértice sabe a qué pieza pertenece
 const BODY_V: str = "layout(location=0) in vec3 aP; layout(location=1) in vec3 aN; layout(location=2) in vec2 aM; layout(location=3) in vec4 aW; layout(location=4) in vec3 aO; layout(std140) uniform Pose { mat4 uPose[16]; };
 out vec3 vP, vN, vO; out vec2 vW; flat out int vM; void main() { mat4 m = uPose[int(aM.y + .5)]; if (aW.x > 0.) m = m * (1. - aW.x) + uPose[int(aW.y + .5)] * aW.x; vM = int(aM.x + .5); vO = dot(aO, aO) > 0. ? aO : aP; vW = vec2(aW.z, aW.w - 1.); vP = (m * vec4(aP, 1.)).xyz; vN = normalize(mat3(m) * aN); gl_Position = VP * vec4(vP, 1.); }"
-const BODY_F: str = "in vec3 vP, vN, vO; in vec2 vW; flat in int vM;
+const BODY_F: str = "in vec3 vP, vN, vO; in vec2 vW; flat in int vM; uniform vec4 uStep; // uStep.x: cuánto se ilumina lo que está señalado
 const int C[46] = int[](0x8f8a62, 0x25282a, 0xc26a1f, 0xffc46b, 0x171614, 0x8a8d8c, 0x0b1418, 0, 0xb0761f, 0x50543a,
   0x7c7356, 0x2c2a27, 0x5e6a74, 0x151515, 0x1b1a18, 0x77706a, 0x0c1114, 0, 0x8a5c22, 0x4b4c36,
   0xb3812f, 0x26282a, 0xa33324, 0x8fe6ff, 0x241f1b, 0x8d9091, 0x0b1418, 0, 0x5b3d25, 0x4a4d38, 0xc9bca0,
@@ -243,6 +248,7 @@ void main() {
     else if (vM == 41) { vec2 s = vec2(dot(q, vec3(.825, .565, 0.)), q.z); glow *= .35 + .65 * step(.5, fract(s.x * 90.)) * step(.25, fract(s.y * 40. + floor(s.x * 90.) * .37)) + .5 * smoothstep(.004, .001, abs(fract(s.x * 9. - uTime * .35) - .5) * .11); }
     gOcc = 1.35 * (1. - .8 * vW.x); col *= 1. - .35 * vW.x;
   }
+  if (uStep.x > 0.) glow += (col * 1.6 + hex(0xffb347) * (.06 + .5 * pow(1. - max(dot(n, normalize(uCam - vP)), 0.), 2.))) * uStep.x;
   outColor = vec4(mist(lit(Mat(col, glow, k.x, k.y, false), vP, rock ? bump(n, vP, h) : n), vP), 1.);
 }"
 const BLUR_F: str = "in vec3 vP, vN, vO; flat in int vM; void main() { outColor = vec4(hex(0x1b1e20) * (uSky + uSunCol * .2) / PI, .2); }"
