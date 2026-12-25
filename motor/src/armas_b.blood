@@ -1,4 +1,760 @@
-// Armas del 85 al 93 del catálogo.
+// Armas del 85 al 93 del catálogo: guadaña, cuchillo, macana, vara, motosierra, plasma, arco, ballesta y lanzaclavos.
+// Espacio de la mano derecha. grip() deja el puño en el origen, el arma hacia +z y arriba hacia +y; afuera es -x y la pierna queda en +x.
 namespace robots.armas_b
 
-pub fn build(mut m: robots.malla.Mesh, _id: u64) { m.cube(0.0, 0.0, 0.3, 0.05, 0.05, 0.6) }
+const BLACK: f32 = 1.0
+const ORANGE: f32 = 2.0
+const LAMP: f32 = 3.0
+const RUBBER: f32 = 4.0
+const STEEL: f32 = 5.0
+const OLIVE: f32 = 29.0
+const PALE: f32 = 18.0
+const OCHRE: f32 = 20.0
+const RED: f32 = 22.0
+const CYAN: f32 = 23.0
+const WOOD: f32 = 28.0
+const ROPE: f32 = 31.0
+const GOLD: f32 = 46.0
+const BRASS: f32 = 47.0
+const COPPER: f32 = 48.0
+const BRIGHT: f32 = 49.0
+const NIGHT: f32 = 50.0
+const GLASS: f32 = 51.0
+const LEATHER: f32 = 55.0
+const HIDE: f32 = 56.0
+const CLOTH: f32 = 62.0
+const TEAL: f32 = 67.0
+const MAGENTA: f32 = 70.0
+const WHITE: f32 = 71.0
+// Cuánto se abre el arma hacia afuera, para que la pierna pase libre al caminar
+const YAW: f32 = 0.22
+const CRYSTAL: f32 = 76.0
+const ALLOY: f32 = 73.0
+const PLUME: f32 = 74.0
+
+pub fn build(mut m: robots.malla.Mesh, id: u64) {
+    if id == 85 { scythe(mut m) } else if id == 86 { knife(mut m) } else if id == 87 { macana(mut m) } else if id == 88 { prod(mut m) } else if id == 89 { chainsaw(mut m) }
+    else if id == 90 { plasma(mut m) } else if id == 91 { bow(mut m) } else if id == 92 { crossbow(mut m) } else { nailer(mut m) }
+    m.fine = false
+    m.smooth(0.7)
+}
+
+// ---------- Lo que comparten ----------
+fn p(x: f32, y: f32, z: f32) -> robots.malla.V { robots.malla.v(x, y, z) }
+fn add(a: robots.malla.V, b: robots.malla.V) -> robots.malla.V { robots.malla.add(a, b) }
+fn sub(a: robots.malla.V, b: robots.malla.V) -> robots.malla.V { robots.malla.sub(a, b) }
+fn mul(a: robots.malla.V, k: f32) -> robots.malla.V { robots.malla.mul(a, k) }
+fn mix(a: robots.malla.V, b: robots.malla.V, k: f32) -> robots.malla.V { add(mul(a, 1.0 - k), mul(b, k)) }
+fn dot(a: robots.malla.V, b: robots.malla.V) -> f32 { a.x * b.x + a.y * b.y + a.z * b.z }
+fn s(t: f32, x: f32, y: f32, w: f32, h: f32, c: f32) -> robots.malla.St { robots.malla.st(t, x, y, w, h, c) }
+fn grip(yaw: f32, roll: f32) -> robots.malla.Xf { robots.malla.moved(robots.malla.compose(robots.malla.rot_x(0.35), robots.malla.compose(robots.malla.rot_y(-yaw), robots.malla.rot_z(roll))), 0.0, -0.075, 0.015) }
+fn on(a: robots.malla.Xf, b: robots.malla.Xf, x: f32, y: f32, z: f32) -> robots.malla.Xf { robots.malla.compose(a, robots.malla.moved(b, x, y, z)) }
+// Plano de perfil: lo que se dibuja en (x, y) queda en (z, y) del arma, con el grosor de costado
+fn profile(a: robots.malla.Xf, x: f32) -> robots.malla.Xf { on(a, robots.malla.side(-1.0, 0.0, 0.0, 0.0), x, 0.0, 0.0) }
+// Plano visto de arriba: (x, y) queda en (x, z) del arma
+fn top(a: robots.malla.Xf, y: f32) -> robots.malla.Xf { on(a, robots.malla.rot_x(std.f32.HALF_PI), 0.0, y, 0.0) }
+// Eje z de a hacia b
+fn along(a: robots.malla.V, b: robots.malla.V) -> robots.malla.Xf {
+    let z = robots.malla.unit(sub(b, a))
+    let x = robots.malla.unit(robots.malla.cross(if z.y > 0.9 || z.y < -0.9 { p(1.0, 0.0, 0.0) } else { p(0.0, 1.0, 0.0) }, z))
+    robots.malla.Xf { x: x, y: robots.malla.cross(z, x), z: z, o: a }
+}
+// Curva suave que pasa por todos los puntos
+fn curve(q: [robots.malla.V], steps: u64) -> Vec<robots.malla.V> {
+    let out = Vec.new<robots.malla.V>()
+    let n = q.len()
+    for i in 0..n - 1 {
+        let a = q[if i > 0 { i - 1 } else { 0 }]
+        let d = q[if i + 2 < n { i + 2 } else { n - 1 }]
+        for j in 0..steps {
+            let t = j.to_f32() / steps.to_f32()
+            let u = t * t
+            let w = u * t
+            out.push(add(add(mul(a, (2.0 * u - w - t) * 0.5), mul(q[i], (3.0 * w - 5.0 * u + 2.0) * 0.5)), add(mul(q[i + 1], (4.0 * u - 3.0 * w + t) * 0.5), mul(d, (w - u) * 0.5))))
+        }
+    }
+    out.push(q[n - 1])
+    out
+}
+// Caño por una lista de puntos, de grosor r0 a r1
+fn hose(mut m: robots.malla.Mesh, q: [robots.malla.V], r0: f32, r1: f32, n: u64, closed: bool) {
+    let c = q.len()
+    let rim = Vec.new<robots.malla.V>()
+    let x = p(0.0, 0.0, 0.0)
+    for i in 0..c {
+        let z = robots.malla.unit(sub(q[if i + 1 < c { i + 1 } else if closed { 0 } else { i }], q[if i > 0 { i - 1 } else if closed { c - 1 } else { 0 }]))
+        // La sección se arrastra de un tramo al otro para que no se retuerza
+        x = if i == 0 { robots.malla.unit(robots.malla.cross(if z.y > 0.9 || z.y < -0.9 { p(1.0, 0.0, 0.0) } else { p(0.0, 1.0, 0.0) }, z)) } else { robots.malla.unit(sub(x, mul(z, dot(x, z)))) }
+        let y = robots.malla.cross(z, x)
+        let r = r0 + (r1 - r0) * i.to_f32() / (c - 1).to_f32()
+        for k in 0..n {
+            let g = k.to_f32() / n.to_f32() * std.f32.TAU
+            rim.push(add(q[i], add(mul(x, g.cos() * r), mul(y, g.sin() * r))))
+        }
+    }
+    for i in 0..(if closed { c } else { c - 1 }) {
+        let j = (i + 1) % c
+        for k in 0..n { m.quad(rim[i * n + k], rim[i * n + (k + 1) % n], rim[j * n + (k + 1) % n], rim[j * n + k]) }
+    }
+    if closed { return }
+    for k in 1..n - 1 {
+        m.tri(rim[0], rim[k + 1], rim[k])
+        m.tri(rim[(c - 1) * n], rim[(c - 1) * n + k], rim[(c - 1) * n + k + 1])
+    }
+}
+// Barra sin bisel entre dos puntos
+fn rod(mut m: robots.malla.Mesh, a: robots.malla.V, b: robots.malla.V, r0: f32, r1: f32, n: u64) { hose(mut m, [a, b], r0, r1, n, false) }
+// Aro parado en el plano xz
+fn hoop(mut m: robots.malla.Mesh, r: f32, thick: f32) {
+    let q = Vec.new<robots.malla.V>()
+    for i in 0..12 {
+        let a = i.to_f32() / 12.0 * std.f32.TAU
+        q.push(p(a.sin() * r, 0.0, a.cos() * r))
+    }
+    hose(mut m, q, thick, thick, 5, true)
+}
+// Torneado sobre el eje z: pares z, radio
+fn lathe(mut m: robots.malla.Mesh, q: [f32], n: u64) {
+    let c = q.len() / 2
+    for k in 0..n {
+        let a = k.to_f32() / n.to_f32() * std.f32.TAU
+        let b = ((k + 1) % n).to_f32() / n.to_f32() * std.f32.TAU
+        for i in 0..c - 1 {
+            let r = q[i * 2 + 1]
+            let t = q[i * 2 + 3]
+            m.quad(p(r * a.cos(), r * a.sin(), q[i * 2]), p(r * b.cos(), r * b.sin(), q[i * 2]), p(t * b.cos(), t * b.sin(), q[i * 2 + 2]), p(t * a.cos(), t * a.sin(), q[i * 2 + 2]))
+        }
+        let r = q[1]
+        let t = q[c * 2 - 1]
+        m.tri(p(0.0, 0.0, q[0]), p(r * b.cos(), r * b.sin(), q[0]), p(r * a.cos(), r * a.sin(), q[0]))
+        m.tri(p(0.0, 0.0, q[c * 2 - 2]), p(t * a.cos(), t * a.sin(), q[c * 2 - 2]), p(t * b.cos(), t * b.sin(), q[c * 2 - 2]))
+    }
+}
+// Vueltas de soga, cuero o goma alrededor del eje z
+fn wraps(mut m: robots.malla.Mesh, z0: f32, z1: f32, r: f32, bump: f32, turns: u64, n: u64) {
+    let q = Vec.new<f32>()
+    let w = (z1 - z0) / turns.to_f32()
+    for i in 0..turns {
+        let z = z0 + w * i.to_f32()
+        for v in [z, r, z + w * 0.5, r + bump] { q.push(v) }
+    }
+    q.push(z1)
+    q.push(r)
+    lathe(mut m, q, n)
+}
+// Chapa recortada en el plano xy, centrada en z = 0, con los cantos matados
+fn plate(mut m: robots.malla.Mesh, q: [robots.malla.V], half: f32, bevel: f32) {
+    let n = q.len()
+    let c = p(0.0, 0.0, 0.0)
+    let area: f32 = 0.0
+    for i in 0..n {
+        let a = q[i]
+        let b = q[(i + 1) % n]
+        c = add(c, mul(a, 1.0 / n.to_f32()))
+        area = area + a.x * b.y - a.y * b.x
+    }
+    c = p(c.x, c.y, 0.0)
+    for i in 0..n {
+        let i0 = if area > 0.0 { i } else { (i + 1) % n }
+        let i1 = if area > 0.0 { (i + 1) % n } else { i }
+        let a = p(q[i0].x, q[i0].y, 0.0)
+        let b = p(q[i1].x, q[i1].y, 0.0)
+        let e = add(a, mul(robots.malla.unit(sub(c, a)), bevel))
+        let f = add(b, mul(robots.malla.unit(sub(c, b)), bevel))
+        let u = p(0.0, 0.0, half)
+        let w = p(0.0, 0.0, half - bevel)
+        m.tri(add(c, u), add(e, u), add(f, u))
+        m.tri(sub(c, u), sub(f, u), sub(e, u))
+        m.quad(sub(a, w), sub(b, w), add(b, w), add(a, w))
+        if bevel > 0.0 {
+            m.quad(add(a, w), add(b, w), add(f, u), add(e, u))
+            m.quad(sub(e, u), sub(f, u), sub(b, w), sub(a, w))
+        }
+    }
+}
+fn face(mut m: robots.malla.Mesh, flip: bool, a: robots.malla.V, b: robots.malla.V, c: robots.malla.V, d: robots.malla.V) { if flip { m.quad(d, c, b, a) } else { m.quad(a, b, c, d) } }
+// Hoja en el plano xy: lomo de grosor half y filo en cero; el bisel va con otro material
+fn blade(mut m: robots.malla.Mesh, spine: [robots.malla.V], edge: [robots.malla.V], half: f32, bevel: f32, body: f32, sharp: f32) {
+    let u = p(0.0, 0.0, half)
+    let w = p(0.0, 0.0, half * 0.8)
+    let n = spine.len()
+    let flip = robots.malla.cross(sub(spine[1], spine[0]), sub(edge[0], spine[0])).z > 0.0
+    for i in 0..n - 1 {
+        let a = spine[i]
+        let b = spine[i + 1]
+        let c = mix(a, edge[i], bevel)
+        let d = mix(b, edge[i + 1], bevel)
+        m.mat = body
+        face(mut m, flip, add(c, w), add(d, w), add(b, u), add(a, u))
+        face(mut m, flip, sub(a, u), sub(b, u), sub(d, w), sub(c, w))
+        face(mut m, flip, add(a, u), add(b, u), sub(b, u), sub(a, u))
+        m.mat = sharp
+        face(mut m, flip, edge[i], edge[i + 1], add(d, w), add(c, w))
+        face(mut m, flip, sub(c, w), sub(d, w), edge[i + 1], edge[i])
+    }
+    m.mat = body
+    for i in [0u64, n - 1] {
+        let a = spine[i]
+        let c = mix(a, edge[i], bevel)
+        let back = flip == (i == 0)
+        face(mut m, back, add(a, u), sub(a, u), sub(c, w), add(c, w))
+        face(mut m, back, add(c, w), sub(c, w), edge[i], edge[i])
+    }
+}
+// Listón curvo en el plano xy: por punto, medio grosor en el plano (t) y medio ancho en z (w); off lo corre hacia un costado
+fn beam(mut m: robots.malla.Mesh, q: [robots.malla.V], t: [f32], w: [f32], off: f32) {
+    let c = q.len()
+    let rim = Vec.new<robots.malla.V>()
+    for i in 0..c {
+        let d = robots.malla.unit(sub(q[if i + 1 < c { i + 1 } else { i }], q[if i > 0 { i - 1 } else { 0 }]))
+        let n = p(-d.y, d.x, 0.0)
+        let k = std.f32.min(t[i], w[i]) * 0.45
+        let o = add(q[i], mul(n, off))
+        for e in [[t[i] - k, w[i]], [t[i], w[i] - k], [t[i], k - w[i]], [t[i] - k, -w[i]], [k - t[i], -w[i]], [-t[i], k - w[i]], [-t[i], w[i] - k], [k - t[i], w[i]]] { rim.push(add(o, add(mul(n, e[0]), p(0.0, 0.0, e[1])))) }
+    }
+    for i in 0..c - 1 { for k in 0..8 { m.quad(rim[i * 8 + k], rim[i * 8 + 8 + k], rim[i * 8 + 8 + (k + 1) % 8], rim[i * 8 + (k + 1) % 8]) } }
+    for k in 1..7 {
+        m.tri(rim[0], rim[k], rim[k + 1])
+        m.tri(rim[(c - 1) * 8], rim[(c - 1) * 8 + k + 1], rim[(c - 1) * 8 + k])
+    }
+}
+// Pluma colgando hacia -y
+fn plume(mut m: robots.malla.Mesh, len: f32, w: f32) {
+    let q = Vec.new<robots.malla.V>()
+    for v in [p(0.0, 0.0, 0.0), p(w * 0.7, -len * 0.25, 0.0), p(w, -len * 0.55, 0.0), p(w * 0.6, -len * 0.85, 0.0), p(0.0, -len, 0.0), p(-w * 0.8, -len * 0.75, 0.0), p(-w * 0.9, -len * 0.4, 0.0)] { q.push(v) }
+    plate(mut m, q, 0.002, 0.0)
+}
+// Flecha de aluminio sobre el eje z, de la muesca (0) a la punta (len), con aletas de plástico
+fn arrow(mut m: robots.malla.Mesh, len: f32, r: f32, wide: f32, vane: f32) {
+    let base = m.xf
+    m.mat = BRIGHT
+    rod(mut m, p(0.0, 0.0, 0.0), p(0.0, 0.0, len - 0.05), r, r, 6)
+    m.mat = BLACK
+    rod(mut m, p(0.0, 0.0, 0.008), p(0.0, 0.0, 0.13), r * 1.12, r * 1.12, 6)
+    m.mat = BRIGHT
+    for k in 0..2 {
+        m.xf = robots.malla.compose(base, robots.malla.compose(robots.malla.rot_z(k.to_f32() * std.f32.HALF_PI), robots.malla.side(-1.0, 0.0, 0.0, 0.0)))
+        plate(mut m, [p(len, 0.0, 0.0), p(len - 0.06, wide, 0.0), p(len - 0.05, 0.0, 0.0), p(len - 0.06, -wide, 0.0)], 0.0025, 0.0)
+    }
+    for k in 0..3 {
+        m.xf = robots.malla.compose(base, robots.malla.compose(robots.malla.rot_z(k.to_f32() * std.f32.TAU / 3.0 + 0.5), robots.malla.side(-1.0, 0.0, 0.0, 0.0)))
+        m.mat = if k == 0 { ORANGE } else { WHITE }
+        plate(mut m, [p(0.022, 0.0, 0.0), p(0.03, vane, 0.0), p(0.06, vane, 0.0), p(0.11, 0.0, 0.0)], 0.0015, 0.0)
+    }
+    m.xf = base
+}
+
+// ---------- 85 Guadaña ----------
+fn scythe(mut m: robots.malla.Mesh) {
+    let h = grip(YAW, 0.0)
+    m.xf = h
+    m.mat = WOOD
+    hose(mut m, curve([p(0.0, 0.05, -0.5), p(0.0, 0.02, -0.28), p(0.0, 0.0, -0.08), p(0.0, 0.0, 0.1), p(0.0, 0.035, 0.36), p(0.0, 0.05, 0.62), p(0.0, 0.03, 0.82)], 3), 0.017, 0.02, 10, false)
+    // Cinta gastada donde va la mano
+    m.mat = BLACK
+    wraps(mut m, -0.09, 0.09, 0.0185, 0.0025, 7, 10)
+    // Manija de adelante, con su abrazadera
+    m.xf = on(h, robots.malla.rot_x(-0.1), 0.0, 0.036, 0.36)
+    m.mat = STEEL
+    lathe(mut m, [-0.02f32, 0.019, -0.018, 0.0245, 0.018, 0.0245, 0.02, 0.019], 10)
+    m.xf = on(h, robots.malla.rot_x(-std.f32.HALF_PI), 0.0, 0.036, 0.36)
+    lathe(mut m, [0.018f32, 0.013, 0.034, 0.013, 0.036, 0.009], 8)
+    m.mat = PALE
+    lathe(mut m, [0.034f32, 0.011, 0.045, 0.016, 0.09, 0.0185, 0.13, 0.017, 0.142, 0.009], 10)
+    // Casquillo y dos bulones
+    m.xf = on(h, robots.malla.rot_x(0.1), 0.0, 0.034, 0.79)
+    m.mat = STEEL
+    lathe(mut m, [-0.09f32, 0.02, -0.088, 0.0235, -0.07, 0.0235, -0.068, 0.0215, 0.01, 0.0225, 0.014, 0.027, 0.04, 0.027, 0.046, 0.02], 10)
+    m.mat = NIGHT
+    for z in [-0.045f32, -0.01] { rod(mut m, p(-0.028, 0.0, z), p(0.028, 0.0, z), 0.0065, 0.0065, 6) }
+    // La hoja barre hacia adentro y hacia abajo, con el filo para atrás, y muestra la cara de arriba y de frente
+    let out = p(0.9, -0.436, 0.0)
+    let back = robots.malla.unit(p(-0.149, -0.308, 0.94))
+    m.xf = robots.malla.compose(h, robots.malla.Xf { x: out, y: back, z: robots.malla.cross(out, back), o: p(0.0, 0.03, 0.81) })
+    let spine = Vec.new<robots.malla.V>()
+    let edge = Vec.new<robots.malla.V>()
+    for i in 0..15 {
+        let t = i.to_f32() / 14.0
+        let w = 0.1 * (1.0 - t * t * t) * (0.72 + 0.28 * std.f32.min(t * 5.0, 1.0)) + 0.001
+        let a = p(0.7 * t - 0.015, 0.03 + 0.17 * t - 0.33 * t * t, 0.0)
+        spine.push(a)
+        edge.push(p(a.x - 0.05 * t * (1.0 - t), a.y - w, 0.0))
+    }
+    blade(mut m, spine, edge, 0.0045, 0.78, STEEL, BRIGHT)
+    m.mat = NIGHT
+    hose(mut m, spine, 0.0085, 0.0035, 6, false)
+}
+
+// ---------- 86 Cuchillo de combate ----------
+fn knife(mut m: robots.malla.Mesh) {
+    let h = grip(YAW, -0.5)
+    let side = profile(h, 0.0)
+    // Espiga y mango de goma con estrías, más alto que ancho
+    m.xf = side
+    m.mat = RUBBER
+    let q = Vec.new<robots.malla.V>()
+    let t = Vec.new<f32>()
+    let w = Vec.new<f32>()
+    for i in 0..21 {
+        let k = i.to_f32() / 20.0
+        q.push(p(-0.064 + 0.13 * k, -0.002 * (k * 9.4).sin(), 0.0))
+        t.push((if i % 2 == 0 { 0.0175f32 } else { 0.0155 }) + 0.003 * (2.0 * k - 1.0) * (2.0 * k - 1.0))
+        w.push(if i % 2 == 0 { 0.0135f32 } else { 0.0118 })
+    }
+    beam(mut m, q, t, w, 0.0)
+    // Pomo de acero con agujero para el cordón
+    m.mat = NIGHT
+    beam(mut m, [p(-0.082, 0.0, 0.0), p(-0.079, 0.0, 0.0), p(-0.066, 0.0, 0.0), p(-0.062, 0.0, 0.0)], [0.014f32, 0.0195, 0.0205, 0.018], [0.009f32, 0.0125, 0.0135, 0.012], 0.0)
+    m.mat = STEEL
+    rod(mut m, p(-0.073, 0.0, -0.0145), p(-0.073, 0.0, 0.0145), 0.005, 0.005, 8)
+    // Guarda chica
+    m.mat = NIGHT
+    beam(mut m, [p(0.07, -0.034, 0.0), p(0.069, -0.029, 0.0), p(0.069, 0.024, 0.0), p(0.07, 0.029, 0.0)], [0.003f32, 0.0045, 0.0045, 0.003], [0.008f32, 0.0125, 0.0125, 0.008], 0.0)
+    // Hoja negra con el lomo rebajado en la punta y el filo claro
+    let x = [0.072f32, 0.084, 0.092, 0.13, 0.17, 0.2, 0.225, 0.245, 0.258]
+    let hi = [0.0145f32, 0.0145, 0.0155, 0.0155, 0.015, 0.012, 0.0065, 0.0005, -0.006]
+    let lo = [-0.0145f32, -0.0145, -0.019, -0.0195, -0.0195, -0.019, -0.0165, -0.012, -0.0065]
+    let spine = Vec.new<robots.malla.V>()
+    let edge = Vec.new<robots.malla.V>()
+    for i in 0..9 {
+        spine.push(p(x[i], hi[i], 0.0))
+        edge.push(p(x[i], lo[i], 0.0))
+    }
+    blade(mut m, spine, edge, 0.0032, 0.68, BLACK, BRIGHT)
+    // Canaleta de las dos caras y sierra corta del lomo
+    m.mat = STEEL
+    plate(mut m, [p(0.094, 0.0035, 0.0), p(0.17, 0.0035, 0.0), p(0.178, 0.0065, 0.0), p(0.17, 0.0095, 0.0), p(0.094, 0.0095, 0.0)], 0.0036, 0.0)
+    m.mat = BLACK
+    for i in 0..7 {
+        let a = 0.096 + i.to_f32() * 0.0095
+        plate(mut m, [p(a, 0.0145, 0.0), p(a + 0.008, 0.0145, 0.0), p(a + 0.0065, 0.0195, 0.0)], 0.003, 0.0)
+    }
+}
+
+// ---------- 87 Macana de obsidiana ----------
+fn macana(mut m: robots.malla.Mesh) {
+    let h = grip(YAW, -0.6)
+    m.xf = h
+    m.mat = WOOD
+    lathe(mut m, [-0.2f32, 0.012, -0.194, 0.024, -0.175, 0.029, -0.155, 0.022, -0.145, 0.017, 0.14, 0.018, 0.17, 0.02], 10)
+    m.mat = ROPE
+    wraps(mut m, -0.1, 0.1, 0.018, 0.0045, 9, 8)
+    m.mat = GOLD
+    lathe(mut m, [-0.15f32, 0.018, -0.146, 0.025, -0.134, 0.025, -0.13, 0.018], 10)
+    // Paleta
+    let side = profile(h, 0.0)
+    m.xf = side
+    m.mat = WOOD
+    let up = [0.12f32, 0.02, 0.17, 0.05, 0.24, 0.06, 0.42, 0.064, 0.64, 0.072, 0.7, 0.066, 0.735, 0.044, 0.748, 0.016]
+    let q = Vec.new<robots.malla.V>()
+    for i in 0..8 { q.push(p(up[i * 2], -up[i * 2 + 1], 0.0)) }
+    for i in 0..8 { q.push(p(up[14 - i * 2], up[15 - i * 2], 0.0)) }
+    plate(mut m, q, 0.016, 0.007)
+    // Filos de obsidiana, cada uno tallado distinto
+    for j in 0..2 {
+        let f: f32 = if j == 0 { 1.0 } else { -1.0 }
+        for i in 0..6 {
+            let x = 0.2 + i.to_f32() * 0.083
+            let y = (0.05 + 0.018 * (x - 0.2) / 0.5) * f
+            let o = ((i * 3 + j * 5) % 7).to_f32() / 7.0
+            blade(mut m, [p(x, y, 0.0), p(x + 0.036, y, 0.0), p(x + 0.074, y, 0.0)], [p(x + 0.004, y + (0.034 + 0.008 * o) * f, 0.0), p(x + 0.024 + 0.026 * o, y + (0.057 - 0.007 * o) * f, 0.0), p(x + 0.071, y + (0.03 + 0.012 * (1.0 - o)) * f, 0.0)], 0.0095, 0.7, GLASS, NIGHT)
+        }
+    }
+    // Resina que los sostiene, y dos bandas de oro
+    m.mat = HIDE
+    for f in [1.0f32, -1.0] { hose(mut m, [p(0.19, 0.054 * f, 0.0), p(0.45, 0.063 * f, 0.0), p(0.7, 0.068 * f, 0.0)], 0.0105, 0.0105, 6, false) }
+    m.mat = GOLD
+    plate(mut m, [p(0.176, 0.049, 0.0), p(0.19, 0.051, 0.0), p(0.19, -0.051, 0.0), p(0.176, -0.049, 0.0)], 0.019, 0.002)
+    plate(mut m, [p(0.665, 0.058, 0.0), p(0.678, 0.057, 0.0), p(0.678, -0.057, 0.0), p(0.665, -0.058, 0.0)], 0.019, 0.002)
+    // Rombos escalonados de turquesa y laca
+    for i in 0..3 {
+        let x = 0.28 + i.to_f32() * 0.145
+        m.mat = if i == 1 { RED } else { TEAL }
+        plate(mut m, [p(x - 0.055, 0.0, 0.0), p(x, 0.036, 0.0), p(x + 0.055, 0.0, 0.0), p(x, -0.036, 0.0)], 0.0185, 0.002)
+        m.mat = GOLD
+        plate(mut m, [p(x - 0.026, 0.0, 0.0), p(x, 0.017, 0.0), p(x + 0.026, 0.0, 0.0), p(x, -0.017, 0.0)], 0.021, 0.002)
+    }
+    // Correa del pomo y plumas
+    let w = grip(YAW, 0.0)
+    m.xf = w
+    m.mat = LEATHER
+    hose(mut m, curve([p(0.0, -0.02, -0.165), p(-0.018, -0.07, -0.18), p(-0.01, -0.12, -0.19), p(0.012, -0.12, -0.19), p(0.02, -0.07, -0.18), p(0.0, -0.02, -0.165)], 3), 0.0045, 0.0045, 5, false)
+    m.xf = on(h, robots.malla.ident(), 0.0, 0.0, 0.0)
+    m.mat = CLOTH
+    wraps(mut m, 0.118, 0.142, 0.02, 0.006, 2, 8)
+    for i in 0..3 {
+        m.mat = if i == 1 { TEAL } else { PLUME }
+        m.xf = on(w, robots.malla.compose(robots.malla.rot_y(1.3), robots.malla.rot_z(i.to_f32() * 0.32 - 0.3)), -0.012, -0.018, 0.13)
+        plume(mut m, 0.13 + 0.02 * (i % 2).to_f32(), 0.014)
+    }
+}
+
+// ---------- 88 Vara eléctrica: una picana de ganado ----------
+fn prod(mut m: robots.malla.Mesh) {
+    let h = grip(YAW, 0.55)
+    m.xf = h
+    // Caño de fibra, mango de goma y portapilas atrás
+    m.mat = OCHRE
+    lathe(mut m, [0.1f32, 0.0135, 0.54, 0.0135], 12)
+    m.mat = RUBBER
+    lathe(mut m, [-0.1f32, 0.02, 0.1, 0.02], 12)
+    wraps(mut m, -0.075, 0.075, 0.0195, 0.003, 8, 12)
+    m.mat = BLACK
+    lathe(mut m, [-0.27f32, 0.019, -0.264, 0.026, -0.24, 0.027, -0.236, 0.0245, -0.12, 0.0245, -0.095, 0.02], 12)
+    lathe(mut m, [0.088f32, 0.021, 0.094, 0.0265, 0.15, 0.0265, 0.175, 0.017, 0.18, 0.0135], 12)
+    m.mat = STEEL
+    lathe(mut m, [-0.2f32, 0.0242, -0.199, 0.0258, -0.187, 0.0258, -0.186, 0.0242], 12)
+    // Botón, luz de carga y etiqueta de peligro
+    m.mat = RED
+    m.block(0.0, 0.026, 0.118, 0.013, 0.014, 0.026, 0.004)
+    m.mat = LAMP
+    rod(mut m, p(0.0, 0.022, 0.143), p(0.0, 0.029, 0.143), 0.0045, 0.0035, 6)
+    m.mat = BLACK
+    for z in [0.25f32, 0.275] { lathe(mut m, [z, 0.0134, z + 0.001, 0.0142, z + 0.011, 0.0142, z + 0.012, 0.0134], 12) }
+    // Bobina corta contra el cabezal, con cinta aisladora en la punta del cable
+    m.mat = COPPER
+    let q = Vec.new<robots.malla.V>()
+    for i in 0..=48 {
+        let a = i.to_f32() / 8.0 * std.f32.TAU
+        q.push(p(a.cos() * 0.0165, a.sin() * 0.0165, 0.462 + 0.058 * i.to_f32() / 48.0))
+    }
+    hose(mut m, q, 0.0046, 0.0046, 4, false)
+    m.mat = BLACK
+    lathe(mut m, [0.445f32, 0.0134, 0.447, 0.018, 0.457, 0.018, 0.459, 0.0134], 12)
+    lathe(mut m, [0.52f32, 0.018, 0.526, 0.026, 0.55, 0.028, 0.592, 0.028, 0.598, 0.022], 12)
+    // Dos puntas de bronce y el chispazo
+    m.block(0.0, 0.0, 0.604, 0.072, 0.03, 0.026, 0.007)
+    for f in [1.0f32, -1.0] {
+        m.mat = BLACK
+        rod(mut m, p(0.025 * f, 0.0, 0.61), p(0.025 * f, 0.0, 0.634), 0.0105, 0.009, 8)
+        m.mat = BRASS
+        hose(mut m, [p(0.025 * f, 0.0, 0.63), p(0.025 * f, 0.0, 0.675), p(0.022 * f, 0.0, 0.69)], 0.0055, 0.0045, 8, false)
+        m.ball(p(0.0215 * f, 0.0, 0.692), 0.0075, 8)
+    }
+    m.mat = CYAN
+    hose(mut m, [p(-0.021, 0.0, 0.692), p(-0.012, 0.007, 0.699), p(-0.005, -0.006, 0.69), p(0.004, 0.006, 0.7), p(0.012, -0.005, 0.691), p(0.021, 0.0, 0.692)], 0.0026, 0.0026, 4, false)
+}
+
+// ---------- 89 Motosierra ----------
+fn chainsaw(mut m: robots.malla.Mesh) {
+    let h = grip(YAW, -0.35)
+    m.xf = h
+    // Manija de atrás: el puño cierra sobre el tramo de arriba
+    m.mat = RUBBER
+    hose(mut m, curve([p(0.0, 0.004, 0.13), p(0.0, 0.0, 0.05), p(0.0, 0.0, -0.05), p(0.0, -0.028, -0.095), p(0.0, -0.09, -0.092), p(0.0, -0.118, -0.04), p(0.0, -0.115, 0.13)], 2), 0.0185, 0.0185, 8, false)
+    m.mat = RED
+    m.cube(0.0, -0.024, 0.066, 0.012, 0.026, 0.018)
+    // Carcasa
+    m.fine = true
+    m.mat = ORANGE
+    m.loft([s(0.088, 0.0, -0.05, 0.036, 0.055, 0.02), s(0.1, 0.0, -0.05, 0.052, 0.074, 0.028), s(0.15, 0.0, -0.05, 0.06, 0.082, 0.03), s(0.31, 0.0, -0.052, 0.06, 0.078, 0.03), s(0.36, 0.0, -0.054, 0.046, 0.06, 0.024), s(0.366, 0.0, -0.054, 0.036, 0.05, 0.02)])
+    m.fine = false
+    m.mat = BLACK
+    m.block(0.0, -0.128, 0.22, 0.1, 0.022, 0.24, 0.008)
+    // Cilindro con aletas y bujía
+    m.mat = STEEL
+    for i in 0..5 { m.cube(0.0, 0.052, 0.236 + i.to_f32() * 0.018, 0.085 - 0.004 * i.to_f32(), 0.055, 0.008) }
+    m.mat = BLACK
+    m.cube(0.0, 0.045, 0.272, 0.06, 0.05, 0.085)
+    m.mat = WHITE
+    rod(mut m, p(0.0, 0.075, 0.262), p(0.0, 0.104, 0.262), 0.009, 0.007, 8)
+    // Tapa del filtro y tapones de nafta y aceite
+    m.fine = true
+    m.mat = ORANGE
+    m.loft([s(0.115, 0.0, 0.036, 0.034, 0.014, 0.01), s(0.122, 0.0, 0.042, 0.044, 0.026, 0.014), s(0.205, 0.0, 0.046, 0.046, 0.03, 0.016), s(0.22, 0.0, 0.042, 0.04, 0.022, 0.012)])
+    m.fine = false
+    m.mat = BLACK
+    rod(mut m, p(0.0, 0.07, 0.165), p(0.0, 0.083, 0.165), 0.014, 0.012, 8)
+    for z in [0.125f32, 0.3] { rod(mut m, p(-0.05, -0.1, z), p(-0.07, -0.1, z), 0.017, 0.016, 10) }
+    // Arranque a soga, del lado de afuera
+    m.mat = BLACK
+    m.cyl(0, p(-0.066, -0.05, 0.19), 0.056, 0.06, 0.02, 16)
+    m.mat = STEEL
+    rod(mut m, p(-0.07, -0.05, 0.19), p(-0.083, -0.05, 0.19), 0.022, 0.019, 10)
+    for i in 0..6 {
+        m.xf = robots.malla.compose(on(h, robots.malla.ident(), -0.077, -0.05, 0.19), robots.malla.rot_x(i.to_f32() * std.f32.TAU / 6.0))
+        m.cube(0.0, 0.037, 0.0, 0.004, 0.02, 0.008)
+    }
+    m.xf = h
+    m.mat = BLACK
+    rod(mut m, p(-0.082, 0.012, 0.128), p(-0.082, 0.012, 0.168), 0.009, 0.009, 7)
+    // Escape
+    m.mat = STEEL
+    m.block(-0.06, -0.05, 0.3, 0.036, 0.07, 0.06, 0.008)
+    rod(mut m, p(-0.075, -0.035, 0.31), p(-0.1, -0.03, 0.335), 0.012, 0.013, 8)
+    m.mat = BLACK
+    rod(mut m, p(-0.0995, -0.0302, 0.3345), p(-0.101, -0.03, 0.336), 0.0095, 0.0095, 8)
+    // Manija de adelante y defensa
+    m.mat = RUBBER
+    hose(mut m, curve([p(-0.056, -0.1, 0.335), p(-0.084, -0.05, 0.338), p(-0.086, 0.06, 0.33), p(-0.055, 0.125, 0.32), p(0.03, 0.128, 0.32), p(0.066, 0.08, 0.33), p(0.056, -0.02, 0.338)], 2), 0.0125, 0.0125, 6, false)
+    m.mat = BLACK
+    m.xf = on(h, robots.malla.rot_x(-0.25), 0.0, 0.02, 0.385)
+    plate(mut m, [p(-0.045, -0.04, 0.0), p(0.045, -0.04, 0.0), p(0.056, 0.06, 0.0), p(0.036, 0.085, 0.0), p(-0.036, 0.085, 0.0), p(-0.056, 0.06, 0.0)], 0.005, 0.002)
+    // Espada
+    m.xf = on(profile(h, 0.0), robots.malla.ident(), 0.34, -0.055, 0.0)
+    let bar = Vec.new<robots.malla.V>()
+    let len: f32 = 0.5
+    let r: f32 = 0.04
+    for i in 0..=8 {
+        let a = i.to_f32() / 8.0 * std.f32.PI - std.f32.HALF_PI
+        bar.push(p(len + r * a.cos(), r * a.sin(), 0.0))
+    }
+    bar.push(p(0.0, r, 0.0))
+    bar.push(p(0.0, -r, 0.0))
+    m.mat = BRIGHT
+    plate(mut m, bar, 0.0055, 0.0015)
+    m.mat = BLACK
+    for x in [0.1f32, 0.2, 0.3] { plate(mut m, [p(x, -0.007, 0.0), p(x + 0.06, -0.007, 0.0), p(x + 0.067, 0.0, 0.0), p(x + 0.06, 0.007, 0.0), p(x, 0.007, 0.0), p(x - 0.007, 0.0, 0.0)], 0.006, 0.0) }
+    rod(mut m, p(len, 0.0, -0.008), p(len, 0.0, 0.008), 0.013, 0.013, 8)
+    // Cadena: eslabones alternados, y un diente cada dos
+    let base = m.xf
+    let lap = 2.0 * len + std.f32.PI * (r + 0.004)
+    for i in 0..38 {
+        let d = lap * (i.to_f32() + 0.5) / 38.0
+        let q = d - len
+        let g = std.f32.clamp(q / (r + 0.004), 0.0, std.f32.PI)
+        let at = if d < len { p(d, -r - 0.004, 0.0) } else if q < std.f32.PI * (r + 0.004) { p(len + (r + 0.004) * g.sin(), -(r + 0.004) * g.cos(), 0.0) } else { p(len - (q - std.f32.PI * (r + 0.004)), r + 0.004, 0.0) }
+        m.xf = on(base, robots.malla.rot_z(g), at.x, at.y, 0.0)
+        m.mat = if i % 2 == 0 { NIGHT } else { STEEL }
+        m.cube(0.0, 0.0, 0.0, 0.03, 0.014, if i % 2 == 0 { 0.016 } else { 0.011 })
+        if i % 2 == 0 {
+            // El diente apunta para donde corre la cadena
+            m.mat = BRIGHT
+            plate(mut m, [p(-0.013, -0.006, 0.0), p(-0.009, -0.013, 0.0), p(0.017, -0.025, 0.0), p(0.011, -0.006, 0.0)], 0.007, 0.0)
+        }
+    }
+    // Garras de apoyo
+    m.xf = h
+    m.mat = STEEL
+    for i in 0..3 { rod(mut m, p(0.022, -0.085 + i.to_f32() * 0.03, 0.355), p(0.022, -0.088 + i.to_f32() * 0.032, 0.392), 0.009, 0.002, 6) }
+}
+
+// ---------- 90 Hoja de plasma ----------
+fn plasma(mut m: robots.malla.Mesh) {
+    let h = grip(YAW, -0.75)
+    m.xf = h
+    m.mat = RUBBER
+    wraps(mut m, -0.1, 0.1, 0.0185, 0.004, 7, 10)
+    // Pomo: un bulón de gigante
+    m.mat = ALLOY
+    lathe(mut m, [-0.128f32, 0.02, -0.122, 0.027, -0.1, 0.027, -0.094, 0.021], 12)
+    m.mat = MAGENTA
+    lathe(mut m, [-0.142f32, 0.019, -0.126, 0.019], 10)
+    m.mat = ALLOY
+    lathe(mut m, [-0.182f32, 0.024, -0.176, 0.031, -0.146, 0.031, -0.14, 0.024], 6)
+    // Cuello con aletas de enfriar
+    m.mat = NIGHT
+    lathe(mut m, [0.09f32, 0.022, 0.096, 0.03, 0.108, 0.03, 0.112, 0.021, 0.12, 0.021, 0.123, 0.034, 0.131, 0.034, 0.134, 0.021, 0.142, 0.021, 0.145, 0.036, 0.153, 0.036, 0.156, 0.022, 0.19, 0.022], 12)
+    // Dos mordazas de aleación que aprietan el haz
+    let side = profile(h, 0.0)
+    m.xf = side
+    for f in [1.0f32, -1.0] {
+        m.mat = ALLOY
+        plate(mut m, [p(0.15, 0.014 * f, 0.0), p(0.15, 0.05 * f, 0.0), p(0.185, 0.07 * f, 0.0), p(0.27, 0.066 * f, 0.0), p(0.35, 0.05 * f, 0.0), p(0.33, 0.034 * f, 0.0), p(0.24, 0.03 * f, 0.0), p(0.2, 0.014 * f, 0.0)], 0.02, 0.006)
+        m.mat = ORANGE
+        plate(mut m, [p(0.196, 0.0685 * f, 0.0), p(0.214, 0.0685 * f, 0.0), p(0.214, 0.036 * f, 0.0), p(0.196, 0.036 * f, 0.0)], 0.0215, 0.001)
+        m.mat = NIGHT
+        for x in [0.235f32, 0.262, 0.289] { m.cyl(2, p(x, 0.049 * f, 0.0), 0.0075, 0.0075, 0.044, 6) }
+    }
+    // Hoja: dos filos de luz y el núcleo a la vista en el medio
+    let a = [0.24f32, 0.29, 0.4, 0.56, 0.72, 0.86, 0.95, 1.02]
+    let hi = [0.022f32, 0.03, 0.041, 0.037, 0.038, 0.044, 0.036, 0.013]
+    let lo = [0.022f32, 0.03, 0.041, 0.037, 0.038, 0.034, 0.012, 0.0125]
+    for f in [1.0f32, -1.0] {
+        let spine = Vec.new<robots.malla.V>()
+        let edge = Vec.new<robots.malla.V>()
+        for i in 0..(if f > 0.0 { 8u64 } else { 7u64 }) {
+            spine.push(p(a[i], 0.0115 * f, 0.0))
+            edge.push(p(a[i], (if f > 0.0 { hi[i] } else { lo[i] }) * f, 0.0))
+        }
+        blade(mut m, spine, edge, 0.0075, 0.5, MAGENTA, MAGENTA)
+    }
+    m.xf = h
+    m.mat = CYAN
+    lathe(mut m, [0.18f32, 0.012, 0.3, 0.0095, 0.95, 0.0075, 1.035, 0.002], 8)
+    // Guarda y cable de alimentación
+    m.mat = NIGHT
+    m.xf = side
+    beam(mut m, curve([p(0.165, -0.052, 0.0), p(0.12, -0.088, 0.0), p(0.0, -0.098, 0.0), p(-0.1, -0.075, 0.0), p(-0.125, -0.022, 0.0)], 3), [0.007f32; 13], [0.012f32; 13], 0.0)
+    m.mat = COPPER
+    m.xf = h
+    hose(mut m, curve([p(0.0, 0.034, 0.13), p(-0.03, 0.055, 0.15), p(-0.034, 0.06, 0.19), p(-0.018, 0.052, 0.225)], 3), 0.0055, 0.0055, 6, false)
+}
+
+// ---------- 91 Arco: el plano del arco pasa por afuera de la mano para que la cuerda no toque el brazo ----------
+fn bow(mut m: robots.malla.Mesh) {
+    let h = grip(0.0, 0.0)
+    let plane: f32 = -0.088
+    // Empuñadura de goma unida al cuerpo de aluminio negro
+    m.xf = h
+    m.mat = BLACK
+    hose(mut m, curve([p(-0.07, 0.035, 0.135), p(-0.035, 0.012, 0.112), p(0.0, 0.0, 0.07), p(0.0, 0.0, -0.06), p(-0.004, -0.03, -0.085), p(-0.025, -0.08, -0.06), p(-0.055, -0.115, 0.03), p(-0.072, -0.12, 0.13)], 2), 0.0155, 0.0125, 8, false)
+    m.mat = RUBBER
+    wraps(mut m, -0.056, 0.066, 0.0175, 0.003, 7, 10)
+    let side = profile(h, plane)
+    m.xf = side
+    m.mat = NIGHT
+    beam(mut m, curve([p(0.128, -0.25, 0.0), p(0.15, -0.2, 0.0), p(0.128, -0.11, 0.0), p(0.142, 0.0, 0.0), p(0.128, 0.11, 0.0), p(0.15, 0.2, 0.0), p(0.128, 0.25, 0.0)], 3),
+        [0.012f32, 0.015, 0.018, 0.02, 0.019, 0.018, 0.018, 0.02, 0.022, 0.023, 0.022, 0.02, 0.018, 0.018, 0.019, 0.02, 0.018, 0.015, 0.012], [0.0135f32; 19], 0.0)
+    // Palas de fibra oliva, abulonadas, y sus puntas
+    for f in [1.0f32, -1.0] {
+        m.xf = side
+        m.mat = OLIVE
+        beam(mut m, curve([p(0.152, 0.17 * f, 0.0), p(0.143, 0.25 * f, 0.0), p(0.118, 0.35 * f, 0.0), p(0.06, 0.445 * f, 0.0), p(-0.016, 0.515 * f, 0.0), p(-0.034, 0.56 * f, 0.0), p(-0.008, 0.6 * f, 0.0)], 2),
+            [0.0085f32, 0.0085, 0.008, 0.0075, 0.007, 0.0065, 0.006, 0.0055, 0.005, 0.005, 0.005, 0.005, 0.0045], [0.021f32, 0.0215, 0.022, 0.022, 0.0215, 0.021, 0.0195, 0.018, 0.016, 0.014, 0.012, 0.011, 0.008], 0.0)
+        m.mat = STEEL
+        for y in [0.188f32, 0.222] { rod(mut m, p(0.14, y * f, 0.0), p(0.168, y * f, 0.0), 0.0085, 0.0075, 8) }
+        m.mat = BLACK
+        m.xf = on(side, robots.malla.rot_x(std.f32.HALF_PI), -0.033, 0.552 * f, 0.0)
+        lathe(mut m, [-0.012f32, 0.012, -0.01, 0.0145, 0.01, 0.0145, 0.012, 0.012], 8)
+        // Cuerda con el refuerzo del medio
+        m.xf = side
+        m.mat = ROPE
+        rod(mut m, p(-0.052, 0.02 * f, 0.0), p(-0.046, 0.55 * f, 0.0), 0.0032, 0.0032, 5)
+    }
+    m.mat = BLACK
+    rod(mut m, p(-0.052, -0.05, 0.0), p(-0.052, 0.09, 0.0), 0.005, 0.005, 6)
+    // Apoyo de la flecha y mira de un solo punto
+    m.xf = h
+    m.block(plane - 0.012, 0.032, 0.142, 0.045, 0.008, 0.03, 0.002)
+    rod(mut m, p(plane, 0.085, 0.15), p(plane - 0.03, 0.085, 0.185), 0.005, 0.005, 6)
+    m.xf = on(h, robots.malla.rot_x(std.f32.HALF_PI), plane - 0.032, 0.085, 0.188)
+    hoop(mut m, 0.019, 0.0032)
+    m.mat = LAMP
+    rod(mut m, p(0.0, 0.0, 0.017), p(0.0, 0.0, 0.0), 0.002, 0.0028, 5)
+    m.xf = on(h, robots.malla.ident(), plane - 0.026, 0.045, -0.055)
+    arrow(mut m, 0.76, 0.0055, 0.018, 0.02)
+}
+
+// ---------- 92 Ballesta ----------
+fn crossbow(mut m: robots.malla.Mesh) {
+    let h = grip(0.32, 0.4)
+    let side = profile(h, 0.0)
+    // Culata y cuerpo de polímero oliva, en una sola pieza hasta el arco
+    m.xf = side
+    m.mat = OLIVE
+    beam(mut m, [p(-0.29, -0.05, 0.0), p(-0.275, -0.05, 0.0), p(-0.18, -0.034, 0.0), p(-0.1, -0.008, 0.0), p(-0.05, 0.0, 0.0), p(0.055, 0.0, 0.0), p(0.1, 0.012, 0.0), p(0.15, 0.018, 0.0), p(0.24, 0.022, 0.0), p(0.27, 0.03, 0.0), p(0.5, 0.034, 0.0)],
+        [0.042f32, 0.05, 0.044, 0.026, 0.0195, 0.0195, 0.034, 0.042, 0.04, 0.03, 0.026], [0.018f32, 0.023, 0.024, 0.021, 0.019, 0.019, 0.026, 0.03, 0.03, 0.026, 0.024], 0.0)
+    m.mat = RUBBER
+    beam(mut m, [p(-0.31, -0.05, 0.0), p(-0.305, -0.05, 0.0), p(-0.286, -0.05, 0.0)], [0.046f32, 0.053, 0.053], [0.02f32, 0.026, 0.026], 0.0)
+    m.xf = h
+    wraps(mut m, -0.056, 0.054, 0.0205, 0.0025, 7, 10)
+    // Canal de aluminio negro para el virote
+    m.mat = NIGHT
+    for x in [-0.014f32, 0.014] { m.block(x, 0.064, 0.335, 0.015, 0.014, 0.43, 0.003) }
+    m.mat = STEEL
+    m.block(0.0, 0.062, 0.176, 0.05, 0.026, 0.05, 0.005)
+    // Cabezal que abraza las palas
+    m.mat = BLACK
+    m.block(0.0, 0.04, 0.497, 0.13, 0.062, 0.05, 0.01)
+    m.mat = STEEL
+    for x in [-0.045f32, 0.045] { rod(mut m, p(x, 0.04, 0.515), p(x, 0.04, 0.529), 0.0095, 0.0085, 6) }
+    // Palas de fibra negra
+    m.xf = top(h, 0.043)
+    m.mat = BLACK
+    let bent = Vec.new<robots.malla.V>()
+    let thin = Vec.new<f32>()
+    let tall = Vec.new<f32>()
+    for i in 0..=12 {
+        let k = i.to_f32() / 6.0 - 1.0
+        bent.push(p(0.335 * k, 0.497 - 0.147 * k * k, 0.0))
+        thin.push(0.0105 - 0.005 * k * k)
+        tall.push(0.023 - 0.01 * k * k)
+    }
+    beam(mut m, bent, thin, tall, 0.0)
+    // Cuerda tensa, de punta a punta por la nuez
+    for f in [1.0f32, -1.0] {
+        m.xf = h
+        m.mat = ROPE
+        rod(mut m, p(0.329 * f, 0.047, 0.35), p(0.012 * f, 0.075, 0.192), 0.0042, 0.0042, 6)
+        m.mat = STEEL
+        m.xf = on(h, robots.malla.rot_y(f * (std.f32.HALF_PI + 0.7)), 0.327 * f, 0.043, 0.356)
+        lathe(mut m, [-0.013f32, 0.012, -0.011, 0.0145, 0.011, 0.0145, 0.013, 0.012], 8)
+    }
+    m.xf = h
+    m.mat = BLACK
+    rod(mut m, p(-0.03, 0.073, 0.196), p(0.03, 0.073, 0.196), 0.0055, 0.0055, 6)
+    // Gatillo con guardamonte
+    m.mat = STEEL
+    hose(mut m, [p(0.0, -0.015, 0.098), p(0.0, -0.036, 0.09), p(0.0, -0.05, 0.096)], 0.0055, 0.004, 6, false)
+    m.mat = BLACK
+    hose(mut m, curve([p(0.0, -0.022, 0.15), p(0.0, -0.058, 0.138), p(0.0, -0.066, 0.1), p(0.0, -0.05, 0.068), p(0.0, -0.012, 0.062)], 2), 0.0048, 0.0048, 6, false)
+    // Estribo para cargarla con el pie
+    m.mat = NIGHT
+    hose(mut m, curve([p(-0.03, 0.036, 0.515), p(-0.052, 0.036, 0.56), p(-0.038, 0.036, 0.615), p(0.038, 0.036, 0.615), p(0.052, 0.036, 0.56), p(0.03, 0.036, 0.515)], 2), 0.0068, 0.0068, 7, false)
+    // Mira telescópica sobre dos anillos
+    m.mat = BLACK
+    for z in [0.135f32, 0.215] { m.block(0.0, 0.095, z, 0.018, 0.05, 0.016, 0.003) }
+    m.xf = on(h, robots.malla.ident(), 0.0, 0.127, 0.0)
+    lathe(mut m, [0.082f32, 0.014, 0.084, 0.0195, 0.112, 0.0195, 0.122, 0.014, 0.225, 0.014, 0.24, 0.0225, 0.275, 0.0225, 0.276, 0.019, 0.268, 0.0185], 12)
+    rod(mut m, p(0.0, 0.0, 0.172), p(0.0, 0.026, 0.172), 0.0095, 0.0085, 8)
+    m.mat = CRYSTAL
+    rod(mut m, p(0.0, 0.0, 0.26), p(0.0, 0.0, 0.2695), 0.0186, 0.0186, 12)
+    m.xf = on(h, robots.malla.ident(), 0.0, 0.079, 0.198)
+    arrow(mut m, 0.39, 0.006, 0.017, 0.016)
+}
+
+// ---------- 93 Lanzaclavos ----------
+fn nailer(mut m: robots.malla.Mesh) {
+    let h = grip(YAW, 0.0)
+    m.xf = h
+    // Empuñadura inclinada, forrada en goma
+    m.mat = OCHRE
+    hose(mut m, [p(0.0, 0.055, 0.17), p(0.0, 0.03, 0.095), p(0.0, 0.002, 0.0), p(0.0, -0.028, -0.095)], 0.021, 0.019, 10, false)
+    m.xf = robots.malla.compose(h, along(p(0.0, 0.002, 0.0), p(0.0, 0.03, 0.095)))
+    m.mat = RUBBER
+    wraps(mut m, -0.075, 0.07, 0.02, 0.003, 8, 10)
+    m.mat = BRASS
+    lathe(mut m, [-0.13f32, 0.012, -0.126, 0.017, -0.112, 0.017, -0.108, 0.024, -0.094, 0.024, -0.09, 0.018], 6)
+    // Cuerpo del percutor
+    m.xf = on(h, robots.malla.ident(), 0.0, 0.07, 0.0)
+    m.mat = BLACK
+    lathe(mut m, [0.066f32, 0.026, 0.07, 0.04, 0.084, 0.05, 0.118, 0.052, 0.122, 0.046], 16)
+    m.mat = OCHRE
+    lathe(mut m, [0.118f32, 0.046, 0.124, 0.05, 0.29, 0.05, 0.31, 0.044, 0.34, 0.032], 14)
+    m.mat = BLACK
+    lathe(mut m, [0.2f32, 0.0495, 0.202, 0.0525, 0.224, 0.0525, 0.226, 0.0495], 14)
+    // Nariz y resorte
+    m.xf = h
+    m.mat = STEEL
+    m.block(0.0, 0.055, 0.37, 0.04, 0.066, 0.09, 0.008)
+    m.mat = NIGHT
+    rod(mut m, p(0.0, 0.066, 0.405), p(0.0, 0.066, 0.475), 0.016, 0.012, 10)
+    m.mat = BRIGHT
+    rod(mut m, p(0.0, 0.066, 0.465), p(0.0, 0.066, 0.505), 0.006, 0.002, 6)
+    m.mat = STEEL
+    hose(mut m, curve([p(-0.027, 0.066, 0.33), p(-0.03, 0.068, 0.42), p(-0.018, 0.07, 0.468), p(0.018, 0.07, 0.468), p(0.03, 0.068, 0.42), p(0.027, 0.066, 0.33)], 2), 0.0055, 0.0055, 5, false)
+    // Cargador en diagonal con la tira de clavos a la vista
+    let a = p(0.38, 0.03, 0.0)
+    let b = p(0.075, -0.165, 0.0)
+    m.xf = profile(h, 0.014)
+    m.mat = STEEL
+    beam(mut m, [a, mix(a, b, 0.5), b], [0.03f32, 0.03, 0.03], [0.007f32, 0.007, 0.007], 0.0)
+    m.xf = profile(h, 0.004)
+    m.mat = BLACK
+    beam(mut m, [mix(a, b, 0.96), mix(a, b, 1.05)], [0.036f32, 0.036], [0.02f32, 0.02], 0.0)
+    m.xf = h
+    for i in 0..13 {
+        let c = mix(a, b, 0.09 + i.to_f32() * 0.067)
+        m.mat = BRIGHT
+        rod(mut m, p(-0.004, c.y, c.x - 0.04), p(-0.004, c.y, c.x + 0.05), 0.0045, 0.002, 5)
+        m.mat = BRASS
+        rod(mut m, p(-0.004, c.y, c.x - 0.046), p(-0.004, c.y, c.x - 0.04), 0.0085, 0.0085, 6)
+    }
+    m.xf = profile(h, -0.006)
+    m.mat = ROPE
+    beam(mut m, [mix(a, b, 0.07), mix(a, b, 0.92)], [0.006f32, 0.006], [0.004f32, 0.004], 0.0)
+    // Puente entre el cargador y la empuñadura
+    m.xf = profile(h, 0.0)
+    m.mat = BLACK
+    beam(mut m, curve([p(-0.095, -0.03, 0.0), p(-0.075, -0.085, 0.0), p(0.0, -0.135, 0.0), p(0.085, -0.16, 0.0)], 2), [0.009f32; 7], [0.012f32; 7], 0.0)
+    m.xf = h
+    m.mat = RED
+    m.cube(0.0, 0.004, 0.105, 0.012, 0.034, 0.016)
+    // Tramo de manguera cortada, con su acople rápido
+    m.mat = RUBBER
+    hose(mut m, curve([p(0.0, -0.034, -0.115), p(-0.006, -0.052, -0.17), p(-0.02, -0.1, -0.21), p(-0.035, -0.17, -0.205), p(-0.04, -0.235, -0.17)], 4), 0.0085, 0.0085, 8, false)
+    m.mat = STEEL
+    m.xf = robots.malla.compose(h, along(p(-0.039, -0.225, -0.176), p(-0.043, -0.275, -0.146)))
+    lathe(mut m, [0.0f32, 0.0105, 0.004, 0.0135, 0.024, 0.0135, 0.026, 0.0095, 0.05, 0.0085, 0.054, 0.006], 8)
+}
