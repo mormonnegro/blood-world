@@ -37,11 +37,10 @@ pub fn lesson(g: [f32]) -> u64 {
 pub fn gift(k: u64) -> [u64; 2] {
     if k == MAKE_BENCH { [robots.catalogo.BANDAGE, 2] } else if k == SEARCH { [0u64, 3] } else if k == RETURN { [3u64, 2] } else if k == MAKE_DOCK { [robots.catalogo.MEDKIT, 1] } else { [0u64, 0] }
 }
-// Cosas levantadas en este viaje. Lo que ya traía no cuenta
+// Cosas levantadas en este viaje, del mapa o de las que cayeron. Lo que ya traía o soltó no cuenta
 fn found(g: [f32]) -> f32 {
-    let n: f32 = 0.0
+    let n = g[LIFTED]
     for i in 0..things_in(g[0]) { if was_taken(g, i) { n = n + 1.0 } }
-    for i in 0..g[41].to_u64() { if g[DOGS + i * DOG + 5] == DEAD && g[DOGS + i * DOG + 15] > 0.5 { n = n + 1.0 } }
     n
 }
 fn stuffed(g: [f32]) -> bool {
@@ -81,7 +80,7 @@ fn reached(g: [f32], k: u64) -> bool {
     k == MAKE_DOCK && shop(g, robots.catalogo.DOCK)
 }
 // Un paso de las misiones. Al cumplir una, lo dice un ratito, da el premio y sigue con la próxima
-fn guide(mut g: [f32]) {
+fn guide(mut g: [f32], s: [f32], solid: [f32]) {
     let k = mission(g)
     if g[5] != PLAY || k >= END { return }
     if k == FAREWELL {
@@ -99,13 +98,10 @@ fn guide(mut g: [f32]) {
     g[MISSION] = (k + 1).to_f32()
     let q = gift(k)
     if q[1] == 0 { return }
-    // Lo que no entra en la mochila va al cofre
-    let rest = q[1].to_f32() - pack(mut g, q[0], q[1].to_f32())
-    if rest > 0.0 && shop(g, robots.catalogo.CHEST) {
-        g[at_chest(q[0])] = kept(g, q[0]) + low(rest, space(g, q[0], true))
-        settle(mut g)
-    }
+    // Cae al lado del mecánico
+    toss(mut g, s, solid, q[0], q[1].to_f32(), FROM_GIFT)
     say(mut g, SAY_GIFT, (q[0] * 100 + q[1]).to_f32())
+    g[29] = 4.0
 }
 
 // ---- Adónde ir ----
@@ -115,7 +111,7 @@ pub const TO_PLACE: f32 = 2.0
 fn camp_mark() -> [f32; 3] { [robots.mundo.spot(0)[0], robots.mundo.spot(0)[1], TO_CAMP] }
 // Lo que está más alto o más bajo suele quedar lejos caminando
 fn trek(s: [f32], x: f32, z: f32) -> f32 { hyp(x - s[0], z - s[2]) + high(0.0, std.f32.abs(robots.mundo.ground(x, z) - robots.mundo.ground(s[0], s[2])) - 0.5) * 6.0 }
-// Lo más cercano de una clase que haya en el piso; con KINDS, cualquier cosa. La madera también sale de los árboles
+// Lo más cercano de una clase que haya en el piso; con KINDS, cualquiera que vaya en la mochila. La madera también sale de los árboles
 fn nearest(g: [f32], s: [f32], trees: [f32], what: u64) -> [f32; 3] {
     let best: f32 = 9999.0
     let out = [0.0f32, 0.0, TO_NOTHING]
@@ -123,7 +119,7 @@ fn nearest(g: [f32], s: [f32], trees: [f32], what: u64) -> [f32; 3] {
         let at = THINGS + i * THING
         let k = g[at + 2].to_u64()
         let d = trek(s, g[at], g[at + 1])
-        if g[at + 4] > 0.5 || (what < KINDS && k != what) || fits(g, k) < 1.0 || d >= best { continue }
+        if g[at + 4] > 0.5 || k >= GEAR || (what < KINDS && k != what) || fits(g, k) < 1.0 || d >= best { continue }
         best = d
         out = [g[at], g[at + 1], TO_PLACE]
     }

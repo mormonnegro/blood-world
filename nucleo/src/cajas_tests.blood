@@ -74,9 +74,13 @@ test "revisar lleva su tiempo, y se corta si camina o lo muerden" {
     wait(mut g, mut s, solid, 0.1)
     assert g[robots.aventura.SEEK] == 0.0 && g[BX + 3] == 0.0
     search(mut g, solid, 0)
-    assert g[BX + 3] == 1.0 && robots.aventura.has(g, 0) == 3.0 && !robots.aventura.seek(mut g, 0)
+    assert g[BX + 3] == 1.0 && robots.aventura.has(g, 0) == 0.0 && floor_sum(g, 21) == 1.0 && !robots.aventura.seek(mut g, 0)
+    // La misma apretada no junta: mientras salta no se puede levantar
+    assert robots.aventura.has(g, 21) == 0.0
+    quiet(mut g)
+    assert robots.aventura.sweep(mut g, s, solid) && robots.aventura.has(g, 0) >= 3.0 && robots.aventura.has(g, 21) == 1.0
 }
-test "la segunda caja siempre trae la mochila grande, y se la pone" {
+test "la segunda caja siempre trae la mochila grande, y al agarrarla se la pone" {
     let solid = robots.noche.obstacles()
     for seed in 1..6 {
         let g = game(solid, seed.to_f32(), robots.aventura.BASE)
@@ -86,10 +90,23 @@ test "la segunda caja siempre trae la mochila grande, y se la pone" {
         search(mut g, solid, 2)
         assert !robots.aventura.owns(g, 102)
         search(mut g, solid, 0)
+        assert !robots.aventura.owns(g, 102) && floor_sum(g, 202) == 1.0 && g[28] == robots.aventura.SAY_BOX && g[30] == 103.0
+        // Si se va sin agarrarla, le vuelve a salir en la primera que abra, y mientras esté tirada no sale otra
+        let left = g
+        enter(mut left, solid, robots.aventura.OUT)
+        enter(mut left, solid, robots.aventura.BASE)
+        stock_up(mut left, solid)
+        calm(mut left)
+        search(mut left, solid, 1)
+        search(mut left, solid, 2)
+        assert floor_sum(left, 202) == 1.0
+        for i in 0..g[40].to_u64() { if g[robots.aventura.THINGS + i * robots.aventura.THING + 2] == 202.0 { g[27] = i.to_f32() } }
+        g[26] = robots.aventura.AT_THING
+        assert robots.aventura.grab(mut g, hero(), solid)
         assert robots.aventura.wears(g, 102) && robots.aventura.open_slots(g) == 16 && g[28] == robots.aventura.SAY_FOUND && g[30] == 102.0
         // Se guarda: qué cajas abrió, cuántas y la mochila
         let text = robots.aventura.write(g)
-        let h = [0.0f32; 1408]
+        let h = [0.0f32; 2176]
         assert robots.aventura.read(mut h, std.bytes.of_str(text)) && robots.aventura.write(h) == text && robots.aventura.wears(h, 102)
         enter(mut h, solid, robots.aventura.BASE)
         stock_up(mut h, solid)
@@ -113,13 +130,13 @@ test "afuera hay de todo, a veces nada y a veces algo de equipo que se guarda si
             search(mut g, solid, i)
             all = all + 1
             if g[28] == robots.aventura.SAY_BARE { none = none + 1 }
-            if g[28] == robots.aventura.SAY_FOUND {
+            if g[28] == robots.aventura.SAY_BOX && g[30] > 0.0 {
                 gear = gear + 1
-                assert robots.aventura.owns(g, g[30].to_u64())
+                assert !robots.aventura.owns(g, g[30].to_u64() - 1) && floor_sum(g, 99 + g[30].to_u64()) == 1.0
             }
         }
         let text = robots.aventura.write(g)
-        let h = [0.0f32; 1408]
+        let h = [0.0f32; 2176]
         assert robots.aventura.read(mut h, std.bytes.of_str(text)) && robots.aventura.write(h) == text
     }
     assert none * 100 > all * 3 && none * 100 < all * 20 && gear * 100 > all * 6 && gear * 100 < all * 30
@@ -132,7 +149,10 @@ test "con la mochila llena, lo de la caja queda en el piso" {
     give(mut g, 1, 40.0)
     let n = g[40]
     search(mut g, solid, 0)
-    assert robots.aventura.has(g, 0) == 0.0 && g[40] == n + 2.0 && g[30] == 1.0
+    assert robots.aventura.has(g, 0) == 0.0 && g[40] == n + 2.0
+    let s = beside_box(g, solid, 0)
+    quiet(mut g)
+    assert !robots.aventura.sweep(mut g, s, solid) && g[28] == robots.aventura.SAY_FULL && g[40] == n + 2.0
 }
 test "el perro averiado espera a que revises, llega solo y se lo tumba con cuatro golpes" {
     let solid = robots.noche.obstacles()

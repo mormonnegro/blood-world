@@ -160,7 +160,7 @@ pub struct World {
     loaded: u32, // si había una partida guardada
     panel: u32,
     raising: u32, // construcción recién hecha, más uno
-    g: [f32; 1408],
+    g: [f32; 2176],
     ear: [f32; 48], // lo que ya se oyó (ver oido.blood)
     ping: f32, // cuándo se tocó el piso, y dónde
     ping_x: f32,
@@ -172,7 +172,7 @@ pub struct World {
     still: u32, // el juego de atrás quedó como una foto y se dibuja solo al mecánico
     posed: u32, // el mecánico está posando para el inventario
     lens: f32,
-    laid: [f32; 80], // dónde se dibujó cada cosa suelta
+    laid: [f32; 192], // dónde se dibujó cada cosa suelta
     camp: [f32; 2], // la fogata del campamento, o el lugar de llegada
     fine: u32, // hay mouse: lo que se puede usar se ilumina al pasarle por encima
     hot: u32, // qué está señalando (ver Aim) y cuál
@@ -212,8 +212,9 @@ pub struct World {
     calm: u32, // pidió menos movimiento: la cámara no tiembla
     gear: [u32; 280], // modelos ya armados (ver modelos.blood); se arman la primera vez que hacen falta
     gear_n: [u32; 280],
-    spots: [u32; 132],
+    spots: [u32; 228],
     tips: [f32; 57], // la punta de cada arma, en el espacio de la mano
+    nest: [f32; 444], // cómo queda cada equipo apoyado en el piso: qué se le resta en x, y, z y cuánto se agranda (ver settle_gear)
     armed: f32, // cuánto levantó el arma que apunta o la motosierra
     palm: [f32; 3], // dónde está su mano, y dónde estaba al tirar la última flecha
     loosed: [f32; 3],

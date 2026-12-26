@@ -19,8 +19,8 @@ pub const SEARCH_TIME: f32 = 1.5
 pub const BOX_REACH: f32 = 2.2
 // Formas: 0 cajón de madera, 1 barril, 2 baúl militar, 3 pila de cajas (las que ya eran del mapa)
 pub const PILED: f32 = 3.0
-pub const SAY_FOUND: f32 = 21.0 // 30: el equipo que había. Lo demás, en GAINS
-pub const SAY_BOX: f32 = 22.0 // cuánto de cada cosa, en GAINS. 30: 1 si algo quedó en el piso
+pub const SAY_FOUND: f32 = 21.0 // agarraste equipo. 30: cuál, más mil por cada otro. Lo demás que juntó a la vez, en GAINS
+pub const SAY_BOX: f32 = 22.0 // lo que cayó al piso, en GAINS. 30: el equipo que había, más uno
 pub const SAY_BARE: f32 = 23.0 // no había nada
 pub const AT_BOX: f32 = 6.0 // 27: cuál
 
@@ -90,11 +90,11 @@ pub fn boxes(mut g: [f32], solid: [f32], heaps: [f32]) -> u32 {
         let i = g[BOX_N].to_u64()
         if i >= want { break }
         let near: u64 = if base { 0 } else { 1 + (i + t / 7) % (robots.mundo.SPOTS - 1) }
-        let c = choose(g, far.view_of(), order.view_of(), trip + t * 61, near, if base { 12.0 } else { 9.0 }, if base { 5.0 } else { 8.0 }, g[40].to_u64(), 0)
+        let c = choose(g, far.view_of(), order.view_of(), trip + t * 61, near, if base { 12.0 } else { 9.0 }, if base { 5.0 } else { 8.0 }, things_in(g[0]), 0)
         let x = cell_x(c)
         let z = cell_z(c)
         // Con pocas vueltas por delante, se conforma con menos lugar
-        if !roomy(g, g[40].to_u64(), x, z) || !far_from_boxes(g, x, z, if base { 4.0 } else { 7.0 }) || (t < 70 && !open_around(solid, x, z)) { continue }
+        if !roomy(g, things_in(g[0]), x, z) || !far_from_boxes(g, x, z, if base { 4.0 } else { 7.0 }) || (t < 70 && !open_around(solid, x, z)) { continue }
         add_box(mut g, x, z, robots.mundo.hash(trip + t, 5) * std.f32.TAU, (robots.mundo.hash(trip + t, 6) * 2.99).floor())
     }
     used
@@ -141,12 +141,13 @@ fn inside(g: [f32], i: u64) -> [u64; 5] {
     let a = dice(g, i, 61)
     let b = dice(g, i, 62)
     if g[0] == BASE {
-        // Las primeras tres enseñan: algo para construir, el hallazgo y con qué curarse
+        // Las primeras tres enseñan: algo para construir, el hallazgo y con qué curarse. Si dejó la mochila grande atrás, le vuelve a salir
         if g[SEARCHED] == 0.0 { return [0u64, 3, robots.catalogo.BANDAGE, 1, 0] }
-        if g[SEARCHED] == 1.0 { return [FOOD, 2, 0, 0, if owns(g, robots.catalogo.PACKS) { 0 } else { robots.catalogo.PACKS + 1 }] }
-        if g[SEARCHED] == 2.0 { return [2u64, 1, 3, 1, 0] }
+        let big: u64 = if owns(g, robots.catalogo.PACKS) || lies(g, robots.catalogo.PACKS) { 0 } else { robots.catalogo.PACKS + 1 }
+        if g[SEARCHED] == 1.0 { return [FOOD, 2, 0, 0, big] }
+        if g[SEARCHED] == 2.0 { return [2u64, 1, 3, 1, big] }
         let q = (a * 4.99).to_u64()
-        return [[0u64, 1, FOOD, robots.catalogo.BANDAGE, 0][q], [2u64, 2, 2, 1, 3][q], 0, 0, 0]
+        return [[0u64, 1, FOOD, robots.catalogo.BANDAGE, 0][q], [2u64, 2, 2, 1, 3][q], 0, 0, big]
     }
     if a < 0.1 { return [0u64, 0, 0, 0, 0] }
     let here = robots.catalogo.place(g[WHERE].to_u64())
@@ -158,33 +159,24 @@ fn inside(g: [f32], i: u64) -> [u64; 5] {
     if dice(g, i, 66) * 100.0 < 16.0 + stat(g, robots.catalogo.LUCK) / 2.0 {
         for t in 0..6 {
             let id = finds(hard(g), dice(g, i, 67 + t))
-            if gear == 0 && !owns(g, id) { gear = id + 1 }
+            if gear == 0 && !owns(g, id) && !lies(g, id) { gear = id + 1 }
         }
     }
     [first, many, extra, if c > 0.45 { 0 } else if extra == robots.catalogo.ARROWS { 4 } else if extra == FOOD { 2 } else { 1 }, gear]
 }
-// Saca lo que hay. Lo que no entra en la mochila queda en el piso
+// Lo que hay salta afuera y queda alrededor: cada uno elige qué agarra
 fn unpack(mut g: [f32], s: [f32], solid: [f32], i: u64) {
     let q = inside(g, i)
+    let from = FROM_BOX + i.to_f32()
     for k in 0..KINDS { g[GAINS + k] = 0.0 }
-    // Primero la mochila: lo que sigue ya entra ahí
-    if q[4] > 0 {
-        let id = q[4] - 1
-        g[OWNED + id] = 1.0
-        if worn(g, robots.catalogo.wear_of(id)) == NOTHING { let _on = wear(mut g, id) }
-    }
-    let rest: f32 = 0.0
+    if q[4] > 0 { toss(mut g, s, solid, GEAR + q[4] - 1, 1.0, from) }
     for k in 0..2 {
-        let many = q[k * 2 + 1].to_f32()
-        if many == 0.0 { continue }
-        let n = pack(mut g, q[k * 2], many)
-        g[GAINS + q[k * 2]] = g[GAINS + q[k * 2]] + many
-        if n < many && leave(mut g, s, solid, q[k * 2], many - n) { rest = 1.0 }
+        toss(mut g, s, solid, q[k * 2], q[k * 2 + 1].to_f32(), from)
+        g[GAINS + q[k * 2]] = g[GAINS + q[k * 2]] + q[k * 2 + 1].to_f32()
     }
-    if q[4] > 0 {
-        say(mut g, SAY_FOUND, (q[4] - 1).to_f32())
-        g[29] = 4.5
-    } else if q[1] + q[3] > 0 { say(mut g, SAY_BOX, rest) } else { say(mut g, SAY_BARE, 0.0) }
+    if q[1] + q[3] + q[4] == 0 { return say(mut g, SAY_BARE, 0.0) }
+    say(mut g, SAY_BOX, q[4].to_f32())
+    g[29] = 3.0
 }
 // ---- El perro averiado ----
 // El primero que se cruza: llega solo, renguea, aguanta poco y muerde menos. Si te tumba, vuelve a venir
