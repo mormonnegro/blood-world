@@ -201,7 +201,7 @@ pub struct World {
     shaken: u32, // la caja que revisaba en el cuadro anterior, más uno
     stump: [f32; 20], // de qué árbol es cada tocón, más uno
     named: [f32; 2], // qué dice el cartel del mouse
-    seen: [f32; 48], // lo último que mostró el tablero
+    seen: [f32; 56], // lo último que mostró el tablero
     due: f32,
     fell: f32,
     saved: f32,

@@ -10,7 +10,19 @@ const CSS_GUIDE: str = "
 #panel .intro { position: fixed; inset: 0; width: auto; max-width: none; max-height: none; padding: 24px; background: #000; box-shadow: none; display: grid; align-content: center; justify-items: center; text-align: center; overflow: hidden; }
 #panel .intro h2 { font-size: clamp(30px, 5.2vw, 60px); line-height: 1.2; font-weight: 600; text-wrap: balance; } .intro h2 span { display: block; opacity: 0; animation: come 1.4s ease-out .3s forwards; } .intro h2 span + span { animation-delay: 1.9s; color: #ff9d7a; } @keyframes come { to { opacity: 1; } }
 #panel .intro #begin { position: absolute; inset: 0; width: 100%; height: 100%; background: none; box-shadow: none; display: grid; align-content: end; justify-items: center; padding-bottom: max(17vh, 96px); font-size: 20px; color: #e2dac8; } #begin span { opacity: 0; animation: come 1s ease-out 2.9s forwards; } #panel .intro #solo { position: absolute; bottom: max(24px, env(safe-area-inset-bottom)); background: none; box-shadow: none; color: #a59c88; font-size: 16px; opacity: 0; animation: come 1s ease-out 2.9s forwards; } #panel .intro #solo:hover { color: var(--ink); text-decoration: underline; }
-@media (prefers-reduced-motion: reduce) { #goal.new { animation: none; } .intro h2 span, #begin span, #panel .intro #solo { animation: none !important; opacity: 1 !important; } #dawn.wake { animation: none; } }
+#goal .no, #goal .bar { display: none; } #goal em { font-style: normal; } #goal .need b { font-weight: 600; }
+@media (pointer: fine) and (min-width: 760px) {
+#goal { --go: #7cebdd; left: 50%; top: 16px; width: max-content; min-width: 440px; max-width: min(620px, calc(100vw - 180px)); translate: -50% 0; padding: 0; display: grid; grid-template-columns: 92px 1fr; background: #14170ff5; box-shadow: 0 0 0 1px #0008, 0 10px 34px #000a; transform-origin: 50% 0; }
+#goal .no { display: grid; align-content: center; justify-items: center; background: var(--go); color: #10201e; } #goal .no b { font-size: 54px; line-height: .9; font-weight: 700; font-variant-numeric: tabular-nums; } #goal .no span { font-size: 16px; font-weight: 600; } #goal .step { display: none; }
+#goal .in { padding: 12px 24px 14px 20px; } #goal h3 { margin: 0; font-size: 31px; line-height: 1.1; color: #fff; } #goal p { font-size: 18px; color: #e2dac8; text-wrap: pretty; }
+#goal .need { gap: 8px 22px; margin-top: 11px; } #goal .need span { position: relative; padding-bottom: 9px; font-size: 19px; color: var(--ink); } #goal .need .ico { width: 34px; height: 34px; } #goal .need b { font-size: 23px; margin-left: 4px; }
+#goal .need span::before, #goal .need span::after { content: ''; position: absolute; left: 0; bottom: 0; height: 5px; width: 100%; background: #ffffff26; } #goal .need span::after { width: var(--p); background: var(--go); } #goal .need .ok { color: #c9ec93; } #goal .need .ok::after { background: #a9d86a; } #goal .need .up { animation: bump .7s cubic-bezier(.2, 1.6, .4, 1); } #goal .gift { margin-top: 9px; font-size: 16px; color: #ffc56b; }
+#goal .bar { display: block; grid-column: 1 / 3; height: 5px; background: linear-gradient(90deg, var(--go) var(--w), #ffffff1f 0); }
+#goal.new { animation: brief 2.9s cubic-bezier(.6, 0, .2, 1); } #goal.new .no { animation: flash 1s ease-out; } #goal.done { --go: #b6e573; background: #2c4a1cf7; animation: cheer .55s cubic-bezier(.2, 1.6, .4, 1); } #goal.done h3::before { display: none; } #goal.done .in { align-self: center; } #goal.done .in::before { content: 'Misión cumplida'; font-size: 17px; font-weight: 600; color: var(--go); } #goal.done .no b { width: 20px; height: 38px; margin: 0 0 10px; font-size: 0; border: solid #16240c; border-width: 0 8px 8px 0; transform: rotate(45deg); } #goal.done .no span { display: none; }
+@keyframes brief { 0% { opacity: 0; translate: -50% 15vh; scale: 1.5; } 9% { opacity: 1; translate: -50% 13vh; scale: 1.32; } 72% { translate: -50% 13vh; scale: 1.32; } 100% { translate: -50% 0; scale: 1; } } @keyframes flash { from { background: #fff; } } @keyframes bump { 0% { scale: 1; } 30% { scale: 1.28; color: #fff; } } @keyframes cheer { from { scale: 1.2; } }
+#app.guided #say, #app.guided #found { top: max(20%, 196px); } #app.guided:has(#sheet.open) #goal { visibility: hidden; }
+}
+@media (prefers-reduced-motion: reduce) { #goal.new .no, #goal.done, #goal .need .up { animation: none; } #goal.new { animation: none; } .intro h2 span, #begin span, #panel .intro #solo { animation: none !important; opacity: 1 !important; } #dawn.wake { animation: none; } }
 @media (pointer: coarse) { #goal { top: calc(var(--t) + 112px); left: var(--l); width: min(270px, calc(100vw - 24px)); padding: 9px 12px 10px 15px; font-size: 15px; } #goal h3 { font-size: 18px; } #goal .touch { display: inline; } #app.guided #say { top: calc(var(--t) + 262px); } #goal .need .ico { width: 22px; height: 22px; } }
 @media (pointer: coarse) and (max-height: 480px) { #goal { top: var(--t); left: calc(var(--l) + 204px); } }"
 
@@ -47,6 +59,9 @@ fn mission_text(g: [f32], k: u64) -> str {
     if k == robots.aventura.MAKE_DOCK { return if ready { "Ya tenés todo. Andá a la fogata y tocá Construir." } else { "El dron va a pegar el doble y a recargar más rápido. Lo que falta está afuera y en los perros." } }
     "Seguí con el telar, la forja y la cocina. En cada lugar hay materiales para mejores armas y uniformes."
 }
+fn tally(art: str, name: str, mine: f32, top: f32, up: bool) -> str {
+    "<span class='${if mine >= top { "ok" } else { "" }}${if up { " up" } else { "" }}' style='--p:${(mine * 100.0 / top).to_u32()}%'>${art}<em>${name} <b>${count(mine)}/${count(top)}</b></em></span>"
+}
 fn mission_card(g: [f32], mut seen: [f32]) needs { robots.navegador.Page } {
     let k = robots.aventura.mission(g)
     let done = k < robots.aventura.FAREWELL && g[robots.aventura.PRAISE] > 0.0
@@ -65,21 +80,28 @@ fn mission_card(g: [f32], mut seen: [f32]) needs { robots.navegador.Page } {
     }
     let need = ""
     let q = robots.aventura.count_of(g)
+    // Lo que acaba de subir da un salto
+    let grew = [false; 4]
     if work < robots.catalogo.WORK_END {
         for i in 0..4 {
             if price[i * 2 + 1] == 0 { continue }
             let what = price[i * 2].to_u64()
             let top = price[i * 2 + 1].to_f32()
             let mine = std.f32.min(stock(g, what), top)
-            need.push("<span class='${if mine >= top { "ok" } else { "" }}'>${icon(what)}${robots.catalogo.kind(what).title} ${count(mine)}/${count(top)}</span>")
+            grew[i] = !turn && mine > seen[48 + i]
+            seen[48 + i] = mine
+            need.push(tally(icon(what), robots.catalogo.kind(what).title, mine, top, grew[i]))
         }
     } else if q[1] > 0.0 {
-        need = if k == robots.aventura.FILL { "<span>${pic("mochila", "ico")}${count(q[0])}/${count(q[1])}</span>" } else { "<span>Cajas ${count(q[0])}/${count(q[1])}</span>" }
+        grew[0] = !turn && q[0] > seen[48]
+        seen[48] = q[0]
+        need = if k == robots.aventura.FILL { tally(pic("mochila", "ico"), "", q[0], q[1], grew[0]) } else { tally("", "Cajas", q[0], q[1], grew[0]) }
     }
     let prize = robots.aventura.gift(k)
     let last = k == robots.aventura.FAREWELL
     let step = "<p class='step'>${if last { "Misiones cumplidas" } else { "Misión ${k + 1} de ${robots.aventura.FAREWELL}" }}<i style='--w:${k * 100 / robots.aventura.FAREWELL}%'></i></p>"
     let body = if done { "" } else { "<p>${mission_text(g, k)}</p>${if need.len() > 0 { "<p class='need'>${need}</p>" } else { "" }}" }
-    robots.navegador.Page.html("goal", "${step}<h3>${mission_title(g, k)}</h3>${body}${if prize[1] > 0 { "<p class='gift'>Premio: ${some(prize[0], prize[1].to_u32())}</p>" } else { "" }}")
-    robots.navegador.Page.class("goal", if done { "done" } else if turn { "new" } else { "" })
+    let no = "<div class='no' aria-hidden='true'><b>${if last { "" } else { "${k + 1}" }}</b><span>de ${robots.aventura.FAREWELL}</span></div>"
+    robots.navegador.Page.html("goal", "${no}<div class='in'>${step}<h3>${mission_title(g, k)}</h3>${body}${if prize[1] > 0 { "<p class='gift'>Premio: ${some(prize[0], prize[1].to_u32())}</p>" } else { "" }}</div><i class='bar' style='--w:${(if done { k + 1 } else { k }) * 100 / robots.aventura.FAREWELL}%'></i>")
+    robots.navegador.Page.class("goal", if last { "done" } else if done { "done" } else if turn { "new" } else { "" })
 }

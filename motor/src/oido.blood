@@ -43,7 +43,7 @@ fn noise(w: World, k: u32, x: f32, z: f32, loud: f32, rate: f32) needs { robots.
 }
 // Un poco distinto cada vez, para que no canse
 fn vary(w: World) -> f32 { 0.92 + 0.16 * robots.mundo.hash((w.t * 97.0).to_u64(), 7) }
-// Cómo estaba: 0 paso, 1 golpe, 2 tiro, 3 vida, 4 aviso, 5 su tiempo, 6 su dato, 7 cajas, 8 si ya escuchó una vez, 9 volumen del trote, 10-17 vida de cada perro, 18-25 su reloj, 26-45 el de cada árbol
+// Cómo estaba: 0 paso, 1 golpe, 2 tiro, 3 vida, 4 aviso, 5 su tiempo, 6 su dato, 7 cajas, 8 si ya escuchó una vez, 9 volumen del trote, 10-17 vida de cada perro, 18-25 su reloj, 26-45 el de cada árbol, 46 festejo de la misión
 fn listen(mut w: World) {
     let g = w.g
     let e = w.ear
@@ -56,6 +56,7 @@ fn listen(mut w: World) {
     e[6] = g[30]
     e[7] = g[robots.aventura.SEARCHED]
     e[8] = 1.0
+    e[46] = g[robots.aventura.PRAISE]
     for i in 0..robots.aventura.MAX_DOGS {
         e[10 + i] = g[robots.aventura.DOGS + i * robots.aventura.DOG + 6]
         e[18 + i] = if g[robots.aventura.DOGS + i * robots.aventura.DOG + 5] == robots.aventura.BITE { g[robots.aventura.DOGS + i * robots.aventura.DOG + 11] } else { 9.0 }
@@ -94,6 +95,8 @@ fn hear(mut w: World, dt: f32) needs { robots.navegador.Page } {
             noise(w, AXE, w.trees[j], w.trees[j + 1], 0.75, any)
             if g[at + 1] == robots.aventura.FELLED { noise(w, TIMBER, w.trees[j], w.trees[j + 1], 0.9, 1.0) }
         }
+        // Misión cumplida
+        if robots.aventura.mission(g) < robots.aventura.FAREWELL && g[robots.aventura.PRAISE] > 0.0 && was[46] <= 0.0 { robots.navegador.Page.noise(LUCK, 0.45, 0.0, 1.12) }
         if g[robots.aventura.SEARCHED] > was[7] { robots.navegador.Page.noise(LID, 0.6, 0.0, any) }
         let said = g[28]
         if g[29] > 0.0 && (said != was[4] || g[29] > was[5] || g[30] != was[6]) {
