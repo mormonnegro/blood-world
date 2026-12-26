@@ -1,0 +1,253 @@
+// Los sonidos de la aventura, hechos con ruido filtrado y tonos. En mono, a 48000 por segundo.
+// Hasta el 20, golpes sueltos; del 21 en adelante (y el 14), fondos que dan vuelta sin costura.
+namespace sonido
+
+const RATE: f32 = 48000.0
+fn frames(s: f32) -> u64 { (s * RATE).to_u64() }
+fn silence(s: f32) -> Vec<f32> {
+    let b = Vec.new<f32>()
+    for _i in 0..frames(s) { b.push(0.0) }
+    b
+}
+// Ruido entre dos alturas que se apaga. Lo que pasa del final sigue al principio, así los fondos no tienen costura
+fn hiss(mut b: Vec<f32>, at: f32, len: f32, gain: f32, low: f32, top: f32, rise: f32, seed: u64) {
+    let r = seed * 7919u64 + 13u64
+    let n = frames(len)
+    let room = b.len()
+    let kt = 1.0 - (-std.f32.TAU * top / RATE).exp()
+    let kl = 1.0 - (-std.f32.TAU * low / RATE).exp()
+    let t1: f32 = 0.0
+    let t2: f32 = 0.0
+    let l1: f32 = 0.0
+    // Un filtro angosto deja pasar menos: se compensa
+    let lift = (RATE / 2.0 / (top - low + 200.0)).sqrt()
+    let up = std.f32.max(rise, 0.0008)
+    for i in 0..n {
+        let t = i.to_f32() / RATE
+        t1 = t1 + (audio.rng_bipolar(mut r) - t1) * kt
+        t2 = t2 + (t1 - t2) * kt
+        l1 = l1 + (t2 - l1) * kl
+        let shape = if t < up { t / up } else { (-(t - up) * 5.0 / (len - up)).exp() - 0.0067 }
+        let q = (frames(at) + i) % room
+        b[q] = b[q] + (t2 - l1) * shape * gain * lift
+    }
+}
+// Tono que resbala de una altura a otra. rough lo ensucia: 0 limpio, 1 motor
+fn tone(mut b: Vec<f32>, at: f32, len: f32, from: f32, to: f32, gain: f32, rough: f32, rise: f32) {
+    let n = frames(len)
+    let room = b.len()
+    let phase: f32 = 0.0
+    let up = std.f32.max(rise, 0.0015)
+    for i in 0..n {
+        let t = i.to_f32() / RATE
+        let k = t / len
+        phase = std.f32.rem_euclid(phase + from * ((to / from).ln() * k).exp() / RATE, 1.0)
+        let a = phase * std.f32.TAU
+        let clean = a.sin()
+        let dirty = clean + 0.5 * (a * 2.0).sin() + 0.4 * (a * 3.0).sin() + 0.3 * (a * 5.0).sin() + 0.2 * (a * 7.0).sin()
+        let shape = if t < up { t / up } else { (-(t - up) * 5.0 / (len - up)).exp() - 0.0067 }
+        let q = (frames(at) + i) % room
+        b[q] = b[q] + (clean + (dirty - clean) * rough) * shape * gain
+    }
+}
+// Un golpe en algo que resuena: chapa o madera, según cuánto dura
+fn ring(mut b: Vec<f32>, at: f32, base: f32, len: f32, gain: f32, metal: bool) {
+    let set = if metal { [1.0f32, 2.32, 3.87, 5.43, 7.1] } else { [1.0f32, 1.71, 2.6, 3.4, 4.9] }
+    for k in 0..5 {
+        let q = k.to_f32()
+        tone(mut b, at, len / (1.0 + q * 0.45), base * set[k], base * set[k] * 0.995, gain / (1.0 + q * 0.7), 0.0, 0.001)
+    }
+}
+fn thud(mut b: Vec<f32>, at: f32, high: f32, gain: f32) { tone(mut b, at, 0.16, high, high * 0.45, gain, 0.1, 0.002) }
+fn dice(i: u64, k: u64) -> f32 {
+    let r = i * 104729u64 + k * 1299709u64 + 17u64
+    let _a = audio.rng_bipolar(mut r)
+    audio.rng_bipolar(mut r) * 0.5 + 0.5
+}
+// Ruido parejo que da la vuelta: el final se funde con el comienzo
+fn bed(mut b: Vec<f32>, gain: f32, low: f32, top: f32, gusts: f32, seed: u64) {
+    let r = seed * 7919u64 + 13u64
+    let n = b.len()
+    let fade = 24000u64
+    let kt = 1.0 - (-std.f32.TAU * top / RATE).exp()
+    let kl = 1.0 - (-std.f32.TAU * low / RATE).exp()
+    let t1: f32 = 0.0
+    let t2: f32 = 0.0
+    let l1: f32 = 0.0
+    let lift = (RATE / 2.0 / (top - low + 200.0)).sqrt()
+    for i in 0..(n + fade) {
+        let t = (i % n).to_f32() / n.to_f32() * std.f32.TAU
+        let gust = 1.0 - gusts * (0.5 + 0.3 * (t * 2.0).sin() + 0.2 * (t * 5.0 + 1.3).sin())
+        t1 = t1 + (audio.rng_bipolar(mut r) - t1) * kt
+        t2 = t2 + (t1 - t2) * kt
+        l1 = l1 + (t2 - l1) * kl
+        let v = (t2 - l1) * gust * gain * lift
+        // Sube al empezar y baja en la vuelta: con raíces, la fuerza no cambia
+        let k = if i < fade { i.to_f32() / fade.to_f32() } else if i >= n { 1.0 - (i - n).to_f32() / fade.to_f32() } else { 1.0 }
+        b[i % n] = b[i % n] + v * k.sqrt()
+    }
+}
+// El más fuerte queda en peak; las puntas de un golpe suelto, en cero
+fn level(mut b: Vec<f32>, peak: f32, loose: bool) {
+    let top: f32 = 0.0001
+    for i in 0..b.len() { top = std.f32.max(top, b[i].abs()) }
+    let n = b.len()
+    for i in 0..n {
+        let k = if loose { std.f32.min(1.0, (n - 1 - i).to_f32() / 480.0) } else { 1.0 }
+        b[i] = b[i] * peak / top * k
+    }
+}
+pub fn effect(kind: u32) -> Vec<f32> {
+    let b = silence(match kind { 3 => 0.22, 4 => 0.2, 5 => 0.3, 6 => 0.4, 7 => 3.0, 8 => 0.6, 9 => 0.5, 10 => 0.45, 11 => 1.5, 12 => 0.4, 13 => 0.35, 14 => 3.0, 15 => 0.75, 16 => 1.5, 17 => 0.8, 18 => 1.1, 19 => 0.8, 20 => 0.16, 21 => 8.0, 22 => 20.0, _ => 20.0 })
+    let peak: f32 = 0.8
+    if kind == 3 {
+        // Paso en el pasto: talón y punta
+        hiss(mut b, 0.0, 0.1, 0.5, 250.0, 1500.0, 0.012, 1)
+        hiss(mut b, 0.07, 0.13, 0.35, 900.0, 3800.0, 0.03, 2)
+        thud(mut b, 0.0, 95.0, 0.35)
+    } else if kind == 4 {
+        // Paso en la piedra
+        hiss(mut b, 0.0, 0.05, 0.6, 700.0, 3200.0, 0.002, 3)
+        hiss(mut b, 0.065, 0.09, 0.3, 1200.0, 5200.0, 0.012, 4)
+        thud(mut b, 0.0, 130.0, 0.5)
+    } else if kind == 5 {
+        hiss(mut b, 0.0, 0.28, 0.5, 350.0, 1500.0, 0.1, 5)
+        hiss(mut b, 0.03, 0.2, 0.3, 1200.0, 3600.0, 0.08, 6)
+    } else if kind == 6 {
+        // Hachazo: seco y con cuerpo
+        thud(mut b, 0.0, 170.0, 0.9)
+        ring(mut b, 0.0, 330.0, 0.13, 0.45, false)
+        hiss(mut b, 0.0, 0.05, 0.9, 800.0, 5000.0, 0.001, 7)
+        hiss(mut b, 0.06, 0.25, 0.12, 1500.0, 6000.0, 0.02, 8)
+    } else if kind == 7 {
+        // El árbol: cruje, se viene abajo y pega a los dos segundos
+        for i in 0..26 {
+            let k = i.to_f32() / 26.0
+            let at = 0.05 + 1.35 * k.sqrt() + dice(i, 1) * 0.05
+            hiss(mut b, at, 0.03 + dice(i, 2) * 0.05, 0.25 + 0.5 * k, 500.0, 3200.0, 0.001, 20 + i)
+            if i % 4 == 0 { ring(mut b, at, 180.0 + dice(i, 3) * 120.0, 0.12, 0.2, false) }
+        }
+        tone(mut b, 0.1, 1.3, 90.0, 210.0, 0.1, 1.0, 0.7)
+        hiss(mut b, 0.9, 1.3, 0.5, 400.0, 4200.0, 1.05, 60)
+        thud(mut b, 2.0, 85.0, 1.3)
+        thud(mut b, 2.13, 70.0, 0.6)
+        hiss(mut b, 2.0, 0.9, 0.6, 300.0, 3500.0, 0.005, 61)
+    } else if kind == 8 {
+        // Fierro contra chapa
+        ring(mut b, 0.0, 236.0, 0.5, 0.5, true)
+        ring(mut b, 0.004, 371.0, 0.3, 0.3, true)
+        thud(mut b, 0.0, 160.0, 0.8)
+        hiss(mut b, 0.0, 0.06, 0.8, 1500.0, 7000.0, 0.001, 9)
+    } else if kind == 9 {
+        // Descarga del dron
+        tone(mut b, 0.0, 0.18, 2100.0, 260.0, 0.6, 0.5, 0.001)
+        tone(mut b, 0.02, 0.4, 330.0, 70.0, 0.35, 0.8, 0.004)
+        hiss(mut b, 0.0, 0.16, 0.6, 1800.0, 9000.0, 0.001, 10)
+    } else if kind == 10 {
+        // Mordida: el motor de la mandíbula y dos chapas que se cierran
+        tone(mut b, 0.0, 0.12, 110.0, 340.0, 0.35, 1.0, 0.05)
+        ring(mut b, 0.1, 520.0, 0.16, 0.6, true)
+        ring(mut b, 0.125, 410.0, 0.2, 0.5, true)
+        hiss(mut b, 0.1, 0.07, 0.8, 1200.0, 6000.0, 0.001, 11)
+        thud(mut b, 0.1, 150.0, 0.5)
+    } else if kind == 11 {
+        // El perro se apaga y cae
+        tone(mut b, 0.0, 1.1, 380.0, 38.0, 0.45, 0.9, 0.01)
+        tone(mut b, 0.0, 1.0, 571.0, 57.0, 0.18, 0.6, 0.01)
+        ring(mut b, 0.32, 150.0, 0.5, 0.7, true)
+        ring(mut b, 0.44, 205.0, 0.35, 0.4, true)
+        thud(mut b, 0.32, 95.0, 1.0)
+        hiss(mut b, 0.32, 0.5, 0.5, 400.0, 4000.0, 0.003, 12)
+    } else if kind == 12 {
+        thud(mut b, 0.0, 115.0, 1.0)
+        hiss(mut b, 0.0, 0.16, 0.5, 200.0, 1400.0, 0.004, 13)
+        hiss(mut b, 0.07, 0.28, 0.16, 500.0, 2400.0, 0.08, 14)
+    } else if kind == 13 {
+        // Guardar algo: tela y un toque
+        for i in 0..3 { hiss(mut b, 0.02 + i.to_f32() * 0.075, 0.09, 0.4 - i.to_f32() * 0.08, 900.0, 5200.0, 0.02, 30 + i) }
+        ring(mut b, 0.17, 620.0, 0.07, 0.16, false)
+    } else if kind == 14 {
+        // Revolver una caja
+        for i in 0..22 {
+            let at = i.to_f32() * 0.136 + dice(i, 4) * 0.09
+            hiss(mut b, at, 0.07 + dice(i, 5) * 0.13, 0.2 + dice(i, 6) * 0.35, 600.0, 3000.0 + dice(i, 7) * 3000.0, 0.02, 40 + i)
+            if i % 3 == 1 { ring(mut b, at, 260.0 + dice(i, 8) * 420.0, 0.09, 0.3, false) }
+            if i % 7 == 2 { ring(mut b, at + 0.05, 900.0 + dice(i, 9) * 900.0, 0.12, 0.12, true) }
+        }
+        peak = 0.6
+    } else if kind == 15 {
+        // La tapa: bisagra y golpe
+        for i in 0..9 { tone(mut b, i.to_f32() * 0.034, 0.05, 420.0 + i.to_f32() * 34.0 + dice(i, 10) * 60.0, 470.0 + i.to_f32() * 30.0, 0.2, 1.0, 0.012) }
+        thud(mut b, 0.36, 150.0, 0.9)
+        ring(mut b, 0.36, 240.0, 0.16, 0.5, false)
+        hiss(mut b, 0.36, 0.12, 0.5, 500.0, 3500.0, 0.001, 15)
+    } else if kind == 16 {
+        // Un hallazgo: dos notas de guitarra, sin fanfarria
+        for q in [(0.0f32, 196.0f32, 0.5f32), (0.13f32, 293.7f32, 0.45f32), (0.13f32, 392.0f32, 0.3f32)] {
+            tone(mut b, q.0, 1.3, q.1, q.1, q.2, 0.0, 0.004)
+            tone(mut b, q.0, 0.7, q.1 * 2.0, q.1 * 2.0, q.2 * 0.45, 0.0, 0.003)
+            tone(mut b, q.0, 0.35, q.1 * 3.0, q.1 * 3.0, q.2 * 0.3, 0.0, 0.002)
+            hiss(mut b, q.0, 0.02, 0.15, 1000.0, 4000.0, 0.001, 16)
+        }
+        peak = 0.55
+    } else if kind == 17 {
+        // Te vio: dos ladridos de chapa
+        for q in [(0.0f32, 1.0f32), (0.27f32, 1.12f32)] {
+            tone(mut b, q.0, 0.2, 240.0 * q.1, 130.0 * q.1, 0.6, 1.0, 0.012)
+            tone(mut b, q.0, 0.18, 247.0 * q.1, 122.0 * q.1, 0.5, 1.0, 0.012)
+            hiss(mut b, q.0, 0.17, 0.6, 500.0, 2300.0, 0.015, 17)
+            ring(mut b, q.0 + 0.13, 480.0, 0.12, 0.2, true)
+        }
+    } else if kind == 18 {
+        for i in 0..3 {
+            let at = i.to_f32() * 0.3
+            thud(mut b, at, 190.0, 0.7)
+            ring(mut b, at, 410.0 + i.to_f32() * 25.0, 0.14, 0.5, false)
+            ring(mut b, at, 1300.0, 0.18, 0.16, true)
+            hiss(mut b, at, 0.04, 0.6, 1000.0, 6000.0, 0.001, 70 + i)
+        }
+    } else if kind == 19 {
+        // Vendarse o comer
+        for i in 0..5 { hiss(mut b, i.to_f32() * 0.13 + dice(i, 11) * 0.03, 0.1, 0.3 + dice(i, 12) * 0.2, 700.0, 4200.0, 0.02, 80 + i) }
+    } else if kind == 20 {
+        ring(mut b, 0.0, 300.0, 0.06, 0.4, false)
+        hiss(mut b, 0.0, 0.03, 0.4, 900.0, 4000.0, 0.001, 18)
+        peak = 0.45
+    } else if kind == 21 {
+        // Fogata: aire que sopla y brasas que saltan
+        bed(mut b, 0.25, 60.0, 420.0, 0.6, 21)
+        bed(mut b, 0.04, 900.0, 3500.0, 0.5, 22)
+        for i in 0..70 {
+            let hard = dice(i, 13)
+            hiss(mut b, dice(i, 14) * 7.9, 0.008 + hard * 0.03, 0.15 + hard * hard * 0.9, 900.0, 3000.0 + dice(i, 15) * 5000.0, 0.0008, 100 + i)
+        }
+        peak = 0.7
+    } else if kind == 22 {
+        // De día: viento y algún pájaro lejos
+        bed(mut b, 0.3, 90.0, 620.0, 0.8, 23)
+        bed(mut b, 0.05, 1200.0, 4200.0, 0.8, 24)
+        for q in [(2.2f32, 2900.0f32, 4u64), (6.9f32, 3500.0f32, 3u64), (9.4f32, 2500.0f32, 5u64), (14.1f32, 3100.0f32, 3u64), (17.2f32, 2700.0f32, 4u64)] {
+            for i in 0..q.2 {
+                let at = q.0 + i.to_f32() * (0.13 + 0.03 * dice(i, 16))
+                tone(mut b, at, 0.09, q.1 * (1.0 + 0.12 * dice(i, 17)), q.1 * (0.82 + 0.3 * dice(i, 18)), 0.05, 0.0, 0.025)
+            }
+        }
+        peak = 0.5
+    } else {
+        // De noche: grillos, viento bajo y, lejos, un aullido de chapa
+        bed(mut b, 0.28, 50.0, 330.0, 0.7, 25)
+        for k in 0..40 {
+            for i in 0..4 {
+                tone(mut b, k.to_f32() * 0.5 + i.to_f32() * 0.042, 0.036, 4150.0, 4100.0, 0.035, 0.0, 0.01)
+                if k % 3 != 1 { tone(mut b, k.to_f32() * 0.5 + 0.23 + i.to_f32() * 0.037, 0.032, 4720.0, 4680.0, 0.018, 0.0, 0.01) }
+            }
+        }
+        for q in [(7.5f32, 1.0f32), (8.6f32, 1.18f32)] {
+            tone(mut b, q.0, 2.6, 236.0 * q.1, 330.0 * q.1, 0.07, 0.35, 0.8)
+            tone(mut b, q.0, 2.4, 239.0 * q.1, 333.0 * q.1, 0.06, 0.2, 0.9)
+        }
+        peak = 0.5
+    }
+    level(mut b, peak, kind < 21 && kind != 14)
+    b
+}

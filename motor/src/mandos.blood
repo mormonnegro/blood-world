@@ -36,6 +36,10 @@ fn quest_button(mut w: World, d: [u8]) needs { robots.navegador.Page } {
         robots.navegador.Page.go("?mapa=valle&juego=1")
         return
     }
+    if is(d, "mute") {
+        mute(mut w, robots.navegador.Page.muted() == 0)
+        return
+    }
     if !play(w) { return }
     if is(d, "hit") { strike(mut w) }
     if is(d, "shoot") { fire(mut w) }

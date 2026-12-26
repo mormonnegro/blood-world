@@ -121,6 +121,10 @@ const env = {
   page_sound: (on) => sound(on),
   page_volume: (x) => tracks[1]?.gain.setTargetAtTime(x, audio.currentTime, 0.15),
   page_hit: () => play(2, false),
+  page_noise: (k, loud, side, rate) => noise(k, loud, side, rate),
+  page_bed: (k, loud, side) => bed(k, loud, side),
+  page_mute(on) { hushed = !!on; save("sonido", on ? "no" : "si"); if (master) master.gain.setTargetAtTime(on ? 0 : 0.9, ears.currentTime, 0.05); if (!on) wake(); },
+  page_muted: () => +hushed,
   page_now: () => performance.now(),
   page_weight: () => weight / 1024,
   page_ask: (p, n) => fetch(text(p, n)).then((r) => (r.ok ? r.text() : Promise.reject())).then((s) => tell(13, 1, 0, 0, s), () => tell(13)),
@@ -157,6 +161,36 @@ function sound(on) {
     w.postMessage(i);
   }
 }
+// El sonido de la aventura. El navegador no deja sonar nada hasta el primer toque: recién ahí se componen los sonidos, uno tras otro
+let ears, master, wanted = false, hushed = (() => { try { return localStorage.sonido === "no"; } catch { return false; } })(); const heard = [], beds = {};
+function wake() {
+  if (!wanted || hushed) return;
+  if (ears) return void (document.hidden || ears.state === "running" || ears.resume());
+  if (!navigator.userActivation?.hasBeenActive && navigator.userActivation) return;
+  ears = new AudioContext(); master = ears.createGain(); master.gain.value = 0.9; const cap = ears.createDynamicsCompressor(); cap.threshold.value = -10; cap.ratio.value = 6; master.connect(cap).connect(ears.destination);
+  const w = new Worker("./sonido.js", { type: "module" }), queue = [21, 22, 14, 15, 3, 4, 13, 16, 1, 5, 6, 7, 8, 9, 10, 11, 12, 17, 18, 19, 20, 23];
+  const next = () => (queue.length ? w.postMessage(queue[0]) : w.terminate());
+  w.onmessage = ({ data }) => {
+    const k = queue.shift(), sides = k < 3 ? 2 : 1, b = ears.createBuffer(sides, data.length / sides, 48000);
+    for (let c = 0; c < sides; c++) { const d = b.getChannelData(c); for (let i = 0; i < d.length; i++) d[i] = data[i * sides + c]; }
+    heard[k] = b; next();
+  };
+  next(); ears.resume();
+}
+const voice = (k, side) => { const s = ears.createBufferSource(), g = ears.createGain(), p = ears.createStereoPanner(); s.buffer = heard[k]; p.pan.value = side; s.connect(g).connect(p).connect(master); return { s, g, p }; };
+function noise(k, loud, side, rate) {
+  if (hushed || !heard[k] || ears.state !== "running") return;
+  const { s, g } = voice(k, side); g.gain.value = loud; s.playbackRate.value = rate; s.start();
+}
+// Los fondos no se cortan: cambian de volumen de a poco, y si quedan mudos se sacan
+function bed(k, loud, side) {
+  wanted = true; if (hushed || !heard[k] || ears.state !== "running") return;
+  let b = beds[k]; if (!b) { if (loud < 0.004) return; b = beds[k] = voice(k, side); b.s.loop = true; b.g.gain.value = 0; b.s.start(0, k === 14 ? 0 : Math.random() * b.s.buffer.duration); }
+  const t = ears.currentTime; if (loud < 0.004) { b.g.gain.setTargetAtTime(0, t, 0.05); b.s.stop(t + 0.4); delete beds[k]; return; }
+  b.g.gain.setTargetAtTime(loud, t, 0.08); b.p.pan.setTargetAtTime(side, t, 0.08);
+}
+for (const k of ["pointerup", "touchend", "keydown"]) addEventListener(k, wake);
+document.addEventListener("visibilitychange", () => { if (ears) document.hidden ? ears.suspend() : hushed || ears.resume(); });
 // Los mismos lugares y títulos que motor/src/lugares.blood (probar-pagina.mjs lo revisa): hacen falta antes de bajar el mapa
 const names = {
   valle: "El valle de los templos", acropolis: "La acrópolis sobre el mar", desierto: "Las tumbas de arena", selva: "La ciudad bajo la selva",

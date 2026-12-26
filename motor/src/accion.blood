@@ -140,6 +140,8 @@ fn open_quest(mut w: World) needs { robots.navegador.Gl, robots.navegador.Page }
     for i in 0..w.seen.len() { w.seen[i] = 0.0 }
     w.panel = if g[5] == robots.aventura.DOWN { FELL } else if home() && w.show == 0 && robots.aventura.mission(g) == robots.aventura.LOOT && g[robots.aventura.SEARCHED] == 0.0 { INTRO } else { NONE }
     robots.tablero.open(home())
+    w.ear[8] = 0.0
+    mute(mut w, robots.navegador.Page.muted() == 1)
     keep(mut w)
 }
 // Reparte las cajas. Las pilas que traía el mapa se cambian por las que se abren

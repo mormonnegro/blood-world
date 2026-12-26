@@ -1,0 +1,145 @@
+// Lo que se oye en la aventura: mira qué cambió desde el cuadro anterior y le pide el sonido a la página.
+// Los números de cada sonido son los de sonido/src/golpes.blood.
+namespace robots.partida
+
+const GRASS: u32 = 3
+const STONE: u32 = 4
+const SWING: u32 = 5
+const AXE: u32 = 6
+const TIMBER: u32 = 7
+const CLANG: u32 = 8
+const ZAP: u32 = 9
+const JAWS: u32 = 10
+const SCRAP: u32 = 11
+const OUCH: u32 = 12
+const TAKE: u32 = 13
+const RUMMAGE: u32 = 14
+const LID: u32 = 15
+const LUCK: u32 = 16
+const BARK: u32 = 17
+const BUILD: u32 = 18
+const CLOTH: u32 = 19
+const NO: u32 = 20
+const FIRE: u32 = 21
+const BY_DAY: u32 = 22
+const BY_NIGHT: u32 = 23
+const TROT: u32 = 1
+
+// De qué lado viene, de -1 a 1: según hacia dónde mira la cámara
+fn side(w: World, x: f32, z: f32) -> f32 {
+    let dx = x - w.s[0]
+    let dz = z - w.s[2]
+    let a = if w.first == 1 { dz * w.look.sin() - dx * w.look.cos() } else { dx * YAW.cos() - dz * YAW.sin() }
+    std.f32.clamp(a / 11.0, -0.85, 0.85)
+}
+// Cuánto llega desde ahí: 1 al lado, 0 a esa distancia
+fn faint(w: World, x: f32, z: f32, reach: f32) -> f32 {
+    let k = high(0.0, 1.0 - gap(w, x, z) / reach)
+    k * k
+}
+fn noise(w: World, k: u32, x: f32, z: f32, loud: f32, rate: f32) needs { robots.navegador.Page } {
+    let v = faint(w, x, z, 26.0) * loud
+    if v > 0.01 { robots.navegador.Page.noise(k, v, side(w, x, z), rate) }
+}
+// Un poco distinto cada vez, para que no canse
+fn vary(w: World) -> f32 { 0.92 + 0.16 * robots.mundo.hash((w.t * 97.0).to_u64(), 7) }
+// Cómo estaba: 0 paso, 1 golpe, 2 tiro, 3 vida, 4 aviso, 5 su tiempo, 6 su dato, 7 cajas, 8 si ya escuchó una vez, 9 volumen del trote, 10-17 vida de cada perro, 18-25 su reloj, 26-45 el de cada árbol
+fn listen(mut w: World) {
+    let g = w.g
+    let e = w.ear
+    e[0] = (w.s[5] * 2.0).floor()
+    e[1] = g[3]
+    e[2] = g[31]
+    e[3] = g[1]
+    e[4] = g[28]
+    e[5] = g[29]
+    e[6] = g[30]
+    e[7] = g[robots.aventura.SEARCHED]
+    e[8] = 1.0
+    for i in 0..robots.aventura.MAX_DOGS {
+        e[10 + i] = g[robots.aventura.DOGS + i * robots.aventura.DOG + 6]
+        e[18 + i] = if g[robots.aventura.DOGS + i * robots.aventura.DOG + 5] == robots.aventura.BITE { g[robots.aventura.DOGS + i * robots.aventura.DOG + 11] } else { 9.0 }
+    }
+    for k in 0..robots.aventura.MAX_CUTS { e[26 + k] = if g[robots.aventura.CUTS + k * robots.aventura.CUT] < 0.5 { 999.0 } else { g[robots.aventura.CUTS + k * robots.aventura.CUT + 2] } }
+    w.ear = e
+}
+fn hear(mut w: World, dt: f32) needs { robots.navegador.Page } {
+    if w.show > 0 { return }
+    let g = w.g
+    let was = w.ear
+    let x = w.s[0]
+    let z = w.s[2]
+    let open = w.panel != NONE && w.panel != FELL
+    let far: f32 = if open { 0.35 } else { 1.0 }
+    if was[8] > 0.5 {
+        let any = vary(w)
+        let quiet = robots.aventura.steps_noise(g, false) / 3.5
+        if (w.s[5] * 2.0).floor() != was[0] && w.s[6] > 0.25 && !open {
+            let fast = std.f32.clamp((w.s[4] - 3.0) / 4.0, 0.0, 1.0)
+            robots.navegador.Page.noise(if robots.mundo.trail(x, z) > 0.35 { GRASS } else { STONE }, (0.16 + 0.2 * fast) * (0.35 + 0.65 * quiet), if was[0] > 0.5 { -0.1f32 } else { 0.1 }, any)
+        }
+        if g[3] > was[1] + 0.05 { robots.navegador.Page.noise(SWING, if bows(w) { 0.3f32 } else { 0.4 }, 0.0, (if bows(w) { 1.7f32 } else { 1.0 }) * any) }
+        if g[31] > was[2] + 0.02 && g[robots.aventura.SHOT_BY] < 0.5 { noise(w, ZAP, g[32], g[34], 0.6, any) }
+        if g[1] < was[3] - 2.0 { robots.navegador.Page.noise(OUCH, 0.8, 0.0, any) }
+        for i in 0..g[41].to_u64() {
+            let at = robots.aventura.DOGS + i * robots.aventura.DOG
+            if was[10 + i] > 0.0 && g[at + 6] <= 0.0 { noise(w, SCRAP, g[at], g[at + 1], 0.9, any) } else if g[at + 6] < was[10 + i] - 0.5 { noise(w, CLANG, g[at], g[at + 1], 0.75, any) }
+            // Las mandíbulas se cierran agarren o no
+            if g[at + 5] == robots.aventura.BITE && g[at + 11] >= robots.aventura.WARN - 0.1 && was[18 + i] < robots.aventura.WARN - 0.1 { noise(w, JAWS, g[at], g[at + 1], 0.8, any) }
+        }
+        for k in 0..robots.aventura.MAX_CUTS {
+            let at = robots.aventura.CUTS + k * robots.aventura.CUT
+            if g[at] < 0.5 || g[at + 2] >= was[26 + k] { continue }
+            let j = (g[at] - 1.0).to_u64() * 3
+            noise(w, AXE, w.trees[j], w.trees[j + 1], 0.75, any)
+            if g[at + 1] == robots.aventura.FELLED { noise(w, TIMBER, w.trees[j], w.trees[j + 1], 0.9, 1.0) }
+        }
+        if g[robots.aventura.SEARCHED] > was[7] { robots.navegador.Page.noise(LID, 0.6, 0.0, any) }
+        let said = g[28]
+        if g[29] > 0.0 && (said != was[4] || g[29] > was[5] || g[30] != was[6]) {
+            if said == robots.aventura.SAY_SEEN {
+                let i = foe(w, x, z, 40.0)
+                if i != 99 { noise(w, BARK, g[robots.aventura.DOGS + i * robots.aventura.DOG], g[robots.aventura.DOGS + i * robots.aventura.DOG + 1], 1.2, any) }
+            }
+            let k = if said == robots.aventura.SAY_FOUND { LUCK } else if said == robots.aventura.SAY_BUILT { BUILD }
+                else if said == robots.aventura.SAY_ATE || said == robots.aventura.SAY_USED { CLOTH }
+                else if said == robots.aventura.SAY_GOT || said == robots.aventura.SAY_ALL || said == robots.aventura.SAY_BAG || said == robots.aventura.SAY_STORED || said == robots.aventura.SAY_WORE { TAKE }
+                else if said == robots.aventura.SAY_FULL || said == robots.aventura.SAY_SHORT || said == robots.aventura.SAY_EMPTY || said == robots.aventura.SAY_NONE || said == robots.aventura.SAY_HUNGRY || said == robots.aventura.SAY_NO_ARROWS { NO } else { 0u32 }
+            if k > 0 { robots.navegador.Page.noise(k, 0.5, 0.0, 1.0) }
+        }
+    }
+    // El perro que anda más cerca se oye antes de verse
+    let trot: f32 = 0.0
+    let pan: f32 = 0.0
+    for i in 0..g[41].to_u64() {
+        let at = robots.aventura.DOGS + i * robots.aventura.DOG
+        if g[at + 5] == robots.aventura.DEAD || g[at + 5] == robots.aventura.STUNNED { continue }
+        let v = faint(w, g[at], g[at + 1], 24.0) * std.f32.clamp(g[at + 3] / 4.0, 0.0, 1.2) * 0.75
+        if v > trot {
+            trot = v
+            pan = side(w, g[at], g[at + 1])
+        }
+    }
+    let soft = was[9] + (trot - was[9]) * low(1.0, dt * 6.0)
+    let flame: f32 = 0.0
+    let left: f32 = 0.0
+    for i in 0..w.fires_n.to_u64() {
+        let v = faint(w, w.fires[i * 4], w.fires[i * 4 + 2], 15.0)
+        if v > flame {
+            flame = v
+            left = side(w, w.fires[i * 4], w.fires[i * 4 + 2])
+        }
+    }
+    let dark = std.f32.clamp((w.hour - 0.55) / 0.2, 0.0, 1.0)
+    robots.navegador.Page.bed(TROT, soft * far, pan)
+    robots.navegador.Page.bed(FIRE, flame * 0.55 * far, left)
+    robots.navegador.Page.bed(BY_DAY, (1.0 - dark) * 0.22 * far, 0.0)
+    robots.navegador.Page.bed(BY_NIGHT, dark * 0.32 * far, 0.0)
+    robots.navegador.Page.bed(RUMMAGE, if g[robots.aventura.SEEK] > 0.5 && !open { 0.6 } else { 0.0 }, 0.0)
+    listen(mut w)
+    w.ear[9] = soft
+}
+fn mute(mut w: World, on: bool) needs { robots.navegador.Page } {
+    robots.navegador.Page.mute(if on { 1 } else { 0 })
+    robots.navegador.Page.text("mute", if on { "Prender el sonido" } else { "Apagar el sonido" })
+}

@@ -70,9 +70,14 @@ fn caught() -> audio.Buffer {
     sc.master_target(-16.0, -2.0)
     sc.bounce(audio.KitBank.empty())
 }
-// Devuelve cuántas muestras hacen falta, de a pares izquierda y derecha; las copia si entran
+// Devuelve cuántas muestras hacen falta y las copia si entran. Los tres primeros, de a pares izquierda y derecha; los de la aventura (golpes.blood), en mono
 @export("sonido_hacer")
 pub fn make(kind: u32, mut out: [f32]) -> u32 {
+    if kind > 2 {
+        let d = effect(kind)
+        if d.len() <= out.len() { for i in 0..d.len() { out[i] = d[i] } }
+        return d.len().to_u32()
+    }
     let b = if kind == 0 { city() } else if kind == 1 { hound() } else { caught() }
     let n = b.samples.len()
     if n <= out.len() { for i in 0..n { out[i] = b.samples[i] } }

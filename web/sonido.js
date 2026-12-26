@@ -1,7 +1,8 @@
 // Compone una pista con sonido.wasm sin frenar la página.
+const ROOM = 48000 * 2 * 26;
+let e, p;
 onmessage = async ({ data: kind }) => {
-  const { instance } = await WebAssembly.instantiate(await (await fetch("./sonido.wasm")).arrayBuffer(), {}), e = instance.exports, room = 48000 * 2 * 26;
-  e.__wasm_call_ctors?.();
-  const p = e.blood_alloc(room * 4, 16) >>> 0, n = e.sonido_hacer(kind, p, room) >>> 0, d = new Float32Array(e.memory.buffer, p, n).slice();
+  if (!e) { const { instance } = await WebAssembly.instantiate(await (await fetch("./sonido.wasm")).arrayBuffer(), {}); e = instance.exports; e.__wasm_call_ctors?.(); p = e.blood_alloc(ROOM * 4, 16) >>> 0; }
+  const n = e.sonido_hacer(kind, p, ROOM) >>> 0, d = new Float32Array(e.memory.buffer, p, n).slice();
   postMessage(d, [d.buffer]);
 };

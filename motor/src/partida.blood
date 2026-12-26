@@ -161,6 +161,7 @@ pub struct World {
     panel: u32,
     raising: u32, // construcción recién hecha, más uno
     g: [f32; 1280],
+    ear: [f32; 48], // lo que ya se oyó (ver oido.blood)
     ping: f32, // cuándo se tocó el piso, y dónde
     ping_x: f32,
     ping_z: f32,
@@ -1969,6 +1970,7 @@ fn tick(mut w: World, now: f64, cw: f32, ch: f32, dpr: f32, seen: u32) needs { r
     } else {
         walk(mut w, dt)
         quest_tick(mut w, dt)
+        if w.quest == 1 { hear(mut w, dt) }
     }
     setup(mut w, dt)
     render(mut w, dt)

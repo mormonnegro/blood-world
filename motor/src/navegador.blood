@@ -56,6 +56,11 @@ pub extern service Page {
     fn sound(on: u32) = "page_sound"
     fn volume(x: f32) = "page_volume"
     fn hit() = "page_hit"
+    // La aventura: un sonido suelto (cuál, volumen, lado de -1 a 1, velocidad) y un fondo que sigue (cuál, volumen, lado)
+    fn noise(k: u32, loud: f32, side: f32, rate: f32) = "page_noise"
+    fn bed(k: u32, loud: f32, side: f32) = "page_bed"
+    fn mute(on: u32) = "page_mute"
+    fn muted() -> u32 = "page_muted"
     fn now() -> f64 = "page_now"
     fn weight() -> f32 = "page_weight"
     fn ask(url: [u8]) = "page_ask"

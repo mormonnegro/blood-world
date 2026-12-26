@@ -16,7 +16,7 @@ const KINDS = 31, OWNED = 720, WORN = 848, WHERE = 858, BOOSTS = 868, SLOTS = 97
 // Ojo: world_quest usa del 1000 al 1007 para otras cosas, así que los lugares 12 a 15 no se pueden mirar desde acá
 const inBag = (k) => k < 4 ? 8 + k : k === 4 ? 608 : 880 + k, inChest = (k) => k < 4 ? 12 + k : k === 4 ? 609 : 912 + k, every = [...Array(KINDS).keys()];
 const have = (p, k) => p.g(inBag(k)) + p.g(inChest(k)), done = (p, id) => id >= 303 ? p.g(860 + id - 300) : id >= 300 ? p.g(id - 284) : id >= 200 ? have(p, id - 200) : p.g(OWNED + id);
-const module = {}, chart = {}, woods = {}, steps = new Set();
+const module = {}, chart = {}, woods = {}, steps = new Set(), noises = {};
 let partida = "", saves = 0, longest = 0;
 
 async function visit(map, first, mouse = 0) {
@@ -26,6 +26,8 @@ async function visit(map, first, mouse = 0) {
   const own = {
     page_save: (p, n) => { partida = read(p, n); saves++; longest = Math.max(longest, partida.length); },
     page_go: (p, n) => { went = read(p, n); }, page_fine_pointer: () => mouse, page_html: (i, n, q, m) => { if (read(i, n) === "what") page.what = read(q, m); }, page_class: (i, n, q, m) => { if (read(i, n) === "what") page.named = read(q, m) !== "off"; }, page_cursor: (k) => { page.cursor = k; }, gl_buffer: () => 1, gl_layout: () => 1,
+    page_noise: (k, loud, side, rate) => { assert(loud > 0 && loud < 1.5 && Math.abs(side) <= 1 && rate > 0.5 && rate < 2.2, "sonido raro: " + [k, loud, side, rate]); noises[k] = (noises[k] ?? 0) + 1; },
+    page_bed: (k, loud, side) => { assert(loud >= 0 && loud < 1.2 && Math.abs(side) <= 1, "fondo raro: " + [k, loud, side]); if (loud > 0.1) noises[k] = (noises[k] ?? 0) + 1; },
   };
   const instance = await WebAssembly.instantiate(module[map], { env: new Proxy(own, { get: (o, k) => o[k] ?? (() => 0) }) });
   e = instance.exports; e.__wasm_call_ctors?.();
@@ -202,6 +204,7 @@ for (let turn = 0; turn < 60 && next(p).length; turn++) {
 }
 console.log(Object.entries(tally).map(([k, v]) => `${k} ${Math.round(v)}`).join(" | "), "| guardó", saves, "veces, hasta", longest, "letras");
 assert(p.g(877) >= 11, "las misiones quedaron trabadas en la " + p.g(877)); console.log("misiones: pasó por", [...steps].join(" "));
+console.log("se oyó:", Object.entries(noises).map(([k, n]) => k + "x" + n).join(" ")); for (const k of [1, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 21, 22]) assert(noises[k], "nunca sonó el " + k); assert.equal(noises[15], tally.cajas, "la tapa no suena una vez por caja"); assert(noises[7] >= tally.talados && noises[6] >= tally.talados * 3, "los hachazos no suenan");
 assert.deepEqual(next(p).map((q) => q[1]), [], "no llegó a hacer todo"); assert.deepEqual([...seen].sort(), ["puerto", "selva"]); assert(tally.cajas > 5, "casi no revisó cajas"); assert(cut, "no probó cortar la página"); assert(longest < 2048);
 const later = await visit("valle"); for (const [id, name] of GOALS) assert(done(later, id), "se perdió " + name);
 for (const [part, id] of [[0, 5], [1, 1], [5, 77], [8, 105]]) assert.equal(later.g(WORN + part), id + 1, "no lo tiene puesto: " + id);
