@@ -238,15 +238,15 @@ later.press("off0"); assert.equal(later.g(WORN), 0); later.press("put5"); assert
 if (half !== "juego") {
 partida = "";
 const m = await visit("valle", false, 1), run = (n, done = () => false) => { for (let i = 0; i < n && !done(); i++) m.frame(); };
-const seek = (kind) => { for (let y = 120; y < 700; y += 12) for (let x = 6; x < 390; x += 12) { m.tell(2, x, y); m.frame(); if (m.g(1001) === kind) return [x, y]; } };
+const seek = (kind, ok = () => true) => { for (let y = 120; y < 700; y += 12) for (let x = 6; x < 390; x += 12) { m.tell(2, x, y); m.frame(); if (m.g(1001) === kind && ok()) return [x, y]; } };
 run(60); const cursors = { 1: 1, 5: 2, 7: 4, 8: 4 };
-const click = (kind, long = 3) => { const at = seek(kind); assert(at, "no encontró qué señalar: " + kind); assert.equal(m.cursor, cursors[kind], "cursor equivocado"); m.tell(1, ...at, 0); run(long); m.tell(3, ...at, 0); m.tell(2, 1, 1); };
+const click = (kind, long = 3, ok) => { const at = seek(kind, ok); assert(at, "no encontró qué señalar: " + kind); assert.equal(m.cursor, cursors[kind], "cursor equivocado"); m.tell(1, ...at, 0); run(long); m.tell(3, ...at, 0); m.tell(2, 1, 1); };
 // Una caja: dice que no se sabe qué hay, y un clic va y la revisa
 seek(8); assert(m.named && m.what.includes("sin revisar"), "no dice qué es la caja: " + m.what); click(8); run(700, () => m.g(1228) === 1); assert.equal(m.g(1228), 1, "el clic no revisó la caja"); assert.equal(load(m), 0, "la caja puso algo directo en la mochila"); run(60);
 // Lo que cayó: el mouse dice qué es, y el clic agarra esa cosa y ninguna otra
-{ const was = floor(m).filter((q) => q.from > 0); assert.deepEqual(was.map((q) => [q.what, q.many]).sort(), [[0, 3], [21, 1]].sort()); seek(1); const it = floor(m).find((q) => q.i === m.g(1002)); assert(m.named && /Chatarra|Vendas/.test(m.what), "no dice qué cayó: " + m.what);
-  click(1); run(300, () => load(m) > 0); assert.equal(load(m), it.many, "el clic agarró de más o de menos"); assert.equal(m.g(28), 1); assert.equal(floor(m).filter((q) => q.from > 0).length, 1, "el clic agarró más de una cosa"); }
-click(7); run(400, () => m.g(1000) === 1); assert.equal(m.g(1000), 1, "el clic en la fogata no abrió el campamento"); m.press("close");
+{ const was = floor(m).filter((q) => q.from > 0); assert.deepEqual(was.map((q) => [q.what, q.many]).sort(), [[0, 3], [21, 1]].sort()); const fell = () => floor(m).some((q) => q.i === m.g(1002) && q.from > 0); assert(seek(1, fell), "no se puede señalar lo que cayó"); const it = floor(m).find((q) => q.i === m.g(1002)); assert(m.named && /Chatarra|Vendas/.test(m.what), "no dice qué cayó: " + m.what);
+  click(1, 3, fell); run(300, () => load(m) > 0); assert.equal(load(m), it.many, "el clic agarró de más o de menos"); assert.equal(m.g(28), 1); assert.equal(floor(m).filter((q) => q.from > 0).length, 1, "el clic agarró más de una cosa"); }
+click(7); run(400, () => m.g(1000) === 1); assert.equal(m.g(1000), 1, "el clic en la fogata no abrió el campamento"); m.press("close"); run(90); // que la cámara termine de acomodarse
 seek(5); assert(m.named && m.what.includes("Árbol"), "no dice qué es el árbol"); click(5); assert.equal(m.g(1003), 5); run(900, () => m.g(1004) > 0); assert(m.g(1004) > 0, "el clic no llegó al árbol");
 const wood = () => Array.from({ length: 24 }, (_, i) => m.g(514 + i * 4)).reduce((a, b) => a + b, 0);
 run(400, () => wood() > 0); assert.equal(wood(), 3, "el clic no taló"); run(180); const loaded = load(m);

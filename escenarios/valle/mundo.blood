@@ -44,6 +44,13 @@ fn seats(x: f32, z: f32) -> f32 {
     sm(0.1, 0.2, (a * -0.72 + b * -0.694) / (dist(a, b) + 0.01))
 }
 fn tier(x: f32, z: f32) -> f32 { seats(x, z) * std.f32.clamp(dist(x - STAGE_X, z - STAGE_Z) - 6.0, 0.0, 8.2) * 0.525 }
+// La pradera del campamento: llana, abierta y con borde irregular; al este termina en el barranco del lago. 1 adentro
+const MEADOW: f32 = 36.0
+pub fn meadow(x: f32, z: f32) -> f32 {
+    let q = dist(high(abs(x - 17.0) - 17.5, 0.0), high(abs(z - MEADOW) - 9.5, 0.0))
+    if q > 11.0 { return 0.0 }
+    1.0 - sm(3.5, 8.0, q + (fbm(x * 0.13 + 7.0, z * 0.13) - 0.5) * 5.0)
+}
 // Bajada a la playa: 0 arriba (junto al puente), 1 abajo
 fn descent(x: f32) -> f32 { clamp01((-10.0 - x) / 10.5) }
 
@@ -59,8 +66,9 @@ pub fn relief(x: f32, z: f32) -> f32 {
     let edge = 5.0 * sm(53.0, 62.0, z + w * 4.0) + (10.0 - 5.0 * pass) * sm(-53.5, -63.0, z)
     let y = 2.2 * sm(-20.0, -31.0, z) + west - east + edge
     // Terraza del templo y explanada al pie de la escalinata
-    let deck = rect(x, z, -29.0, low(-2.0, px - 7.2), -13.0, 42.0, 2.0)
+    let deck = rect(x, z, -29.0, low(-2.0, px - 7.2), -13.0, 48.5, 2.0)
     y = lerp(y, DECK * (1.0 - sm(26.6, 28.4, z)), deck) + grain * (1.0 - 0.85 * deck)
+    y = lerp(y, grain * 0.35 + 0.25 * w * sm(8.0, 16.0, dist(x - path_x(CAMP), z - CAMP)), meadow(x, z))
     // Teatro
     let sr = dist(x - STAGE_X, z - STAGE_Z)
     if sr < 17.5 {
@@ -147,7 +155,7 @@ pub fn wall(_x: f32, _z: f32) -> f32 { 99.0 }
 pub fn roof(x: f32, z: f32) -> f32 { ground(x, z) }
 fn hem(a: f32, b: f32, c: f32) -> bool { a > b && a < c }
 pub fn walkable(x: f32, z: f32, _r: f32) -> bool {
-    if z > 50.0 || z < -52.6 || x > 30.0 || x < -38.0 { return false }
+    if z > 51.0 || z < -52.6 || x > (if z > 19.0 { 41.0 } else { 30.0 }) || x < -38.0 { return false }
     if x < -28.5 && z > -24.0 { return false }
     let s = dist(x - STAGE_X, z - STAGE_Z)
     if s > 14.2 && z < -23.4 && x < -11.0 && (x < -19.0 || z < -36.0) { return false }
@@ -262,6 +270,12 @@ fn ruins(mut o: Vec<f32>) {
     put(mut o, 34.0, m - 3.5, 13.9, 0.0, 0.0, 1.0, 0.0, 0.5)
     put(mut o, 53.0, bench_x() - 0.6, 15.0, 0.05, std.f32.HALF_PI, 1.0, 0.0, 0.55)
     put(mut o, 34.0, bench_x() - 0.4, 19.0, 0.0, 0.0, 1.0, 0.0, 0.5)
+    // Los árboles a la vista de la fogata: la misión del cofre manda a talar uno
+    for q in [(0.0f32, 11.4f32, 26.7f32), (0.0f32, -2.6f32, 26.2f32), (2.0f32, -4.8f32, 34.8f32), (48.0f32, -1.9f32, 45.6f32)] { put(mut o, q.0, q.1, q.2, 0.12, q.2, 1.0, 0.03, 0.42) }
+    // En la punta de la pradera, lo que quedó de un pórtico frente al lago
+    for q in [(33.5f32, 27.0f32, 30.0f32), (36.2f32, 29.4f32, 29.0f32), (37.6f32, 32.8f32, 30.0f32), (37.4f32, 36.4f32, 30.0f32)] { put(mut o, q.2, q.0, q.1, 0.05, q.1, 0.95, 0.0, 0.62) }
+    put(mut o, 31.0, 34.2, 31.6, 0.05, 2.3, 0.95, 0.0, 0.6)
+    put(mut o, 34.0, 35.0, 34.6, 0.0, 0.0, 1.0, 0.0, 0.5)
     // Puente
     let bx = bridge_x()
     let bz = bridge_z()
@@ -353,6 +367,16 @@ fn wild(mut o: Vec<f32>) {
                 else if c < 0.62 { put(mut o, 49.0, x, z, 0.0, yaw, 0.8 + e * 0.5, 0.0, 0.0) }
                 continue
             }
+            // En la pradera, unos pocos árboles sueltos para talar y matas bajas: se ve de lejos lo que viene
+            if meadow(x, z) > 0.6 {
+                if c < 0.055 { put(mut o, if e < 0.35 { 0.0 } else if e < 0.75 { 2.0 } else { 48.0 }, x, z, 0.12, yaw, 0.85 + a * 0.4, (b - 0.5) * 0.1, 0.42) }
+                else if c < 0.11 { put(mut o, 8.0, x, z, 0.08, yaw, 0.6 + e * 0.5, 0.0, 0.0) }
+                else if c < 0.15 { put(mut o, 55.0, x, z, 0.08, yaw, 0.6 + e * 0.5, 0.0, 0.0) }
+                else if c < 0.21 { put(mut o, 7.0, x, z, 0.03, yaw, 0.6 + e * 0.4, 0.0, 0.0) }
+                else if c < 0.5 { put(mut o, 49.0, x, z, 0.0, yaw, 0.9 + e * 0.6, 0.0, 0.0) }
+                else if c < 0.53 { put(mut o, 6.0, x, z, 0.1, yaw, 0.3 + e * 0.4, 0.0, 0.35) }
+                continue
+            }
             let grove = fbm(x * 0.09 + 20.0, z * 0.09)
             let side = x < px
             let tree: f32 = (if side { 0.16 + grove * 0.36 } else { 0.07 + grove * 0.16 }) + 0.2 * sm(50.0, 54.0, z)
@@ -406,7 +430,7 @@ fn wild(mut o: Vec<f32>) {
 
 // Pasto: x, y, z, giro, escala, tinte
 pub fn grass(mut o: Vec<f32>) {
-    for i in 0..228 {
+    for i in 0..246 {
         for j in 0..278 {
             let x = -44.0 + (i.to_f32() + hash(i, j + 500)) * 0.347
             let z = -56.0 + (j.to_f32() + hash(i + 500, j)) * 0.4
