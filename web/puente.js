@@ -268,7 +268,7 @@ const locked = () => document.pointerLockElement === canvas;
 addEventListener("pointermove", (v) => {
   const el = document.getElementById("what"); if (!el || v.pointerType === "touch") return;
   const x = locked() ? innerWidth / 2 : v.clientX, y = locked() ? innerHeight / 2 : v.clientY;
-  el.style.visibility = locked() || v.target === canvas ? "" : "hidden";
+  el.style.visibility = locked() || v.target === canvas ? "visible" : "hidden";
   el.style.transform = `translate(${x}px, ${y}px) translate(${x > innerWidth - 320 ? "calc(-100% - 14px)" : "18px"}, ${y > innerHeight - 130 ? "calc(-100% - 10px)" : "18px"})`;
 });
 // La hoja de estilos decide dónde descansa la palanca (bordes curvos, cámara del teléfono); se lo cuenta a Blood

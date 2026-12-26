@@ -254,5 +254,7 @@ for (const [k, price] of [[0, 5], [1, 10], [2, 4], [3, 5], [4, 6], [102, 9]]) { 
 v.press("mv0-9"); assert.equal(at(9)[0], 4, "la mochila grande no abrió lugares"); v.press("out9"); assert(v.g(608) < 7, "no soltó"); v.press("close"); v.frame(); assert.equal(v.g(1000), 0);
 for (const bad of ["mv", "mv-", "mv1-", "mv999-1", "mv1-99", "mv64-1", "quick99", "out-1", "cell", "act", "split", "drop", "build9", "build307", "build75", "put9", "put999", "off9", "off5", "use28", "go0", "wear99"]) { const was = all().join(); v.press(bad); v.frame(); assert.equal(all().join(), was, "un botón inventado cambió algo: " + bad); }
 const kept = all().join(); const u = await visit("valle"); assert.equal([8, 9, 10, 11, 608, 12, 13, 14, 15, 609].map((i) => u.g(i)).join(), kept, "al recargar cambió el inventario"); assert.equal(u.g(WORN + 7), 103);
+// De noche se duerme en la fogata, y de día no se puede
+{ const s = partida.split(","); s[185] = 800; partida = s.join(","); const n = await visit("valle"), days = n.g(1230); n.frame(); assert(n.s(22) > 0.9, "no se hizo de noche"); n.press("use"); n.press("sleep"); n.frame(); assert.equal(n.g(1230), days + 1, "no durmió"); assert(n.g(1229) < 0.01 && n.s(22) < 0.2, "no amaneció"); assert.equal(n.g(1000), 0); n.press("sleep"); assert.equal(n.g(1230), days + 1, "durmió de día"); }
 }
 console.log("la aventura: bien", half || "entera");

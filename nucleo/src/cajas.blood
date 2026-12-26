@@ -1,7 +1,7 @@
 // Cajas y barriles para revisar: qué hay adentro no se sabe hasta que termina la barrita.
 // También el perro averiado del principio, que llega solo al campamento cuando ya revisaste las primeras.
 // g: 1152 cajas, BOX floats cada una · 1224 cuántas hay · 1225 cuál está revisando, más uno · 1226 segundos que lleva · 1227 las ya revisadas acá, un bit cada una
-// 1228 revisadas en total · 1229 por dónde va el día, de 0 a 1 · 1230 cuántos días pasaron · 1231-1232 hacia dónde va el perro averiado x z · 1233 cuándo busca otra vez el camino
+// 1228 revisadas en total · 1229 por dónde va el día, de 0 a 1 · 1230 cuántos días pasaron (ver jornada.blood)
 // Caja: 0 x, 1 z, 2 giro, 3 si ya la revisó, 4 segundos desde que se abrió (99 si ya estaba al llegar), 5 qué forma tiene
 namespace robots.aventura
 
@@ -15,7 +15,6 @@ const BOX_BITS: u64 = 1227
 pub const SEARCHED: u64 = 1228
 pub const CLOCK: u64 = 1229
 pub const DAY: u64 = 1230
-const HUNT: u64 = 1231
 pub const SEARCH_TIME: f32 = 1.5
 pub const BOX_REACH: f32 = 2.2
 // Formas: 0 cajón de madera, 1 barril, 2 baúl militar, 3 pila de cajas (las que ya eran del mapa)
@@ -222,16 +221,7 @@ fn limp(mut g: [f32], s: [f32], solid: [f32], i: u64) -> bool {
         return false
     }
     if g[5] != PLAY || g[PRAISE] > 0.0 || g[d + 5] == BITE || g[d + 5] == STUNNED || (g[d + 5] == CHASE && g[d + 8] < 1.0) { return false }
-    // Va derecho a donde está el mecánico, por el camino que haya
-    g[HUNT + 2] = g[HUNT + 2] - DT
-    if g[HUNT + 2] <= 0.0 || hyp(g[HUNT] - g[d], g[HUNT + 1] - g[d + 1]) < 1.5 {
-        let way = [0.0f32; 128]
-        let n = route(solid, [g[d], 0.0f32, g[d + 1]], s[0], s[2], 2.5, mut way)
-        let k: u64 = if n > 1 && hyp(way[0] - g[d], way[1] - g[d + 1]) < 1.6 { 1 } else { 0 }
-        g[HUNT] = if n > 0 { way[k * 2] } else { s[0] }
-        g[HUNT + 1] = if n > 0 { way[k * 2 + 1] } else { s[2] }
-        g[HUNT + 2] = 0.9
-    }
-    if g[d + 5] != CURIOUS || g[d + 11] < 0.0 || hyp(g[d + 12] - g[HUNT], g[d + 13] - g[HUNT + 1]) > 0.1 { wary(mut g, d, g[HUNT], g[HUNT + 1]) }
+    // Va derecho a donde está el mecánico
+    stalk(mut g, solid, i, s[0], s[2])
     false
 }

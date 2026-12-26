@@ -1,0 +1,136 @@
+// El día y la noche: que el reloj avance, que el fuego proteja, que lejos del fuego te busquen y que dormir haga lo que dice
+namespace robots.aventura_tests
+
+fn at_night(solid: [f32], seed: f32) -> [f32; 1280] {
+    let g = game(solid, seed, robots.aventura.BASE)
+    robots.aventura.skip_missions(mut g)
+    g[39] = 5.0
+    g[robots.aventura.CLOCK] = robots.aventura.NIGHT + 0.001
+    g
+}
+fn by_the_fire(g: [f32]) -> [f32; 17] {
+    let s = hero()
+    for k in 0..16 {
+        let a = k.to_f32() * 0.3927
+        let x = g[robots.aventura.FIRE_AT] + a.sin() * 2.0
+        let z = g[robots.aventura.FIRE_AT + 1] + a.cos() * 2.0
+        if robots.mundo.walkable(x, z, 0.4) {
+            s[0] = x
+            s[1] = robots.mundo.ground(x, z)
+            s[2] = z
+            return s
+        }
+    }
+    s
+}
+test "la hora sigue al reloj sin saltos y vuelve a donde empezó" {
+    let g = [0.0f32; 1280]
+    let was = robots.aventura.hour(g)
+    assert was == 0.12
+    for k in 0..1001 {
+        g[robots.aventura.CLOCK] = k.to_f32() / 1000.0
+        let h = robots.aventura.hour(g)
+        assert h >= 0.11 && h <= 1.0 && robots.mundo.abs(h - was) < 0.05
+        assert !robots.aventura.dark(g) || h > 0.72
+        was = h
+    }
+    assert robots.mundo.abs(was - 0.12) < 0.001
+}
+test "anochece, avisa, amanece y cuenta el día" {
+    let solid = robots.noche.obstacles()
+    let g = game(solid, 3.0, robots.aventura.BASE)
+    robots.aventura.skip_missions(mut g)
+    let s = by_the_fire(g)
+    g[robots.aventura.CLOCK] = robots.aventura.DUSK - 0.0005
+    wait(mut g, mut s, solid, 1.0)
+    assert g[28] == robots.aventura.SAY_DUSK && !robots.aventura.dark(g)
+    g[robots.aventura.CLOCK] = 0.9995
+    wait(mut g, mut s, solid, 1.0)
+    assert g[robots.aventura.CLOCK] < 0.01 && g[robots.aventura.DAY] == 1.0 && g[28] == robots.aventura.SAY_DAWN
+}
+test "al lado de la fogata no muerden en toda la noche" {
+    let solid = robots.noche.obstacles()
+    for seed in 1..5 {
+        let g = at_night(solid, seed.to_f32())
+        let s = by_the_fire(g)
+        let near: f32 = 99.0
+        for k in 0..160 {
+            wait(mut g, mut s, solid, 1.0)
+            assert g[1] == 100.0
+            assert robots.aventura.dark(g)
+            for i in 0..g[41].to_u64() {
+                let d = robots.aventura.DOGS + i * robots.aventura.DOG
+                let q = ((g[d] - g[robots.aventura.FIRE_AT]) * (g[d] - g[robots.aventura.FIRE_AT]) + (g[d + 1] - g[robots.aventura.FIRE_AT + 1]) * (g[d + 1] - g[robots.aventura.FIRE_AT + 1])).sqrt()
+                assert q > 7.0
+                near = if q < near { q } else { near }
+            }
+            if k > 90 { assert near < 13.0 }
+        }
+    }
+}
+test "lejos del fuego, de noche te van a buscar" {
+    let solid = robots.noche.obstacles()
+    let bitten: u64 = 0
+    for seed in 1..5 {
+        let g = at_night(solid, seed.to_f32())
+        let s = by_the_fire(g)
+        // Quieto, a unos quince metros
+        for k in 0..40 {
+            let a = k.to_f32() * 0.31
+            let x = g[robots.aventura.FIRE_AT] + a.sin() * 15.0
+            let z = g[robots.aventura.FIRE_AT + 1] + a.cos() * 15.0
+            if robots.mundo.walkable(x, z, 0.8) && robots.juego.free(solid, x, z, robots.mundo.ground(x, z), 1.0) {
+                s[0] = x
+                s[1] = robots.mundo.ground(x, z)
+                s[2] = z
+                break
+            }
+        }
+        wait(mut g, mut s, solid, 120.0)
+        if g[1] < 100.0 { bitten = bitten + 1 }
+    }
+    assert bitten >= 3
+}
+test "a la noche vuelven los que tumbaste, lejos, y se los puede revisar de nuevo" {
+    let solid = robots.noche.obstacles()
+    let g = game(solid, 2.0, robots.aventura.BASE)
+    robots.aventura.skip_missions(mut g)
+    let s = by_the_fire(g)
+    for i in 0..2 {
+        let d = robots.aventura.DOGS + i * robots.aventura.DOG
+        g[d] = s[0] + 30.0
+        g[d + 5] = robots.aventura.DEAD
+        g[d + 6] = 0.0
+        g[d + 15] = 1.0
+    }
+    g[45] = 771.0
+    g[robots.aventura.CLOCK] = robots.aventura.NIGHT - 0.0005
+    wait(mut g, mut s, solid, 1.0)
+    assert g[45] == 0.0
+    for i in 0..2 {
+        let d = robots.aventura.DOGS + i * robots.aventura.DOG
+        assert g[d + 5] != robots.aventura.DEAD && g[d + 6] == robots.aventura.dog_life(g) && g[d + 15] == 0.0
+        assert (g[d] - s[0]) * (g[d] - s[0]) + (g[d + 1] - s[2]) * (g[d + 1] - s[2]) > 400.0
+    }
+}
+test "dormir cura, pasa la noche y no se puede de día ni con un perro encima" {
+    let solid = robots.noche.obstacles()
+    let g = game(solid, 2.0, robots.aventura.BASE)
+    robots.aventura.skip_missions(mut g)
+    assert !robots.aventura.sleep(mut g)
+    g[robots.aventura.CLOCK] = 0.8
+    g[1] = 30.0
+    g[robots.aventura.DOGS + 5] = robots.aventura.CHASE
+    assert !robots.aventura.sleep(mut g)
+    g[robots.aventura.DOGS + 5] = robots.aventura.PATROL
+    assert robots.aventura.sleep(mut g)
+    assert g[1] == 100.0 && g[robots.aventura.CLOCK] == 0.0 && g[robots.aventura.DAY] == 1.0 && !robots.aventura.can_sleep(g)
+    let h = [0.0f32; 1280]
+    let text = robots.aventura.write(g)
+    assert robots.aventura.read(mut h, std.bytes.of_str(text)) && h[robots.aventura.DAY] == 1.0
+}
+test "de noche, con el faro apagado, cuesta verte" {
+    let g = [0.0f32; 1280]
+    g[robots.aventura.CLOCK] = 0.85
+    assert robots.aventura.seen_from(g, false) < robots.aventura.sight(false) && robots.aventura.seen_from(g, true) == 15.0
+}

@@ -45,12 +45,16 @@ fn quest_button(mut w: World, d: [u8]) needs { robots.navegador.Page } {
     if is(d, "shoot") { fire(mut w) }
     if is(d, "use") { use_it(mut w) }
     if is(d, "bag") { panel(mut w, if w.panel == BAG { NONE } else { BAG }) }
+    if is(d, "begin") { robots.tablero.wake() }
     if is(d, "close") || is(d, "begin") { panel(mut w, NONE) }
     if is(d, "alone") || is(d, "solo") {
         let g = w.g
         robots.aventura.skip_missions(mut g)
         w.g = g
-        if w.panel == INTRO { panel(mut w, NONE) }
+        if w.panel == INTRO {
+            robots.tablero.wake()
+            panel(mut w, NONE)
+        }
         sheet(mut w, false)
         keep(mut w)
         return
@@ -63,6 +67,17 @@ fn quest_button(mut w: World, d: [u8]) needs { robots.navegador.Page } {
     }
     if is(d, "back") && !home() && by_camp(w) {
         depart(mut w, 0)
+        return
+    }
+    if is(d, "sleep") && home() && by_camp(w) {
+        let q = w.g
+        if robots.aventura.sleep(mut q) {
+            w.g = q
+            w.hour = robots.aventura.hour(q)
+            w.hour_goal = w.hour
+            panel(mut w, NONE)
+            keep(mut w)
+        }
         return
     }
     let g = w.g

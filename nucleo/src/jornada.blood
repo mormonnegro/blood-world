@@ -1,0 +1,150 @@
+// El día y la noche. De noche los perros van a buscarte al campamento, pero a la luz de la fogata no entran.
+// g: 1229 por dónde va el día, de 0 (amanece) a 1 · 1230 cuántos días pasaron · 1255-1256 dónde está la fogata x z · 1231 en adelante, tres por perro: hacia dónde va y cuándo busca otra vez el camino
+namespace robots.aventura
+
+pub const DAY_LONG: f32 = 660.0 // segundos que dura el día entero
+pub const DUSK: f32 = 0.6
+pub const NIGHT: f32 = 0.7
+pub const DAWN: f32 = 0.955
+pub const FIRE_AT: u64 = 1255
+pub const GLOW: f32 = 7.5 // hasta dónde protege la fogata
+const EDGE: f32 = 10.0 // y a qué distancia se quedan dando vueltas
+const HUNT: u64 = 1231
+pub const SAY_DUSK: f32 = 24.0 // 30: 1 si estás en la base
+pub const SAY_DAWN: f32 = 25.0 // 30: 1 si dormiste
+
+pub fn dark(g: [f32]) -> bool { g[CLOCK] >= NIGHT && g[CLOCK] < DAWN }
+// La hora como la usa el dibujo: 0.5 es la tardecita, desde 0.73 hay luna, 1 es noche cerrada
+pub fn hour(g: [f32]) -> f32 {
+    let marks = [0.0f32, 0.12, 0.58, 0.5, NIGHT, 0.74, 0.8, 1.0, DAWN, 1.0, 1.0, 0.12]
+    let t = std.f32.clamp(g[CLOCK], 0.0, 1.0)
+    let i: u64 = 0
+    while i < 4 && t > marks[i * 2 + 2] { i = i + 1 }
+    let k = (t - marks[i * 2]) / (marks[i * 2 + 2] - marks[i * 2])
+    marks[i * 2 + 1] + (marks[i * 2 + 3] - marks[i * 2 + 1]) * k
+}
+fn fire_gap(g: [f32], x: f32, z: f32) -> f32 { hyp(x - g[FIRE_AT], z - g[FIRE_AT + 1]) }
+// ¿Está a salvo al lado del fuego?
+pub fn by_fire(g: [f32], s: [f32]) -> bool { g[0] == BASE && dark(g) && fire_gap(g, s[0], s[2]) < GLOW }
+fn new_day(mut g: [f32], slept: bool) {
+    g[CLOCK] = 0.0
+    g[DAY] = low(99999.0, g[DAY] + 1.0)
+    say(mut g, SAY_DAWN, if slept { 1.0 } else { 0.0 })
+    g[29] = 4.0
+}
+// Un paso del reloj
+fn turn(mut g: [f32], s: [f32]) {
+    let was = g[CLOCK]
+    g[CLOCK] = was + DT / DAY_LONG
+    if g[CLOCK] >= 1.0 { new_day(mut g, false) }
+    if was < DUSK && g[CLOCK] >= DUSK {
+        say(mut g, SAY_DUSK, if g[0] == BASE { 1.0 } else { 0.0 })
+        g[29] = 6.0
+    }
+    if was < NIGHT && g[CLOCK] >= NIGHT && g[0] == BASE { return_dogs(mut g, s) }
+}
+// Con la noche llegan otros a donde estaban los que tumbaste. Nunca aparecen a la vista
+fn return_dogs(mut g: [f32], s: [f32]) {
+    for i in 0..g[41].to_u64() {
+        let d = DOGS + i * DOG
+        if g[d + 5] != DEAD || hyp(g[d] - s[0], g[d + 1] - s[2]) < 18.0 { continue }
+        let best: f32 = 28.0
+        let who: u64 = 99
+        for k in 1..robots.mundo.SPOTS {
+            let q = robots.mundo.spot(k)
+            let far = hyp(q[0] - s[0], q[1] - s[2])
+            if far > best && (who == 99 || (k + i) % 2 == 0) {
+                best = far
+                who = k
+            }
+        }
+        if who == 99 { continue }
+        let q = robots.mundo.spot(who)
+        for k in 0..DOG { g[d + k] = 0.0 }
+        g[d] = q[0]
+        g[d + 1] = q[1]
+        g[d + 6] = dog_life(g)
+        g[d + 8] = 99.0
+        g[d + 11] = -0.5
+        g[d + 12] = q[0]
+        g[d + 13] = q[1]
+        g[d + 14] = who.to_f32()
+        g[45] = (g[45].to_u32() & (0xffffffffu32 ^ (257u32 << i.to_u32()))).to_f32()
+    }
+}
+// Por el camino que haya, a ese punto
+fn stalk(mut g: [f32], solid: [f32], i: u64, x: f32, z: f32) {
+    let d = DOGS + i * DOG
+    let h = HUNT + i * 3
+    g[h + 2] = g[h + 2] - DT
+    if g[h + 2] <= 0.0 || hyp(g[h] - g[d], g[h + 1] - g[d + 1]) < 1.5 {
+        let way = [0.0f32; 128]
+        let n = route(solid, [g[d], 0.0f32, g[d + 1]], x, z, 2.5, mut way)
+        let k: u64 = if n > 1 && hyp(way[0] - g[d], way[1] - g[d + 1]) < 1.6 { 1 } else { 0 }
+        g[h] = if n > 0 { way[k * 2] } else { x }
+        g[h + 1] = if n > 0 { way[k * 2 + 1] } else { z }
+        g[h + 2] = 0.9
+    }
+    if g[d + 5] != CURIOUS || g[d + 11] < 0.0 || hyp(g[d + 12] - g[h], g[d + 13] - g[h + 1]) > 0.1 { wary(mut g, d, g[h], g[h + 1]) }
+}
+// Lo que hace un perro en la base de noche, antes que nada. true si ya está todo decidido
+fn prowl(mut g: [f32], s: [f32], solid: [f32], i: u64) -> bool {
+    if g[0] != BASE || !dark(g) || g[5] != PLAY { return false }
+    let d = DOGS + i * DOG
+    if g[d + 5] == BITE || g[d + 5] == STUNNED { return false }
+    let near = fire_gap(g, g[d], g[d + 1])
+    if by_fire(g, s) {
+        // Te huele, pero no entra: se queda en el borde de la luz, mirando
+        g[d + 8] = 99.0
+        if near > EDGE + 1.5 {
+            let a = (g[d] - g[FIRE_AT]).atan2(g[d + 1] - g[FIRE_AT + 1])
+            if near < EDGE + 40.0 { stalk(mut g, solid, i, g[FIRE_AT] + a.sin() * EDGE, g[FIRE_AT + 1] + a.cos() * EDGE) }
+            return true
+        }
+        if near < EDGE - 1.5 {
+            // Quedó adentro: sale
+            let a = (g[d] - g[FIRE_AT]).atan2(g[d + 1] - g[FIRE_AT + 1])
+            wary(mut g, d, g[FIRE_AT] + a.sin() * (EDGE + 2.0), g[FIRE_AT + 1] + a.cos() * (EDGE + 2.0))
+            return true
+        }
+        g[d + 2] = wrap(g[d + 2] + std.f32.clamp(wrap((s[0] - g[d]).atan2(s[2] - g[d + 1]) - g[d + 2]), -0.05, 0.05))
+        g[d + 5] = CURIOUS
+        g[d + 11] = -1.0
+        return true
+    }
+    // Lejos del fuego va a buscarte, de a ratos y de a uno
+    if g[d + 5] == CHASE || ((g[CLOCK] * DAY_LONG).to_u64() + i * 35) % 70 >= 38 { return false }
+    stalk(mut g, solid, i, s[0], s[2])
+    false
+}
+// ---- Dormir ----
+pub fn can_sleep(g: [f32]) -> bool {
+    if g[0] != BASE || g[5] != PLAY || g[CLOCK] < DUSK { return false }
+    for i in 0..g[41].to_u64() {
+        let q = g[DOGS + i * DOG + 5]
+        if q == CHASE || q == BITE { return false }
+    }
+    true
+}
+// Hasta que amanece: se cura del todo, y afuera pasa el tiempo
+pub fn sleep(mut g: [f32]) -> bool {
+    if !can_sleep(g) { return false }
+    let past = (1.0 - g[CLOCK]) * DAY_LONG
+    for i in 0..MAX_CUTS { if g[CUTS + i * CUT] > 0.5 { g[CUTS + i * CUT + 2] = g[CUTS + i * CUT + 2] + past } }
+    for k in 0..6 { g[BOOSTS + k] = 0.0 }
+    for i in 0..g[41].to_u64() {
+        let d = DOGS + i * DOG
+        if g[d + 5] == DEAD || lame(g, i) { continue }
+        // Con la luz vuelven a su lugar
+        let q = robots.mundo.spot(std.num.min(g[d + 14].to_u64(), robots.mundo.SPOTS - 1))
+        g[d] = q[0]
+        g[d + 1] = q[1]
+        g[d + 5] = PATROL
+        g[d + 8] = 99.0
+        g[d + 11] = -1.0
+    }
+    g[1] = 100.0
+    g[4] = SHOTS
+    new_day(mut g, true)
+    true
+}

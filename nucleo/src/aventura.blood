@@ -16,7 +16,7 @@
 // 720: equipo que tiene · 848-856 lo puesto · 858 en qué lugar está · 859 en cuál quedó la mochila perdida · 863-866 talleres del 3 al 6 · 868-875 efectos · 876 quién tiró
 // 877-879: las primeras misiones (ver misiones.blood)
 // 880, 912 y 944: mochila, cofre y mochila perdida, por clase, de la 5 en adelante · 1104 lo último que juntó todo junto, por clase
-// 1152 en adelante: cajas para revisar, hora del día y el perro averiado (ver cajas.blood)
+// 1152 en adelante: cajas para revisar (ver cajas.blood), hora del día y lo que hacen los perros de noche (ver jornada.blood)
 // 976: lugares del inventario, dos floats cada uno: clase más uno (0 es libre) y cuánto. Los primeros SACK son la mochila (los abiertos: open_slots), los demás el cofre
 // Las cuentas (8-15, 608, 609) mandan; los lugares se acomodan solos a ellas (ver settle)
 // Perro: 0 x, 1 z, 2 giro, 3 velocidad, 4 fase del paso, 5 qué hace, 6 vida, 7 a qué punto va, 8 hace cuánto no te ve, 9 marcha, 10 trabado,
@@ -743,6 +743,8 @@ pub const WIDTH: f32 = 0.9
 // Desde dónde te ve un perro de ronda, con lo que llevás puesto
 pub fn seen_from(g: [f32], lamp: bool) -> f32 {
     if g[BOOSTS + 4] > 0.0 { return 1.0 }
+    // De noche y con el faro apagado, cuesta verte
+    if !lamp && dark(g) { return 8.0 * (1.0 - low(60.0, stat(g, robots.catalogo.HIDDEN)) / 100.0) }
     sight(lamp && !wears(g, robots.catalogo.DARK_LANTERN)) * (1.0 - low(60.0, stat(g, robots.catalogo.HIDDEN)) / 100.0)
 }
 // ¿Marca el detector la cosa i?
@@ -841,6 +843,9 @@ pub fn arrive(mut g: [f32], solid: [f32], map: f32, place: u64) {
     let dogs = dogs_in(g)
     g[40] = n.to_f32()
     g[41] = dogs.to_f32()
+    let hearth = robots.mundo.spot(0)
+    g[FIRE_AT] = hearth[0]
+    g[FIRE_AT + 1] = hearth[1]
     if n == 0 { return }
 
     let far = Vec.new<u32>()
@@ -1085,6 +1090,7 @@ fn dog(mut g: [f32], s: [f32], solid: [f32], i: u64, scout: bool, lamp: bool) {
     }
     let slow = lame(g, i)
     if slow && limp(mut g, s, solid, i) { return }
+    let kept = !slow && prowl(mut g, s, solid, i)
     let up = g[5] == PLAY
     let px = s[0] - g[d]
     let pz = s[2] - g[d + 1]
@@ -1109,7 +1115,7 @@ fn dog(mut g: [f32], s: [f32], solid: [f32], i: u64, scout: bool, lamp: bool) {
         let ahead = (px * g[d + 2].sin() + pz * g[d + 2].cos()) / high(away, 0.01)
         let sees = up && g[BOOSTS + 4] <= 0.0 && (away < 2.2 || (away < reach && ahead > (if chasing { 0.1f32 } else { WIDTH.cos() })
             && clear(solid, g[d], robots.mundo.ground(g[d], g[d + 1]) + 0.9, g[d + 1], s[0], s[1] + 1.4, s[2])))
-        g[d + 8] = if sees { 0.0 } else { low(99.0, g[d + 8] + DT * LOOK.to_f32()) }
+        g[d + 8] = if sees && !kept { 0.0 } else { low(99.0, g[d + 8] + DT * LOOK.to_f32()) }
     }
     let state = g[d + 5]
     if state == STUNNED {
@@ -1160,7 +1166,7 @@ fn dog(mut g: [f32], s: [f32], solid: [f32], i: u64, scout: bool, lamp: bool) {
         return
     }
     // Decide
-    if bait {
+    if kept { } else if bait {
         if g[d + 5] != CURIOUS || g[d + 11] >= 0.0 || hyp(g[d + 12] - g[BOOSTS + 6], g[d + 13] - g[BOOSTS + 7]) > 1.5 { wary(mut g, d, g[BOOSTS + 6], g[BOOSTS + 7]) }
     } else if lured {
         if g[d + 5] != CURIOUS || g[d + 11] >= 0.0 || hyp(g[d + 12] - s[8], g[d + 13] - s[10]) > 1.5 { wary(mut g, d, s[8], s[10]) }
@@ -1171,7 +1177,7 @@ fn dog(mut g: [f32], s: [f32], solid: [f32], i: u64, scout: bool, lamp: bool) {
             say(mut g, SAY_SEEN, i.to_f32())
         }
     } else if state != CHASE && up && away < g[46] { wary(mut g, d, s[0], s[2]) }
-    if lured && !bait && g[d + 8] == 0.0 && away < 6.0 {
+    if lured && !bait && !kept && g[d + 8] == 0.0 && away < 6.0 {
         // Entretenido y todo, si te tiene cerca y adelante te ve
         g[d + 5] = CHASE
         g[d + 11] = 0.0
@@ -1192,7 +1198,7 @@ fn dog(mut g: [f32], s: [f32], solid: [f32], i: u64, scout: bool, lamp: bool) {
         } else if away < 1.35 && g[d + 8] < 0.6 {
             g[d + 5] = BITE
             g[d + 11] = 0.0
-        } else { moved = run(mut g, solid, d, g[d + 12], g[d + 13], if slow { LAME_PACE } else { 5.2 }, 0.1) }
+        } else { moved = run(mut g, solid, d, g[d + 12], g[d + 13], if slow { LAME_PACE } else if dark(g) { 5.6 } else { 5.2 }, 0.1) }
     } else if g[d + 11] < 0.0 {
         // Parado, mirando para los costados
         g[d + 11] = g[d + 11] + DT
@@ -1347,6 +1353,7 @@ pub fn step(mut g: [f32], mut s: [f32], solid: [f32], trees: [f32], scout: bool,
         if g[at + 2] >= (if g[at + 1] == FELLED { GROW } else { 20.0 }) { g[at] = 0.0 }
     }
     let n = g[41].to_u64()
+    turn(mut g, s)
     for i in 0..n { dog(mut g, s, solid, i, scout, lamp) }
     apart(mut g, solid, n)
     rummage(mut g, s, solid)
