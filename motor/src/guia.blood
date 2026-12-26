@@ -1,0 +1,87 @@
+// Las primeras misiones en pantalla: la bienvenida y el cartel que dice qué hacer. Las reglas están en nucleo/src/misiones.blood
+namespace robots.tablero
+
+const CSS_GUIDE: str = "
+#goal { position: fixed; top: 18px; left: 18px; width: 330px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--line), inset 3px 0 0 var(--teal); padding: 13px 16px 14px 19px; pointer-events: none; } #goal.off { display: none; } #goal p { margin: 5px 0 0; line-height: 1.35; } #goal h3 { margin: 2px 0 0; font-size: 22px; line-height: 1.15; font-weight: 600; }
+#goal .step { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 15px; color: #8fd8d0; } #goal .step i { flex: 1; height: 3px; background: #ffffff24; } #goal .step i::after { content: ''; display: block; height: 100%; width: var(--w); background: #6fd0c8; }
+#goal kbd { padding: 2px 6px; } #goal .need { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 9px; } #goal .need span { display: inline-flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; } #goal .need .ico { width: 26px; height: 26px; } #goal .need .ok { color: #b9d88a; } #goal .gift { color: #ffc56b; }
+#goal.new { animation: turn .35s ease-out; } #goal.done { background: #235552f0; } #goal.done h3::before { content: ''; display: inline-block; width: 7px; height: 14px; margin: 0 12px 2px 4px; border: solid #b9f0d8; border-width: 0 3px 3px 0; transform: rotate(45deg); } @keyframes turn { from { opacity: 0; translate: -14px 0; } }
+#app.game #tip { bottom: 156px; } #app.guided #help { display: none; } @media (pointer: fine) and (min-width: 981px) { #app.game:has(#sheet.open) #help { display: grid; opacity: 1; left: auto; right: 324px; top: 76px; } } #app:not(.guided) #alone { display: none; }
+#panel .intro { max-width: 700px; padding: 0; } .intro img { display: block; width: 100%; height: min(290px, 34vh); object-fit: cover; } .intro > div { padding: 20px 28px 28px; } #panel .intro h2 { font-size: 34px; line-height: 1.1; } #panel .intro p { margin-top: 10px; font-size: 19px; line-height: 1.4; color: #e2dac8; text-wrap: pretty; }
+.intro .two { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; } .intro .two button { min-height: 52px; padding: 0 24px; font-size: 19px; } .intro .two .main { flex: 1; }
+@media (prefers-reduced-motion: reduce) { #goal.new { animation: none; } }
+@media (pointer: coarse) { #goal { top: calc(var(--t) + 112px); left: var(--l); width: min(270px, calc(100vw - 24px)); padding: 9px 12px 10px 15px; font-size: 15px; } #goal h3 { font-size: 18px; } #goal .touch { display: inline; } #app.guided #say { top: calc(var(--t) + 262px); } #goal .need .ico { width: 22px; height: 22px; } .intro > div { padding: 16px 18px 20px; } #panel .intro h2 { font-size: 26px; } #panel .intro p { font-size: 17px; } }
+@media (pointer: coarse) and (max-height: 480px) { #goal { top: var(--t); left: calc(var(--l) + 204px); } .intro img { display: none; } }"
+
+fn intro() -> str {
+    "<section role='dialog' tabindex='-1' aria-label='Empieza la aventura' class='intro'><img src='mapas/valle.jpg' alt=''><div><h2>Te toca empezar de cero</h2><p>Sos mecánico. Del campamento quedan una carpa y una fogata; de tus cosas, una barreta y el dron. Afuera andan sueltos los perros robot.</p><p>Juntá materiales, volvé a levantar los talleres y animate a llegar cada vez más lejos.</p><div class='two'><button id='begin' class='main'>Empezar</button><button id='solo'>Ya sé jugar, sin misiones</button></div></div></section>"
+}
+fn press(key: str) -> str { "<kbd class='keys'>${key}</kbd>" }
+// Lo mismo dicho para la compu y para el teléfono
+fn both(keys: str, touch: str) -> str { "<span class='keys'>${keys}</span><span class='touch'>${touch}</span>" }
+fn mission_title(g: [f32], k: u64) -> str {
+    if k == robots.aventura.FILL && g[0] == robots.aventura.BASE { return "Volvé a salir" }
+    ["Estirá las piernas", "Juntá chatarra", "Talá un árbol", "Construí el cofre", "Guardá algo en el cofre", "Construí el banco de trabajo", "Tumbá un perro robot", "Revisá el perro", "Hacete algo para protegerte", "Salí a otro lugar", "Juntá 5 cosas", "Volvé a la base", "Construí la estación del dron", "El campamento ya funciona"][k].clone()
+}
+// Con todo lo que pide, manda a la fogata; si no, dice cómo conseguirlo
+fn mission_text(g: [f32], k: u64) -> str {
+    let work = robots.aventura.lesson(g)
+    let ready = work < robots.catalogo.WORK_END && robots.aventura.affords(g, work)
+    let base = g[0] == robots.aventura.BASE
+    if work < robots.catalogo.WORK_END && !base { return "Se hace en el campamento. Volvé cuando tengas lo que falta." }
+    if k == robots.aventura.WALK { return both("Caminá con ${press("WASD")} o haciendo clic en el piso. Con ${press("Shift")} corrés.", "Caminá con la palanca o tocando el piso. Con la palanca al borde, corrés.") }
+    if k == robots.aventura.SCRAP { return "Seguí las flechas verdes. ${both("Hacé clic en la chatarra, o acercate y apretá ${press("Espacio")}.", "Tocá la chatarra y va a buscarla.")}" }
+    if k == robots.aventura.TIMBER { return "${both("Hacé clic en un árbol", "Tocá un árbol")} y lo tala solo. Después levantá la leña del piso." }
+    if k == robots.aventura.MAKE_CHEST { return if ready { "Ya tenés todo. Andá a la fogata y tocá Construir." } else { "Se hace en la fogata. Todavía te faltan materiales: seguí las flechas." } }
+    if k == robots.aventura.STASH { return if robots.aventura.load(g) < 1.0 { "Juntá algo primero. Si te tumban perdés lo de la mochila, pero no lo del cofre." } else { "Abrilo y tocá Guardar todo. Si te tumban perdés lo de la mochila, pero no lo del cofre." } }
+    if k == robots.aventura.MAKE_BENCH { return if ready { "Ya tenés todo. Andá a la fogata y tocá Construir." } else { "Con el banco pegás el doble y talás más rápido. Juntá lo que falta." } }
+    if k == robots.aventura.FIGHT { return "${both("Pegale con ${press("J")} y frenalo con el tiro del dron, ${press("K")}.", "Pegale con el botón del arma y frenalo con el del dron.")} Cuando se agacha está por morder: correte." }
+    if k == robots.aventura.SEARCH { return "Adentro trae chatarra, cables y baterías." }
+    if k == robots.aventura.DRESS { return if ready { "Andá a la fogata y hacete el casco. Te lo ponés solo y las mordidas duelen menos." } else { "Un casco se hace a mano, en la fogata. Juntá la chatarra que falta." } }
+    if k == robots.aventura.LEAVE { return "En la fogata, tocá Salir a buscar cosas. Empezá por un lugar de dificultad 1." }
+    if k == robots.aventura.FILL {
+        if base { return "Desde la fogata. ${if g[19] > 0.0 { "Tu mochila quedó tirada donde caíste: podés ir a buscarla." } else { "Los materiales que faltan están afuera." }}" }
+        let q = robots.catalogo.place(g[robots.aventura.WHERE].to_u64())
+        return "Acá hay ${small(robots.catalogo.kind(q.a).title)} y ${small(robots.catalogo.kind(q.b).title)}. Lo mejor está lejos, y hay más perros."
+    }
+    if k == robots.aventura.RETURN { return if base { "Llegaste sin nada. Juntá algo, o salí de nuevo desde la fogata." } else { "Se vuelve desde donde llegaste. Lo que traigas sirve para seguir construyendo." } }
+    if k == robots.aventura.MAKE_DOCK { return if ready { "Ya tenés todo. Andá a la fogata y tocá Construir." } else { "El dron va a pegar el doble y a recargar más rápido. Lo que falta está afuera y en los perros." } }
+    "Seguí con el telar, la forja y la cocina. En cada lugar hay materiales para mejores armas y uniformes."
+}
+fn mission_card(g: [f32], mut seen: [f32]) needs { robots.navegador.Page } {
+    let k = robots.aventura.mission(g)
+    let done = k < robots.aventura.FAREWELL && g[robots.aventura.PRAISE] > 0.0
+    // Todo lo que cambia lo que dice
+    let work = robots.aventura.lesson(g)
+    let price = robots.catalogo.price(std.num.min(work, robots.catalogo.WORK_END))
+    let sum = robots.aventura.count_of(g)[0] + g[0] * 50.0 + (if g[19] > 0.0 { 200.0f32 } else { 0.0 }) + (if robots.aventura.load(g) < 1.0 { 400.0f32 } else { 0.0 })
+    if work < robots.catalogo.WORK_END { for i in 0..4 { if price[i * 2 + 1] > 0 { sum = sum * 21.0 + std.f32.min(stock(g, price[i * 2].to_u64()), price[i * 2 + 1].to_f32()) } } }
+    let turn = fresh(mut seen, 40, k.to_f32())
+    let other = fresh(mut seen, 41, if done { 1.0 } else { 0.0 })
+    let more = fresh(mut seen, 42, sum)
+    if !turn && !other && !more { return }
+    if k >= robots.aventura.END {
+        robots.navegador.Page.class("goal", "off")
+        return
+    }
+    let need = ""
+    let q = robots.aventura.count_of(g)
+    if work < robots.catalogo.WORK_END {
+        for i in 0..4 {
+            if price[i * 2 + 1] == 0 { continue }
+            let what = price[i * 2].to_u64()
+            let top = price[i * 2 + 1].to_f32()
+            let mine = std.f32.min(stock(g, what), top)
+            need.push("<span class='${if mine >= top { "ok" } else { "" }}'>${icon(what)}${robots.catalogo.kind(what).title} ${count(mine)}/${count(top)}</span>")
+        }
+    } else if q[1] > 0.0 {
+        let what = if k == robots.aventura.TIMBER { 1u64 } else { 0u64 }
+        need = if k == robots.aventura.FILL { "<span>${pic("mochila", "ico")}${count(q[0])}/${count(q[1])}</span>" } else { "<span>${icon(what)}${robots.catalogo.kind(what).title} ${count(q[0])}/${count(q[1])}</span>" }
+    }
+    let prize = robots.aventura.gift(k)
+    let last = k == robots.aventura.FAREWELL
+    let step = "<p class='step'>${if last { "Misiones cumplidas" } else { "Misión ${k + 1} de ${robots.aventura.FAREWELL}" }}<i style='--w:${k * 100 / robots.aventura.FAREWELL}%'></i></p>"
+    let body = if done { "" } else { "<p>${mission_text(g, k)}</p>${if need.len() > 0 { "<p class='need'>${need}</p>" } else { "" }}" }
+    robots.navegador.Page.html("goal", "${step}<h3>${mission_title(g, k)}</h3>${body}${if prize[1] > 0 { "<p class='gift'>Premio: ${some(prize[0], prize[1].to_u32())}</p>" } else { "" }}")
+    robots.navegador.Page.class("goal", if done { "done" } else if turn { "new" } else { "" })
+}

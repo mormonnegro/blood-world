@@ -16,6 +16,8 @@ Un juego 3D de supervivencia que corre en el navegador. Se llama igual que el le
 
 Se puede pasear por los 21 lugares o empezar **la aventura** (primera versión): el valle es tu base y desde ahí se sale a los otros lugares, cada uno con su dificultad y sus materiales. Se talan árboles, que dejan la leña en el piso y vuelven a crecer, y se juntan chatarra, cables y baterías en una mochila chica; se esquivan o se pelean los perros robot con la barreta y con el dron, y se vuelve a construir un banco de trabajo, un cofre y una estación para el dron, y a fabricar lo que se lleva puesto: 14 uniformes militares y de servicio (cazador, policía, bombero, soldado, químico, comando...) de cinco prendas cada uno, 18 armas, herramientas, mochilas y módulos para el dron. Las mejores armas piden materiales de los lugares más difíciles. Las bayas curan. Si caés, la mochila queda tirada donde fue. La partida se guarda sola en el navegador.
 
+Al empezar de cero, 13 misiones cortas enseñan a jugar: caminar, juntar, talar, construir el cofre y el banco, pelear, salir a otro lugar y volver. Un cartel dice qué hacer, las flechas verdes del piso marcan por dónde ir y algunas dan un premio. Se pueden saltear al principio o desde el menú. Las reglas están en `nucleo/src/misiones.blood` y los textos en `motor/src/guia.blood`.
+
 ## Cómo está hecho
 
 Los modelos, las texturas, las animaciones y el sonido se generan con código: no hay archivos 3D ni grabaciones. Blood se compila a WebAssembly y dibuja con WebGL2. Los shaders son GLSL, guardados dentro de los archivos de Blood. `web/puente.js` conecta Blood con el navegador.

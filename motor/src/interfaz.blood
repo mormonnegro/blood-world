@@ -63,7 +63,7 @@ const CROSS: str = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M6 6.5l
 const BODY: str = "<dl id='help'>${HELP}</dl><i id='dot' class='off'></i><div id='tip' class='off'>Hacé clic para mirar con el mouse</div>
 <div id='stick' class='rest'><i></i></div><button id='more'>${MENU}</button>
 <div id='game'></div><div id='bar'><a id='play' href='?mapa=valle&juego=1'>Empezar la aventura</a><div id='sheet'><label id='time'><span>Día</span><input id='hour' type='range' min='0' max='1' step='0.001' aria-label='Hora del día'><span>Noche</span></label>
-<button id='travel'>Cambiar de lugar</button><button id='full'>Pantalla completa</button><button id='quality'></button><a id='stroll' class='juego' href='?'>Salir a pasear</a><button id='again' class='juego'>Empezar de nuevo</button>
+<button id='travel'>Cambiar de lugar</button><button id='full'>Pantalla completa</button><button id='quality'></button><a id='stroll' class='juego' href='?'>Salir a pasear</a><button id='alone' class='juego'>Saltear las misiones</button><button id='again' class='juego'>Empezar de nuevo</button>
 <dl id='memory'><dt class='touch'>Cuadros por segundo</dt><dd class='touch' id='rate'></dd><dt>Memoria del juego</dt><dd id='ram'></dd><dt>Memoria de video</dt><dd id='vram'></dd></dl></div>
 <button id='first' class='act' data-ya></button><button id='scout' class='act' data-ya></button><button id='lamp' class='act' data-ya></button></div>"
 

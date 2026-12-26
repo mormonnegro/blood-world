@@ -1,0 +1,197 @@
+// Las primeras misiones: enseñan a jugar de a una cosa por vez, en el orden en que hacen falta.
+// Cada una se cumple por cómo está la partida, no por el botón que tocaste: si ya lo habías hecho, pasa sola.
+// g: 877 en cuál va (END si no quedan) · 878 segundos que se queda diciendo que la cumpliste · 879 metros caminados en la primera
+namespace robots.aventura
+
+pub const MISSION: u64 = 877
+pub const PRAISE: u64 = 878
+const WALKED: u64 = 879
+pub const WALK: u64 = 0
+pub const SCRAP: u64 = 1
+pub const TIMBER: u64 = 2
+pub const MAKE_CHEST: u64 = 3
+pub const STASH: u64 = 4
+pub const MAKE_BENCH: u64 = 5
+pub const FIGHT: u64 = 6
+pub const SEARCH: u64 = 7
+pub const DRESS: u64 = 8
+pub const LEAVE: u64 = 9
+pub const FILL: u64 = 10
+pub const RETURN: u64 = 11
+pub const MAKE_DOCK: u64 = 12
+pub const FAREWELL: u64 = 13 // ya no pide nada: se despide y se va
+pub const END: u64 = 14
+const CHEER: f32 = 1.8
+const GOODBYE: f32 = 16.0
+pub const SAY_GIFT: f32 = 20.0 // el premio de una misión. 30: qué*100 + cuánto
+
+pub fn mission(g: [f32]) -> u64 { g[MISSION].to_u64() }
+pub fn guided(g: [f32]) -> bool { mission(g) < END }
+pub fn skip_missions(mut g: [f32]) {
+    g[MISSION] = END.to_f32()
+    g[PRAISE] = 0.0
+}
+// Lo que pide fabricar esta misión. WORK_END si no es de fabricar
+pub fn lesson(g: [f32]) -> u64 {
+    let k = mission(g)
+    if k == MAKE_CHEST { robots.catalogo.SHOP_WORK + robots.catalogo.CHEST } else if k == MAKE_BENCH { robots.catalogo.SHOP_WORK + robots.catalogo.BENCH } else if k == MAKE_DOCK { robots.catalogo.SHOP_WORK + robots.catalogo.DOCK } else if k == DRESS { 0 } else { robots.catalogo.WORK_END }
+}
+// Premio: clase y cuánto. Cada uno sirve para la que viene
+pub fn gift(k: u64) -> [u64; 2] {
+    if k == TIMBER { [FOOD, 2] } else if k == MAKE_BENCH { [robots.catalogo.BANDAGE, 2] } else if k == SEARCH { [0u64, 3] } else if k == RETURN { [3u64, 2] } else if k == MAKE_DOCK { [robots.catalogo.MEDKIT, 1] } else { [0u64, 0] }
+}
+// Cosas levantadas en este viaje. Lo que ya traía no cuenta
+fn found(g: [f32]) -> f32 {
+    let n: f32 = 0.0
+    for i in 0..things_in(g[0]) { if was_taken(g, i) { n = n + 1.0 } }
+    for i in 0..g[41].to_u64() { if g[DOGS + i * DOG + 5] == DEAD && g[DOGS + i * DOG + 15] > 0.5 { n = n + 1.0 } }
+    n
+}
+fn stuffed(g: [f32]) -> bool {
+    for i in 0..open_slots(g) { if slot_count(g, i) < 1.0 { return false } }
+    true
+}
+// Cuánto lleva y cuánto hace falta, para las que se cuentan
+pub fn count_of(g: [f32]) -> [f32; 2] {
+    let k = mission(g)
+    if k == SCRAP { [low(has(g, 0) + kept(g, 0), 2.0), 2.0] } else if k == TIMBER { [low(has(g, 1) + kept(g, 1), 3.0), 3.0] } else if k == FILL && g[0] == OUT { [low(found(g), 5.0), 5.0] } else { [0.0f32, 0.0] }
+}
+fn waiting(g: [f32]) -> bool {
+    for i in 0..g[41].to_u64() { if g[DOGS + i * DOG + 5] == DEAD && g[DOGS + i * DOG + 15] < 0.5 { return true } }
+    false
+}
+fn reached(g: [f32], k: u64) -> bool {
+    let q = count_of(g)
+    let built = shop(g, robots.catalogo.CHEST) || shop(g, robots.catalogo.BENCH)
+    if k == WALK { return g[WALKED] >= 8.0 }
+    if k == SCRAP || k == TIMBER { return built || q[0] >= q[1] }
+    if k == MAKE_CHEST { return shop(g, robots.catalogo.CHEST) }
+    if k == STASH {
+        for i in 0..KINDS { if kept(g, i) > 0.0 { return true } }
+        return g[6] > 0.0
+    }
+    if k == MAKE_BENCH { return shop(g, robots.catalogo.BENCH) }
+    if k == FIGHT { return g[39] > 0.0 }
+    // Si lo dejó atrás en otro lugar, no se queda esperando
+    if k == SEARCH { return !waiting(g) }
+    if k == DRESS {
+        for i in 0..robots.catalogo.ITEMS { if i != robots.catalogo.CROWBAR && owns(g, i) { return true } }
+        return false
+    }
+    // Si ya fue y vino, o tiene la estación, sabe de qué se trata
+    let again = g[6] > 1.0 || shop(g, robots.catalogo.DOCK)
+    if k == LEAVE { return g[6] > 0.0 }
+    if k == FILL { return (g[0] == OUT && (q[0] >= q[1] || stuffed(g))) || (g[0] == BASE && load(g) >= 4.0) || again }
+    if k == RETURN { return (g[0] == BASE && load(g) > 0.0) || again }
+    k == MAKE_DOCK && shop(g, robots.catalogo.DOCK)
+}
+// Un paso de las misiones. Al cumplir una, lo dice un ratito, da el premio y sigue con la próxima
+fn guide(mut g: [f32], s: [f32]) {
+    let k = mission(g)
+    if g[5] != PLAY || k >= END { return }
+    if k == WALK { g[WALKED] = g[WALKED] + s[4] * DT }
+    if k == FAREWELL {
+        g[PRAISE] = g[PRAISE] + DT
+        if g[PRAISE] > GOODBYE { skip_missions(mut g) }
+        return
+    }
+    if g[PRAISE] <= 0.0 {
+        if reached(g, k) { g[PRAISE] = CHEER }
+        return
+    }
+    g[PRAISE] = g[PRAISE] - DT
+    if g[PRAISE] > 0.0 { return }
+    g[PRAISE] = 0.0
+    g[MISSION] = (k + 1).to_f32()
+    let q = gift(k)
+    if q[1] == 0 { return }
+    // Lo que no entra en la mochila va al cofre
+    let rest = q[1].to_f32() - pack(mut g, q[0], q[1].to_f32())
+    if rest > 0.0 && shop(g, robots.catalogo.CHEST) {
+        g[at_chest(q[0])] = kept(g, q[0]) + low(rest, space(g, q[0], true))
+        settle(mut g)
+    }
+    say(mut g, SAY_GIFT, (q[0] * 100 + q[1]).to_f32())
+}
+
+// ---- Adónde ir ----
+pub const TO_NOTHING: f32 = 0.0
+pub const TO_CAMP: f32 = 1.0
+pub const TO_PLACE: f32 = 2.0
+fn camp_mark() -> [f32; 3] { [robots.mundo.spot(0)[0], robots.mundo.spot(0)[1], TO_CAMP] }
+// Lo que está más alto o más bajo suele quedar lejos caminando
+fn trek(s: [f32], x: f32, z: f32) -> f32 { hyp(x - s[0], z - s[2]) + high(0.0, std.f32.abs(robots.mundo.ground(x, z) - robots.mundo.ground(s[0], s[2])) - 0.5) * 6.0 }
+// Lo más cercano de una clase que haya en el piso; con KINDS, cualquier cosa. La madera también sale de los árboles
+fn nearest(g: [f32], s: [f32], trees: [f32], what: u64) -> [f32; 3] {
+    let best: f32 = 9999.0
+    let out = [0.0f32, 0.0, TO_NOTHING]
+    for i in 0..g[40].to_u64() {
+        let at = THINGS + i * THING
+        let k = g[at + 2].to_u64()
+        let d = trek(s, g[at], g[at + 1])
+        if g[at + 4] > 0.5 || (what < KINDS && k != what) || fits(g, k) < 1.0 || d >= best { continue }
+        best = d
+        out = [g[at], g[at + 1], TO_PLACE]
+    }
+    if what != 1 { return out }
+    for i in 0..MAX_LOGS {
+        let at = LOGS + i * LOG
+        let d = hyp(g[at] - s[0], g[at + 1] - s[2])
+        if g[at + 2] < 0.5 || d >= best { continue }
+        best = d
+        out = [g[at], g[at + 1], TO_PLACE]
+    }
+    if out[2] != TO_NOTHING { return out }
+    for j in 0..(trees.len() / 3) {
+        if hyp(trees[j * 3] - s[0], trees[j * 3 + 1] - s[2]) >= best || !standing(g, j) { continue }
+        let d = trek(s, trees[j * 3], trees[j * 3 + 1])
+        if d >= best { continue }
+        best = d
+        out = [trees[j * 3], trees[j * 3 + 1], TO_PLACE]
+    }
+    out
+}
+fn nearest_dog(g: [f32], s: [f32], down: bool) -> [f32; 3] {
+    let best: f32 = 9999.0
+    let out = [0.0f32, 0.0, TO_NOTHING]
+    for i in 0..g[41].to_u64() {
+        let d = DOGS + i * DOG
+        let far = hyp(g[d] - s[0], g[d + 1] - s[2])
+        if (g[d + 5] == DEAD) != down || (down && g[d + 15] > 0.5) || far >= best { continue }
+        best = far
+        out = [g[d], g[d + 1], TO_PLACE]
+    }
+    out
+}
+// Lo que marca la señal: x, z y qué es
+pub fn lead(g: [f32], s: [f32], trees: [f32]) -> [f32; 3] {
+    let none = [0.0f32, 0.0, TO_NOTHING]
+    let k = mission(g)
+    if g[5] != PLAY || g[PRAISE] > 0.0 || k == WALK || k >= FAREWELL { return none }
+    let work = lesson(g)
+    if work < robots.catalogo.WORK_END {
+        if g[0] == BASE && !affords(g, work) {
+            // Lo primero que falte y que acá haya
+            let q = robots.catalogo.price(work)
+            for i in 0..4 {
+                let what = q[i * 2].to_u64()
+                if q[i * 2 + 1] == 0 || has(g, what) + kept(g, what) >= q[i * 2 + 1].to_f32() { continue }
+                let to = nearest(g, s, trees, what)
+                if to[2] != TO_NOTHING { return to }
+            }
+        }
+        // Con todo, a construir. Si acá no queda, desde ahí se sale; y afuera, desde ahí se vuelve
+        return camp_mark()
+    }
+    if k == SCRAP { return nearest(g, s, trees, 0) }
+    if k == TIMBER { return nearest(g, s, trees, 1) }
+    if k == STASH {
+        if load(g) < 1.0 { return nearest(g, s, trees, KINDS) }
+        let q = plot(robots.catalogo.CHEST)
+        return [q[0], q[1], TO_PLACE]
+    }
+    if k == FIGHT { return nearest_dog(g, s, false) }
+    if k == SEARCH { return nearest_dog(g, s, true) }
+    if k == FILL && g[0] == OUT { return nearest(g, s, trees, KINDS) }
+    camp_mark()
+}

@@ -14,6 +14,7 @@
 // 608 bayas en la mochila · 609 en el cofre · 610 en la mochila perdida
 // 624: lo que suma todo lo puesto, por mejora del catálogo; 636 el juego completo más uno; 640-648 lo que llevaba puesto cuando se sumó (ver tune)
 // 720: equipo que tiene · 848-856 lo puesto · 858 en qué lugar está · 859 en cuál quedó la mochila perdida · 863-866 talleres del 3 al 6 · 868-875 efectos · 876 quién tiró
+// 877-879: las primeras misiones (ver misiones.blood)
 // 880, 912 y 944: mochila, cofre y mochila perdida, por clase, de la 5 en adelante · 1104 lo último que juntó todo junto, por clase
 // 976: lugares del inventario, dos floats cada uno: clase más uno (0 es libre) y cuánto. Los primeros SACK son la mochila (los abiertos: open_slots), los demás el cofre
 // Las cuentas (8-15, 608, 609) mandan; los lugares se acomodan solos a ellas (ver settle)
@@ -1340,6 +1341,7 @@ pub fn step(mut g: [f32], mut s: [f32], solid: [f32], trees: [f32], scout: bool,
         if hyp(c[0] - s[0], c[1] - s[2]) < 9.0 { g[1] = low(100.0, g[1] + 7.0 * DT) }
     }
     at_hand(mut g, s, trees)
+    guide(mut g, s)
 }
 // A quién le tira el arco: el perro en pie más cercano que tenga a la vista y al alcance. MAX_DOGS si no hay
 pub fn mark(g: [f32], s: [f32], solid: [f32]) -> u64 {
@@ -1785,15 +1787,15 @@ pub fn rise(mut g: [f32]) {
 }
 
 // ---- Partida guardada ----
-// Números enteros separados por comas. La versión 5, en orden:
+// Números enteros separados por comas. La versión 6, en orden:
 // 0 versión · 1 mapa · 2 vida · 3 tiros del dron, en décimos · 4 estado · 5 salida · 6 semilla · 7 talleres, un bit cada uno · 8 lugar
 // 9 mapa de la mochila perdida · 10 su lugar · 11-12 dónde, en decímetros · 13 perros en total · 14 perros de este mapa (g[45])
 // 15-23 lo puesto · 24-29 el equipo, 20 bits por número · 30-35 efectos, en décimos · 36-37 dónde está el señuelo
 // 38 cuántos montones hay · 39-42 cuánto queda en cada uno, de a diez por número · 43 árboles talados: cuál (más uno) * 200 + segundos · 63 leños: dónde, en decímetros
-// 87 qué tenía la mochila perdida, por clase · 118 los lugares del inventario: clase más uno * 100 + cuánto (las cuentas salen de ahí)
-// Las de antes se pasan a esta (ver older): la 1 no tenía árboles, la 2 leños, la 3 bayas ni lugares, la 4 tenía cinco cosas de equipo y 32 lugares
-const VERSION: i64 = 5
-const PARTS: u64 = 182
+// 87 qué tenía la mochila perdida, por clase · 118 los lugares del inventario: clase más uno * 100 + cuánto (las cuentas salen de ahí) · 182 en qué misión va
+// Las de antes se pasan a esta (ver older): la 1 no tenía árboles, la 2 leños, la 3 bayas ni lugares, la 4 tenía cinco cosas de equipo y 32 lugares, la 5 no tenía misiones
+const VERSION: i64 = 6
+const PARTS: u64 = 183
 const S_WORN: u64 = 15
 const S_OWNED: u64 = 24
 const S_BOOSTS: u64 = 30
@@ -1801,13 +1803,14 @@ const S_CUTS: u64 = 43
 const S_LOGS: u64 = 63
 const S_LOST: u64 = 87
 const S_SLOTS: u64 = 118
+const S_MISSION: u64 = 182
 pub const LONGEST: u64 = 1400 // letras: más largo que eso no se abre
 fn put(mut o: [i64], i: u64, x: f32) { o[i] = if x < 0.0 { -((-x + 0.5).to_i64()) } else { (x + 0.5).to_i64() } }
 pub fn write(now: [f32]) -> str {
     let g = [0.0f32; 1152]
     for i in 0..SIZE { g[i] = now[i] }
     settle(mut g)
-    let o = [0i64; 182]
+    let o = [0i64; 183]
     o[0] = VERSION
     put(mut o, 1, g[0])
     put(mut o, 2, if g[5] == PLAY { high(1.0, g[1]) } else { 0.0f32 })
@@ -1845,6 +1848,7 @@ pub fn write(now: [f32]) -> str {
         if g[at + 2] > 0.5 { o[S_LOGS + i] = ((g[at] + 64.0) * 10.0 + 0.5).to_i64() * 2000 + ((g[at + 1] + 70.0) * 10.0 + 0.5).to_i64() }
     }
     for i in 0..PLACES { put(mut o, S_SLOTS + i, g[SLOTS + i * 2] * 100.0 + g[SLOTS + i * 2 + 1]) }
+    put(mut o, S_MISSION, g[MISSION])
     let text = ""
     for i in 0..PARTS { text = if i == 0 { "${o[i]}" } else { "${text},${o[i]}" } }
     text
@@ -1853,8 +1857,16 @@ fn within(o: [i64], from: u64, to: u64, least: i64, top: i64) -> bool {
     for i in from..to { if o[i] < least || o[i] > top { return false } }
     true
 }
-// Pasa una partida de las versiones 1 a 4, ya partida en n números, a los de ahora. Falso si no puede haber salido de jugar
+// Quien ya había construido, peleado o salido no necesita que le enseñen
+fn veteran(o: [i64]) -> i64 { if o[5] > 0 || o[7] > 0 || o[13] > 0 { END.to_i64() } else { 0 } }
+// Pasa una partida de las versiones 1 a 5, ya partida en n números, a los de ahora. Falso si no puede haber salido de jugar
 fn older(a: [i64], n: u64, mut o: [i64]) -> bool {
+    if n == S_MISSION && a[0] == 5 {
+        for i in 1..S_MISSION { o[i] = a[i] }
+        o[0] = VERSION
+        o[S_MISSION] = veteran(o)
+        return true
+    }
     if !(n == 116 && a[0] == 4) && !(n == 76 && a[0] == 3) && !(n == 52 && a[0] == 2) && !(n == 32 && a[0] == 1) { return false }
     // 7-10 y 76 mochila, 11-14 y 77 cofre, 15-17 talleres, 21-24 y 78 mochila perdida, 79-83 equipo, 84 lugares: 16 de la mochila y 16 del cofre
     if !within(a, 7, 11, 0, 80) || !within(a, 11, 15, 0, 1584) || !within(a, 15, 18, 0, 1) || !within(a, 18, 19, 0, 2) || !within(a, 21, 25, 0, 80) || !within(a, 27, 31, 0, 1048575) || !within(a, 31, 32, 0, 40) { return false }
@@ -1875,7 +1887,7 @@ fn older(a: [i64], n: u64, mut o: [i64]) -> bool {
                 bag[k] = bag[k] - q
                 i = i + 1
             }
-            while chest[k] > 0 && j < PARTS {
+            while chest[k] > 0 && j < S_SLOTS + PLACES {
                 let q = std.num.min(chest[k], 99i64)
                 o[j] = (k.to_i64() + 1) * 100 + q
                 chest[k] = chest[k] - q
@@ -1918,12 +1930,13 @@ fn older(a: [i64], n: u64, mut o: [i64]) -> bool {
         o[S_OWNED + id / 20] = o[S_OWNED + id / 20] | (1i64 << (id % 20).to_i64())
     }
     for i in 32..76 { o[S_CUTS + i - 32] = a[i] }
+    o[S_MISSION] = veteran(o)
     true
 }
 pub fn read(mut g: [f32], d: [u8]) -> bool {
     if d.len() < 40 || d.len() > LONGEST { return false }
     // Los números, sin adivinar nada: signo opcional, hasta siete cifras, y comas entre medio
-    let a = [0i64; 182]
+    let a = [0i64; 183]
     let n: u64 = 0
     let digits: u64 = 0
     let minus = false
@@ -1944,7 +1957,7 @@ pub fn read(mut g: [f32], d: [u8]) -> bool {
             a[n] = a[n] * 10 + (c - 48u8).to_i64()
         } else { return false }
     }
-    let o = [0i64; 182]
+    let o = [0i64; 183]
     if n == PARTS && a[0] == VERSION { o = a } else if !older(a, n, mut o) { return false }
     // Cada número en su rango
     let top = [5i64, 2, 100, 30, 1, 99999, 99999, 127, robots.catalogo.PLACES.to_i64() - 1, 2, robots.catalogo.PLACES.to_i64() - 1, 1500, 1500, 999999, 65535]
@@ -1954,6 +1967,7 @@ pub fn read(mut g: [f32], d: [u8]) -> bool {
     if !within(o, 36, 38, -1500, 1500) || !within(o, 38, 39, 0, 40) || !within(o, 39, 43, 0, 1048575) || !within(o, S_LOST, S_SLOTS, 0, 120) { return false }
     for i in S_CUTS..S_LOGS { if o[i] != 0 && (o[i] < 200 || o[i] / 200 > MAX_TREES.to_i64() || o[i] % 200 >= GROW.to_i64()) { return false } }
     for i in S_LOGS..S_LOST { if o[i] < 0 || o[i] / 2000 > 1280 || o[i] % 2000 > 1400 { return false } }
+    if !within(o, S_MISSION, PARTS, 0, END.to_i64()) { return false }
     // Lo que no puede pasar jugando
     if (o[4] == 0) != (o[2] > 0) || (o[14] >> 8) & ~o[14] != 0 { return false }
     if (o[1] == 1 && o[8] != 0) || (o[9] < 2 && o[10] != 0) { return false }
@@ -2002,6 +2016,7 @@ pub fn read(mut g: [f32], d: [u8]) -> bool {
     for k in 0..KINDS { h[at_lost(k)] = o[S_LOST + k].to_f32() }
     h[39] = o[13].to_f32()
     h[45] = o[14].to_f32()
+    h[MISSION] = o[S_MISSION].to_f32()
     for k in 0..8 { h[BOOSTS + k] = o[S_BOOSTS + k].to_f32() / 10.0 }
     for i in S_LOGS..S_LOST {
         if o[i] > 0 {

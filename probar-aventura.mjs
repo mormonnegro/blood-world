@@ -16,7 +16,7 @@ const KINDS = 31, OWNED = 720, WORN = 848, WHERE = 858, BOOSTS = 868, SLOTS = 97
 // Ojo: world_quest usa del 1000 al 1007 para otras cosas, así que los lugares 12 a 15 no se pueden mirar desde acá
 const inBag = (k) => k < 4 ? 8 + k : k === 4 ? 608 : 880 + k, inChest = (k) => k < 4 ? 12 + k : k === 4 ? 609 : 912 + k, every = [...Array(KINDS).keys()];
 const have = (p, k) => p.g(inBag(k)) + p.g(inChest(k)), done = (p, id) => id >= 303 ? p.g(860 + id - 300) : id >= 300 ? p.g(id - 284) : id >= 200 ? have(p, id - 200) : p.g(OWNED + id);
-const module = {}, chart = {}, woods = {};
+const module = {}, chart = {}, woods = {}, steps = new Set();
 let partida = "", saves = 0, longest = 0;
 
 async function visit(map, first, mouse = 0) {
@@ -42,6 +42,9 @@ async function visit(map, first, mouse = 0) {
     frame: () => { e.world_frame(w, 1, now, 390, 800, 2, 1); now += 1000 / 60; },
   };
   page.tell(14, HOME[0], HOME[1], 0); page.frame();
+  // La bienvenida, solo al empezar de cero. El que prueba el mouse va sin misiones
+  if (page.g(1000) === 6) { assert(!partida || page.g(877) === 0); page.press(mouse ? "solo" : "begin"); page.frame(); assert.equal(page.g(1000), 0); assert.equal(page.g(877), mouse ? 14 : 0); }
+  steps.add(page.g(877));
   if (!chart[map]) {
     // Para orientarse: un mapa de por dónde se puede caminar, cada medio metro
     const q = openWorld(await WebAssembly.instantiate(module[map], { env: new Proxy({}, { get: () => () => 0 }) }));
@@ -178,6 +181,7 @@ for (let turn = 0; turn < 60 && next(p).length; turn++) {
   still(p); const after = await visit(map); tally.perros = after.g(39); p = after;
 }
 console.log(Object.entries(tally).map(([k, v]) => `${k} ${Math.round(v)}`).join(" | "), "| guardó", saves, "veces, hasta", longest, "letras");
+assert(p.g(877) >= 13, "las misiones quedaron trabadas en la " + p.g(877)); console.log("misiones: pasó por", [...steps].join(" "));
 assert.deepEqual(next(p).map((q) => q[1]), [], "no llegó a hacer todo"); assert.deepEqual([...seen].sort(), ["puerto", "selva"]); assert(cut, "no probó cortar la página"); assert(longest < 2048);
 const later = await visit("valle"); for (const [id, name] of GOALS) assert(done(later, id), "se perdió " + name);
 for (const [part, id] of [[0, 5], [1, 1], [5, 77], [8, 105]]) assert.equal(later.g(WORN + part), id + 1, "no lo tiene puesto: " + id);

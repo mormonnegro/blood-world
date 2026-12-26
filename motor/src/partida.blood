@@ -183,6 +183,11 @@ pub struct World {
     way: [f32; 128], // por dónde va: las esquinas del camino, x y z
     way_n: u32,
     way_at: u32,
+    trail: [f32; 128], // el camino hasta lo que marca la misión, igual
+    trail_n: u32,
+    trail_at: u32,
+    trail_to: [f32; 4], // hasta dónde se buscó, y desde dónde
+    trail_t: f32, // y cuándo
     cursor: u32,
     glowing: u32, // se está dibujando el color de los cuerpos
     trees: [f32; 1200], // árboles que se pueden talar: x, z, radio

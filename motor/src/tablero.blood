@@ -87,31 +87,30 @@ const CSS_REST: str = "#panel p.price { display: flex; flex-wrap: wrap; gap: 6px
 #say { position: fixed; left: 50%; top: 22%; transform: translateX(-50%); z-index: 6; width: max-content; max-width: calc(100vw - 32px); background: #181b17eb; box-shadow: inset 0 0 0 1px var(--line); padding: 9px 18px; font-size: 19px; text-align: center; pointer-events: none; } #say.off { display: none; } #say.a { animation: say1 .18s ease-out; } #say.b { animation: say2 .18s ease-out; } #say.warn { color: #ffb39f; }
 @keyframes say1 { from { opacity: 0; translate: 0 6px; } } @keyframes say2 { from { opacity: 0; translate: 0 6px; } }
 #hurt { position: fixed; inset: 0; pointer-events: none; opacity: 0; box-shadow: inset 0 0 90px 24px #c2351c; } #hurt.a { animation: hurt1 .6s ease-out; } #hurt.b { animation: hurt2 .6s ease-out; } @keyframes hurt1 { from { opacity: .9; } } @keyframes hurt2 { from { opacity: .9; } }
-#goal { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); width: min(440px, calc(100vw - 560px)); margin: 0; background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); padding: 11px 16px; pointer-events: none; } #goal p { margin: 0; } #goal p + p { margin-top: 6px; color: var(--soft); } #goal.off { display: none; }
 #panel { position: fixed; inset: 0; z-index: 4; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; background: #0c0e0ab3; padding: 32px 16px; display: flex; } #panel.off { display: none; }
 #panel > section { overflow: clip; margin: auto; width: 100%; max-width: 620px; background: linear-gradient(100deg, #4c4238, #4a493e 40%, #3f4a47 72%, #35474a); box-shadow: 0 0 0 1px #0006, 0 14px 50px #000a; border-radius: 0; padding: 20px 24px 24px; } #panel header { display: flex; align-items: center; justify-content: space-between; gap: 16px; } #panel h2 { margin: 0; font-size: 26px; line-height: 1.2; font-weight: 600; } #panel h3 { margin: 0; font-size: 17px; font-weight: 600; }
 #panel p { margin: 4px 0 0; color: var(--soft); } #panel p.lack { color: #ffb39f; } #panel button { background: #0003; box-shadow: inset 0 0 0 1px #ffffff26; } #panel button:hover:enabled { background: #ffffff1a; } #panel button:disabled { color: #8d8672; background: #252922; cursor: default; }
 #panel button.main { background: #235552; box-shadow: inset 0 0 0 1.5px var(--teal); color: #d9f3ef; font-weight: 600; } #panel button.main:hover:enabled { background: #2c6966; } #panel button.wide { width: 100%; min-height: 52px; margin-top: 20px; }
 
 [data-hold] { filter: brightness(1.5); }
-@media (max-width: 980px) { #goal { left: 18px; transform: none; width: min(320px, calc(100vw - 104px)); } #app.game #help { top: 200px; } #corner { bottom: 100px; } #app.game #bar { bottom: 100px; } } @media (max-width: 620px) { #hands button, #quick > *, #bag { width: 44px; height: 50px; } #deck, #belt { gap: 6px; } #use { bottom: 168px; } }
+@media (max-width: 980px) { #app.game #help { top: 200px; } #corner { bottom: 100px; } #app.game #bar { bottom: 100px; } } @media (max-width: 620px) { #hands button, #quick > *, #bag { width: 44px; height: 50px; } #deck, #belt { gap: 6px; } #use { bottom: 168px; } }
 @media (pointer: coarse) { #app.game #more { top: var(--t); right: var(--r); } #app.game #sheet.open { top: calc(var(--t) + 52px); right: var(--r); width: min(300px, calc(100vw - 24px)); max-height: calc(100% - var(--t) - 64px); overflow-y: auto; }
 #app.game #help { display: none; } #shade { display: none; } #corner { top: var(--t); bottom: auto; left: var(--l); width: 190px; flex-direction: column; gap: 62px; } #life em { font-size: 28px; }
 #deck, #belt { display: contents; } #bag { position: fixed; left: var(--l); top: calc(var(--t) + 52px); width: 52px; height: 52px; } #bag b { font-size: 14px; right: 4px; }
 #quick { position: fixed; right: var(--r); bottom: calc(var(--b) + 220px); gap: 6px; } #quick > * { width: 48px; height: 48px; } #quick .none { display: none; }
-#goal { top: calc(var(--t) + 130px); left: var(--l); right: var(--r); width: auto; max-width: 420px; transform: none; font-size: 15px; } #say { top: calc(var(--t) + 134px); }
+#say { top: calc(var(--t) + 134px); }
 #hands { position: fixed; right: var(--r); bottom: var(--b); align-items: flex-end; flex-direction: row-reverse; gap: 12px; } #hands button { border-radius: 50%; } #hands #hit { width: 84px; height: 84px; } #hands #shoot { width: 64px; height: 64px; } #hands .ico { left: 16px; top: 16px; width: calc(100% - 32px); height: calc(100% - 32px); } #shots { left: 18px; right: 18px; bottom: 9px; } #hands #shoot .ico { top: 11px; } #arrows b { right: 14px; bottom: 12px; }
 #use { left: auto; right: var(--r); bottom: calc(var(--b) + 96px); transform: none; justify-content: center; white-space: normal; width: 164px; min-height: 52px; padding: 4px 12px; line-height: 1.1; font-size: 17px; background: #235552; box-shadow: inset 0 0 0 1.5px var(--teal); }
 #app.game #bar { right: var(--r); bottom: calc(var(--b) + 160px); flex-direction: row; gap: 10px; } #app.game #bar .act { width: 48px; height: 48px; } #app.game #bar .act svg { width: 25px; height: 25px; }
 #panel { padding: var(--t) var(--r) var(--b) var(--l); } #panel > section { padding: 16px; } #panel h2 { font-size: 22px; } }
-@media (pointer: coarse) and (max-height: 480px) { #goal { top: calc(var(--t) + 126px); max-width: 300px; font-size: 14px; } #goal p + p { margin-top: 3px; } #say { top: var(--t); } }"
+@media (pointer: coarse) and (max-height: 480px) { #say { top: var(--t); } }"
 const BODY: str = "<i id='shade'></i><i id='hurt'></i><div id='corner'><div id='life'></div><div id='boosts' class='off'></div></div>
 <div id='goal' class='off'></div><button id='use' class='off' data-ya></button>
 <div id='deck'><div id='hands'><button id='hit' data-ya aria-label='Golpear'><span id='arm'></span><span id='arrows' class='off'></span><kbd class='keys'>J</kbd></button><button id='shoot' data-ya aria-label='Tiro del dron'><span id='gun'></span><span id='shots'><i></i><i></i><i></i></span><kbd class='keys'>K</kbd></button></div><div id='belt'><div id='quick'></div><button id='bag' data-ya></button></div></div>
 <div id='panel' class='off'></div><div id='say' class='off' role='status'></div>"
 
 pub fn open(home: bool) needs { robots.navegador.Page } {
-    robots.navegador.Page.html("game", "<style>${CSS}${CSS_BAG}${CSS_BIG}${CSS_REST}</style>${BODY}")
+    robots.navegador.Page.html("game", "<style>${CSS}${CSS_BAG}${CSS_BIG}${CSS_REST}${CSS_GUIDE}</style>${BODY}")
     robots.navegador.Page.class("app", if home { "game home" } else { "game" })
 }
 // ¿Cambió? Y lo anota
@@ -325,22 +324,9 @@ fn say_text(g: [f32], code: f32, x: f32) -> str {
         let part = robots.catalogo.wear_of(id)
         if part == robots.catalogo.MODULE { "El dron lleva ${the(id)}" } else if part == robots.catalogo.WEAPON || part == robots.catalogo.TOOL { "Ahora llevás ${the(id)}" } else { "Te pusiste ${the(id)}" }
     }
+    else if code == robots.aventura.SAY_GIFT { "Premio: ${some(id / 100, count(x) % 100)}" }
     else { "Guardaste todo en el cofre" }
 }
-// Los primeros minutos: qué hacer en la base, y qué hacer en la primera salida. Se va apenas juntás algo
-fn goal(g: [f32]) -> f32 {
-    if robots.aventura.load(g) > 0.0 || g[39] > 0.0 || g[42] > 3600.0 || g[19] > 0.0 { return 0.0 }
-    if g[16] + g[17] + g[18] + g[12] + g[13] + g[14] + g[15] == 0.0 && g[0] == robots.aventura.BASE && g[6] == 0.0 { return 1.0 }
-    if g[0] == robots.aventura.OUT && g[6] == 1.0 { return 2.0 }
-    0.0
-}
-fn goal_text(g: [f32], k: f32) -> str {
-    if k == 1.0 { return "<p>Tocá un árbol para talarlo o algo del piso para levantarlo. Con eso, construí en el campamento.</p><p>Los perros atacan si te ven. Golpealos, o mandá el dron lejos para distraerlos.</p>" }
-    if k != 2.0 { return "" }
-    let q = robots.catalogo.place(g[robots.aventura.WHERE].to_u64())
-    "<p>Acá hay ${small(robots.catalogo.kind(q.a).title)} y ${small(robots.catalogo.kind(q.b).title)}, y más perros.</p><p>Cuando tengas suficiente, volvé a este lugar para ir a la base. Si caés, la mochila queda tirada.</p>"
-}
-
 // ---------- Taller ----------
 // Lo elegido ahí adentro: OPEN + sección * 1000 + trabajo, con 999 si todavía ninguno
 pub const OPEN: u64 = 10000
@@ -728,14 +714,11 @@ pub fn show(g: [f32], near: [f32], mut seen: [f32], panel: u32, chosen: u32, cam
         robots.navegador.Page.class("hurt", if seen[9] > 0.5 { "a" } else { "b" })
     }
     seen[8] = g[38]
-    let tip = goal(g)
-    if fresh(mut seen, 10, tip) {
-        robots.navegador.Page.html("goal", goal_text(g, tip))
-        robots.navegador.Page.class("goal", if tip > 0.0 { "" } else { "off" })
-    }
+    mission_card(g, mut seen)
+    let base = "${if g[0] == robots.aventura.BASE { "game home" } else { "game" }}${if robots.aventura.guided(g) { " guided" } else { "" }}"
+    if fresh(mut seen, 43, if robots.aventura.guided(g) { 1.0 } else { 0.0 }) && panel == 0 { robots.navegador.Page.class("app", base) }
     // Paneles: se rearman si cambia algo de lo que cuentan
     let other = fresh(mut seen, 11, panel.to_f32())
-    let base = if g[0] == robots.aventura.BASE { "game home" } else { "game" }
     if panel == 0 {
         if other {
             robots.navegador.Page.class("panel", "off")
@@ -759,5 +742,5 @@ pub fn show(g: [f32], near: [f32], mut seen: [f32], panel: u32, chosen: u32, cam
         robots.navegador.Page.class("panel", if panel == 2 { "pack" } else { "" })
         robots.navegador.Page.class("app", if panel == 2 { "game pack" } else { "${base} busy" })
     }
-    robots.navegador.Page.html("panel", if panel == 1 { camp(g, chosen) } else if panel == 2 { bag(g, chosen, camp_near, chest && camp_near && g[17] > 0.5) } else if panel == 3 { home_text(g) } else if panel == 5 { trips(g) } else { fall(g) })
+    robots.navegador.Page.html("panel", if panel == 1 { camp(g, chosen) } else if panel == 2 { bag(g, chosen, camp_near, chest && camp_near && g[17] > 0.5) } else if panel == 3 { home_text(g) } else if panel == 5 { trips(g) } else if panel == 6 { intro() } else { fall(g) })
 }

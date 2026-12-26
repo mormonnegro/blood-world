@@ -566,7 +566,7 @@ test "una partida rota no se abre ni toca nada" {
     let g = game(solid, 1.0, robots.aventura.BASE)
     let good = robots.aventura.write(g)
     let was = g
-    for bad in ["", "hola", "NaN,1,100", "1,1,1e9,0", ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,", "${good},1", "6${good[1..]}", "4${good[1..]}", "${good[..(good.len() - 1)]}x", "${good[..(good.len() - 3)]}",
+    for bad in ["", "hola", "NaN,1,100", "1,1,1e9,0", ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,", "${good},1", "7${good[1..]}", "5${good[1..]}", "4${good[1..]}", "${good[..(good.len() - 1)]}x", "${good[..(good.len() - 3)]}",
         "1,1,100,30,0,0,7,12,12,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0", "1,1,900,30,0,0,7,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0", "1,1,-5,30,0,0,7,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0",
         "1,1,0,30,0,0,7,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0", "1,1,100,30,0,0,7,0,0,0,0,5,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0", "1,1,100,30,0,0,99999999999999999999,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0"] {
         assert !robots.aventura.read(mut g, std.bytes.of_str(bad))
@@ -1766,7 +1766,7 @@ test "una partida de antes de los talleres se abre con su equipo puesto" {
     enter(mut g, solid, robots.aventura.OUT)
     assert g[6] == 3.0 && g[foe(1) + 5] == robots.aventura.DEAD && g[foe(0) + 5] != robots.aventura.DEAD && g[40] == 27.0
     let text = robots.aventura.write(g)
-    assert text[..2] == "5," && robots.aventura.read(mut g, std.bytes.of_str(text)) && robots.aventura.write(g) == text
+    assert text[..2] == "6," && robots.aventura.read(mut g, std.bytes.of_str(text)) && robots.aventura.write(g) == text
     // La mochila perdida en la selva no aparece en otro lugar
     robots.aventura.arrive(mut g, solid, robots.aventura.OUT, 11)
     assert !robots.aventura.bag_here(g) && g[19] == 2.0

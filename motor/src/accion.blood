@@ -7,6 +7,7 @@ const CAMP: u32 = 1
 const BAG: u32 = 2
 const BACK: u32 = 3
 const FELL: u32 = 4
+const INTRO: u32 = 6 // el 5 es TRIP, en mandos.blood
 // Lo elegido en el inventario: hasta 63, un lugar; desde acá, lo puesto: 0 barreta, 1 dron, y del 3 en adelante lo que se fabrica
 const WEAR: u64 = 100
 
@@ -134,7 +135,7 @@ fn open_quest(mut w: World) needs { robots.navegador.Gl, robots.navegador.Page }
     w.spots[BAR] = robots.navegador.Gl.buffer()
     open_fight(mut w)
     for i in 0..w.seen.len() { w.seen[i] = 0.0 }
-    w.panel = if g[5] == robots.aventura.DOWN { FELL } else { NONE }
+    w.panel = if g[5] == robots.aventura.DOWN { FELL } else if home() && w.show == 0 && robots.aventura.mission(g) == robots.aventura.WALK { INTRO } else { NONE }
     robots.tablero.open(home())
     keep(mut w)
 }
@@ -247,6 +248,13 @@ fn open_shop(mut w: World, id: u64) needs { robots.navegador.Page } {
     if id == robots.catalogo.CHEST + 1 {
         panel(mut w, BAG)
         w.chest = 1
+        return
+    }
+    // Si una misión pide fabricar algo, se abre ahí
+    let ask = robots.aventura.lesson(w.g)
+    if id == 0 && ask < robots.catalogo.WORK_END {
+        w.chosen = off(robots.tablero.OPEN + robots.tablero.section_of(ask) * 1000 + ask)
+        panel(mut w, CAMP)
         return
     }
     w.chosen = off(robots.tablero.OPEN + (if id == 0 { 0 } else { robots.tablero.section_at(id - 1) }) * 1000 + NOPE)
@@ -780,6 +788,7 @@ fn quest_tick(mut w: World, dt: f32) needs { robots.navegador.Gl, robots.navegad
     }
     let next = missing(w)
     if next != ALL_SET { thing_mesh(mut w, next) }
+    find_trail(mut w)
     point(mut w, dt)
     job_on(mut w, dt)
     chop_on(mut w)
@@ -1102,6 +1111,77 @@ fn quest_marks(w: World, mut d: Vec<f32>) {
         }
     }
 }
+// Busca por dónde se va hasta lo que marca la misión. Cuesta, así que solo si cambió el lugar o si se fue para otro lado
+fn find_trail(mut w: World) {
+    if w.panel != NONE || !robots.aventura.guided(w.g) { return }
+    let trees = w.trees_n.to_u64() * 3
+    let q = robots.aventura.lead(w.g, w.s, w.trees[0..trees])
+    if q[2] == robots.aventura.TO_NOTHING { return }
+    while w.trail_at + 1 < w.trail_n && gap(w, w.trail[w.trail_at.to_u64() * 2], w.trail[w.trail_at.to_u64() * 2 + 1]) < 1.8 {
+        w.trail_to[2] = w.trail[w.trail_at.to_u64() * 2]
+        w.trail_to[3] = w.trail[w.trail_at.to_u64() * 2 + 1]
+        w.trail_at = w.trail_at + 1
+    }
+    let to = w.trail_to
+    let moved = std.f32.abs(q[0] - to[0]) + std.f32.abs(q[1] - to[1]) > 1.5
+    // Se fue para otro lado si queda lejos del tramo entre la última esquina y la próxima
+    let ex = w.trail[w.trail_at.to_u64() * 2] - to[2]
+    let ez = w.trail[w.trail_at.to_u64() * 2 + 1] - to[3]
+    let along = std.f32.clamp(((w.s[0] - to[2]) * ex + (w.s[2] - to[3]) * ez) / high(ex * ex + ez * ez, 0.01), 0.0, 1.0)
+    let strayed = gap(w, to[2] + ex * along, to[3] + ez * along) > 5.0
+    if w.trail_t > 0.0 && ((!moved && !strayed) || w.t - w.trail_t < (if moved { 1.0f32 } else { 2.5 })) { return }
+    let n = w.solid_n.to_u64()
+    let way = w.trail
+    w.trail_n = off(robots.aventura.route(w.solid[0..n], w.s, q[0], q[1], 1.9, mut way))
+    w.trail = way
+    w.trail_at = 0
+    w.trail_to = [q[0], q[1], w.s[0], w.s[2]]
+    w.trail_t = high(w.t, 0.01)
+}
+// La señal de la misión: un aro y una flecha de luz sobre el lugar, y flechas en el piso para el lado que hay que ir
+fn lead_mark(w: World, mut d: Vec<f32>) {
+    if w.panel != NONE { return }
+    let n = w.trees_n.to_u64() * 3
+    let q = robots.aventura.lead(w.g, w.s, w.trees[0..n])
+    if q[2] == robots.aventura.TO_NOTHING { return }
+    let camp = q[2] == robots.aventura.TO_CAMP
+    let x = if camp { w.camp[0] } else { q[0] }
+    let z = if camp { w.camp[1] } else { q[1] }
+    let far = gap(w, x, z)
+    let beat: f32 = if w.calm == 1 { 0.0 } else { (w.t * 3.5).sin() }
+    ring(mut d, x, z, (if camp { 1.9f32 } else { 1.0 }) + beat * 0.06, if camp { 34 } else { 20 }, 5.1 + beat * 0.25)
+    // La flecha mira siempre a la cámara
+    let y = high(robots.mundo.ground(x, z), robots.mundo.WATER) + (if camp { 2.0f32 } else { 1.5 }) + beat * 0.14
+    let side = eyes(w).x
+    for i in 0..15 {
+        let k = i.to_f32() - 7.0
+        let up = (if k < 0.0 { 0.0 - k } else { k }) * 0.06
+        for v in [x + side.x * k * 0.06, y + up, z + side.z * k * 0.06, 5.3f32] { d.push(v) }
+        for v in [x, y + i.to_f32() * 0.075, z, 5.3f32] { d.push(v) }
+    }
+    if far < 4.5 || w.trail_n == 0 { return }
+    // Hacia la próxima esquina del camino
+    let at = w.trail_at.to_u64() * 2
+    let near = high(gap(w, w.trail[at], w.trail[at + 1]), 0.2)
+    let ux = (w.trail[at] - w.s[0]) / near
+    let uz = (w.trail[at + 1] - w.s[2]) / near
+    let run: f32 = if w.calm == 1 { 0.5 } else { (w.t * 0.9).fract() }
+    // En primera persona van adelante de los ojos, como una brújula
+    let flat = high((w.front[0] * w.front[0] + w.front[2] * w.front[2]).sqrt(), 0.01)
+    let ox = if w.first == 1 { w.s[0] + w.front[0] / flat * 5.5 - ux * 2.4 } else { w.s[0] }
+    let oz = if w.first == 1 { w.s[2] + w.front[2] / flat * 5.5 - uz * 2.4 } else { w.s[2] }
+    for k in 0..3 {
+        let go = 1.3 + (k.to_f32() + run) * 0.75
+        let k = 4.0 + 1.1 * low(1.0, high(0.05, low((go - 1.3) * 1.6, (3.55 - go) * 1.6)))
+        for j in 0..7 {
+            let side = (j.to_f32() - 3.0) * 0.1
+            let back = go - (if side < 0.0 { 0.0 - side } else { side }) * 0.9
+            let px = ox + ux * back - uz * side
+            let pz = oz + uz * back + ux * side
+            for v in [px, high(robots.mundo.ground(px, pz), robots.mundo.WATER) + 0.09, pz, k] { d.push(v) }
+        }
+    }
+}
 // Adónde lo mandaste con un clic: un aro que se cierra sobre el lugar y queda hasta que llega
 fn goal_mark(w: World, mut d: Vec<f32>) {
     let t = w.t - w.ping
@@ -1118,7 +1198,10 @@ fn goal_mark(w: World, mut d: Vec<f32>) {
 fn marks(mut w: World) needs { robots.navegador.Gl } {
     let d = Vec.new<f32>()
     goal_mark(w, mut d)
-    if w.quest == 1 { quest_marks(w, mut d) }
+    if w.quest == 1 {
+        quest_marks(w, mut d)
+        lead_mark(w, mut d)
+    }
     if d.len() == 0 { return }
     robots.navegador.Gl.upload(robots.navegador.ARRAY, w.mark_buf, d, robots.navegador.DYNAMIC)
     robots.navegador.Gl.bind_layout(w.mark_layout)

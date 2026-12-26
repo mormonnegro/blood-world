@@ -41,7 +41,16 @@ fn quest_button(mut w: World, d: [u8]) needs { robots.navegador.Page } {
     if is(d, "shoot") { fire(mut w) }
     if is(d, "use") { use_it(mut w) }
     if is(d, "bag") { panel(mut w, if w.panel == BAG { NONE } else { BAG }) }
-    if is(d, "close") { panel(mut w, NONE) }
+    if is(d, "close") || is(d, "begin") { panel(mut w, NONE) }
+    if is(d, "alone") || is(d, "solo") {
+        let g = w.g
+        robots.aventura.skip_missions(mut g)
+        w.g = g
+        if w.panel == INTRO { panel(mut w, NONE) }
+        sheet(mut w, false)
+        keep(mut w)
+        return
+    }
     // Salir y volver, solo desde la fogata
     let trip = after(d, "go")
     if home() && trip > 0 && trip < robots.catalogo.PLACES && by_camp(w) {
