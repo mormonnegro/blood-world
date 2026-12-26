@@ -1536,13 +1536,15 @@ fn find_trail(mut w: World) {
         w.trail_at = w.trail_at + 1
     }
     let to = w.trail_to
-    let moved = std.f32.abs(q[0] - to[0]) + std.f32.abs(q[1] - to[1]) > 1.5
+    // Un perro no se queda quieto: se lo sigue más de lejos, que buscar el camino cuesta
+    let alive = robots.aventura.on_duty(w.g) && (robots.catalogo.task(whereabouts()).goal == robots.catalogo.HUNT || robots.aventura.state(w.g, whereabouts()) == robots.aventura.AWAKE)
+    let moved = std.f32.abs(q[0] - to[0]) + std.f32.abs(q[1] - to[1]) > (if alive { 8.0f32 } else { 1.5 })
     // Se fue para otro lado si queda lejos del tramo entre la última esquina y la próxima
     let ex = w.trail[w.trail_at.to_u64() * 2] - to[2]
     let ez = w.trail[w.trail_at.to_u64() * 2 + 1] - to[3]
     let along = std.f32.clamp(((w.s[0] - to[2]) * ex + (w.s[2] - to[3]) * ez) / high(ex * ex + ez * ez, 0.01), 0.0, 1.0)
     let strayed = gap(w, to[2] + ex * along, to[3] + ez * along) > 5.0
-    if w.trail_t > 0.0 && ((!moved && !strayed) || w.t - w.trail_t < (if moved { 1.0f32 } else { 2.5 })) { return }
+    if w.trail_t > 0.0 && ((!moved && !strayed) || w.t - w.trail_t < (if moved && !alive { 1.0f32 } else { 2.5 })) { return }
     let n = w.solid_n.to_u64()
     let way = w.trail
     w.trail_n = off(robots.aventura.route(w.solid[0..n], w.s, q[0], q[1], 1.9, mut way))
