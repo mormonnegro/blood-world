@@ -27,10 +27,10 @@ const CSS_GUIDE: str = "
 #goal .prize { display: block; position: absolute; left: 240px; top: 62px; width: 60px; height: 60px; animation: drop 1.8s .15s cubic-bezier(.5, 0, .7, 1) both; } #goal .prize .ico { width: 100%; height: 100%; filter: brightness(1.2) drop-shadow(0 3px 3px #000a); } #goal .prize b { position: absolute; right: -4px; bottom: 0; font-size: 24px; line-height: 1; color: #fff; text-shadow: 0 1px 3px #000, 0 0 5px #000; }
 @keyframes brief { 0%, 100% { zoom: 1.45; top: 12.4px; right: 55.2px; } 0% { opacity: 0; translate: 28px 0; } 8% { opacity: 1; translate: 0 0; } 82% { scale: 1; } 100% { scale: .69; } } @keyframes tuck { 0%, 82% { grid-template-rows: 1fr; opacity: 1; } 100% { grid-template-rows: 0fr; opacity: 0; } } @keyframes flash { 0%, 30% { color: #fff; } } @keyframes fill { from { scale: 1 var(--q); } } @keyframes hop { 35% { scale: 1.3; } } @keyframes cheer { 40% { scale: 1.16; } }
 @keyframes drop { 0% { opacity: 0; scale: .6; } 20%, 50% { opacity: 1; translate: 0 8px; scale: 1.25; } 95% { opacity: 1; } 100% { opacity: 0; translate: calc(146px - 50vw) calc(50vh - 110px); scale: .7; } }
-#app.guided:not(.busy) #say { top: auto; bottom: 212px; } #app.guided:has(#sheet.open) #goal { visibility: hidden; } #app.busy #goal, #app.busy #goal * { animation-play-state: paused; }
+#app:is(.guided, :has(#goal.duty)):not(.busy) #say { top: auto; bottom: 212px; } #app.guided:has(#sheet.open) #goal { visibility: hidden; } #app.busy #goal, #app.busy #goal * { animation-play-state: paused; }
 }
 @media (prefers-reduced-motion: reduce) { #goal, #goal * { animation: none !important; } #goal .prize { display: none; } .intro h2 span, #begin span, #panel .intro #solo { animation: none !important; opacity: 1 !important; } #dawn.wake { animation: none; } }
-@media (pointer: coarse) { #goal { top: calc(var(--t) + 112px); left: var(--l); width: min(270px, calc(100vw - 24px)); padding: 9px 12px 10px 15px; font-size: 15px; } #goal h3 { font-size: 18px; } #goal .touch { display: inline; } #app.guided #say { top: calc(var(--t) + 262px); } #goal .n .ico { width: 22px; height: 22px; } }
+@media (pointer: coarse) { #goal { top: calc(var(--t) + 112px); left: var(--l); width: min(270px, calc(100vw - 24px)); padding: 9px 12px 10px 15px; font-size: 15px; } #goal h3 { font-size: 18px; } #goal .touch { display: inline; } #app:is(.guided, :has(#goal.duty)) #say { top: calc(var(--t) + 262px); } #goal .n .ico { width: 22px; height: 22px; } }
 @media (pointer: coarse) and (max-height: 480px) { #goal { top: var(--t); left: calc(var(--l) + 204px); } }"
 
 fn intro() -> str {
@@ -172,6 +172,14 @@ fn freed_card(g: [f32], x: u64) -> str {
     let more = if x < 100 || g[robots.aventura.ENDING] == 1.0 { "" } else if next < robots.catalogo.CHAPTERS { "<p class='vs'>Se abrieron lugares nuevos: ${small(robots.catalogo.chapter(next).title)}.</p>" } else { "" }
     "<img src='mapas/${q.id}.jpg' alt=''><div><em>Lugar liberado</em><b>${place_title(x % 100)}</b><p>Cada amanecer va a mandar ${small(robots.catalogo.kind(q.a).title)} y ${small(robots.catalogo.kind(q.b).title)} al cofre.</p>${more}</div>"
 }
+// Cómo se nombra a la máquina propia del lugar
+fn foe_known(g: [f32], i: u64) -> bool { i < robots.aventura.MAX_DOGS && robots.aventura.is_own(g, i) }
+fn own_the(g: [f32]) -> str { let q = robots.catalogo.own(here(g))
+    "${if q.she { "la" } else { "el" }} ${small(q.title)}" }
+fn seen_by(g: [f32]) -> str { let q = robots.catalogo.own(here(g))
+    "Te vio ${if q.she { "una" } else { "un" }} ${small(q.title)}${if g[robots.aventura.EXPLAINED] < 1.5 { ". ${q.tip}" } else { "" }}" }
+fn felled_own(g: [f32]) -> str { let q = robots.catalogo.own(here(g))
+    "Tumbaste ${if q.she { "una" } else { "un" }} ${small(q.title)}. ${if q.she { "Revisala" } else { "Revisalo" }}" }
 // Lo que se ve al pasar el mouse por un perro
 pub fn what_dog(g: [f32], i: u64, life: f32) needs { robots.navegador.Page } {
     let boss = robots.aventura.is_boss(g, i)
@@ -181,8 +189,8 @@ pub fn what_dog(g: [f32], i: u64, life: f32) needs { robots.navegador.Page } {
         return
     }
     let breed = robots.aventura.breed(g, i)
-    let name = if boss { robots.catalogo.guardian(here(g)) } else if robots.aventura.lame(g, i) { "Perro averiado" } else if breed == robots.catalogo.HOUND { "Galgo robot" } else if breed == robots.catalogo.MULE { "Mula robot" } else if robots.aventura.on_duty(g) { "Mastín robot" } else { "Perro robot" }
-    let about = if boss { "" } else if breed == robots.catalogo.HOUND { "Corre mucho, aguanta poco. " } else if breed == robots.catalogo.MULE { "Lenta, y muerde fuerte. " } else { "" }
+    let name = if boss { robots.catalogo.guardian(here(g)) } else if foe_known(g, i) { robots.catalogo.own(here(g)).title } else if robots.aventura.lame(g, i) { "Perro averiado" } else if breed == robots.catalogo.HOUND { "Galgo robot" } else if breed == robots.catalogo.MULE { "Mula robot" } else if robots.aventura.on_duty(g) { "Mastín robot" } else { "Perro robot" }
+    let about = if boss { "" } else if foe_known(g, i) { "${robots.catalogo.own(here(g)).tip}. " } else if breed == robots.catalogo.HOUND { "Corre mucho, aguanta poco. " } else if breed == robots.catalogo.MULE { "Lenta, y muerde fuerte. " } else { "" }
     what("", name, "${about}Vida: ${count(high(life, 0.0))} de ${count(if boss { robots.aventura.boss_life(g) } else { robots.aventura.life_of(g, i) })}")
 }
 pub fn what_mast(g: [f32]) needs { robots.navegador.Page } {
@@ -270,9 +278,9 @@ fn duty_card(g: [f32], turn: bool, mut seen: [f32]) needs { robots.navegador.Pag
         text = boss_hint(g)
     } else if task.goal == robots.catalogo.HUNT {
         no = "Para que salga el guardián"
-        title = "Tumbá ${task.many} perros"
+        title = "Tumbá ${task.many} robots"
         text = "Cuando queden pocos, ${robots.catalogo.guardian(here(g))} se despierta."
-        art = tally(PAW, "Perros", q[0], if turn { q[0] } else { seen[48] }, q[1])
+        art = tally(PAW, "Robots", q[0], if turn { q[0] } else { seen[48] }, q[1])
     } else if task.goal == robots.catalogo.CUT_OFF {
         no = "Para que salga el guardián"
         title = "Apagá las ${task.many} repetidoras"

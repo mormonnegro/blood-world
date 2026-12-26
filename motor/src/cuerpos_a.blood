@@ -1,0 +1,495 @@
+// Los cuerpos de las máquinas propias de cada lugar, primera tanda. Máquinas de trabajo, de uso militar y de seguridad, gastadas; nada raro.
+// Cómo se mueven sus piezas está en nucleo/src/maquinas.blood; cómo pelean, en nucleo/src/propias_pelea.blood
+namespace robots.cuerpos
+
+const DARK: f32 = 1.0
+const ORANGE: f32 = 2.0
+const LAMP: f32 = 3.0
+const RUBBER: f32 = 4.0
+const STEEL: f32 = 5.0
+const GLASS: f32 = 6.0
+const GREEN: f32 = 9.0
+const KHAKI: f32 = 0.0
+const SOOT: f32 = 11.0
+const PLATE: f32 = 73.0
+const GREY: f32 = 15.0
+const OCHRE: f32 = 8.0
+const OLIVE: f32 = 19.0
+const BRASS: f32 = 47.0
+const BRIGHT: f32 = 49.0
+const BLACK: f32 = 50.0
+const RED: f32 = 52.0
+const NAVY: f32 = 83.0
+const WHITE: f32 = 71.0
+const YELLOW: f32 = 74.0
+const IRON: f32 = 95.0
+pub const FIRST: u64 = 280 // en modelos.blood: 280 más el lugar
+
+fn p(x: f32, y: f32, z: f32) -> robots.malla.V { robots.malla.v(x, y, z) }
+pub fn build(mut m: robots.malla.Mesh, place: u64) {
+    m.fine = true
+    if place == 3 { sprayer(mut m) } else if place == 9 { loader(mut m) } else if place == 13 { gunner(mut m) } else if place == 17 { riot(mut m) }
+    m.xf = robots.malla.ident()
+    m.smooth(0.8)
+}
+// Rayas de peligro sobre una cara que mira adelante
+fn hazard(mut m: robots.malla.Mesh, x: f32, y: f32, z: f32, w: f32, h: f32, d: f32) {
+    m.mat = YELLOW
+    m.block(x, y, z, w, h, d, 0.004)
+    m.mat = BLACK
+    let n = (w / h / 1.1).to_u64()
+    for i in 0..n {
+        let at = x - w * 0.5 + w * (i.to_f32() + 0.5) / n.to_f32()
+        m.xf = robots.malla.compose(robots.malla.at(at, y, z), robots.malla.rot_z(0.5))
+        m.block(0.0, 0.0, 0.0, h * 0.34, h * 0.98, d + 0.006, 0.002)
+        m.xf = robots.malla.ident()
+    }
+}
+
+// ---------- Fumigadora: un transporte a orugas con dos tambores y una lanza ----------
+fn sprayer(mut m: robots.malla.Mesh) {
+    let r = robots.maquinas.ROLL
+    // Orugas: la banda, sus dientes y la tapa del costado
+    for x in [-1.0f32, 1.0f32] {
+        m.mat = RUBBER
+        m.xf = robots.malla.ident()
+        m.loft([
+            robots.malla.st(-0.6, 0.33 * x, 0.2, 0.085, 0.07, 0.03),
+            robots.malla.st(-0.5, 0.33 * x, 0.19, 0.085, 0.17, 0.03),
+            robots.malla.st(0.42, 0.33 * x, 0.19, 0.085, 0.17, 0.03),
+            robots.malla.st(0.62, 0.33 * x, 0.26, 0.085, 0.08, 0.03),
+        ])
+        m.mat = DARK
+        m.fine = false
+        for i in 0..13 {
+            let z = -0.52 + i.to_f32() * 0.08
+            m.block(0.33 * x, 0.02, z, 0.19, 0.035, 0.034, 0.006)
+            m.block(0.33 * x, 0.365, z, 0.19, 0.03, 0.034, 0.006)
+        }
+        m.fine = true
+        m.mat = OLIVE
+        m.block(0.33 * x, 0.42, 0.0, 0.22, 0.03, 1.16, 0.01)
+        m.xf = robots.malla.compose(robots.malla.at(0.33 * x, 0.38, 0.62), robots.malla.rot_x(0.75))
+        m.block(0.0, 0.0, 0.0, 0.22, 0.025, 0.16, 0.008)
+        m.xf = robots.malla.ident()
+    }
+    // Casco
+    m.mat = OLIVE
+    m.loft([
+        robots.malla.st(-0.56, 0.0, 0.34, 0.2, 0.12, 0.03),
+        robots.malla.st(-0.5, 0.0, 0.34, 0.235, 0.16, 0.03),
+        robots.malla.st(0.34, 0.0, 0.34, 0.235, 0.16, 0.03),
+        robots.malla.st(0.56, 0.0, 0.27, 0.215, 0.09, 0.03),
+    ])
+    m.mat = SOOT
+    m.block(0.0, 0.5, 0.33, 0.3, 0.05, 0.26, 0.014)
+    m.mat = STEEL
+    m.bolts(1, p(0.0, 0.53, 0.33), 0.11, 8, 0.012)
+    // Paragolpes con rayas, faros y gancho
+    m.xf = robots.malla.ident()
+    hazard(mut m, 0.0, 0.2, 0.585, 0.4, 0.09, 0.03)
+    for x in [-1.0f32, 1.0f32] {
+        m.mat = DARK
+        m.cyl(2, p(0.165 * x, 0.335, 0.555), 0.045, 0.045, 0.06, 12)
+        m.mat = LAMP
+        m.cyl(2, p(0.165 * x, 0.335, 0.588), 0.032, 0.032, 0.012, 12)
+        // Los dos tambores de veneno, con sus zunchos y válvulas
+        m.mat = OCHRE
+        m.cyl(2, p(0.17 * x, 0.67, -0.24), 0.155, 0.155, 0.56, 18)
+        m.mat = SOOT
+        for z in [-0.42f32, -0.24, -0.06] { m.cyl(2, p(0.17 * x, 0.67, z), 0.163, 0.163, 0.028, 18) }
+        m.mat = BLACK
+        m.block(0.17 * x, 0.67, 0.045, 0.13, 0.13, 0.012, 0.004)
+        m.mat = YELLOW
+        m.xf = robots.malla.compose(robots.malla.at(0.17 * x, 0.67, 0.053), robots.malla.rot_z(0.785))
+        m.block(0.0, 0.0, 0.0, 0.062, 0.062, 0.008, 0.002)
+        m.xf = robots.malla.ident()
+        m.mat = BRASS
+        m.cyl(1, p(0.17 * x, 0.84, -0.12), 0.022, 0.022, 0.06, 10)
+        m.mat = RED
+        m.ring(p(0.17 * x, 0.88, -0.12), 0.028, 0.045, 0.012, 14)
+        m.mat = DARK
+        m.cable(p(0.17 * x, 0.85, -0.12), p(0.2 * x, 0.98, 0.16), p(0.06 * x, 0.66, 0.26), 0.018)
+    }
+    // Soporte de los tambores, compresor y caño de escape
+    m.mat = IRON
+    for z in [-0.46f32, -0.02] { m.block(0.0, 0.53, z, 0.62, 0.05, 0.05, 0.008) }
+    m.mat = GREY
+    m.block(0.0, 0.62, -0.58, 0.26, 0.2, 0.1, 0.02)
+    m.mat = DARK
+    for i in 0..4 { m.block(0.0, 0.56 + i.to_f32() * 0.04, -0.635, 0.2, 0.014, 0.012, 0.003) }
+    m.mat = SOOT
+    m.tube(p(0.31, 0.45, -0.5), p(0.31, 0.78, -0.54), 0.026, 0.026, 10)
+    m.tube(p(0.31, 0.78, -0.54), p(0.31, 0.83, -0.62), 0.026, 0.03, 10)
+    // Lanza: base que gira, caño, boquilla en abanico y la cámara arriba
+    m.part = 1.0
+    m.mat = SOOT
+    m.cyl(1, p(0.0, -0.05, 0.0), 0.1, 0.085, 0.1, 16)
+    m.mat = OLIVE
+    m.block(0.0, 0.07, 0.02, 0.17, 0.16, 0.24, 0.03)
+    m.mat = IRON
+    m.tube(p(0.0, 0.05, 0.1), p(0.0, 0.03, 0.42), 0.034, 0.03, 12)
+    m.mat = ORANGE
+    m.tube(p(0.0, 0.043, 0.2), p(0.0, 0.037, 0.3), 0.043, 0.043, 12)
+    m.mat = DARK
+    m.loft([
+        robots.malla.st(0.4, 0.0, 0.03, 0.04, 0.034, 0.012),
+        robots.malla.st(0.46, 0.0, 0.028, 0.095, 0.03, 0.012),
+        robots.malla.st(0.52, 0.0, 0.026, 0.125, 0.026, 0.01),
+    ])
+    m.mat = BLACK
+    m.block(0.0, 0.026, 0.521, 0.21, 0.022, 0.012, 0.003)
+    m.lens(p(0.0, 0.17, 0.12), 0.055)
+    m.mat = OLIVE
+    m.block(0.0, 0.18, 0.02, 0.13, 0.11, 0.17, 0.02)
+    m.block(0.0, 0.242, 0.08, 0.15, 0.014, 0.22, 0.004)
+    m.mat = DARK
+    m.cable(p(0.08, 0.08, -0.06), p(0.16, 0.1, 0.14), p(0.035, 0.05, 0.24), 0.014)
+    // Ruedas de adentro, una pieza por eje
+    for i in 0..3 {
+        m.part = 2.0 + i.to_f32()
+        for x in [-1.0f32, 1.0f32] {
+            m.mat = GREY
+            m.cyl(0, p(0.405 * x, 0.0, 0.0), r * 0.86, r * 0.86, 0.05, 16)
+            m.mat = SOOT
+            m.cyl(0, p(0.432 * x, 0.0, 0.0), r * 0.34, r * 0.3, 0.03, 10)
+            m.mat = STEEL
+            m.bolts(0, p(0.434 * x, 0.0, 0.0), r * 0.58, 5, 0.013)
+        }
+    }
+}
+
+// ---------- Estibadora: un autoelevador sin conductor ----------
+fn loader(mut m: robots.malla.Mesh) {
+    let r = robots.maquinas.WHEEL
+    m.mat = YELLOW
+    // Trompa baja, piso y contrapeso
+    m.loft([
+        robots.malla.st(-0.66, 0.0, 0.4, 0.23, 0.15, 0.08),
+        robots.malla.st(-0.58, 0.0, 0.42, 0.29, 0.22, 0.08),
+        robots.malla.st(-0.24, 0.0, 0.42, 0.29, 0.22, 0.05),
+        robots.malla.st(-0.2, 0.0, 0.33, 0.28, 0.12, 0.03),
+    ])
+    m.mat = OCHRE
+    m.loft([
+        robots.malla.st(-0.22, 0.0, 0.29, 0.26, 0.1, 0.02),
+        robots.malla.st(0.3, 0.0, 0.29, 0.26, 0.1, 0.02),
+        robots.malla.st(0.46, 0.0, 0.33, 0.24, 0.13, 0.03),
+    ])
+    m.mat = YELLOW
+    m.block(0.0, 0.5, 0.36, 0.46, 0.2, 0.05, 0.015)
+    m.mat = DARK
+    m.block(0.0, 0.405, 0.05, 0.46, 0.02, 0.5, 0.005)
+    for i in 0..5 { m.block(0.0, 0.34 + i.to_f32() * 0.045, -0.668, 0.3, 0.018, 0.012, 0.004) }
+    hazard(mut m, 0.0, 0.255, -0.64, 0.46, 0.07, 0.03)
+    m.mat = STEEL
+    m.cyl(2, p(0.0, 0.18, -0.65), 0.035, 0.035, 0.08, 10)
+    // Guardabarros
+    for x in [-1.0f32, 1.0f32] {
+        m.mat = YELLOW
+        m.block(0.27 * x, 0.395, 0.32, 0.12, 0.03, 0.4, 0.012)
+        m.mat = DARK
+        m.block(0.3 * x, 0.23, 0.0, 0.07, 0.05, 0.28, 0.01)
+    }
+    // Jaula: cuatro parantes y el techo de barrotes
+    m.mat = SOOT
+    for x in [-0.235f32, 0.235] {
+        m.tube(p(x, 0.42, 0.34), p(x * 0.93, 1.16, 0.2), 0.024, 0.024, 8)
+        m.tube(p(x, 0.6, -0.4), p(x * 0.93, 1.16, -0.34), 0.024, 0.024, 8)
+        m.block(x * 0.93, 1.17, -0.07, 0.045, 0.045, 0.62, 0.01)
+    }
+    for i in 0..6 { m.block(0.0, 1.17, -0.36 + i.to_f32() * 0.115, 0.44, 0.03, 0.028, 0.006) }
+    // Donde iba el conductor, la cabeza: una cámara en su columna con cables
+    m.mat = GREY
+    m.block(0.0, 0.66, -0.12, 0.26, 0.1, 0.3, 0.03)
+    m.mat = DARK
+    m.cyl(1, p(0.0, 0.76, -0.06), 0.05, 0.045, 0.16, 12)
+    m.mat = IRON
+    m.block(0.0, 0.9, -0.04, 0.24, 0.17, 0.2, 0.03)
+    for x in [-0.065f32, 0.065] { m.lens(p(x, 0.9, 0.075), 0.05) }
+    m.mat = DARK
+    m.cable(p(0.1, 0.86, -0.13), p(0.22, 0.7, -0.24), p(0.1, 0.55, -0.26), 0.014)
+    m.cable(p(-0.1, 0.86, -0.13), p(-0.24, 0.72, -0.2), p(-0.12, 0.55, -0.26), 0.014)
+    // Baliza
+    m.mat = BLACK
+    m.cyl(1, p(0.14, 1.2, -0.3), 0.045, 0.045, 0.03, 12)
+    m.mat = RED
+    m.cyl(1, p(0.14, 1.245, -0.3), 0.036, 0.028, 0.07, 12)
+    // Garrafa atrás
+    m.mat = GREY
+    m.cyl(0, p(0.0, 0.73, -0.5), 0.1, 0.1, 0.4, 14)
+    m.mat = SOOT
+    for x in [-0.12f32, 0.12] { m.cyl(0, p(x, 0.73, -0.5), 0.107, 0.107, 0.025, 14) }
+    // Torre: dos rieles, travesaños, cadenas y el cilindro
+    m.part = 1.0
+    for x in [-1.0f32, 1.0f32] {
+        m.mat = SOOT
+        m.block(0.16 * x, 0.52, 0.0, 0.05, 1.12, 0.08, 0.008)
+        m.mat = IRON
+        m.block(0.115 * x, 0.52, 0.012, 0.03, 1.08, 0.05, 0.005)
+        m.mat = DARK
+        m.block(0.06 * x, 0.52, 0.02, 0.018, 1.0, 0.014, 0.003)
+    }
+    m.mat = SOOT
+    for y in [0.03f32, 0.62, 1.05] { m.block(0.0, y, -0.02, 0.34, 0.05, 0.04, 0.008) }
+    m.mat = DARK
+    m.tube(p(0.0, -0.02, -0.02), p(0.0, 0.55, -0.02), 0.032, 0.032, 12)
+    m.mat = BRIGHT
+    m.tube(p(0.0, 0.55, -0.02), p(0.0, 1.02, -0.02), 0.018, 0.018, 10)
+    // Ejes
+    for i in 0..2 {
+        m.part = 2.0 + i.to_f32()
+        m.mat = DARK
+        m.cyl(0, p(0.0, 0.0, 0.0), 0.03, 0.03, 0.5, 8)
+        for x in [-1.0f32, 1.0f32] {
+            m.mat = RUBBER
+            m.cyl(0, p(0.275 * x, 0.0, 0.0), r, r, 0.12, 22)
+            m.mat = DARK
+            m.fine = false
+            for k in 0..14 {
+                let a = k.to_f32() / 14.0 * std.f32.TAU
+                m.xf = robots.malla.compose(robots.malla.rot_x(a), robots.malla.at(0.275 * x, r, 0.0))
+                m.block(0.0, 0.0, 0.0, 0.122, 0.014, 0.03, 0.003)
+            }
+            m.xf = robots.malla.ident()
+            m.fine = true
+            m.mat = WHITE
+            m.cyl(0, p(0.33 * x, 0.0, 0.0), r * 0.55, r * 0.5, 0.03, 16)
+            m.mat = SOOT
+            m.cyl(0, p(0.345 * x, 0.0, 0.0), r * 0.2, r * 0.2, 0.03, 10)
+            m.mat = STEEL
+            m.bolts(0, p(0.348 * x, 0.0, 0.0), r * 0.36, 5, 0.012)
+        }
+    }
+    // Uñas
+    m.part = 4.0
+    m.mat = SOOT
+    for y in [0.02f32, 0.24] { m.block(0.0, y, 0.07, 0.5, 0.06, 0.035, 0.008) }
+    for x in [-0.2f32, 0.0, 0.2] { m.block(x, 0.13, 0.07, 0.035, 0.2, 0.03, 0.006) }
+    hazard(mut m, 0.0, 0.36, 0.07, 0.48, 0.07, 0.025)
+    for x in [-0.15f32, 0.15] {
+        m.mat = IRON
+        m.block(x, 0.08, 0.1, 0.09, 0.26, 0.035, 0.008)
+        m.loft([
+            robots.malla.st(0.09, x, -0.035, 0.045, 0.024, 0.006),
+            robots.malla.st(0.5, x, -0.042, 0.043, 0.015, 0.005),
+            robots.malla.st(0.68, x, -0.048, 0.03, 0.007, 0.003),
+        ])
+        m.mat = BRIGHT
+        m.block(x, -0.05, 0.665, 0.05, 0.01, 0.05, 0.002)
+    }
+}
+
+// ---------- Tirador: una torreta que camina en dos patas ----------
+fn gunner(mut m: robots.malla.Mesh) {
+    let q = robots.maquinas.BIRD
+    // Cadera
+    m.mat = BLACK
+    m.cyl(0, p(0.0, 0.0, 0.0), 0.07, 0.07, 0.36, 14)
+    m.cyl(1, p(0.0, 0.07, 0.0), 0.09, 0.1, 0.09, 14)
+    // Caja: frente inclinado, tapas y remaches
+    m.mat = KHAKI
+    m.loft([
+        robots.malla.st(-0.3, 0.0, 0.24, 0.14, 0.09, 0.03),
+        robots.malla.st(-0.24, 0.0, 0.25, 0.18, 0.14, 0.03),
+        robots.malla.st(0.1, 0.0, 0.25, 0.18, 0.14, 0.03),
+        robots.malla.st(0.26, 0.0, 0.22, 0.13, 0.08, 0.025),
+    ])
+    m.mat = OLIVE
+    for x in [-1.0f32, 1.0f32] { m.block(0.187 * x, 0.25, -0.06, 0.02, 0.18, 0.28, 0.008) }
+    m.mat = STEEL
+    for x in [-1.0f32, 1.0f32] {
+        m.rivets(p(0.199 * x, 0.32, -0.18), p(0.199 * x, 0.32, 0.06), 4, 0.009)
+        m.rivets(p(0.199 * x, 0.18, -0.18), p(0.199 * x, 0.18, 0.06), 4, 0.009)
+    }
+    // La cámara va a un costado, arriba, con su visera
+    m.mat = BLACK
+    m.cyl(1, p(-0.08, 0.41, 0.02), 0.035, 0.03, 0.06, 10)
+    m.mat = OLIVE
+    m.block(-0.08, 0.485, 0.03, 0.14, 0.11, 0.2, 0.02)
+    m.block(-0.08, 0.548, 0.07, 0.17, 0.014, 0.28, 0.004)
+    m.lens(p(-0.08, 0.485, 0.14), 0.045)
+    m.mat = DARK
+    m.tube(p(0.12, 0.38, -0.2), p(0.13, 0.86, -0.26), 0.01, 0.005, 6)
+    // Tambor de balas y la cinta que entra al arma
+    m.mat = GREEN
+    m.cyl(0, p(0.27, 0.23, -0.06), 0.14, 0.14, 0.13, 18)
+    m.mat = BLACK
+    m.cyl(0, p(0.34, 0.23, -0.06), 0.06, 0.05, 0.02, 12)
+    m.mat = BRASS
+    for i in 0..9 {
+        let k = i.to_f32() / 8.0
+        let a = k * 2.2
+        m.tube(p(0.25 - 0.16 * k, 0.355 + 0.05 * a.sin(), 0.0 + 0.1 * k), p(0.25 - 0.16 * k, 0.355 + 0.05 * a.sin(), 0.075 + 0.1 * k), 0.013, 0.007, 7)
+    }
+    // Atrás, batería y rejilla
+    m.mat = BLACK
+    m.block(0.0, 0.24, -0.32, 0.22, 0.17, 0.07, 0.015)
+    m.mat = DARK
+    for i in 0..4 { m.block(0.0, 0.18 + i.to_f32() * 0.04, -0.36, 0.17, 0.014, 0.012, 0.003) }
+    // Caño largo con camisa agujereada y freno de boca
+    m.part = 1.0
+    m.mat = BLACK
+    m.block(0.0, 0.0, 0.06, 0.13, 0.12, 0.2, 0.02)
+    m.mat = IRON
+    m.tube(p(0.0, 0.0, 0.14), p(0.0, 0.0, 0.42), 0.042, 0.038, 14)
+    m.mat = BLACK
+    m.fine = false
+    for i in 0..4 { for a in [0.0f32, 1.5708, 3.1416, 4.7124] { m.ball(p(a.cos() * 0.034, a.sin() * 0.034, 0.19 + i.to_f32() * 0.058), 0.014, 6) } }
+    m.fine = true
+    m.mat = DARK
+    m.tube(p(0.0, 0.0, 0.42), p(0.0, 0.0, 0.8), 0.02, 0.018, 12)
+    m.mat = BLACK
+    m.tube(p(0.0, 0.0, 0.78), p(0.0, 0.0, 0.89), 0.032, 0.034, 12)
+    m.mat = BLACK
+    m.cyl(2, p(0.0, 0.0, 0.892), 0.018, 0.018, 0.01, 10)
+    for i in 0..2 {
+        let x: f32 = if i == 0 { 1.0 } else { -1.0 }
+        // Muslo
+        m.part = 2.0 + i.to_f32()
+        m.mat = BLACK
+        m.cyl(0, p(0.0, 0.0, 0.0), 0.085, 0.085, 0.09, 16)
+        m.mat = KHAKI
+        m.xf = robots.malla.down(0.0, 0.0, 0.0)
+        m.loft([
+            robots.malla.st(0.03, 0.0, 0.0, 0.045, 0.075, 0.02),
+            robots.malla.st(q.l1 * 0.5, 0.0, 0.0, 0.045, 0.07, 0.02),
+            robots.malla.st(q.l1 * 0.94, 0.0, 0.0, 0.03, 0.042, 0.014),
+        ])
+        m.xf = robots.malla.ident()
+        m.piston(p(0.03 * x, -0.1, 0.085), p(0.02 * x, -q.l1 * 0.9, 0.055), 0.018)
+        m.mat = DARK
+        m.cyl(0, p(0.0, -q.l1, 0.0), 0.052, 0.052, 0.1, 14)
+        m.mat = STEEL
+        m.bolts(0, p(0.048 * x, 0.0, 0.0), 0.05, 6, 0.01)
+        // Canilla y pie de tres dedos
+        m.part = 4.0 + i.to_f32()
+        m.mat = BLACK
+        m.xf = robots.malla.down(0.0, 0.0, 0.0)
+        m.loft([
+            robots.malla.st(0.0, 0.0, 0.0, 0.026, 0.036, 0.01),
+            robots.malla.st(q.l2 * 0.4, 0.0, 0.0, 0.028, 0.04, 0.012),
+            robots.malla.st(q.l2 * 0.96, 0.0, 0.0, 0.02, 0.024, 0.008),
+        ])
+        m.mat = KHAKI
+        m.loft([robots.malla.st(q.l2 * 0.2, 0.0, -0.03, 0.034, 0.022, 0.01), robots.malla.st(q.l2 * 0.66, 0.0, -0.028, 0.026, 0.016, 0.008)])
+        m.xf = robots.malla.ident()
+        m.mat = DARK
+        m.ball(p(0.0, -q.l2, 0.0), q.foot * 0.9, 10)
+        m.mat = RUBBER
+        for a in [-0.5f32, 0.5, 3.1416] { m.tube(p(0.0, -q.l2 - 0.012, 0.0), p(a.sin() * 0.15, -q.l2 - 0.03, a.cos() * 0.15), 0.028, 0.018, 8) }
+    }
+}
+
+// ---------- Antimotines: camina parado, con casco, escudo y bastón ----------
+fn riot(mut m: robots.malla.Mesh) {
+    let q = robots.maquinas.GUARD
+    // Cintura con su cinturón de bolsillos
+    m.mat = BLACK
+    m.block(0.0, 0.02, 0.0, 0.27, 0.13, 0.18, 0.03)
+    m.cyl(1, p(0.0, 0.12, 0.0), 0.075, 0.085, 0.12, 14)
+    m.mat = BLACK
+    m.block(0.0, 0.08, 0.0, 0.3, 0.045, 0.21, 0.012)
+    for x in [-0.1f32, 0.0, 0.1] { m.block(x, 0.06, 0.11, 0.07, 0.07, 0.04, 0.01) }
+    // Pecho blindado
+    m.mat = NAVY
+    m.block(0.0, 0.32, 0.0, 0.36, 0.3, 0.22, 0.05)
+    m.mat = BLACK
+    m.block(0.0, 0.35, 0.115, 0.28, 0.2, 0.04, 0.018)
+    m.mat = NAVY
+    m.block(0.0, 0.2, 0.108, 0.22, 0.09, 0.035, 0.012)
+    m.mat = WHITE
+    m.block(0.0, 0.385, 0.137, 0.19, 0.04, 0.006, 0.002)
+    m.mat = RED
+    m.block(0.11, 0.31, 0.137, 0.028, 0.018, 0.008, 0.003)
+    // Espalda: batería, antena
+    m.mat = BLACK
+    m.block(0.0, 0.33, -0.15, 0.24, 0.24, 0.09, 0.02)
+    m.mat = DARK
+    for i in 0..4 { m.block(0.0, 0.26 + i.to_f32() * 0.045, -0.2, 0.18, 0.014, 0.012, 0.003) }
+    m.tube(p(0.09, 0.44, -0.16), p(0.1, 0.78, -0.2), 0.008, 0.004, 6)
+    m.mat = DARK
+    m.cyl(1, p(0.0, 0.5, 0.0), 0.05, 0.045, 0.09, 12)
+    // Hombreras
+    for x in [-1.0f32, 1.0f32] {
+        m.mat = NAVY
+        m.blob(p(0.235 * x, 0.46, 0.0), p(0.085, 0.07, 0.1), 0.3)
+    }
+    // Casco redondo con visor levantado apenas
+    m.part = 1.0
+    m.mat = NAVY
+    m.blob(p(0.0, 0.1, -0.01), p(0.125, 0.135, 0.145), 0.15)
+    m.mat = BLACK
+    m.block(0.0, 0.02, 0.02, 0.2, 0.09, 0.2, 0.03)
+    m.mat = GLASS
+    m.loft([
+        robots.malla.st(0.06, 0.0, 0.075, 0.112, 0.06, 0.03),
+        robots.malla.st(0.125, 0.0, 0.07, 0.1, 0.055, 0.03),
+        robots.malla.st(0.155, 0.0, 0.065, 0.065, 0.045, 0.025),
+    ])
+    m.mat = RED
+    m.block(0.0, 0.083, 0.155, 0.075, 0.014, 0.01, 0.003)
+    m.mat = WHITE
+    m.block(0.0, 0.19, 0.075, 0.09, 0.02, 0.05, 0.006)
+    // Brazo con el escudo
+    m.part = 2.0
+    m.mat = BLACK
+    m.ball(p(0.0, 0.0, 0.0), 0.06, 12)
+    m.tube(p(0.0, 0.0, 0.0), p(0.02, -0.17, 0.12), 0.045, 0.038, 10)
+    m.ball(p(0.02, -0.17, 0.12), 0.045, 10)
+    m.tube(p(0.02, -0.17, 0.12), p(-0.03, -0.1, 0.28), 0.038, 0.034, 10)
+    m.xf = robots.malla.at(-0.06, -0.12, 0.31)
+    m.mat = BLACK
+    for x in [-1.0f32, 1.0f32] { m.block(0.225 * x, 0.0, 0.0, 0.03, 0.84, 0.035, 0.01) }
+    for y in [-1.0f32, 1.0f32] { m.block(0.0, 0.415 * y, 0.0, 0.47, 0.03, 0.035, 0.01) }
+    // Plancha curva, golpeada, con la mirilla
+    m.mat = PLATE
+    for i in 0..6 {
+        let a = (i.to_f32() - 2.5) * 0.17
+        let x = a.sin() * 0.52
+        let old = m.xf
+        m.xf = robots.malla.compose(old, robots.malla.compose(robots.malla.at(x, 0.0, a.cos() * 0.52 - 0.5), robots.malla.rot_y(a)))
+        m.block(0.0, -0.13, 0.0, 0.092, 0.56, 0.016, 0.003)
+        m.block(0.0, 0.35, 0.0, 0.092, 0.11, 0.016, 0.003)
+        m.xf = old
+    }
+    m.mat = GLASS
+    m.block(0.0, 0.222, 0.004, 0.4, 0.145, 0.014, 0.004)
+    m.mat = WHITE
+    m.block(0.0, -0.02, 0.031, 0.3, 0.06, 0.006, 0.002)
+    m.mat = STEEL
+    for y in [-0.36f32, 0.12] { m.rivets(p(-0.12, y, 0.026), p(0.12, y, 0.026), 5, 0.009) }
+    m.xf = robots.malla.ident()
+    // Brazo con el bastón
+    m.part = 3.0
+    m.mat = BLACK
+    m.ball(p(0.0, 0.0, 0.0), 0.06, 12)
+    m.tube(p(0.0, 0.0, 0.0), p(-0.015, -0.22, 0.0), 0.046, 0.038, 10)
+    m.ball(p(-0.015, -0.22, 0.0), 0.046, 10)
+    m.mat = NAVY
+    m.tube(p(-0.015, -0.22, 0.0), p(-0.005, -0.31, 0.16), 0.05, 0.042, 10)
+    m.mat = BLACK
+    m.block(-0.005, -0.33, 0.2, 0.07, 0.08, 0.08, 0.02)
+    m.mat = RUBBER
+    m.tube(p(-0.005, -0.4, 0.18), p(-0.005, 0.12, 0.3), 0.021, 0.021, 10)
+    m.mat = STEEL
+    for k in [0.72f32, 0.86, 0.98] { m.tube(p(-0.005, -0.4 + 0.52 * k, 0.18 + 0.12 * k), p(-0.005, -0.4 + 0.52 * (k + 0.03), 0.18 + 0.12 * (k + 0.03)), 0.026, 0.026, 10) }
+    for i in 0..2 {
+        let x: f32 = if i == 0 { 1.0 } else { -1.0 }
+        m.part = 4.0 + i.to_f32()
+        m.mat = BLACK
+        m.ball(p(0.0, 0.0, 0.0), 0.07, 12)
+        m.tube(p(0.0, 0.0, 0.0), p(0.0, -q.l1, 0.0), 0.06, 0.046, 12)
+        m.mat = NAVY
+        m.block(0.012 * x, -q.l1 * 0.48, 0.035, 0.12, 0.19, 0.08, 0.025)
+        m.part = 6.0 + i.to_f32()
+        m.mat = BLACK
+        m.ball(p(0.0, 0.0, 0.0), 0.052, 12)
+        m.tube(p(0.0, 0.0, 0.0), p(0.0, -q.l2 + 0.02, 0.0), 0.044, 0.036, 12)
+        m.mat = NAVY
+        m.block(0.0, 0.0, 0.045, 0.095, 0.1, 0.04, 0.02)
+        m.block(0.0, -q.l2 * 0.5, 0.03, 0.095, 0.19, 0.055, 0.02)
+        m.mat = RUBBER
+        m.block(0.0, -q.l2 - 0.01, 0.035, 0.105, 0.085, 0.23, 0.025)
+    }
+}

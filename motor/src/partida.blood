@@ -210,8 +210,8 @@ pub struct World {
     puff_layout: u32,
     puff_buf: u32,
     calm: u32, // pidió menos movimiento: la cámara no tiembla
-    gear: [u32; 280], // modelos ya armados (ver modelos.blood); se arman la primera vez que hacen falta
-    gear_n: [u32; 280],
+    gear: [u32; 304], // modelos ya armados (ver modelos.blood); se arman la primera vez que hacen falta
+    gear_n: [u32; 304],
     spots: [u32; 232],
     tips: [f32; 57], // la punta de cada arma, en el espacio de la mano
     nest: [f32; 444], // cómo queda cada equipo apoyado en el piso: qué se le resta en x, y, z y cuánto se agranda (ver settle_gear)

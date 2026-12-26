@@ -1,0 +1,23 @@
+// Las máquinas propias de cada lugar: además de los perros, cada mapa tiene una que no está en ningún otro, y cada una pelea a su manera.
+// Qué máquina es y qué números lleva, acá arriba; cómo se mueve, en maquinas.blood; cómo se ve, en motor/src/cuerpos_a.blood
+// g: 2220 a cuáles las cubre el escudo de adelante, 1 cada una · 2228 hasta dónde llegó el último tiro de cada una, en metros · 2236 si ya se explicó cómo pelearla
+// 2392 segundos hasta que cada una pueda volver a usar lo suyo
+namespace robots.catalogo
+
+pub const NO_WAY: u64 = 0
+pub const SPRAY: u64 = 1 // tira gas en abanico: hay que salirse del abanico y pegarle mientras recarga
+pub const RAM: u64 = 2 // embiste derecho: si se la hace chocar queda parada
+pub const GUN: u64 = 3 // tira de lejos: avisa con una línea; las paredes frenan el tiro
+pub const RIOT: u64 = 4 // con escudo: de frente casi no se le hace nada
+// file: así se llaman su foto y sus pruebas · tip: cómo se la pelea · life, bite y size: cuántas veces lo de un perro común
+pub struct Own { title: str, she: bool, tip: str, way: u64, life: f32, bite: f32, pace: f32, size: f32 }
+pub fn own(place: u64) -> Own {
+    match place {
+        3 => Own { title: "Fumigadora", she: true, tip: "Salite del gas y pegale mientras recarga", way: SPRAY, life: 1.5, bite: 0.3, pace: 3.3, size: 1.0 },
+        9 => Own { title: "Estibadora", she: true, tip: "Hacela chocar: queda parada", way: RAM, life: 2.1, bite: 1.25, pace: 3.4, size: 1.0 },
+        13 => Own { title: "Tirador", she: false, tip: "Correte de la línea o ponete atrás de algo", way: GUN, life: 0.85, bite: 0.95, pace: 3.2, size: 1.0 },
+        17 => Own { title: "Antimotines", she: false, tip: "De frente lo tapa el escudo: rodealo", way: RIOT, life: 1.35, bite: 1.1, pace: 2.7, size: 1.0 },
+        _ => Own { title: "", she: false, tip: "", way: NO_WAY, life: 1.0, bite: 1.0, pace: 4.0, size: 1.0 },
+    }
+}
+pub fn has_own(place: u64) -> bool { robots.catalogo.own(place).way != NO_WAY }

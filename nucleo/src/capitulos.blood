@@ -25,6 +25,7 @@ pub const HOLD: u64 = 2 // prender la radio y aguantar
 pub const HOUND: u64 = 0 // galgo: rápido y flojo
 pub const MASTIFF: u64 = 1 // el de siempre
 pub const MULE: u64 = 2 // mula: lenta y dura
+pub const LOCAL: u64 = 3 // la máquina propia del lugar (ver propias.blood)
 // many: cuántas repetidoras, cuántos perros o cuántos segundos. prize: el equipo que cuida
 @derive(Copy)
 pub struct Task { goal: u64, many: u64, breed: u64, prize: u64 }

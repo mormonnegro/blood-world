@@ -1016,7 +1016,8 @@ fn bitten(mut g: [f32], s: [f32], i: u64) {
 }
 fn harm(mut g: [f32], i: u64, hit: f32, daze: f32) {
     let d = DOGS + i * DOG
-    let much = if is_boss(g, i) { wound(mut g, i, hit, daze) } else { hit }
+    let blocked = is_own(g, i) && g[COVERED + i] > 0.5
+    let much = if is_boss(g, i) { wound(mut g, i, hit, daze) } else { through(mut g, i, hit) }
     if much <= 0.0 { return }
     g[d + 6] = g[d + 6] - much
     g[d + 8] = 0.0
@@ -1033,11 +1034,12 @@ fn harm(mut g: [f32], i: u64, hit: f32, daze: f32) {
     }
     if is_boss(g, i) { return }
     // Aturdido un instante, y después aguanta un rato: no se lo puede dejar clavado a golpes
+    if blocked || g[d + 5] == RUSH { return }
     if g[48 + i] <= 0.0 && daze > 0.0 {
         g[d + 5] = STUNNED
         g[d + 11] = daze
         g[48 + i] = DAZED
-    } else if g[d + 5] != BITE && g[d + 5] != STUNNED { g[d + 5] = CHASE }
+    } else if g[d + 5] != BITE && g[d + 5] != STUNNED && !busy(g[d + 5]) { g[d + 5] = CHASE }
 }
 // Mueve un perro hacia un punto rodeando lo que tenga adelante. Devuelve cuánto avanzó
 fn run(mut g: [f32], solid: [f32], d: u64, x: f32, z: f32, want: f32, agile: f32) -> f32 {
@@ -1149,6 +1151,7 @@ fn dog(mut g: [f32], s: [f32], solid: [f32], i: u64, scout: bool, lamp: bool) {
             && clear(solid, g[d], robots.mundo.ground(g[d], g[d + 1]) + 0.9, g[d + 1], s[0], s[1] + 1.4, s[2])))
         g[d + 8] = if sees && !kept { 0.0 } else { low(99.0, g[d + 8] + DT * LOOK.to_f32()) }
     }
+    if is_own(g, i) && own_step(mut g, s, solid, i) { return }
     let state = g[d + 5]
     if state == STUNNED {
         g[d + 11] = g[d + 11] - DT
@@ -1207,6 +1210,7 @@ fn dog(mut g: [f32], s: [f32], solid: [f32], i: u64, scout: bool, lamp: bool) {
             g[d + 5] = CHASE
             g[d + 11] = 0.0
             say(mut g, SAY_SEEN, i.to_f32())
+            own_seen(mut g, i)
         }
     } else if state != CHASE && up && away < g[46] { wary(mut g, d, s[0], s[2]) }
     if lured && !bait && !kept && g[d + 8] == 0.0 && away < 6.0 {
@@ -1214,6 +1218,7 @@ fn dog(mut g: [f32], s: [f32], solid: [f32], i: u64, scout: bool, lamp: bool) {
         g[d + 5] = CHASE
         g[d + 11] = 0.0
         say(mut g, SAY_SEEN, i.to_f32())
+        own_seen(mut g, i)
         g[56 + i] = bored + 6.0
     }
     let moved: f32 = 0.0
@@ -1260,7 +1265,7 @@ fn dog(mut g: [f32], s: [f32], solid: [f32], i: u64, scout: bool, lamp: bool) {
         moved = 0.0
     }
     g[d + 9] = g[d + 9] + (low(moved / DT / 1.6, 1.0) - g[d + 9]) * 0.12
-    g[d + 4] = std.f32.rem_euclid(g[d + 4] + moved / (robots.perros.travel(breed(g, i).to_u32(), 3) * robots.noche.SCALE * size(g, i)), 1.0)
+    g[d + 4] = std.f32.rem_euclid(g[d + 4] + moved / stride(g, i), 1.0)
 }
 // Dos perros no ocupan el mismo lugar
 fn apart(mut g: [f32], solid: [f32], n: u64) {
@@ -1699,7 +1704,11 @@ fn frisk(mut g: [f32], s: [f32], solid: [f32], i: u64) {
     g[GAINS + 3] = by
     g[GAINS + 2] = by + (if lucky(g, 700 + i) { 1.0f32 } else { 0.0 })
     g[GAINS] = 2.0 * by
+    // La máquina del lugar trae además algo de ahí
+    let extra = robots.catalogo.place(here(g)).a
+    if is_own(g, i) { g[GAINS + extra] = g[GAINS + extra] + 2.0 * by }
     for k in [robots.catalogo.CORE, 3u64, 2, 0] { toss(mut g, s, solid, k, g[GAINS + k], from) }
+    if is_own(g, i) && extra != robots.catalogo.CORE && extra != 3 && extra != 2 && extra != 0 { toss(mut g, s, solid, extra, g[GAINS + extra], from) }
     g[DOGS + i * DOG + 15] = 1.0
     g[45] = with_bit(g[45], i + 8)
     say(mut g, SAY_SPILL, 0.0)

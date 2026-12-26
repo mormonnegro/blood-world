@@ -353,7 +353,7 @@ fn use_text(g: [f32], near: [f32], many: bool, beside: u64) -> str {
     let at = g[26]
     if at == robots.aventura.AT_TOWER { return if goal_here(g) == robots.catalogo.HOLD { "Prender la radio" } else { "Apagar la repetidora" } }
     if at == robots.aventura.AT_BOX { return "Revisar ${["la caja", "el barril", "el baúl", "las cajas"][g[robots.aventura.BOXES + g[27].to_u64() * robots.aventura.BOX + 5].to_u64()]}" }
-    if at == robots.aventura.AT_DOG { return "Revisar el perro" }
+    if at == robots.aventura.AT_DOG { return if foe_known(g, g[27].to_u64()) { "Revisar ${own_the(g)}" } else { "Revisar el perro" } }
     if many { return if near[0] > 1.0 { "Juntar todo, ${count(near[0])} cosas" } else if near[1] == robots.aventura.A_DOG { "Revisar el perro" } else if near[1] == robots.aventura.A_BAG { "Recuperar tu mochila" } else { "Juntar ${small_thing(near[1])}" } }
     if at == robots.aventura.AT_THING { "Juntar ${small_thing(g[robots.aventura.THINGS + g[27].to_u64() * robots.aventura.THING + 2])}" }
     else if at == robots.aventura.AT_BAG { "Recuperar tu mochila" }
@@ -383,9 +383,10 @@ fn say_text(g: [f32], code: f32, x: f32) -> str {
     else if code == robots.aventura.SAY_BUILT { if is_kind(id) { "Hiciste ${some(id - robots.catalogo.KIND_WORK, count(robots.catalogo.batch(id)))}" } else { ready(id) } }
     else if code == robots.aventura.SAY_SHORT { if robots.aventura.has_shop(g, id) { "No te alcanza para ${the(id)}" } else { "Primero construí ${the(robots.catalogo.SHOP_WORK + robots.catalogo.made_at(id))}" } }
     else if code == robots.aventura.SAY_BAG { "Recuperaste tu mochila" }
-    else if code == robots.aventura.SAY_SEEN { "Te vio un perro" }
+    else if code == robots.aventura.SAY_SEEN { if foe_known(g, id) { seen_by(g) } else { "Te vio un perro" } }
     else if code == robots.aventura.SAY_EMPTY { "El dron está recargando los tiros" }
-    else if code == robots.aventura.SAY_DOG { "Tumbaste un perro. Revisalo" }
+    else if code == robots.aventura.SAY_DOG { if foe_known(g, id) { felled_own(g) } else { "Tumbaste un perro. Revisalo" } }
+    else if code == robots.aventura.SAY_COVERED { "El escudo lo tapa. Buscale la espalda" }
     else if code == robots.aventura.SAY_ATE { "Comiste bayas" }
     else if code == robots.aventura.SAY_FINE { "Tenés la vida llena" }
     else if code == robots.aventura.SAY_HUNGRY { "No tenés bayas" }

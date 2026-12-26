@@ -1,0 +1,215 @@
+// Cómo pelea la máquina propia de cada lugar (ver propias.blood). La percepción, la ronda y los golpes son los de cualquier perro
+namespace robots.aventura
+
+pub const COVERED: u64 = 2220
+pub const SHOT_FAR: u64 = 2228
+pub const EXPLAINED: u64 = 2236
+pub const COOL: u64 = 2392
+pub const SPRAYING: f32 = 10.0
+pub const SAY_COVERED: f32 = 36.0 // el escudo tapó el golpe. 30: a cuál le pegaste
+pub const GAS_AT: f32 = 0.65 // cuánto silba antes de largar
+pub const GAS_END: f32 = 2.3
+pub const GAS_REACH: f32 = 4.4
+pub const GAS_WIDE: f32 = 0.42 // para cada lado
+const GAS_EVERY: f32 = 0.33
+pub const RAM_TIME: f32 = 0.95
+pub const RAM_PACE: f32 = 9.5
+pub const GUN_REACH: f32 = 15.0
+pub const GUN_COOL: f32 = 2.1
+
+pub fn is_own(g: [f32], i: u64) -> bool { breed(g, i) == robots.catalogo.LOCAL }
+fn way(g: [f32]) -> u64 { robots.catalogo.own(here(g)).way }
+// Cuánto apunta antes de embestir o tirar
+pub fn own_aim(g: [f32]) -> f32 { if way(g) == robots.catalogo.GUN { 1.15 } else { 0.8 } }
+// Metros por vuelta de rueda o por paso doble
+fn stride(g: [f32], i: u64) -> f32 { (if is_own(g, i) { robots.maquinas.travel(here(g)) } else { robots.perros.travel(breed(g, i).to_u32(), 3) }) * robots.noche.SCALE * size(g, i) }
+fn busy(what: f32) -> bool { what == AIM || what == RUSH || what == SPRAYING }
+// La marcha, según lo que avanzó. En negativo, para atrás
+fn paced(mut g: [f32], i: u64, moved: f32) {
+    let d = DOGS + i * DOG
+    let much = if moved < 0.0 { -moved } else { moved }
+    g[d + 9] = g[d + 9] + (low(much / DT / 1.6, 1.0) - g[d + 9]) * 0.12
+    g[d + 4] = std.f32.rem_euclid(g[d + 4] + moved / stride(g, i), 1.0)
+}
+// Se corre sin darse vuelta. Devuelve si pudo
+fn glide(mut g: [f32], solid: [f32], d: u64, ux: f32, uz: f32, q: f32) -> bool {
+    let x = g[d] + ux * q
+    let z = g[d + 1] + uz * q
+    let ok = robots.juego.free(solid, x, z, robots.mundo.ground(g[d], g[d + 1]), q)
+    if ok {
+        g[d] = x
+        g[d + 1] = z
+    }
+    ok
+}
+fn face(mut g: [f32], d: u64, to: f32, most: f32) { g[d + 2] = wrap(g[d + 2] + std.f32.clamp(to, -most, most)) }
+fn own_hit(mut g: [f32], s: [f32], i: u64, by: f32) {
+    if wears(g, robots.catalogo.SHIELD) && g[BOOSTS + 5] <= 0.0 { return bitten(mut g, s, i) }
+    hurt(mut g, s, jaw(g) * fangs(g, i) * by)
+}
+fn own_done(mut g: [f32], i: u64, rest: f32) {
+    g[DOGS + i * DOG + 5] = CHASE
+    g[DOGS + i * DOG + 11] = 0.0
+    g[COOL + i] = rest
+}
+// El tiro sale derecho hacia donde quedó apuntando. Una pared, una piedra o un tronco lo frenan
+fn fire(mut g: [f32], s: [f32], solid: [f32], i: u64) {
+    let d = DOGS + i * DOG
+    let ux = g[d + 2].sin()
+    let uz = g[d + 2].cos()
+    let y = robots.mundo.ground(g[d], g[d + 1]) + 1.35
+    let px = s[0] - g[d]
+    let pz = s[2] - g[d + 1]
+    let along = px * ux + pz * uz
+    let aside = px * uz - pz * ux
+    let hits = g[5] == PLAY && along > 0.0 && along < GUN_REACH && aside < 0.55 && aside > -0.55 && clear(solid, g[d], y, g[d + 1], s[0], s[1] + 1.2, s[2])
+    g[SHOT_FAR + i] = if hits { along } else { aimed(g, solid, i) }
+    if hits { own_hit(mut g, s, i, 1.0) }
+}
+// Lo que se dice cuando una te ve. La primera vez en cada salida, también cómo se la pelea (lo arma la pantalla)
+fn own_seen(mut g: [f32], i: u64) {
+    if !is_own(g, i) { return }
+    g[EXPLAINED] = if g[EXPLAINED] < 0.5 { 1.0 } else { 2.0 }
+    if g[EXPLAINED] == 1.0 && g[28] == SAY_SEEN { g[29] = 5.5 }
+}
+// Hasta dónde llegaría el tiro ahora mismo, para dibujar la línea
+pub fn aimed(g: [f32], solid: [f32], i: u64) -> f32 {
+    let d = DOGS + i * DOG
+    let ux = g[d + 2].sin()
+    let uz = g[d + 2].cos()
+    let y = robots.mundo.ground(g[d], g[d + 1]) + 1.35
+    let far = GUN_REACH
+    while far > 1.0 && !clear(solid, g[d], y, g[d + 1], g[d] + ux * far, robots.mundo.ground(g[d] + ux * far, g[d + 1] + uz * far) + 1.0, g[d + 1] + uz * far) { far = far - 0.5 }
+    far
+}
+// Un paso de lo suyo. true si con esto ya está: no hace lo de cualquier perro
+fn own_step(mut g: [f32], s: [f32], solid: [f32], i: u64) -> bool {
+    let d = DOGS + i * DOG
+    let how = way(g)
+    let now = g[d + 5]
+    g[COOL + i] = high(0.0, g[COOL + i] - DT)
+    let px = s[0] - g[d]
+    let pz = s[2] - g[d + 1]
+    let away = hyp(px, pz)
+    let to = wrap(px.atan2(pz) - g[d + 2])
+    g[COVERED + i] = if how == robots.catalogo.RIOT && now == CHASE && to < 1.1 && to > -1.1 { 1.0 } else { 0.0 }
+    if g[5] != PLAY {
+        if busy(now) { own_done(mut g, i, 0.0) }
+        return false
+    }
+    if now == AIM {
+        g[d + 11] = g[d + 11] + DT
+        g[d + 3] = 0.0
+        paced(mut g, i, 0.0)
+        // Te sigue hasta último momento, y ahí ya no
+        if g[d + 11] < own_aim(g) * 0.72 { face(mut g, d, to, if how == robots.catalogo.GUN { 0.07 } else { 0.1 }) }
+        if g[d + 11] < own_aim(g) { return true }
+        if how == robots.catalogo.GUN {
+            fire(mut g, s, solid, i)
+            own_done(mut g, i, GUN_COOL)
+            return true
+        }
+        g[d + 5] = RUSH
+        g[d + 11] = 0.0
+        g[d + 13] = 0.0
+        return true
+    }
+    if now == RUSH {
+        g[d + 11] = g[d + 11] + DT
+        let q = RAM_PACE * DT
+        let ok = glide(mut g, solid, d, g[d + 2].sin(), g[d + 2].cos(), q)
+        paced(mut g, i, if ok { q } else { 0.0 })
+        if g[d + 13] < 0.5 && hyp(s[0] - g[d], s[2] - g[d + 1]) < 1.35 {
+            g[d + 13] = 1.0
+            own_hit(mut g, s, i, 1.0)
+        }
+        if ok && g[d + 11] < RAM_TIME { return true }
+        // Chocó: queda parada un buen rato. Si no, se acomoda y vuelve
+        g[COOL + i] = 3.6
+        g[d + 5] = STUNNED
+        g[d + 11] = if ok { 0.45 } else { 2.6 }
+        g[48 + i] = low(g[48 + i], DAZED - 0.5)
+        return true
+    }
+    if now == SPRAYING {
+        let was = g[d + 11]
+        g[d + 11] = was + DT
+        g[d + 3] = 0.0
+        paced(mut g, i, 0.0)
+        face(mut g, d, to, if was < GAS_AT { 0.05 } else { 0.016 })
+        // De a bocanadas
+        if g[d + 11] > GAS_AT && ((g[d + 11] - GAS_AT) / GAS_EVERY).floor() != ((was - GAS_AT) / GAS_EVERY).floor() {
+            let wide = if away < 1.2 { 0.9 } else { GAS_WIDE + 0.06 }
+            if away < GAS_REACH && to < wide && to > -wide && clear(solid, g[d], robots.mundo.ground(g[d], g[d + 1]) + 0.9, g[d + 1], s[0], s[1] + 1.2, s[2]) { own_hit(mut g, s, i, 1.0) }
+        }
+        if g[d + 11] >= GAS_END { own_done(mut g, i, 2.4) }
+        return true
+    }
+    if now != CHASE || g[d + 8] > 0.6 || g[BOOSTS + 4] > 0.0 { return false }
+    // Te tiene a la vista
+    g[d + 12] = s[0]
+    g[d + 13] = s[2]
+    if how == robots.catalogo.SPRAY {
+        if g[COOL + i] <= 0.0 && away < GAS_REACH - 0.9 {
+            if to < 0.5 && to > -0.5 {
+                g[d + 5] = SPRAYING
+                g[d + 11] = 0.0
+            } else { face(mut g, d, to, 0.06) }
+            g[d + 3] = 0.0
+            paced(mut g, i, 0.0)
+            return true
+        }
+        if g[COOL + i] <= 0.0 || away > GAS_REACH { return false }
+        // Recarga despacio, sin dejar de mirarte: es el momento de pegarle
+        g[d + 3] = 0.0
+        face(mut g, d, to, 0.02)
+        let ok = away < 2.6 && glide(mut g, solid, d, -g[d + 2].sin(), -g[d + 2].cos(), 0.8 * DT)
+        paced(mut g, i, if ok { -0.8 * DT } else { 0.0 })
+        return true
+    }
+    if how == robots.catalogo.RAM {
+        if g[COOL + i] > 0.0 || away < 2.6 || away > 9.0 || !straight(solid, g[d], g[d + 1], s[0], s[2]) { return false }
+        g[d + 5] = AIM
+        g[d + 11] = 0.0
+        return true
+    }
+    if how == robots.catalogo.GUN {
+        if away > 10.0 { return false }
+        g[d + 3] = 0.0
+        face(mut g, d, to, 0.06)
+        if g[COOL + i] <= 0.0 && to < 0.3 && to > -0.3 {
+            g[d + 5] = AIM
+            g[d + 11] = 0.0
+            paced(mut g, i, 0.0)
+            return true
+        }
+        // Guarda distancia caminando para atrás
+        let q = robots.catalogo.own(here(g)).pace * DT
+        let ok = away < 6.0 && glide(mut g, solid, d, -px / high(away, 0.1), -pz / high(away, 0.1), q)
+        paced(mut g, i, if ok { -q } else { 0.0 })
+        return true
+    }
+    if how == robots.catalogo.RIOT {
+        // Avanza con el escudo adelante. Gira despacio: se lo puede rodear
+        if away > 4.5 { return false }
+        g[d + 3] = 0.0
+        face(mut g, d, to, 0.03)
+        if away < 1.45 && to < 0.6 && to > -0.6 && g[COOL + i] <= 0.0 {
+            g[d + 5] = BITE
+            g[d + 11] = 0.0
+            g[COOL + i] = 1.9
+            return true
+        }
+        let q = chase_pace(g, i) * DT
+        let ok = away > 1.15 && to < 1.2 && to > -1.2 && glide(mut g, solid, d, g[d + 2].sin(), g[d + 2].cos(), q)
+        paced(mut g, i, if ok { q } else { 0.0 })
+        return true
+    }
+    false
+}
+// Lo que le llega de un golpe: con el escudo adelante, casi nada
+fn through(mut g: [f32], i: u64, much: f32) -> f32 {
+    if !is_own(g, i) || g[COVERED + i] < 0.5 { return much }
+    say(mut g, SAY_COVERED, i.to_f32())
+    much * 0.15
+}

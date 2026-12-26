@@ -379,18 +379,18 @@ const DARK_CUT_F: str = "in vec3 vP; flat in float vCut; void main() { if (vP.y 
 const DARK_LEAF_F: str = "uniform sampler2DArray uLeaf; in vec2 vUv; flat in int vM; void main() { if (texture(uLeaf, vec3(vUv, vM == 2 || vM == 26 ? 0 : vM == 3 || vM == 27 ? 1 : vM == 9 || vM == 28 ? 2 : 3)).a < .42) discard; }"
 
 // Polvo (0), hojas (1) y astillas (2): dónde y tamaño; qué, cuánto se ve, giro y semilla
-const PUFF_V: str = "layout(location=3) in vec4 aA; layout(location=4) in vec4 aB; out vec2 vUv; out vec3 vP; flat out vec4 vB; void main() { vUv = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2. - 1.; vB = aB; vec2 q = vUv * aA.w; if (aB.x > .5) q *= vec2(1., .35 + .65 * abs(cos(aB.z * 1.7 + aB.w * 9.)));
+const PUFF_V: str = "layout(location=3) in vec4 aA; layout(location=4) in vec4 aB; out vec2 vUv; out vec3 vP; flat out vec4 vB; void main() { vUv = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2. - 1.; vB = aB; vec2 q = vUv * aA.w; if (aB.x > .5 && aB.x < 2.5) q *= vec2(1., .35 + .65 * abs(cos(aB.z * 1.7 + aB.w * 9.)));
   float c = cos(aB.z), s = sin(aB.z); vec3 v = normalize(uCam - aA.xyz), u = normalize(cross(v, uRight)); vP = aA.xyz + uRight * (c * q.x - s * q.y) + u * (s * q.x + c * q.y); gl_Position = VP * vec4(vP, 1.); }"
 const PUFF_F: str = "in vec2 vUv; in vec3 vP; flat in vec4 vB; void main() {
   vec3 light = (uSky + uSunCol * max(uSun.y, .15) * .75) / PI, col; float a = vB.y;
-  if (vB.x < .5) { float r = length(vUv), n = texture(uNoise, vUv * .13 + vB.w).r * .6 + texture(uNoise, vUv * .34 - vB.w).g * .4; a *= smoothstep(1., .15, r + (n - .45) * 1.1); col = hex(0xa39472) * light; }
+  if (vB.x < .5 || vB.x > 2.5) { float r = length(vUv), n = texture(uNoise, vUv * .13 + vB.w).r * .6 + texture(uNoise, vUv * .34 - vB.w).g * .4; a *= smoothstep(1., .15, r + (n - .45) * 1.1); col = hex(vB.x > 2.5 ? 0xa9b84a : 0xa39472) * light; }
   else if (vB.x < 1.5) { if (abs(vUv.y) > (1. - vUv.x * vUv.x) * .6) discard; col = mix(hex(0x5d7a2c), hex(0x9aa548), fract(vB.w * 7.3)) * light * 1.3 * (1. - .35 * smoothstep(.08, 0., abs(vUv.y))); }
   else { if (abs(vUv.y) > .42) discard; col = mix(hex(0xc9a062), hex(0x7a5530), fract(vB.w * 5.1)) * light * 1.3; }
   if (a < .004) discard; outColor = vec4(mist(col, vP), a); }"
 
 pub const COUNT: u64 = 31
 // 0 terreno, 1 objetos, 2 hojas, 3 pasto, 4 figuras, 5 hélices, 6 agua, 7 fuego, 8 rayos, 9 bichitos, 10 haz,
-// 11 achicar, 12 agrandar, 13 final, 14-17 sombra del sol (terreno, objetos, hojas, figuras), 18-20 sombra del faro (sin terreno), 21 sombra de contacto, 22-25 profundidad vista desde la cámara (terreno, objetos, figuras, agua), 26 cielo, 27 siluetas, 28 marcas, 29 lo que ve el perro, 30 polvo y hojas
+// 11 achicar, 12 agrandar, 13 final, 14-17 sombra del sol (terreno, objetos, hojas, figuras), 18-20 sombra del faro (sin terreno), 21 sombra de contacto, 22-25 profundidad vista desde la cámara (terreno, objetos, figuras, agua), 26 cielo, 27 siluetas, 28 marcas, 29 lo que ve el perro, 30 polvo, gas y hojas
 pub fn vertex(k: u64) -> str {
     let vp = if k < 14 || k > 20 { "uVP" } else if k < 18 { "uSunVP" } else { "uLampVP" }
     let body = match k {

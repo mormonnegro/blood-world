@@ -1,0 +1,161 @@
+// Las máquinas propias de cada lugar: que estén, y que cada una se pueda pelear como dice
+namespace robots.aventura_tests
+
+fn own_in(g: [f32]) -> u64 {
+    for i in 0..g[41].to_u64() { if robots.aventura.is_own(g, i) { return i } }
+    99
+}
+// Una sola enfrente, a esa distancia y ya persiguiendo, con lugar para moverse. Los demás, tumbados
+fn own_ahead(solid: [f32], place: u64, far: f32) -> [f32; 2912] {
+    let g = mission_at(solid, 3, place)
+    let s = hero()
+    let who = own_in(g)
+    for i in 0..g[41].to_u64() { if i != who { g[foe(i) + 5] = robots.aventura.DEAD } }
+    let d = foe(who)
+    for k in 0..48 {
+        let a = k.to_f32() * 0.131
+        let ok = true
+        for j in 1..25 { if !robots.juego.free(solid, s[0] + a.sin() * far * j.to_f32() / 24.0, s[2] + a.cos() * far * j.to_f32() / 24.0, s[1], 0.3) { ok = false } }
+        if !ok { continue }
+        g[d] = s[0] + a.sin() * far
+        g[d + 1] = s[2] + a.cos() * far
+        g[d + 2] = a + std.f32.PI
+        g[d + 5] = robots.aventura.CHASE
+        g[d + 8] = 0.0
+        return g
+    }
+    assert false
+    g
+}
+test "cada mapa del primer capítulo tiene su máquina, y antes de la campaña no hay ninguna" {
+    let solid = robots.noche.obstacles()
+    for place in 1..robots.catalogo.PLACES {
+        let g = mission_at(solid, 5, place)
+        assert (own_in(g) < 99) == robots.catalogo.has_own(place)
+        if robots.catalogo.chapter_of(place) == 0 { assert own_in(g) < 99 }
+        // Nunca es el guardián, ni son todos
+        let n: u64 = 0
+        for i in 0..g[41].to_u64() { if robots.aventura.is_own(g, i) {
+            n = n + 1
+            assert !robots.aventura.is_boss(g, i) && g[foe(i) + 6] > 0.0
+        } }
+        assert n * 2 < g[41].to_u64()
+    }
+    let h = [0.0f32; 2912]
+    robots.aventura.fresh(mut h)
+    robots.aventura.arrive(mut h, solid, robots.aventura.OUT, 3)
+    assert own_in(h) == 99
+}
+test "el gas lastima al que se queda, no al que sale del abanico" {
+    let solid = robots.noche.obstacles()
+    for leaves in [false, true] {
+        let g = own_ahead(solid, 3, 3.0)
+        let s = hero()
+        let d = foe(own_in(g))
+        let gas: u64 = 0
+        for _i in 0..170 {
+            let x = s[0] - g[d]
+            let z = s[2] - g[d + 1]
+            let r = (x * x + z * z).sqrt() + 0.001
+            let run = leaves && g[d + 5] == robots.aventura.SPRAYING
+            tick(mut g, mut s, solid, if run { x / r } else { 0.0 }, if run { z / r } else { 0.0 }, if run { 1.0 } else { 0.0 })
+            if g[d + 5] == robots.aventura.SPRAYING { gas = gas + 1 }
+        }
+        assert gas > 60
+        assert if leaves { g[1] == 100.0 } else { g[1] < 85.0 && g[1] > 40.0 }
+    }
+}
+test "el tirador le da al que se queda quieto y le erra al que se corre" {
+    let solid = robots.noche.obstacles()
+    for moves in [false, true] {
+        let g = own_ahead(solid, 13, 7.0)
+        let s = hero()
+        let d = foe(own_in(g))
+        let shots: u64 = 0
+        for _i in 0..500 {
+            let was = g[d + 5]
+            let late = moves && was == robots.aventura.AIM && g[d + 11] > robots.aventura.own_aim(g) * 0.7
+            let side = if shots % 2 == 0 { 1.0f32 } else { -1.0f32 }
+            let ux = if late { g[d + 2].cos() * side } else { 0.0 }
+            let uz = if late { -g[d + 2].sin() * side } else { 0.0 }
+            tick(mut g, mut s, solid, ux, uz, if late { 1.0 } else { 0.0 })
+            if was == robots.aventura.AIM && g[d + 5] == robots.aventura.CHASE { shots = shots + 1 }
+        }
+        assert shots >= 2
+        assert if moves { g[1] > 99.0 } else { g[1] < 60.0 }
+    }
+}
+test "una pared frena el tiro" {
+    let solid = robots.noche.obstacles()
+    let g = own_ahead(solid, 13, 7.0)
+    let s = hero()
+    let d = foe(own_in(g))
+    let open = robots.aventura.aimed(g, solid, own_in(g))
+    let more = Vec.new<f32>()
+    for v in solid { more.push(v) }
+    // Un poste ancho a mitad de camino
+    for v in [(g[d] + s[0]) * 0.5, (g[d + 1] + s[2]) * 0.5, 1.2f32] { more.push(v) }
+    assert open > 7.0 && robots.aventura.aimed(g, more.view_of(), own_in(g)) < 4.0
+}
+test "la estibadora embiste derecho, y si choca queda parada" {
+    let solid = robots.noche.obstacles()
+    let g = own_ahead(solid, 9, 5.0)
+    let s = hero()
+    let d = foe(own_in(g))
+    let i: u64 = 0
+    while g[d + 5] != robots.aventura.RUSH && i < 200 {
+        tick(mut g, mut s, solid, 0.0, 0.0, 0.0)
+        i = i + 1
+    }
+    assert g[d + 5] == robots.aventura.RUSH
+    // Con un poste adelante no llega
+    let more = Vec.new<f32>()
+    for v in solid { more.push(v) }
+    for v in [g[d] + g[d + 2].sin() * 2.5, g[d + 1] + g[d + 2].cos() * 2.5, 0.8f32] { more.push(v) }
+    let h = g
+    let q = s
+    for _k in 0..45 { tick(mut h, mut q, more.view_of(), 0.0, 0.0, 0.0) }
+    assert h[d + 5] == robots.aventura.STUNNED && h[d + 11] > 1.5 && h[1] == 100.0
+    for _k in 0..60 { tick(mut g, mut s, solid, 0.0, 0.0, 0.0) }
+    assert g[1] < 85.0
+}
+test "el escudo del antimotines tapa de frente y no de atrás" {
+    let solid = robots.noche.obstacles()
+    let g = own_ahead(solid, 17, 1.6)
+    let s = hero()
+    let who = own_in(g)
+    let d = foe(who)
+    tick(mut g, mut s, solid, 0.0, 0.0, 0.0)
+    let full = g[d + 6]
+    g[4] = 3.0
+    robots.aventura.shoot(mut g, s)
+    let front = full - g[d + 6]
+    assert front > 0.0 && front < robots.aventura.ray_power(g) * 0.3 && g[28] == robots.aventura.SAY_COVERED
+    // Dado vuelta, entra entero
+    let h = g
+    h[d + 2] = h[d + 2] + std.f32.PI
+    h[31] = 0.0
+    tick(mut h, mut s, solid, 0.0, 0.0, 0.0)
+    let left = h[d + 6]
+    h[4] = 3.0
+    h[31] = 0.0
+    robots.aventura.shoot(mut h, s)
+    assert left - h[d + 6] > robots.aventura.ray_power(h) * 0.9
+}
+test "las piezas de las máquinas no pegan saltos ni se hunden al caminar" {
+    for place in 1..robots.catalogo.PLACES {
+        if !robots.catalogo.has_own(place) { continue }
+        for act in 0..7 { for i in 0..240 {
+            let k = i.to_f32() / 200.0
+            let a = Vec.new<robots.malla.Xf>()
+            let b = Vec.new<robots.malla.Xf>()
+            robots.maquinas.pose(mut a, place, 1.0 + k, k % 1.0, 1.0, act, k, 9.0, 1.0)
+            robots.maquinas.pose(mut b, place, 1.0 + k + 0.0005, (k + 0.0005) % 1.0, 1.0, act, k + 0.0005, 9.0, 1.0)
+            assert a.len() == b.len() && a.len() <= 11
+            for j in 0..a.len() {
+                let q = robots.malla.sub(a[j].o, b[j].o)
+                assert q.x * q.x + q.y * q.y + q.z * q.z < 0.0016 && a[j].o.y > -0.05
+            }
+        } }
+    }
+}

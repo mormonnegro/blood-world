@@ -1,8 +1,8 @@
 // Qué modelo es cada cosa. Cada número se arma la primera vez que hace falta.
-// 0-17 aparejos.blood (los de siempre) · 100 + equipo del catálogo · 220 + clase · 260 + taller · 270 + forma de caja · 274 repetidora y 275 radio
+// 0-17 aparejos.blood (los de siempre) · 100 + equipo del catálogo · 220 + clase · 260 + taller · 270 + forma de caja · 274 repetidora y 275 radio · 280 + lugar: la máquina propia de ese lugar (cuerpos_a.blood)
 namespace robots.modelos
 
-pub const COUNT: u64 = 280
+pub const COUNT: u64 = 304
 pub fn of_item(id: u64) -> u64 { match id { 0 => 13, 1 => 14, 3 => 15, 4 => 16, 75 => 8, 102 => 17, _ => 100 + id } }
 pub fn of_kind(k: u64) -> u64 { if k < 4 { k } else if k == 4 { robots.aparejos.BERRIES } else { 220 + k } }
 pub fn of_shop(w: u64) -> u64 { if w < 3 { 5 + w } else { 260 + w } }
@@ -10,6 +10,7 @@ pub fn of_shop(w: u64) -> u64 { if w < 3 { 5 + w } else { 260 + w } }
 pub fn bulk(w: u64) -> [f32; 2] { if w == 0 { [0.5f32, 0.55] } else if w == 1 { [0.35f32, 0.45] } else if w == 2 { [0.0f32, 0.95] } else { robots.talleres.bulk(w) } }
 pub fn build(mut m: robots.malla.Mesh, k: u64) {
     if k < 100 { return robots.aparejos.build(mut m, k) }
+    if k >= robots.cuerpos.FIRST { return robots.cuerpos.build(mut m, k - robots.cuerpos.FIRST) }
     m.fine = false
     m.part = 0.0
     m.mat = 5.0
