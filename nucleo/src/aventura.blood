@@ -383,6 +383,22 @@ pub fn plot(which: u64) -> [f32; 3] {
     [c[0] + x, c[1] + z, if which == 5 { -0.5 } else { (-x).atan2(-z) }]
 }
 
+// El taller construido que tiene al lado, más uno. 0 si ninguno
+pub fn beside(g: [f32], s: [f32]) -> u64 {
+    let who: u64 = 0
+    if g[0] != BASE { return who }
+    let best: f32 = 3.3
+    for k in 0..robots.catalogo.SHOPS {
+        let q = plot(k)
+        let d = hyp(q[0] - s[0], q[1] - s[2])
+        if shop(g, k) && d < best {
+            best = d
+            who = k + 1
+        }
+    }
+    who
+}
+
 // ¿Se puede talar? Los que dan choque y no son gigantes ni adornos
 pub fn timber(kind: u64, scale: f32, r: f32) -> bool { r > 0.0 && r < 1.0 && scale > 0.6 && (kind < 4 || kind == 17 || (kind >= 40 && robots.mundo.timber(kind))) }
 pub fn blows(g: [f32]) -> f32 { high(1.0, (if shop(g, 0) { 3.0f32 } else { 5.0 }) - stat(g, robots.catalogo.FELLER)) }
@@ -1280,7 +1296,7 @@ fn at_hand(mut g: [f32], s: [f32], trees: [f32]) {
     }
     if g[26] == AT_NOTHING {
         let c = robots.mundo.spot(0)
-        if hyp(c[0] - s[0], c[1] - s[2]) < 5.0 { g[26] = AT_CAMP }
+        if hyp(c[0] - s[0], c[1] - s[2]) < 5.0 || beside(g, s) > 0 { g[26] = AT_CAMP }
     }
 }
 // s es el mecánico y su dron (ver juego), ya movidos en este paso. trees: los árboles del mapa. scout: el dron está mandado a un lugar. lamp: el faro está prendido y es de noche

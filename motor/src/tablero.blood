@@ -4,26 +4,28 @@ namespace robots.tablero
 // Lo último que se mostró de cada cosa, más uno: en cero todavía no se mostró nada
 pub const SEEN: u64 = 48
 
-const CSS: str = "#app.game { --bad: #e0634a; --teal: #2f9a93; }
+const CSS: str = "#app.game { --bad: #e0634a; --teal: #2f9a93; --slot: #2b302bdb; }
 #app.game #play, #app.game #travel, #app.game #time { display: none; }
-#app.game #more { display: block; position: fixed; top: 16px; right: 16px; z-index: 3; }
-#app.game #sheet { display: none; } #app.game #sheet.open { display: grid; gap: 8px; position: fixed; top: 68px; right: 16px; width: 300px; background: #1c1f1a; border-radius: 6px; padding: 12px; z-index: 3; }
-#app.game #sheet button, #app.game #sheet a { background: #2b3027; width: 100%; padding: 0 12px; text-align: left; } #app.game #sheet button:hover, #app.game #sheet a:hover { background: #3a4034; }
-#app.game #sheet a { display: flex; align-items: center; min-height: 44px; border-radius: 6px; color: inherit; text-decoration: none; } #app.game #quality { display: block; }
-#app.game #memory { position: static; background: none; padding: 4px; }
-#app.game #bar { left: auto; justify-content: flex-end; } #app.game #help { top: 136px; max-width: 440px; }
-#corner { position: fixed; top: 16px; left: 16px; width: 252px; display: grid; gap: 8px; pointer-events: none; } #status { background: var(--panel); border-radius: 6px; padding: 10px 14px 4px; display: grid; gap: 6px; }
-#status > div { display: flex; align-items: center; gap: 10px; } #status span { flex: none; } #life b { flex: 1; height: 8px; border-radius: 4px; background: #efe6d226; overflow: hidden; } #life i { display: block; height: 100%; border-radius: 4px; background: #a9b87a; }
-#life em { flex: none; min-width: 26px; text-align: right; font-style: normal; font-variant-numeric: tabular-nums; } #life.low i { background: var(--bad); } #life.low em { color: var(--bad); }
-#row { justify-content: space-between; } #shots { display: flex; align-items: center; gap: 5px; min-height: 28px; } #shots i { width: 9px; height: 16px; border-radius: 3px; background: #efe6d226; } #shots.s1 i:nth-of-type(-n+1), #shots.s2 i:nth-of-type(-n+2), #shots.s3 i { background: var(--accent); } #shots span { margin-right: 4px; }
-#arrows { display: flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; } #arrows.off, #boosts.off { display: none; } #arrows.none { color: #ffb39f; }
-#boosts { display: flex; flex-wrap: wrap; gap: 4px; } #boosts span { display: flex; align-items: center; gap: 5px; background: var(--panel); border-radius: 6px; padding: 3px 9px 3px 5px; font-size: 14px; font-variant-numeric: tabular-nums; } #boosts .ico { width: 24px; height: 24px; }
-.ico { width: 28px; height: 28px; object-fit: contain; flex: none; display: block; }
-#belt { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; gap: 8px; } #belt button { display: flex; align-items: center; gap: 6px; min-height: 52px; padding: 4px 10px; background: var(--panel); font-variant-numeric: tabular-nums; white-space: nowrap; } #belt button:hover { background: #2b3027; } #belt b { font-weight: 600; } #bag.full b { color: var(--accent); }
-#belt kbd { font: inherit; font-size: 13px; color: var(--soft); padding: 1px 6px; border-radius: 4px; background: #efe6d21f; } #quick { display: flex; gap: 4px; } #quick button { position: relative; } #quick .ico { width: 34px; height: 34px; }
+#app.game #more { display: grid; position: fixed; top: 18px; right: 18px; z-index: 3; }
+#app.game #sheet { display: none; } #app.game #sheet.open { display: grid; gap: 6px; position: fixed; top: 76px; right: 18px; width: 290px; background: #181b17f2; box-shadow: inset 0 0 0 1px var(--line); border-radius: 2px; padding: 12px; z-index: 3; }
+#app.game #sheet button, #app.game #sheet a { background: #ffffff12; width: 100%; padding: 0 12px; text-align: left; } #app.game #sheet button:hover, #app.game #sheet a:hover { background: #2c5a57; }
+#app.game #sheet a { display: flex; align-items: center; min-height: 44px; border-radius: 2px; color: inherit; text-decoration: none; } #app.game #quality { display: block; }
+#app.game #memory { position: static; background: none; padding: 4px; font-size: 15px; }
+#app.game #bar { left: auto; right: 18px; bottom: 18px; gap: 4px; justify-content: flex-end; } #app.game #help { top: 18px; left: 18px; max-width: 400px; font-size: 15px; line-height: 1.35; box-shadow: inset 0 0 0 1px var(--line); }
+#shade { position: fixed; left: 0; right: 0; bottom: 0; height: 170px; pointer-events: none; background: linear-gradient(#0b0d0a00, #0b0d0a8c); }
+#corner { position: fixed; left: 22px; bottom: 20px; width: 210px; display: flex; flex-direction: column-reverse; gap: 12px; pointer-events: none; }
+#life { display: grid; grid-template-columns: 20px 1fr; align-items: center; gap: 5px 8px; text-shadow: 0 1px 3px #000c; } #life svg { width: 20px; height: 20px; fill: #efe6d2; filter: drop-shadow(0 1px 2px #000a); } #life em { font-style: normal; font-size: 34px; line-height: .95; font-weight: 600; font-variant-numeric: tabular-nums; }
+#life b { grid-column: 1 / 3; height: 9px; background: #0b0d0aa6; box-shadow: 0 0 0 1px #0006; overflow: hidden; } #life i { display: block; height: 100%; background: #a9c07a; } #life b { position: relative; } #life b::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, #0000 calc(25% - 1px), #0b0d0a99 0 calc(25% + 1px), #0000 0 calc(50% - 1px), #0b0d0a99 0 calc(50% + 1px), #0000 0 calc(75% - 1px), #0b0d0a99 0 calc(75% + 1px), #0000 0); } #life.low i { background-color: var(--bad); } #life.low em { color: #ff9d86; } #life.low svg { fill: #ff9d86; }
+.ico { width: 28px; height: 28px; object-fit: contain; flex: none; display: block; } #boosts.off { display: none; }
+#boosts { display: flex; flex-wrap: wrap; gap: 4px; } #boosts span { display: flex; align-items: center; gap: 5px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); padding: 3px 9px 3px 5px; font-size: 15px; font-variant-numeric: tabular-nums; } #boosts .ico { width: 24px; height: 24px; }
+#deck { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; gap: 14px; } #belt { display: flex; gap: 14px; } #hands, #quick { display: flex; gap: 4px; }
+#hands button, #quick > *, #bag { position: relative; width: 66px; height: 66px; min-height: 0; padding: 0; background: var(--slot); box-shadow: inset 0 0 0 1px var(--line); border-radius: 2px; } #hands button:hover, #quick button:hover, #bag:hover { background: #2c5a57; } #hands button:active, #quick button:active, #bag:active { box-shadow: inset 0 0 0 2px #6fd0c8; }
+#deck .ico { position: absolute; left: 9px; top: 9px; width: calc(100% - 18px); height: calc(100% - 18px); filter: brightness(1.3) drop-shadow(0 2px 2px #0008); pointer-events: none; } #deck kbd { position: absolute; left: 6px; top: 6px; z-index: 1; padding: 0; background: none; color: #d9d3c3; text-shadow: 0 1px 2px #000; } #deck b { position: absolute; right: 6px; bottom: 4px; font-size: 17px; line-height: 1; font-weight: 600; font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px #000, 0 0 3px #000; } #quick .none { background: #2b302b73; } #quick .none kbd { opacity: .5; }
+#bag b { font-size: 16px; } #bag.full b { color: #ffc56b; } #arrows.off { display: none; } #arrows.none b { color: #ffb39f; }
+#shots { position: absolute; left: 7px; right: 7px; bottom: 6px; display: flex; gap: 3px; } #shots i { flex: 1; height: 5px; background: #0b0d0ab3; } #shots.s1 i:nth-of-type(-n+1), #shots.s2 i:nth-of-type(-n+2), #shots.s3 i { background: var(--accent); } #shoot .ico { top: 6px; }
 [data-lleva] { cursor: grab; } img.falta { opacity: .75; }
-#app.pack #corner, #app.pack #belt, #app.pack #hands, #app.pack #use, #app.pack #goal, #app.pack #bar, #app.pack #more, #app.pack #help, #app.pack #stick, #app.pack #memory { display: none; }
-#app.busy #corner, #app.busy #belt, #app.busy #hands, #app.busy #use, #app.busy #goal, #app.busy #bar, #app.busy #more, #app.busy #stick, #app.busy #help { visibility: hidden; }
+#app.pack #corner, #app.pack #shade, #app.pack #deck, #app.pack #use, #app.pack #goal, #app.pack #bar, #app.pack #more, #app.pack #help, #app.pack #stick, #app.pack #memory { display: none; }
+#app.busy #corner, #app.busy #shade, #app.busy #deck, #app.busy #use, #app.busy #goal, #app.busy #bar, #app.busy #more, #app.busy #stick, #app.busy #help { visibility: hidden; }
 #panel [role$=dialog]:focus { outline: none; }
 "
 // El inventario: todo en unidades --u sobre 1600 x 900 (parada, 820 x 1760)
@@ -81,33 +83,31 @@ const CSS_BIG: str = "#panel > section.big { display: grid; grid-template-rows: 
 @media (max-width: 720px) { #panel .big header { flex-wrap: wrap; padding: 10px 12px; } #panel .big header h2 { flex: 1; font-size: 22px; } #panel .shop header h2 { flex: 1 1 calc(100% - 110px); } .shop #close { order: 1; } #panel .shop header .go { order: 2; flex: 1 1 auto; } .trips .hard i { width: 10px; } .shop .body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) minmax(0, 46%); } .shop nav { flex-direction: row; overflow-x: auto; padding: 0; } #panel .shop nav button { width: auto; padding: 0 12px; } #panel .shop nav button.on { box-shadow: inset 0 -4px 0 var(--teal); } .wares, .deal, .trips { padding: 12px 12px 16px; } .tiles { grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); } #panel .tile { min-height: 108px; } .tile img { width: 54px; height: 50px; } .deal .top img { width: 60px; height: 60px; } .deal .act { bottom: -16px; margin: auto -12px -16px; padding: 8px 12px 12px; } #panel .big p.warn { flex-wrap: wrap; } .deal { gap: 7px; } #panel .deal li { padding: 4px 0; } .deal li .ico { width: 28px; height: 28px; } .trips { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 9px; } .trips b { font-size: 16px; } #panel .big li > button { width: auto; } }
 "
 const CSS_REST: str = "#panel p.price { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 12px; } .price span { display: inline-flex; align-items: center; gap: 6px; } .price b { color: #efe6d2; font-variant-numeric: tabular-nums; }
-#hands { position: fixed; left: 16px; bottom: 16px; display: flex; gap: 8px; } #hands kbd, #use kbd { font: inherit; font-size: 13px; color: var(--soft); margin-left: 8px; padding: 1px 6px; border-radius: 4px; background: #efe6d21f; }
-#use { position: fixed; left: 50%; bottom: 80px; transform: translateX(-50%); background: var(--accent); color: #1c1f1a; font-weight: 600; } #use:hover { background: #f0b659; } #use kbd { color: inherit; background: #1c1f1a26; } #use.off { display: none; }
-#say { position: fixed; left: 50%; top: 22%; transform: translateX(-50%); z-index: 6; width: max-content; max-width: calc(100vw - 32px); background: #1c1f1a; border-radius: 6px; padding: 10px 16px; text-align: center; pointer-events: none; } #say.off { display: none; } #say.a { animation: say1 .18s ease-out; } #say.b { animation: say2 .18s ease-out; } #say.warn { color: #ffb39f; }
+#use { position: fixed; left: 50%; bottom: 102px; transform: translateX(-50%); display: flex; align-items: center; gap: 11px; min-height: 42px; padding: 0 16px 0 10px; background: #181b17eb; box-shadow: inset 0 0 0 1px var(--line); font-size: 19px; font-weight: 600; white-space: nowrap; } #use kbd { order: -1; } #use:hover { background: #2c5a57; } #use.off { display: none; }
+#say { position: fixed; left: 50%; top: 22%; transform: translateX(-50%); z-index: 6; width: max-content; max-width: calc(100vw - 32px); background: #181b17eb; box-shadow: inset 0 0 0 1px var(--line); padding: 9px 18px; font-size: 19px; text-align: center; pointer-events: none; } #say.off { display: none; } #say.a { animation: say1 .18s ease-out; } #say.b { animation: say2 .18s ease-out; } #say.warn { color: #ffb39f; }
 @keyframes say1 { from { opacity: 0; translate: 0 6px; } } @keyframes say2 { from { opacity: 0; translate: 0 6px; } }
 #hurt { position: fixed; inset: 0; pointer-events: none; opacity: 0; box-shadow: inset 0 0 90px 24px #c2351c; } #hurt.a { animation: hurt1 .6s ease-out; } #hurt.b { animation: hurt2 .6s ease-out; } @keyframes hurt1 { from { opacity: .9; } } @keyframes hurt2 { from { opacity: .9; } }
-#goal { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); width: min(440px, calc(100vw - 560px)); margin: 0; background: var(--panel); border-radius: 6px; padding: 10px 14px; pointer-events: none; } #goal p { margin: 0; } #goal p + p { margin-top: 6px; color: var(--soft); } #goal.off { display: none; }
+#goal { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); width: min(440px, calc(100vw - 560px)); margin: 0; background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); padding: 11px 16px; pointer-events: none; } #goal p { margin: 0; } #goal p + p { margin-top: 6px; color: var(--soft); } #goal.off { display: none; }
 #panel { position: fixed; inset: 0; z-index: 4; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; background: #0c0e0ab3; padding: 32px 16px; display: flex; } #panel.off { display: none; }
-#panel > section { overflow: clip; margin: auto; width: 100%; max-width: 620px; background: #1c1f1a; border-radius: 10px; padding: 20px 24px 24px; } #panel header { display: flex; align-items: center; justify-content: space-between; gap: 16px; } #panel h2 { margin: 0; font-size: 26px; line-height: 1.2; font-weight: 600; } #panel h3 { margin: 0; font-size: 17px; font-weight: 600; }
-#panel p { margin: 4px 0 0; color: var(--soft); } #panel p.lack { color: #ffb39f; } #panel button { background: #2f352a; } #panel button:hover:enabled { background: #3d4437; } #panel button:disabled { color: #8d8672; background: #252922; cursor: default; }
-#panel button.main { background: var(--accent); color: #1c1f1a; font-weight: 600; } #panel button.main:hover:enabled { background: #f0b659; } #panel button.wide { width: 100%; min-height: 52px; margin-top: 20px; }
+#panel > section { overflow: clip; margin: auto; width: 100%; max-width: 620px; background: linear-gradient(100deg, #4c4238, #4a493e 40%, #3f4a47 72%, #35474a); box-shadow: 0 0 0 1px #0006, 0 14px 50px #000a; border-radius: 0; padding: 20px 24px 24px; } #panel header { display: flex; align-items: center; justify-content: space-between; gap: 16px; } #panel h2 { margin: 0; font-size: 26px; line-height: 1.2; font-weight: 600; } #panel h3 { margin: 0; font-size: 17px; font-weight: 600; }
+#panel p { margin: 4px 0 0; color: var(--soft); } #panel p.lack { color: #ffb39f; } #panel button { background: #0003; box-shadow: inset 0 0 0 1px #ffffff26; } #panel button:hover:enabled { background: #ffffff1a; } #panel button:disabled { color: #8d8672; background: #252922; cursor: default; }
+#panel button.main { background: #235552; box-shadow: inset 0 0 0 1.5px var(--teal); color: #d9f3ef; font-weight: 600; } #panel button.main:hover:enabled { background: #2c6966; } #panel button.wide { width: 100%; min-height: 52px; margin-top: 20px; }
 
 [data-hold] { filter: brightness(1.5); }
-@media (max-width: 980px) { #goal { top: 124px; left: 16px; transform: none; width: 320px; } #app.game #help { top: 260px; } }
-@media (max-width: 1300px) { #belt { bottom: 72px; } #use { bottom: 136px; } } @media (max-width: 760px) { #app.game #bar { bottom: 136px; } #use { bottom: 192px; } }
+@media (max-width: 980px) { #goal { left: 18px; transform: none; width: min(320px, calc(100vw - 104px)); } #app.game #help { top: 200px; } #corner { bottom: 100px; } #app.game #bar { bottom: 100px; } } @media (max-width: 620px) { #hands button, #quick > *, #bag { width: 44px; height: 50px; } #deck, #belt { gap: 6px; } #use { bottom: 168px; } }
 @media (pointer: coarse) { #app.game #more { top: var(--t); right: var(--r); } #app.game #sheet.open { top: calc(var(--t) + 52px); right: var(--r); width: min(300px, calc(100vw - 24px)); max-height: calc(100% - var(--t) - 64px); overflow-y: auto; }
-#app.game #help { display: none; } #corner { top: var(--t); left: var(--l); width: 214px; gap: 6px; } #status { padding: 6px 12px 2px; font-size: 15px; gap: 2px; }
-#belt { display: contents; } #bag { position: fixed; left: var(--l); top: calc(var(--t) + 72px); min-height: 44px !important; } #bag .ico { width: 26px; height: 26px; } #boosts { margin-top: 54px; }
-#quick { position: fixed; right: var(--r); bottom: calc(var(--b) + 220px); gap: 6px; } #belt #quick button { width: 48px; height: 48px; min-height: 48px; padding: 0; justify-content: center; } #quick b { position: absolute; right: 4px; bottom: 1px; font-size: 14px; text-shadow: 0 0 3px #000, 0 1px 2px #000; }
+#app.game #help { display: none; } #shade { display: none; } #corner { top: var(--t); bottom: auto; left: var(--l); width: 190px; flex-direction: column; gap: 62px; } #life em { font-size: 28px; }
+#deck, #belt { display: contents; } #bag { position: fixed; left: var(--l); top: calc(var(--t) + 52px); width: 52px; height: 52px; } #bag b { font-size: 14px; right: 4px; }
+#quick { position: fixed; right: var(--r); bottom: calc(var(--b) + 220px); gap: 6px; } #quick > * { width: 48px; height: 48px; } #quick .none { display: none; }
 #goal { top: calc(var(--t) + 130px); left: var(--l); right: var(--r); width: auto; max-width: 420px; transform: none; font-size: 15px; } #say { top: calc(var(--t) + 134px); }
-#hands { left: auto; right: var(--r); bottom: var(--b); align-items: flex-end; flex-direction: row-reverse; gap: 12px; } #hands button { padding: 0; border-radius: 50%; } #hit { width: 84px; height: 84px; font-size: 17px; font-weight: 600; } #shoot { width: 64px; height: 64px; font-size: 15px; }
-#use { left: auto; right: var(--r); bottom: calc(var(--b) + 96px); transform: none; width: 164px; min-height: 52px; padding: 4px 10px; line-height: 1.15; border-radius: 26px; }
-#app.game #bar { right: var(--r); bottom: calc(var(--b) + 160px); flex-direction: row; gap: 10px; } #app.game #bar .act { width: 48px; height: 48px; font-size: 13px; }
+#hands { position: fixed; right: var(--r); bottom: var(--b); align-items: flex-end; flex-direction: row-reverse; gap: 12px; } #hands button { border-radius: 50%; } #hands #hit { width: 84px; height: 84px; } #hands #shoot { width: 64px; height: 64px; } #hands .ico { left: 16px; top: 16px; width: calc(100% - 32px); height: calc(100% - 32px); } #shots { left: 18px; right: 18px; bottom: 9px; } #hands #shoot .ico { top: 11px; } #arrows b { right: 14px; bottom: 12px; }
+#use { left: auto; right: var(--r); bottom: calc(var(--b) + 96px); transform: none; justify-content: center; white-space: normal; width: 164px; min-height: 52px; padding: 4px 12px; line-height: 1.1; font-size: 17px; background: #235552; box-shadow: inset 0 0 0 1.5px var(--teal); }
+#app.game #bar { right: var(--r); bottom: calc(var(--b) + 160px); flex-direction: row; gap: 10px; } #app.game #bar .act { width: 48px; height: 48px; } #app.game #bar .act svg { width: 25px; height: 25px; }
 #panel { padding: var(--t) var(--r) var(--b) var(--l); } #panel > section { padding: 16px; } #panel h2 { font-size: 22px; } }
 @media (pointer: coarse) and (max-height: 480px) { #goal { top: calc(var(--t) + 126px); max-width: 300px; font-size: 14px; } #goal p + p { margin-top: 3px; } #say { top: var(--t); } }"
-const BODY: str = "<i id='hurt'></i><div id='corner'><div id='status'><div id='life'></div><div id='row'><div id='shots' role='img'><span>Tiros</span><i></i><i></i><i></i></div><div id='arrows' class='off'></div></div></div><div id='boosts' class='off'></div></div><div id='belt'><div id='quick'></div><button id='bag' data-ya></button></div>
+const BODY: str = "<i id='shade'></i><i id='hurt'></i><div id='corner'><div id='life'></div><div id='boosts' class='off'></div></div>
 <div id='goal' class='off'></div><button id='use' class='off' data-ya></button>
-<div id='hands'><button id='hit' data-ya>Golpe<kbd class='keys'>J</kbd></button><button id='shoot' data-ya>Tiro<kbd class='keys'>K</kbd></button></div>
+<div id='deck'><div id='hands'><button id='hit' data-ya aria-label='Golpear'><span id='arm'></span><span id='arrows' class='off'></span><kbd class='keys'>J</kbd></button><button id='shoot' data-ya aria-label='Tiro del dron'><span id='gun'></span><span id='shots'><i></i><i></i><i></i></span><kbd class='keys'>K</kbd></button></div><div id='belt'><div id='quick'></div><button id='bag' data-ya></button></div></div>
 <div id='panel' class='off'></div><div id='say' class='off' role='status'></div>"
 
 pub fn open(home: bool) needs { robots.navegador.Page } {
@@ -274,7 +274,7 @@ pub fn quick(g: [f32]) -> [u64; 4] {
 fn use_label(g: [f32], k: u64) -> str { "Usar ${small(robots.catalogo.kind(k).title)}, tenés ${count(robots.aventura.has(g, k))}. ${robots.catalogo.kind(k).about}" }
 fn quick_bar(g: [f32], q: [u64; 4]) -> str {
     let out = ""
-    for i in 0..4 { if q[i] < robots.aventura.KINDS { out = "${out}<button id='use${q[i]}' data-ya aria-label='${use_label(g, q[i])}' title='${robots.catalogo.kind(q[i]).title}'>${icon(q[i])}<b>${count(robots.aventura.has(g, q[i]))}</b><kbd class='keys'>${i + 1}</kbd></button>" } }
+    for i in 0..4 { if q[i] < robots.aventura.KINDS { out = "${out}<button id='use${q[i]}' data-ya aria-label='${use_label(g, q[i])}' title='${robots.catalogo.kind(q[i]).title}'>${icon(q[i])}<b>${count(robots.aventura.has(g, q[i]))}</b><kbd class='keys'>${i + 1}</kbd></button>" } else { out = "${out}<i class='none'><kbd class='keys'>${i + 1}</kbd></i>" } }
     out
 }
 fn boost_text(i: u64, left: u32) -> str {
@@ -285,13 +285,15 @@ fn boost_text(i: u64, left: u32) -> str {
 }
 
 // ---------- Avisos ----------
-fn use_text(g: [f32], near: [f32], many: bool) -> str {
+fn use_text(g: [f32], near: [f32], many: bool, beside: u64) -> str {
     let at = g[26]
     if many { return if near[0] > 1.0 { "Juntar todo" } else if near[1] == robots.aventura.A_DOG { "Revisar el perro" } else if near[1] == robots.aventura.A_BAG { "Recuperar tu mochila" } else { "Juntar ${small(robots.catalogo.kind(near[1].to_u64()).title)}" } }
     if at == robots.aventura.AT_THING { "Juntar ${small(robots.catalogo.kind(g[robots.aventura.THINGS + g[27].to_u64() * robots.aventura.THING + 2].to_u64()).title)}" }
     else if at == robots.aventura.AT_DOG { "Revisar el perro" }
     else if at == robots.aventura.AT_BAG { "Recuperar tu mochila" }
     else if at == robots.aventura.AT_TREE { "Talar" }
+    else if beside == robots.catalogo.CHEST + 1 { "Abrir el cofre" }
+    else if beside > 0 { "Usar ${the(robots.catalogo.SHOP_WORK + beside - 1)}" }
     else if g[0] == robots.aventura.BASE { "Campamento" } else { "Volver a la base" }
 }
 fn used_text(k: u64) -> str {
@@ -345,6 +347,11 @@ pub const OPEN: u64 = 10000
 pub const SECTIONS: u64 = 8
 // En qué taller se hace cada sección. La primera son los talleres mismos
 fn section_shop(s: u64) -> u64 { [robots.catalogo.NOWHERE, robots.catalogo.NOWHERE, robots.catalogo.BENCH, robots.catalogo.LOOM, robots.catalogo.FORGE, robots.catalogo.KITCHEN, robots.catalogo.LAB, robots.catalogo.DOCK][s] }
+// La sección de cada taller
+pub fn section_at(shop: u64) -> u64 {
+    for s in 1..SECTIONS { if section_shop(s) == shop { return s } }
+    0
+}
 fn section_title(s: u64) -> str { ["Construir", "A mano", "Banco", "Telar", "Forja", "Cocina", "Laboratorio", "Dron"][s].clone() }
 pub fn section_of(work: u64) -> u64 {
     if work >= robots.catalogo.SHOP_WORK { return 0 }
@@ -492,7 +499,7 @@ fn camp(g: [f32], chosen: u32) -> str {
         let said = if shut { ", sin construir" } else if n[i] > 0 { ", podés hacer ${n[i]}" } else { "" }
         tabs.push("<button id='tab${i}' class='${if i == s { "on" } else { "" }}' aria-pressed='${i == s}' aria-label='${section_title(i)}${said}'><span>${section_title(i)}</span>${if shut { LOCK } else if n[i] > 0 { "<b>${n[i]}</b>" } else { "" }}</button>")
     }
-    "<section role='dialog' tabindex='-1' aria-label='Campamento' class='big shop'><header><h2>Campamento</h2><button id='chest' class='go'>${if g[17] > 0.5 { "Cofre y mochila" } else { "Inventario" }}</button><button id='trip' class='main go'>Salir a buscar cosas</button><button id='close'>Cerrar</button></header><div class='body'><nav aria-label='Talleres' id='tabs' data-queda>${tabs}</nav><div class='wares' id='wares${s}' data-queda>${wares(g, s, work)}</div><div class='deal' aria-live='polite' id='deal${work}' data-queda>${deal(g, work)}</div></div></section>"
+    "<section role='dialog' tabindex='-1' aria-label='Campamento' class='big shop'><header><h2>${if s < 2 { "Campamento" } else { work_title(robots.catalogo.SHOP_WORK + section_shop(s)) }}</h2><button id='chest' class='go'>${if g[17] > 0.5 { "Cofre y mochila" } else { "Inventario" }}</button><button id='trip' class='main go'>Salir a buscar cosas</button><button id='close'>Cerrar</button></header><div class='body'><nav aria-label='Talleres' id='tabs' data-queda>${tabs}</nav><div class='wares' id='wares${s}' data-queda>${wares(g, s, work)}</div><div class='deal' aria-live='polite' id='deal${work}' data-queda>${deal(g, work)}</div></div></section>"
 }
 
 // ---------- Salir ----------
@@ -655,26 +662,31 @@ fn fall(g: [f32]) -> str {
     "<section role='alertdialog' tabindex='-1' aria-label='Te tumbaron'><header><h2>Te tumbaron</h2></header><p>${what} Lo que tenías puesto no se pierde.</p><button id='rise' class='main wide'>Volver al campamento</button></section>"
 }
 
-pub fn show(g: [f32], near: [f32], mut seen: [f32], panel: u32, chosen: u32, camp_near: bool, chest: bool) needs { robots.navegador.Page } {
+pub fn show(g: [f32], near: [f32], mut seen: [f32], panel: u32, chosen: u32, camp_near: bool, chest: bool, beside: u64) needs { robots.navegador.Page } {
     // La vida se redondea para arriba: con 0 a la vista ya caíste
     let life = std.f32.max(g[1], 0.0).ceil()
     if fresh(mut seen, 0, life) {
-        robots.navegador.Page.html("life", "<span>Vida</span><b><i style='width:${count(life)}%'></i></b><em>${count(life)}</em>")
+        robots.navegador.Page.html("life", "<svg viewBox='0 0 20 20' role='img' aria-label='Vida'><path d='M7 1h6v6h6v6h-6v6H7v-6H1V7h6z'/></svg><em>${count(life)}</em><b><i style='width:${count(life)}%'></i></b>")
         robots.navegador.Page.class("life", if life <= 30.0 { "low" } else { "" })
     }
     let shots = g[4].floor()
     if fresh(mut seen, 1, shots) { robots.navegador.Page.class("shots", if shots < 1.0 { "s0" } else if shots < 2.0 { "s1" } else if shots < 3.0 { "s2" } else { "s3" }) }
+    // En la barra, el arma que lleva en la mano y lo que lleva el dron
+    let arm = robots.aventura.worn(g, robots.catalogo.WEAPON)
+    if fresh(mut seen, 20, arm.to_f32()) { robots.navegador.Page.html("arm", pic(robots.catalogo.file(std.num.min(arm, robots.catalogo.ITEMS - 1)), "ico")) }
+    let gun = robots.aventura.worn(g, robots.catalogo.MODULE)
+    if fresh(mut seen, 21, gun.to_f32()) { robots.navegador.Page.html("gun", pic(if gun < robots.catalogo.ITEMS { robots.catalogo.file(gun) } else { "dron" }, "ico")) }
     // Las flechas, solo con un arma que las tira
     let bow = robots.aventura.worn(g, robots.catalogo.WEAPON) >= robots.catalogo.BOWS && robots.aventura.worn(g, robots.catalogo.WEAPON) < robots.catalogo.TOOLS
     let arrows = robots.aventura.has(g, robots.catalogo.ARROWS)
     if fresh(mut seen, 14, if bow { arrows } else { -5.0 }) {
-        if bow { robots.navegador.Page.html("arrows", "<span>Flechas</span><b>${count(arrows)}</b>") }
+        if bow { robots.navegador.Page.html("arrows", "<b role='img' aria-label='${count(arrows)} flechas'>${count(arrows)}</b>") }
         robots.navegador.Page.class("arrows", if !bow { "off" } else if arrows < 1.0 { "none" } else { "" })
     }
     let used = taken(g).to_f32()
     let room = robots.aventura.open_slots(g)
     if fresh(mut seen, 2, used * 100.0 + room.to_f32()) {
-        robots.navegador.Page.html("bag", "${pic("mochila", "ico")}<span>Mochila</span><b>${count(used)}/${room}</b><kbd class='keys'>I</kbd>")
+        robots.navegador.Page.html("bag", "${pic("mochila", "ico")}<b role='img' aria-label='Mochila, ${count(used)} de ${room} lugares'>${count(used)}/${room}</b><kbd class='keys'>I</kbd>")
         robots.navegador.Page.class("bag", if used >= room.to_f32() { "full" } else { "" })
     }
     // Las provisiones a mano
@@ -696,8 +708,8 @@ pub fn show(g: [f32], near: [f32], mut seen: [f32], panel: u32, chosen: u32, cam
     // Lo que hay alrededor se junta todo de una; con la mochila llena queda lo que está a mano
     let many = near[2] > 0.0
     let any = many || g[26] > 0.0
-    if fresh(mut seen, 3, if many { 1000.0 + std.f32.min(near[0], 2.0) * 100.0 + (if near[0] > 1.0 { 0.0 } else { near[1] }) } else { g[26] * 40.0 + what }) {
-        if any { robots.navegador.Page.html("use", "${use_text(g, near, many)}<kbd class='keys'>Espacio</kbd>") }
+    if fresh(mut seen, 3, if many { 1000.0 + std.f32.min(near[0], 2.0) * 100.0 + (if near[0] > 1.0 { 0.0 } else { near[1] }) } else { g[26] * 40.0 + what + beside.to_f32() * 5000.0 }) {
+        if any { robots.navegador.Page.html("use", "${use_text(g, near, many, beside)}<kbd class='keys'>Espacio</kbd>") }
         robots.navegador.Page.class("use", if any { "" } else { "off" })
     }
     // Avisos: el reloj que sube quiere decir que es uno nuevo, aunque diga lo mismo

@@ -236,7 +236,21 @@ fn gather(mut w: World) needs { robots.navegador.Page } {
 }
 fn by_camp(w: World) -> bool {
     let c = robots.mundo.spot(0)
-    gap(w, c[0], c[1]) < 5.0
+    gap(w, c[0], c[1]) < 5.0 || robots.aventura.beside(w.g, w.s) > 0 || (canvas(w).hit && gap(w, canvas(w).x, canvas(w).z) < 4.0)
+}
+// Cada taller abre lo suyo, y el cofre, el cofre. 0 es el campamento
+fn open_shop(mut w: World, id: u64) needs { robots.navegador.Page } {
+    if !home() {
+        panel(mut w, BACK)
+        return
+    }
+    if id == robots.catalogo.CHEST + 1 {
+        panel(mut w, BAG)
+        w.chest = 1
+        return
+    }
+    w.chosen = off(robots.tablero.OPEN + (if id == 0 { 0 } else { robots.tablero.section_at(id - 1) }) * 1000 + NOPE)
+    panel(mut w, CAMP)
 }
 fn use_it(mut w: World) needs { robots.navegador.Page } {
     if !play(w) { return }
@@ -248,7 +262,7 @@ fn use_it(mut w: World) needs { robots.navegador.Page } {
         return
     }
     if w.g[26] == robots.aventura.AT_CAMP {
-        panel(mut w, if home() { CAMP } else { BACK })
+        open_shop(mut w, robots.aventura.beside(w.g, w.s))
         return
     }
     if w.g[26] == robots.aventura.AT_TREE {
@@ -271,6 +285,7 @@ const PACK: u32 = 4
 const TREE: u32 = 5
 const FOE: u32 = 6
 const TENT: u32 = 7
+const CANVAS: u64 = robots.catalogo.SHOPS + 1
 struct Aim { kind: u32, id: u64 }
 fn gap(w: World, x: f32, z: f32) -> f32 { ((x - w.s[0]) * (x - w.s[0]) + (z - w.s[2]) * (z - w.s[2])).sqrt() }
 fn lit(w: World, kind: u32, id: u64) -> bool { (w.hot == kind && w.hot_id.to_u64() == id) || (w.job == kind && w.job_id.to_u64() == id) }
@@ -295,11 +310,27 @@ fn whereis(w: World, kind: u32, id: u64) -> Spot {
     if id == 0 {
         return Spot { hit: true, x: w.camp[0], z: w.camp[1] }
     }
+    if id == CANVAS { return canvas(w) }
     let q = robots.aventura.plot(id - 1)
     Spot { hit: home() && robots.aventura.shop(g, id - 1), x: q[0], z: q[1] }
 }
+// La carpa del campamento, para entrar desde ahí: la más cercana a la fogata, si hay
+fn canvas(w: World) -> Spot {
+    let best: f32 = 9.0
+    let out = Spot { hit: false, x: 0.0, z: 0.0 }
+    for i in w.kind_from[19].to_u64()..w.kind_from[20].to_u64() {
+        let x = w.items[i * 8]
+        let z = w.items[i * 8 + 2]
+        let d = ((x - w.camp[0]) * (x - w.camp[0]) + (z - w.camp[1]) * (z - w.camp[1])).sqrt()
+        if d < best {
+            best = d
+            out = Spot { hit: true, x: x, z: z }
+        }
+    }
+    out
+}
 fn many_of(w: World, kind: u32) -> u64 {
-    if kind == LOOSE { w.g[40].to_u64() } else if kind == WOOD { robots.aventura.MAX_LOGS } else if kind == DOWNED || kind == FOE { w.g[41].to_u64() } else if kind == PACK { 1 } else { robots.catalogo.SHOPS + 1 }
+    if kind == LOOSE { w.g[40].to_u64() } else if kind == WOOD { robots.aventura.MAX_LOGS } else if kind == DOWNED || kind == FOE { w.g[41].to_u64() } else if kind == PACK { 1 } else { CANVAS + 1 }
 }
 // Qué hay bajo el mouse. ease agranda el blanco, para los dedos. Las cosas chicas ganan: un árbol adelante no las tapa
 fn aimed(w: World, ease: f32) -> Aim {
@@ -467,7 +498,7 @@ fn job_on(mut w: World, dt: f32) needs { robots.navegador.Page } {
         if there {
             job_done(mut w)
             w.g[26] = robots.aventura.AT_CAMP
-            panel(mut w, if home() { CAMP } else { BACK })
+            open_shop(mut w, if id == CANVAS { 0 } else { id })
             return
         }
     } else if there {
@@ -797,7 +828,7 @@ fn quest_tick(mut w: World, dt: f32) needs { robots.navegador.Gl, robots.navegad
         }
     }
     let seen = w.seen
-    robots.tablero.show(w.g, robots.aventura.around(w.g, w.s), mut seen, w.panel, w.chosen, by_camp(w) && home(), w.chest == 1)
+    robots.tablero.show(w.g, robots.aventura.around(w.g, w.s), mut seen, w.panel, w.chosen, by_camp(w) && home(), w.chest == 1, if home() { robots.aventura.beside(w.g, w.s) } else { 0 })
     w.seen = seen
 }
 // ---------- Dibujo ----------
@@ -863,7 +894,7 @@ fn one(mut w: World, k: u64, pose: u32) needs { robots.navegador.Gl } {
 }
 // ---------- Vitrina: para ver los modelos y sacarles la foto del inventario (vitrina.mjs) ----------
 // #equipo=5 el mecánico con el juego 5 · suma arma=81, espalda=102 o pieza=27 (una sola cosa puesta) · #modelo=181 una pieza sola (ver modelos.blood)
-// corre (momento del paso, de 0 a 1), giro (0 de frente), alto (radianes), medio (medio alto que entra), cy (centro) y fondo (gris de 0 a 1)
+// corre (momento del paso, de 0 a 1) y ritmo (0 camina, 0.65 trota, 1 corre), giro (0 de frente), alto (radianes), medio (medio alto que entra), cy (centro) y fondo (gris de 0 a 1)
 fn exhibit_from(mut w: World, hash: [u8]) {
     let suit = param(hash, "equipo", 99.0)
     let model = param(hash, "modelo", 999.0)
@@ -873,7 +904,7 @@ fn exhibit_from(mut w: World, hash: [u8]) {
     w.show = if model < 999.0 { 2 } else if suit < 99.0 || piece < 999.0 || arm < 999.0 || back < 999.0 { 1 } else { 0 }
     if w.show == 0 { return }
     w.show_back = param(hash, "fondo", 0.16)
-    w.show_at = [param(hash, "giro", 0.45), param(hash, "alto", 0.12), 0.0, param(hash, "cy", 0.93), 0.0, param(hash, "medio", 1.06), param(hash, "corre", 0.0)]
+    w.show_at = [param(hash, "giro", 0.45), param(hash, "alto", 0.12), 0.0, param(hash, "cy", 0.93), 0.0, param(hash, "medio", 1.06), param(hash, "corre", 0.0), param(hash, "ritmo", 1.0)]
     let g = w.g
     robots.aventura.fresh(mut g)
     if suit < robots.catalogo.SETS.to_f32() { for p in 0..robots.catalogo.PIECES { g[robots.aventura.WORN + p] = suit * robots.catalogo.PIECES.to_f32() + p.to_f32() + 1.0 } }

@@ -59,7 +59,7 @@ console.log("los pies patinan como máximo", (slip * 1000).toFixed(1), "mm"); as
   const e = instance.exports, p = e.blood_alloc(1024, 16) >>> 0;
   const bones = (f, run) => { e.world_bones(f, 1, run, p, 256); return new Float32Array(e.memory.buffer, p, 256).slice(); };
   let worst = 0, sunk = 0;
-  for (const run of [0, 0.65, 1]) { const duty = 0.6 - 0.3 * run, v = (0.74 + 0.1 * run) / duty, N = 240;
+  for (const run of [0, 0.65, 1]) { const v = 1.05 + 1.6 * run + 1.35 * run * run, duty = (0.62 + 0.41 * run - 0.15 * run * run) / v, N = 240;
     const sole = (f, z) => { const b = bones(f % 1, run), o = 13 * 16; return [b[o + 13] - b[o + 5] * 0.09 + b[o + 9] * z, b[o + 14] - b[o + 6] * 0.09 + b[o + 10] * z]; };
     for (let i = 0; i < N; i++) { const c = (i / N + 0.25) % 1, k = c / duty; if (k > 0.97 || k < 0.03 || Math.abs(k - 0.3) < 0.02) continue;
       const z = k < 0.3 ? -0.085 : 0.115, [y0, z0] = sole(i / N, z), [, z1] = sole((i + 1) / N, z);

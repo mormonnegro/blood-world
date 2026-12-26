@@ -352,10 +352,12 @@ pub fn build(mut b: robots.escultor.Body) {
 }
 
 // ---------- Animación ----------
-pub fn duty(run: f32) -> f32 { 0.6 - 0.3 * run }
-pub fn reach(run: f32) -> f32 { 0.74 + 0.1 * run }
-// Metros por ciclo de dos pasos
-pub fn travel(run: f32) -> f32 { reach(run) / duty(run) }
+// Metros por ciclo de dos pasos. Da entre 170 y 200 pasos por minuto, como una persona: al trote (0,65) avanza 2,7 m y corriendo, 4
+pub fn travel(run: f32) -> f32 { 1.05 + 1.6 * run + 1.35 * run * run }
+// Cuánto recorre el cuerpo sobre un pie apoyado
+pub fn reach(run: f32) -> f32 { 0.62 + 0.41 * run - 0.15 * run * run }
+// Qué parte del ciclo está apoyado cada pie. Con menos de la mitad, entre paso y paso va en el aire
+pub fn duty(run: f32) -> f32 { reach(run) / travel(run) }
 
 @derive(Copy)
 struct Foot { y: f32, z: f32, pitch: f32 }
@@ -377,7 +379,7 @@ fn stride(c: f32, run: f32) -> Foot {
     let t = (c - d) / (1.0 - d)
     let e = t * t * (3.0 - 2.0 * t)
     let arc = (t * std.f32.PI).sin()
-    Foot { y: a.y + (b.y - a.y) * e + arc * (0.05 + 0.26 * run) * (1.0 - 0.55 * t), z: a.z + (b.z - a.z) * e, pitch: a.pitch * (1.0 - ramp(0.0, 0.65, t)) + (b.pitch + 0.12 * (1.0 - run)) * ramp(0.4, 1.0, t) }
+    Foot { y: a.y + (b.y - a.y) * e + arc * (0.05 + 0.44 * run) * (1.0 - 0.5 * t), z: a.z + (b.z - a.z) * e, pitch: a.pitch * (1.0 - ramp(0.0, 0.65, t)) + (b.pitch + 0.12 * (1.0 - run)) * ramp(0.4, 1.0, t) }
 }
 fn mix(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
 fn put(m: robots.malla.Xf, x: f32, y: f32, z: f32) -> robots.malla.Xf { robots.malla.moved(m, x, y, z) }
@@ -391,10 +393,12 @@ pub fn pose(mut out: Vec<robots.malla.Xf>, t: f32, phase: f32, amt: f32, run: f3
     let air = (t * 1.7).sin()
     let shift = (t * 0.37).sin() * still
     // Cadera: baja, se mece y gira con cada paso
-    let y = 0.96 - 0.012 * still - (0.05 + 0.022 * run) * amt - (two + 0.5).cos() * (0.016 + 0.022 * run) * amt + air * 0.003 * still
-    let hips = both(robots.malla.rot_y(-one * (0.13 + 0.06 * run) * amt), both(robots.malla.rot_x((0.04 + 0.09 * run) * amt), robots.malla.rot_z((phase * tau).cos() * 0.045 * amt + shift * 0.03 - bank * 0.6)))
+    // Caminando pasa más alto por encima del pie apoyado; corriendo se hunde ahí y salta entre paso y paso
+    let over = (two - (duty(run) - 0.5) * tau).cos()
+    let y = 0.96 - 0.012 * still - (0.03 + 0.045 * run) * amt + over * (0.014 - 0.05 * run) * amt + air * 0.003 * still
+    let hips = both(robots.malla.rot_y(-one * (0.1 + 0.05 * run) * amt), both(robots.malla.rot_x((0.04 + 0.09 * run) * amt), robots.malla.rot_z((phase * tau).cos() * (0.045 - 0.02 * run) * amt + shift * 0.03 - bank * 0.6)))
     let pelvis = put(hips, (phase * tau).cos() * -0.02 * amt + shift * 0.022, y, -0.01 * run)
-    let spine = both(robots.malla.rot_y(one * (0.24 + 0.16 * run) * amt), both(robots.malla.rot_x((0.04 + 0.08 * run) * amt + 0.03 * still + 0.05 * busy * still + air * 0.008 * still), robots.malla.rot_z(-shift * 0.045 - (phase * tau).cos() * 0.035 * amt - bank * 0.4)))
+    let spine = both(robots.malla.rot_y(one * (0.18 + 0.12 * run) * amt), both(robots.malla.rot_x((0.04 + 0.08 * run) * amt + 0.03 * still + 0.05 * busy * still + air * 0.008 * still), robots.malla.rot_z(-shift * 0.045 - (phase * tau).cos() * 0.035 * amt - bank * 0.4)))
     let chest = both(pelvis, put(spine, 0.0, 0.16, 0.0))
     let look = (t * 0.41).sin() * (t * 0.19).cos() * 0.75 * still * (1.0 - busy)
     let neck = both(robots.malla.rot_y(look - one * 0.12 * amt + 0.32 * busy * still), robots.malla.rot_x((-0.05 - 0.13 * run) * amt + 0.1 * still + 0.38 * busy * still))
@@ -408,8 +412,8 @@ pub fn pose(mut out: Vec<robots.malla.Xf>, t: f32, phase: f32, amt: f32, run: f3
         let lag = (phase * tau + (if i == 0 { 0.0f32 } else { std.f32.PI }) - 0.35).sin()
         let hold = busy * still
         // Mirando la consola: antebrazo izquierdo cruzado al frente y la derecha encima
-        let a = mix(0.02 + air * 0.012, if i == 0 { 0.62 } else { 0.68 }, hold) * still + (sw * (0.42 + 0.42 * run) - 0.02 - 0.12 * run) * amt
-        let elbow = mix(0.24, if i == 0 { 1.5 } else { 1.62 }, hold) * still + (0.42 + 1.05 * run + lag * (0.2 + 0.2 * run)) * amt
+        let a = mix(0.02 + air * 0.012, if i == 0 { 0.62 } else { 0.68 }, hold) * still + (sw * (0.42 + 0.34 * run) * (if i == 0 { 1.0 } else { 1.0 - 0.45 * run }) - 0.02 - 0.16 * run) * amt
+        let elbow = mix(0.24, if i == 0 { 1.5 } else { 1.62 }, hold) * still + (0.42 + (if i == 0 { 1.05 } else { 0.7 }) * run + lag * (0.2 + 0.2 * run)) * amt
         let wide = mix(0.17, if i == 0 { 0.1 } else { 0.2 }, hold) * still + (0.16 + (if i == 0 { 0.08 } else { 0.24 }) * run) * amt
         let inward = mix(0.18, if i == 0 { 0.95 } else { 0.8 }, hold) * still + (0.22 + (if i == 0 { 0.3 } else { -0.16 }) * run) * amt
         let upper = both(chest, put(both(robots.malla.rot_z(x * wide), robots.malla.rot_x(-a)), 0.19 * x, 0.305, -0.01))
