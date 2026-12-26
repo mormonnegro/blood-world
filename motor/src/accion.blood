@@ -1161,6 +1161,8 @@ fn quest_marks(w: World, mut d: Vec<f32>) {
             ring(mut d, x, z, 0.8, 12, 0.5)
             continue
         }
+        // Al lado de la fogata no te ven: sus marcas solo confundirían con el borde de la luz
+        if robots.aventura.by_fire(g, w.s) { continue }
         let angry = what == robots.aventura.CHASE || what == robots.aventura.BITE
         // Celeste tranquilo, naranja si te busca
         let k: f32 = if angry { -2.0 } else if what == robots.aventura.CURIOUS { -0.45 } else { 0.42 }

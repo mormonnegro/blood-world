@@ -89,7 +89,7 @@ test "la segunda caja siempre trae la mochila grande, y se la pone" {
         assert robots.aventura.wears(g, 102) && robots.aventura.open_slots(g) == 16 && g[28] == robots.aventura.SAY_FOUND && g[30] == 102.0
         // Se guarda: qué cajas abrió, cuántas y la mochila
         let text = robots.aventura.write(g)
-        let h = [0.0f32; 1280]
+        let h = [0.0f32; 1408]
         assert robots.aventura.read(mut h, std.bytes.of_str(text)) && robots.aventura.write(h) == text && robots.aventura.wears(h, 102)
         enter(mut h, solid, robots.aventura.BASE)
         stock_up(mut h, solid)
@@ -119,7 +119,7 @@ test "afuera hay de todo, a veces nada y a veces algo de equipo que se guarda si
             }
         }
         let text = robots.aventura.write(g)
-        let h = [0.0f32; 1280]
+        let h = [0.0f32; 1408]
         assert robots.aventura.read(mut h, std.bytes.of_str(text)) && robots.aventura.write(h) == text
     }
     assert none * 100 > all * 3 && none * 100 < all * 20 && gear * 100 > all * 6 && gear * 100 < all * 30

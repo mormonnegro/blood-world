@@ -29,7 +29,7 @@
 // Los árboles del mapa vienen aparte, en trees: x, z y radio de cada uno, siempre en el mismo orden
 namespace robots.aventura
 
-pub const SIZE: u64 = 1280
+pub const SIZE: u64 = 1408
 const PACKS: u64 = 608
 const SUMS: u64 = 624
 pub const KINDS: u64 = robots.catalogo.KINDS
@@ -843,6 +843,7 @@ pub fn arrive(mut g: [f32], solid: [f32], map: f32, place: u64) {
     let dogs = dogs_in(g)
     g[40] = n.to_f32()
     g[41] = dogs.to_f32()
+    forget(mut g)
     let hearth = robots.mundo.spot(0)
     g[FIRE_AT] = hearth[0]
     g[FIRE_AT + 1] = hearth[1]
@@ -1091,6 +1092,7 @@ fn dog(mut g: [f32], s: [f32], solid: [f32], i: u64, scout: bool, lamp: bool) {
     let slow = lame(g, i)
     if slow && limp(mut g, s, solid, i) { return }
     let kept = !slow && prowl(mut g, s, solid, i)
+    let old = [g[d], g[d + 1]]
     let up = g[5] == PLAY
     let px = s[0] - g[d]
     let pz = s[2] - g[d + 1]
@@ -1220,6 +1222,12 @@ fn dog(mut g: [f32], s: [f32], solid: [f32], i: u64, scout: bool, lamp: bool) {
             g[d + 10] = 0.0
             g[d + 11] = if odd { -2.2f32 } else { -0.5 - 1.6 * robots.mundo.hash(g[d + 7].to_u64(), i + 77) }
         }
+    }
+    // Ni rodeando una piedra pisa la luz de la fogata
+    if kept && fire_gap(g, g[d], g[d + 1]) < GLOW + 0.3 && fire_gap(g, g[d], g[d + 1]) < fire_gap(g, old[0], old[1]) {
+        g[d] = old[0]
+        g[d + 1] = old[1]
+        moved = 0.0
     }
     g[d + 9] = g[d + 9] + (low(moved / DT / 1.6, 1.0) - g[d + 9]) * 0.12
     g[d + 4] = std.f32.rem_euclid(g[d + 4] + moved / (robots.perros.travel(1, 3) * robots.noche.SCALE), 1.0)
@@ -1834,7 +1842,7 @@ const S_CLOCK: u64 = 185
 pub const LONGEST: u64 = 1400 // letras: más largo que eso no se abre
 fn put(mut o: [i64], i: u64, x: f32) { o[i] = if x < 0.0 { -((-x + 0.5).to_i64()) } else { (x + 0.5).to_i64() } }
 pub fn write(now: [f32]) -> str {
-    let g = [0.0f32; 1280]
+    let g = [0.0f32; 1408]
     for i in 0..SIZE { g[i] = now[i] }
     settle(mut g)
     let o = [0i64; 187]
@@ -2014,7 +2022,7 @@ pub fn read(mut g: [f32], d: [u8]) -> bool {
     for i in S_LOST..S_SLOTS { stacks = stacks + (o[i] + 4) / 5 }
     if stacks > (if o[9] == 0 { 0 } else { SACK.to_i64() }) { return false }
 
-    let h = [0.0f32; 1280]
+    let h = [0.0f32; 1408]
     fresh(mut h)
     // Los talleres y el equipo. Puede tener cosas de un taller que no construyó: también salen de las cajas
     for w in 0..robots.catalogo.SHOPS { h[shop_at(w)] = ((o[7] >> w.to_i64()) & 1).to_f32() }

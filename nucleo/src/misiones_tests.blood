@@ -75,7 +75,7 @@ test "las misiones se cumplen de a una y pagan su premio una sola vez" {
     assert robots.aventura.mission(g) == robots.aventura.RETURN && robots.aventura.lead(g, s, [500.0f32, 500.0, 0.3])[2] == robots.aventura.TO_CAMP
     // Se guarda en cuál iba
     let text = robots.aventura.write(g)
-    let h = [0.0f32; 1280]
+    let h = [0.0f32; 1408]
     assert robots.aventura.read(mut h, std.bytes.of_str(text)) && robots.aventura.mission(h) == robots.aventura.RETURN && robots.aventura.write(h) == text
     enter(mut g, solid, robots.aventura.BASE)
     calm(mut g)
@@ -130,7 +130,7 @@ test "las partidas de antes de las misiones se abren igual" {
     assert text[last..] == ",0,0,0,0,0"
     let six = "6${text[1..(last + 2)]}"
     let old = "5${text[1..last]}"
-    let h = [0.0f32; 1280]
+    let h = [0.0f32; 1408]
     assert robots.aventura.read(mut h, std.bytes.of_str(six)) && robots.aventura.write(h) == text
     // Iba por la de tumbar un perro: le toca el comienzo nuevo. Más adelante sigue donde estaba, y el que terminó, terminó
     assert robots.aventura.read(mut h, std.bytes.of_str(forge(six, 182, "6"))) && robots.aventura.mission(h) == robots.aventura.LOOT

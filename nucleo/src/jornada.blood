@@ -1,5 +1,6 @@
 // El día y la noche. De noche los perros van a buscarte al campamento, pero a la luz de la fogata no entran.
-// g: 1229 por dónde va el día, de 0 (amanece) a 1 · 1230 cuántos días pasaron · 1255-1256 dónde está la fogata x z · 1231 en adelante, tres por perro: hacia dónde va y cuándo busca otra vez el camino
+// g: 1229 por dónde va el día, de 0 (amanece) a 1 · 1230 cuántos días pasaron · 1231 segundos hasta que otro perro pueda buscar camino · 1255-1256 dónde está la fogata x z
+// 1280 en adelante, TREK floats por cada perro de la base: 0 cuántas esquinas tiene su camino, 1 por cuál va, 2-3 hasta dónde lo buscó x z, 4 hace cuánto, 6 en adelante las esquinas x z
 namespace robots.aventura
 
 pub const DAY_LONG: f32 = 660.0 // segundos que dura el día entero
@@ -8,8 +9,11 @@ pub const NIGHT: f32 = 0.7
 pub const DAWN: f32 = 0.955
 pub const FIRE_AT: u64 = 1255
 pub const GLOW: f32 = 7.5 // hasta dónde protege la fogata
-const EDGE: f32 = 10.0 // y a qué distancia se quedan dando vueltas
+const EDGE: f32 = 11.2 // y a qué distancia se quedan dando vueltas
 const HUNT: u64 = 1231
+const TREKS: u64 = 1280
+const TREK: u64 = 64
+const TURNS: u64 = 28
 pub const SAY_DUSK: f32 = 24.0 // 30: 1 si estás en la base
 pub const SAY_DAWN: f32 = 25.0 // 30: 1 si dormiste
 
@@ -72,20 +76,43 @@ fn return_dogs(mut g: [f32], s: [f32]) {
         g[45] = (g[45].to_u32() & (0xffffffffu32 ^ (257u32 << i.to_u32()))).to_f32()
     }
 }
-// Por el camino que haya, a ese punto
+fn forget(mut g: [f32]) {
+    g[HUNT] = 0.0
+    for i in TREKS..(TREKS + TREK * 2) { g[i] = 0.0 }
+}
+// Por el camino que haya, a ese punto. Buscarlo cuesta: se acuerda de las esquinas y lo rehace solo si el punto se corrió bastante para lo lejos que está
 fn stalk(mut g: [f32], solid: [f32], i: u64, x: f32, z: f32) {
     let d = DOGS + i * DOG
-    let h = HUNT + i * 3
-    g[h + 2] = g[h + 2] - DT
-    if g[h + 2] <= 0.0 || hyp(g[h] - g[d], g[h + 1] - g[d + 1]) < 1.5 {
+    let h = TREKS + std.num.min(i, 1u64) * TREK
+    g[HUNT] = high(0.0, g[HUNT] - DT)
+    g[h + 4] = g[h + 4] + DT
+    let away = hyp(x - g[d], z - g[d + 1])
+    let stale = g[h] == 0.0 || hyp(g[h + 2] - x, g[h + 3] - z) > high(3.0, away * 0.3) || g[h + 4] > 15.0
+    if stale && away > 4.0 && g[HUNT] <= 0.0 && (g[h] == 0.0 || g[h + 4] > 1.5) {
         let way = [0.0f32; 128]
-        let n = route(solid, [g[d], 0.0f32, g[d + 1]], x, z, 2.5, mut way)
-        let k: u64 = if n > 1 && hyp(way[0] - g[d], way[1] - g[d + 1]) < 1.6 { 1 } else { 0 }
-        g[h] = if n > 0 { way[k * 2] } else { x }
-        g[h + 1] = if n > 0 { way[k * 2 + 1] } else { z }
-        g[h + 2] = 0.9
+        let n = std.num.min(route(solid, [g[d], 0.0f32, g[d + 1]], x, z, 2.5, mut way), TURNS)
+        for k in 0..(n * 2) { g[h + 6 + k] = way[k] }
+        // Sin camino, derecho y a probar de nuevo más tarde
+        if n == 0 {
+            n = 1
+            g[h + 6] = x
+            g[h + 7] = z
+        }
+        g[h] = n.to_f32()
+        g[h + 1] = 0.0
+        g[h + 2] = x
+        g[h + 3] = z
+        g[h + 4] = 0.0
+        g[HUNT] = 0.4
     }
-    if g[d + 5] != CURIOUS || g[d + 11] < 0.0 || hyp(g[d + 12] - g[h], g[d + 13] - g[h + 1]) > 0.1 { wary(mut g, d, g[h], g[h + 1]) }
+    while g[h + 1] < g[h] && hyp(g[h + 6 + g[h + 1].to_u64() * 2] - g[d], g[h + 7 + g[h + 1].to_u64() * 2] - g[d + 1]) < 1.5 { g[h + 1] = g[h + 1] + 1.0 }
+    let k = g[h + 1].to_u64()
+    let last = g[h + 1] >= g[h]
+    let tx = if last { x } else { g[h + 6 + k * 2] }
+    let tz = if last { z } else { g[h + 7 + k * 2] }
+    // Trabado contra algo: busca de nuevo
+    if g[d + 10] > 0.7 && g[h + 4] > 1.5 { g[h] = 0.0 }
+    if g[d + 5] != CURIOUS || g[d + 11] < 0.0 || hyp(g[d + 12] - tx, g[d + 13] - tz) > 0.1 { wary(mut g, d, tx, tz) }
 }
 // Lo que hace un perro en la base de noche, antes que nada. true si ya está todo decidido
 fn prowl(mut g: [f32], s: [f32], solid: [f32], i: u64) -> bool {
@@ -98,18 +125,21 @@ fn prowl(mut g: [f32], s: [f32], solid: [f32], i: u64) -> bool {
         g[d + 8] = 99.0
         if near > EDGE + 1.5 {
             let a = (g[d] - g[FIRE_AT]).atan2(g[d + 1] - g[FIRE_AT + 1])
-            if near < EDGE + 40.0 { stalk(mut g, solid, i, g[FIRE_AT] + a.sin() * EDGE, g[FIRE_AT + 1] + a.cos() * EDGE) }
+            stalk(mut g, solid, i, g[FIRE_AT] + a.sin() * EDGE, g[FIRE_AT + 1] + a.cos() * EDGE)
             return true
         }
-        if near < EDGE - 1.5 {
+        if near < EDGE - 2.0 {
             // Quedó adentro: sale
             let a = (g[d] - g[FIRE_AT]).atan2(g[d + 1] - g[FIRE_AT + 1])
             wary(mut g, d, g[FIRE_AT] + a.sin() * (EDGE + 2.0), g[FIRE_AT + 1] + a.cos() * (EDGE + 2.0))
             return true
         }
-        g[d + 2] = wrap(g[d + 2] + std.f32.clamp(wrap((s[0] - g[d]).atan2(s[2] - g[d + 1]) - g[d + 2]), -0.05, 0.05))
-        g[d + 5] = CURIOUS
-        g[d + 11] = -1.0
+        // Da la vuelta de a tramos, cada uno para su lado, y entre tramo y tramo se para a mirarte
+        if g[d + 5] == CURIOUS && g[d + 11] < 0.0 { g[d + 2] = wrap(g[d + 2] + std.f32.clamp(wrap((s[0] - g[d]).atan2(s[2] - g[d + 1]) - g[d + 2]), -0.06, 0.06)) }
+        else if g[d + 5] != CURIOUS || fire_gap(g, g[d + 12], g[d + 13]) < EDGE - 0.5 || fire_gap(g, g[d + 12], g[d + 13]) > EDGE + 0.5 {
+            let a = (g[d] - g[FIRE_AT]).atan2(g[d + 1] - g[FIRE_AT + 1]) + (if i % 2 == 0 { 0.6f32 } else { -0.6f32 })
+            wary(mut g, d, g[FIRE_AT] + a.sin() * EDGE, g[FIRE_AT + 1] + a.cos() * EDGE)
+        }
         return true
     }
     // Lejos del fuego va a buscarte, de a ratos y de a uno

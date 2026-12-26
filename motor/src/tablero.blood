@@ -101,7 +101,7 @@ const CSS_REST: str = "#panel p.price { display: flex; flex-wrap: wrap; gap: 6px
 [data-hold] { filter: brightness(1.5); }
 @media (max-width: 980px) { #app.game #help { top: 200px; } #corner { bottom: 100px; } #app.game #bar { bottom: 100px; } } @media (max-width: 620px) { #hands button, #quick > *, #bag { width: 44px; height: 50px; } #deck, #belt { gap: 6px; } #use { bottom: 168px; } }
 @media (pointer: coarse) { #app.game #more { top: var(--t); right: var(--r); } #app.game #sheet.open { top: calc(var(--t) + 52px); right: var(--r); width: min(300px, calc(100vw - 24px)); max-height: calc(100% - var(--t) - 64px); overflow-y: auto; }
-#app.game #help { display: none; } #shade { display: none; } #corner { top: var(--t); bottom: auto; left: var(--l); width: 190px; flex-direction: column; gap: 62px; } #day { position: absolute; top: 56px; font-size: 14px; } #life em { font-size: 28px; }
+#app.game #help { display: none; } #shade { display: none; } #corner { top: var(--t); bottom: auto; left: var(--l); width: 190px; flex-direction: column; gap: 62px; } #day { position: absolute; top: 10px; left: 82px; font-size: 14px; white-space: nowrap; } #life em { font-size: 28px; }
 #deck, #belt { display: contents; } #bag { position: fixed; left: var(--l); top: calc(var(--t) + 52px); width: 52px; height: 52px; } #bag b { font-size: 14px; right: 4px; }
 #quick { position: fixed; right: var(--r); bottom: calc(var(--b) + 220px); gap: 6px; } #quick > * { width: 48px; height: 48px; } #quick .none { display: none; }
 #say { top: calc(var(--t) + 134px); }
@@ -251,7 +251,7 @@ fn high(a: f32, b: f32) -> f32 { std.f32.max(a, b) }
 fn differs(x: f32) -> bool { x > 0.049 || x < -0.049 }
 // Qué cambia si se pone eso (o si se lo saca, con NOTHING), incluido lo que da o se pierde del juego completo
 fn versus(g: [f32], part: u64, id: u64) -> str {
-    let h = [0.0f32; 1280]
+    let h = [0.0f32; 1408]
     for i in 0..robots.aventura.SIZE { h[i] = g[i] }
     h[robots.aventura.WORN + part] = if id < robots.aventura.NOTHING { id.to_f32() + 1.0 } else { 0.0 }
     robots.aventura.tune(mut h)
