@@ -25,7 +25,7 @@ async function visit(map, first, mouse = 0) {
   const read = (p, n) => new TextDecoder().decode(new Uint8Array(e.memory.buffer, p, n).slice());
   const own = {
     page_save: (p, n) => { partida = read(p, n); saves++; longest = Math.max(longest, partida.length); },
-    page_go: (p, n) => { went = read(p, n); }, page_fine_pointer: () => mouse, page_cursor: (k) => { page.cursor = k; }, gl_buffer: () => 1, gl_layout: () => 1,
+    page_go: (p, n) => { went = read(p, n); }, page_fine_pointer: () => mouse, page_html: (i, n, q, m) => { if (read(i, n) === "what") page.what = read(q, m); }, page_class: (i, n, q, m) => { if (read(i, n) === "what") page.named = read(q, m) !== "off"; }, page_cursor: (k) => { page.cursor = k; }, gl_buffer: () => 1, gl_layout: () => 1,
   };
   const instance = await WebAssembly.instantiate(module[map], { env: new Proxy(own, { get: (o, k) => o[k] ?? (() => 0) }) });
   e = instance.exports; e.__wasm_call_ctors?.();
@@ -195,7 +195,7 @@ const seek = (kind) => { for (let y = 120; y < 700; y += 12) for (let x = 6; x <
 run(60); const cursors = { 1: 1, 5: 2, 7: 4 };
 const click = (kind, long = 3) => { const at = seek(kind); assert(at, "no encontró qué señalar: " + kind); assert.equal(m.cursor, cursors[kind], "cursor equivocado"); m.tell(1, ...at, 0); run(long); m.tell(3, ...at, 0); m.tell(2, 1, 1); };
 click(7); run(400, () => m.g(1000) === 1); assert.equal(m.g(1000), 1, "el clic en la fogata no abrió el campamento"); m.press("close");
-click(5); assert.equal(m.g(1003), 5); run(900, () => m.g(1004) > 0); assert(m.g(1004) > 0, "el clic no llegó al árbol");
+seek(5); assert(m.named && m.what.includes("Árbol"), "no dice qué es el árbol"); click(5); assert.equal(m.g(1003), 5); run(900, () => m.g(1004) > 0); assert(m.g(1004) > 0, "el clic no llegó al árbol");
 const wood = () => Array.from({ length: 24 }, (_, i) => m.g(514 + i * 4)).reduce((a, b) => a + b, 0);
 run(400, () => wood() > 0); assert.equal(wood(), 3, "el clic no taló"); run(180); const loaded = load(m);
 m.tell(5, 0, 0, 0, "Space"); m.frame(); assert.equal(m.g(9), 3, "la barra no levantó toda la leña"); if (loaded < 3) assert.equal(m.g(28), 11);
@@ -213,7 +213,7 @@ click(5, 40); assert.equal(m.g(1003), 0, "dejar apretado no camina");
 for (const at of [[60, 300], [330, 300], [195, 560], [330, 560], [60, 560]]) { m.tell(2, ...at); m.frame(); if (m.g(1001)) continue; m.tell(1, ...at, 0); m.tell(3, ...at, 0); assert.equal(m.s(23), 1); run(1200, () => !m.s(23)); assert.equal(m.s(23), 0, "sigue empujando hacia " + at); }
 // Una cosa suelta: se acerca hasta verla y le hace clic
 const thing = Array.from({ length: m.g(40) }, (_, i) => THINGS + i * THING).filter((at) => !m.g(at + 4)).sort((a, b) => Math.hypot(m.g(a) - m.s(0), m.g(a + 1) - m.s(2)) - Math.hypot(m.g(b) - m.s(0), m.g(b + 1) - m.s(2)))[0];
-if (go(m, m.g(thing), m.g(thing + 1), 5)) { const had = load(m); click(1); run(400, () => load(m) > had); assert(load(m) > had, "el clic no levantó la cosa"); }
+if (go(m, m.g(thing), m.g(thing + 1), 5)) { const had = load(m); seek(1); assert(m.named && /Chatarra|Piedra|Bayas/.test(m.what), "no dice qué es la cosa: " + m.what); click(1); run(400, () => load(m) > had); assert(load(m) > had, "el clic no levantó la cosa"); }
 // El inventario entero, con una partida que tiene de todo: acomodar, partir, guardar, comer y fabricar lo que se lleva puesto
 const zeros = (n) => Array(n).fill(0).join(",");
 partida = `4,1,40,30,0,3,7,3,4,1,0,90,60,20,5,1,1,1,${zeros(58)},7,2,0,0,0,0,0,0,103,204,301,505,502,${zeros(11)},190,260,320,405,502,${zeros(11)}`;

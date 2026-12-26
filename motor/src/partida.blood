@@ -198,6 +198,7 @@ pub struct World {
     placed: [u32; 24], // leños que ya quedaron quietos
     chopping: u32, // árbol que está talando, más uno
     stump: [f32; 20], // de qué árbol es cada tocón, más uno
+    named: [f32; 2], // qué dice el cartel del mouse
     seen: [f32; 48], // lo último que mostró el tablero
     due: f32,
     fell: f32,

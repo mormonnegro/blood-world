@@ -86,6 +86,7 @@ const CSS_REST: str = "#panel p.price { display: flex; flex-wrap: wrap; gap: 6px
 #use { position: fixed; left: 50%; bottom: 102px; transform: translateX(-50%); display: flex; align-items: center; gap: 11px; min-height: 42px; padding: 0 16px 0 10px; background: #181b17eb; box-shadow: inset 0 0 0 1px var(--line); font-size: 19px; font-weight: 600; white-space: nowrap; } #use kbd { order: -1; } #use:hover { background: #2c5a57; } #use.off { display: none; }
 #say { position: fixed; left: 50%; top: 22%; transform: translateX(-50%); z-index: 6; width: max-content; max-width: calc(100vw - 32px); background: #181b17eb; box-shadow: inset 0 0 0 1px var(--line); padding: 9px 18px; font-size: 19px; text-align: center; pointer-events: none; } #say.off { display: none; } #say.a { animation: say1 .18s ease-out; } #say.b { animation: say2 .18s ease-out; } #say.warn { color: #ffb39f; }
 @keyframes say1 { from { opacity: 0; translate: 0 6px; } } @keyframes say2 { from { opacity: 0; translate: 0 6px; } }
+#what { position: fixed; left: 0; top: 0; z-index: 2; display: flex; align-items: center; gap: 10px; max-width: 290px; padding: 7px 13px 8px 8px; background: #181b17f0; box-shadow: inset 0 0 0 1px var(--line); pointer-events: none; } #what.off { display: none; } #what .ico { width: 38px; height: 38px; } #what b { display: block; font-size: 18px; line-height: 1.15; font-weight: 600; } #what b + span { display: block; font-size: 15px; line-height: 1.25; color: var(--soft); } #what div:first-child { padding-left: 5px; } #what .full { color: #ffb39f; }
 #hurt { position: fixed; inset: 0; pointer-events: none; opacity: 0; box-shadow: inset 0 0 90px 24px #c2351c; } #hurt.a { animation: hurt1 .6s ease-out; } #hurt.b { animation: hurt2 .6s ease-out; } @keyframes hurt1 { from { opacity: .9; } } @keyframes hurt2 { from { opacity: .9; } }
 #panel { position: fixed; inset: 0; z-index: 4; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; background: #0c0e0ab3; padding: 32px 16px; display: flex; } #panel.off { display: none; }
 #panel > section { overflow: clip; margin: auto; width: 100%; max-width: 620px; background: linear-gradient(100deg, #4c4238, #4a493e 40%, #3f4a47 72%, #35474a); box-shadow: 0 0 0 1px #0006, 0 14px 50px #000a; border-radius: 0; padding: 20px 24px 24px; } #panel header { display: flex; align-items: center; justify-content: space-between; gap: 16px; } #panel h2 { margin: 0; font-size: 26px; line-height: 1.2; font-weight: 600; } #panel h3 { margin: 0; font-size: 17px; font-weight: 600; }
@@ -107,8 +108,18 @@ const CSS_REST: str = "#panel p.price { display: flex; flex-wrap: wrap; gap: 6px
 const BODY: str = "<i id='shade'></i><i id='hurt'></i><div id='corner'><div id='life'></div><div id='boosts' class='off'></div></div>
 <div id='goal' class='off'></div><button id='use' class='off' data-ya></button>
 <div id='deck'><div id='hands'><button id='hit' data-ya aria-label='Golpear'><span id='arm'></span><span id='arrows' class='off'></span><kbd class='keys'>J</kbd></button><button id='shoot' data-ya aria-label='Tiro del dron'><span id='gun'></span><span id='shots'><i></i><i></i><i></i></span><kbd class='keys'>K</kbd></button></div><div id='belt'><div id='quick'></div><button id='bag' data-ya></button></div></div>
-<div id='panel' class='off'></div><div id='say' class='off' role='status'></div>"
+<div id='what' class='off'></div><div id='panel' class='off'></div><div id='say' class='off' role='status'></div>"
 
+// Lo que está bajo el mouse: dibujo (puede faltar), nombre y una frase
+pub fn what(file: str, title: str, about: str) needs { robots.navegador.Page } {
+    robots.navegador.Page.html("what", "${if file.len() > 0 { pic(file, "ico") } else { "" }}<div><b>${title}</b><span>${about}</span></div>")
+    robots.navegador.Page.class("what", "")
+}
+pub fn what_thing(k: u64, many: f32, fits: bool) needs { robots.navegador.Page } {
+    let q = robots.catalogo.kind(k)
+    what(q.file, "${q.title}${if many > 1.0 { " × ${count(many)}" } else { "" }}", if fits { q.about } else { "<span class='full'>No te entra en la mochila.</span>" })
+}
+pub fn what_shop(k: u64) needs { robots.navegador.Page } { what(work_file(robots.catalogo.SHOP_WORK + k), work_title(robots.catalogo.SHOP_WORK + k), work_about(robots.catalogo.SHOP_WORK + k)) }
 pub fn open(home: bool) needs { robots.navegador.Page } {
     robots.navegador.Page.html("game", "<style>${CSS}${CSS_BAG}${CSS_BIG}${CSS_REST}${CSS_GUIDE}</style>${BODY}")
     robots.navegador.Page.class("app", if home { "game home" } else { "game" })

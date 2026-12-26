@@ -402,6 +402,28 @@ fn point(mut w: World, dt: f32) needs { robots.navegador.Page } {
         w.cursor = k
         robots.navegador.Page.cursor(k)
     }
+    name_it(mut w)
+}
+// Dice qué es lo que está bajo el mouse. Se rearma solo si cambia
+fn name_it(mut w: World) needs { robots.navegador.Page } {
+    let id = w.hot_id.to_u64()
+    let dog = robots.aventura.DOGS + std.num.min(id, robots.aventura.MAX_DOGS - 1) * robots.aventura.DOG
+    let thing = robots.aventura.THINGS + std.num.min(id, robots.aventura.MAX_THINGS - 1) * robots.aventura.THING
+    let kind = if w.hot == WOOD { 1u64 } else { w.g[thing + 2].to_u64() }
+    let fits = robots.aventura.fits(w.g, kind) >= 1.0
+    let more = if w.hot == FOE { w.g[dog + 6].ceil() } else if w.hot == LOOSE { w.g[thing + 3] * 100.0 + w.g[thing + 2] * 2.0 + (if fits { 1.0f32 } else { 0.0 }) } else if fits { 1.0 } else { 0.0 }
+    let now = [w.hot.to_f32() * 1000.0 + w.hot_id.to_f32(), more]
+    if w.named[0] == now[0] && w.named[1] == now[1] { return }
+    w.named = now
+    if w.hot == LOOSE { robots.tablero.what_thing(kind, w.g[thing + 3], fits) }
+    else if w.hot == WOOD { robots.tablero.what_thing(1, 1.0, fits) }
+    else if w.hot == DOWNED { robots.tablero.what("", "Perro tumbado", "Adentro trae chatarra, cables y baterías.") }
+    else if w.hot == PACK { robots.tablero.what("mochila", "Tu mochila", "Lo que perdiste cuando te tumbaron.") }
+    else if w.hot == TREE { robots.tablero.what("madera", "Árbol", "Talalo para sacar madera.") }
+    else if w.hot == FOE { robots.tablero.what("", "Perro robot", "Vida: ${off(high(more, 0.0).to_u64())} de ${off(robots.aventura.dog_life(w.g).to_u64())}") }
+    else if w.hot == TENT && (id == 0 || id == CANVAS) { if home() { robots.tablero.what("", "Campamento", "Acá construís, fabricás y salís a otros lugares.") } else { robots.tablero.what("", "Fogata", "Desde acá volvés a la base.") } }
+    else if w.hot == TENT { robots.tablero.what_shop(id - 1) }
+    else { robots.navegador.Page.class("what", "off") }
 }
 // Un clic o un toque sobre algo: va y lo hace
 fn order(mut w: World, ease: f32) -> bool {

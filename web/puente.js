@@ -230,6 +230,13 @@ others.postMessage(1);
 { const p = document.querySelector("#play"); if (p && saved("partida")) { p.textContent = "Seguir la aventura"; const m = saved("partidaMapa"); if (names[m]) p.search = `?mapa=${m}&juego=1`; } }
 canvas.oncontextmenu = (v) => v.preventDefault();
 const locked = () => document.pointerLockElement === canvas;
+// El cartel que dice qué hay bajo el mouse lo sigue, sin salirse de la pantalla. Sobre un botón no se muestra
+addEventListener("pointermove", (v) => {
+  const el = document.getElementById("what"); if (!el || v.pointerType === "touch") return;
+  const x = locked() ? innerWidth / 2 : v.clientX, y = locked() ? innerHeight / 2 : v.clientY;
+  el.style.visibility = locked() || v.target === canvas ? "" : "hidden";
+  el.style.transform = `translate(${x}px, ${y}px) translate(${x > innerWidth - 320 ? "calc(-100% - 14px)" : "18px"}, ${y > innerHeight - 130 ? "calc(-100% - 10px)" : "18px"})`;
+});
 // La hoja de estilos decide dónde descansa la palanca (bordes curvos, cámara del teléfono); se lo cuenta a Blood
 const home = () => { const p = document.querySelector("#stick.rest"); if (p) { const r = p.getBoundingClientRect(); if (r.width) tell(14, r.x + r.width / 2, r.y + r.height / 2); } };
 // Los dedos van por los eventos táctiles: frenarlos desde el principio evita que el teléfono arrastre la página, vuelva atrás
