@@ -22,8 +22,8 @@ fn price(work: u64, what: u64) -> f32 {
 }
 // La ciudad, donde corren estas pruebas, no tiene campamento donde construir; el valle sí
 fn valley() -> bool { robots.mundo.WATER == -7.0 }
-fn game(solid: [f32], seed: f32, map: f32) -> [f32; 2176] {
-    let g = [0.0f32; 2176]
+fn game(solid: [f32], seed: f32, map: f32) -> [f32; 2912] {
+    let g = [0.0f32; 2912]
     robots.aventura.fresh(mut g)
     g[7] = seed
     enter(mut g, solid, map)
@@ -240,7 +240,7 @@ test "los perros nacen lejos y rondan sin trabarse" {
                 if k % 900 == 0 {
                     for i in 0..n {
                         // En quince segundos cada uno tiene que haber caminado
-                        assert k == 0 || was[i * 2] > 0.0
+                        assert k == 0 || was[i * 2] > 0.0 || robots.aventura.is_boss(g, i)
                         was[i * 2] = 0.0
                     }
                 }
@@ -539,7 +539,7 @@ test "guardar y abrir deja todo igual" {
         g[robots.aventura.CUTS + 1] = 2.0
         let text = robots.aventura.write(g)
         assert text.len() < 1000
-        let h = [0.0f32; 2176]
+        let h = [0.0f32; 2912]
         assert robots.aventura.read(mut h, std.bytes.of_str(text))
         assert robots.aventura.write(h) == text
         enter(mut h, solid, robots.aventura.OUT)
@@ -569,7 +569,7 @@ test "una partida rota no se abre ni toca nada" {
     let g = game(solid, 1.0, robots.aventura.BASE)
     let good = robots.aventura.write(g)
     let was = g
-    for bad in ["", "hola", "NaN,1,100", "1,1,1e9,0", ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,", "${good},1", "9${good[1..]}", "7${good[1..]}", "5${good[1..]}", "4${good[1..]}", "${good[..(good.len() - 1)]}x", "${good[..(good.len() - 3)]}",
+    for bad in ["", "hola", "NaN,1,100", "1,1,1e9,0", ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,", "${good},1", "8${good[1..]}", "10${good[1..]}", "7${good[1..]}", "5${good[1..]}", "4${good[1..]}", "${good[..(good.len() - 1)]}x", "${good[..(good.len() - 3)]}",
         "1,1,100,30,0,0,7,12,12,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0", "1,1,900,30,0,0,7,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0", "1,1,-5,30,0,0,7,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0",
         "1,1,0,30,0,0,7,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0", "1,1,100,30,0,0,7,0,0,0,0,5,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0", "1,1,100,30,0,0,99999999999999999999,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0"] {
         assert !robots.aventura.read(mut g, std.bytes.of_str(bad))
@@ -581,9 +581,9 @@ test "una partida rota no se abre ni toca nada" {
     for i in 0..n {
         for c in ["0", "9", ",", "-", " ", "."] {
             let text = "${good[..i]}${c}${good[(i + 1)..]}"
-            let h = [0.0f32; 2176]
+            let h = [0.0f32; 2912]
             if robots.aventura.read(mut h, std.bytes.of_str(text)) {
-                assert h[1] > 0.0 && h[1] <= 100.0 && robots.aventura.load(h) <= 120.0 && sound(h)
+                assert h[1] > 0.0 && h[1] <= robots.aventura.top_life(h) && robots.aventura.load(h) <= 120.0 && sound(h)
             }
         }
     }
@@ -771,15 +771,15 @@ test "talar muchos seguidos no rompe nada" {
     }
     let text = robots.aventura.write(g)
     assert text.len() < 1000
-    let h = [0.0f32; 2176]
+    let h = [0.0f32; 2912]
     assert robots.aventura.read(mut h, std.bytes.of_str(text))
     assert logs(h) == logs(g)
 }
 test "una partida de antes de los árboles se sigue abriendo" {
-    let g = [0.0f32; 2176]
+    let g = [0.0f32; 2912]
     assert robots.aventura.read(mut g, std.bytes.of_str("1,1,82,30,0,3,7,3,4,1,2,5,6,2,0,1,1,1,0,0,0,0,0,0,0,4,0,22,0,0,0,14"))
     // Y una de antes de que la leña quedara en el piso
-    let h = [0.0f32; 2176]
+    let h = [0.0f32; 2912]
     assert robots.aventura.read(mut h, std.bytes.of_str("2,1,100,30,0,1,7,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2130,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0"))
     assert h[robots.aventura.CUTS] == 10.0 && h[robots.aventura.CUTS + 2] == 130.0
     assert g[1] == 82.0 && g[9] == 4.0 && g[17] == 1.0 && g[43] == 0.0
@@ -1074,7 +1074,7 @@ test "las bayas curan y el equipo protege" {
     assert robots.aventura.steps_noise(g, true) == 6.0
 }
 test "una partida de antes de los lugares se sigue abriendo" {
-    let g = [0.0f32; 2176]
+    let g = [0.0f32; 2912]
     assert robots.aventura.read(mut g, std.bytes.of_str("3,1,82,30,0,3,7,3,4,1,2,5,6,2,0,1,1,1,0,0,0,0,0,0,0,4,0,5461,0,0,0,7,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0"))
     assert g[8] == 3.0 && g[9] == 4.0 && g[13] == 6.0 && sound(g)
     enter(mut g, robots.noche.obstacles(), robots.aventura.BASE)
@@ -1425,7 +1425,7 @@ test "el leñador saca un leño más, y la suerte de vez en cuando también" {
     for lucky in [false, true] {
         let sum: f32 = 0.0
         for seed in 1..200 {
-            let h = [0.0f32; 2176]
+            let h = [0.0f32; 2912]
             robots.aventura.fresh(mut h)
             h[0] = robots.aventura.OUT
             h[7] = seed.to_f32()
@@ -1512,8 +1512,8 @@ test "las provisiones curan, distraen, tapan y aturden" {
 }
 
 // ---------- Los lugares ----------
-fn trip(solid: [f32], seed: u64, place: u64) -> [f32; 2176] {
-    let g = [0.0f32; 2176]
+fn trip(solid: [f32], seed: u64, place: u64) -> [f32; 2912] {
+    let g = [0.0f32; 2912]
     robots.aventura.fresh(mut g)
     g[7] = seed.to_f32()
     robots.aventura.arrive(mut g, solid, if place == 0 { robots.aventura.BASE } else { robots.aventura.OUT }, place)
@@ -1719,11 +1719,16 @@ fn forge(text: str, at: u64, value: str) -> str {
     out
 }
 test "la partida más larga entra, y las trucadas no" {
-    let g = [0.0f32; 2176]
+    let g = [0.0f32; 2912]
     robots.aventura.fresh(mut g)
     for w in 0..3 { g[16 + w] = 1.0 }
     for w in 863..867 { g[w] = 1.0 }
-    for i in 0..robots.catalogo.ITEMS { dress(mut g, i) }
+    for i in 0..robots.catalogo.ITEMS {
+        dress(mut g, i)
+        if robots.catalogo.improvable(i) { g[robots.aventura.LEVELS + i] = 5.0 }
+    }
+    for i in 1..robots.catalogo.PLACES { g[robots.aventura.STATE + i] = 2.0 }
+    for v in [(robots.aventura.ALERT, 9.0f32), (robots.aventura.TOLD, 6.0f32), (robots.aventura.TOWER_BITS, 7.0f32), (robots.aventura.HELD, 80.0f32), (robots.aventura.ROAM, 1.0f32), (robots.aventura.ENDING, 2.0f32)] { g[v.0] = v.1 }
     g[robots.aventura.WORN + robots.catalogo.BACK] = 105.0
     robots.aventura.tune(mut g)
     g[0] = 2.0
@@ -1764,14 +1769,15 @@ test "la partida más larga entra, y las trucadas no" {
     for k in 0..26 { g[robots.aventura.CHESTS + 5 + k] = 150.0 }
     robots.aventura.settle(mut g)
     let text = robots.aventura.write(g)
-    let h = [0.0f32; 2176]
+    let h = [0.0f32; 2912]
     assert robots.aventura.read(mut h, std.bytes.of_str(text)) && robots.aventura.write(h) == text && sound(h)
     // Entra en el búfer de web/puente.js, aun con el piso lleno
     assert text.len() > 1700 && text.len() < robots.aventura.LONGEST && robots.aventura.LONGEST < 4096
     // Ver el orden de los números en la cabecera de «Partida guardada»
     let was = h
-    for q in [(1u64, "3"), (2u64, "0"), (2u64, "101"), (3u64, "31"), (4u64, "1"), (7u64, "128"), (8u64, "21"), (9u64, "0"), (9u64, "1"), (14u64, "256"), (15u64, "0002222"), (15u64, "2"), (17u64, "112"), (20u64, "0"), (20u64, "75"), (22u64, "0"), (22u64, "103"), (22u64, "106"), (24u64, "2000000"), (27u64, "0"), (29u64, "4095"), (30u64, "601"), (33u64, "121"),
-        (34u64, "81"), (36u64, "-1501"), (38u64, "41"), (43u64, "199"), (43u64, "80380"), (63u64, "9999999"), (87u64, "121"), (87u64, "1"), (118u64, "1"), (118u64, "806"), (118u64, "3201"), (118u64, "800"), (142u64, "-1"), (142u64, "3299"), (7u64, "125"), (188u64, "68"), (188u64, "-1"), (188u64, "99999"), (189u64, "-5"), (189u64, "2564000"), (190u64, "421002"), (190u64, "422001"), (190u64, "420000"), (190u64, "62001"), (190u64, "-1")] {
+    for q in [(1u64, "3"), (2u64, "0"), (3u64, "31"), (4u64, "1"), (7u64, "128"), (8u64, "21"), (9u64, "0"), (9u64, "1"), (14u64, "256"), (15u64, "0002222"), (15u64, "2"), (17u64, "112"), (20u64, "0"), (20u64, "75"), (22u64, "0"), (22u64, "103"), (22u64, "106"), (24u64, "2000000"), (27u64, "0"), (29u64, "4095"), (30u64, "601"), (33u64, "121"),
+        (34u64, "81"), (36u64, "-1501"), (38u64, "41"), (43u64, "199"), (43u64, "80380"), (63u64, "9999999"), (87u64, "121"), (87u64, "1"), (118u64, "1"), (118u64, "806"), (118u64, "3201"), (118u64, "800"), (142u64, "-1"), (142u64, "3299"), (7u64, "125"), (188u64, "68"), (188u64, "-1"), (188u64, "99999"), (217u64, "-5"), (217u64, "2564000"), (218u64, "421002"), (218u64, "422001"), (218u64, "420000"), (218u64, "62001"), (218u64, "-1"),
+        (189u64, "3"), (189u64, "1048576"), (191u64, "10"), (192u64, "7"), (193u64, "8"), (194u64, "1201"), (195u64, "2"), (196u64, "3"), (197u64, "1001"), (198u64, "6"), (198u64, "262144"), (210u64, "512"), (213u64, "4096"), (2u64, "201")] {
         assert !robots.aventura.read(mut h, std.bytes.of_str(forge(text, q.0, q.1)))
         assert same(h, was)
     }
@@ -1781,7 +1787,7 @@ test "una partida de antes de los talleres se abre con su equipo puesto" {
     let zeros = ""
     for _i in 0..44 { zeros = "${zeros},0" }
     let old = "4,2,40,30,0,3,7,3,4,0,1,90,60,20,5,1,1,1,2,-123,70,1,2,3,4,9,258,0,0,0,0,22${zeros},7,2,6,1,1,1,1,1,0,103,204,401,505,502,0,0,0,0,0,0,0,0,0,0,190,260,320,405,502,0,0,0,0,0,0,0,0,0,0,0"
-    let g = [0.0f32; 2176]
+    let g = [0.0f32; 2912]
     assert !robots.aventura.read(mut g, std.bytes.of_str(old)) // revisado sin estar tumbado
     let good = forge(old, 26, "514")
     assert robots.aventura.read(mut g, std.bytes.of_str(good)) && sound(g)
@@ -1794,7 +1800,7 @@ test "una partida de antes de los talleres se abre con su equipo puesto" {
     enter(mut g, solid, robots.aventura.OUT)
     assert g[6] == 3.0 && g[foe(1) + 5] == robots.aventura.DEAD && g[foe(0) + 5] != robots.aventura.DEAD && g[40] == 27.0
     let text = robots.aventura.write(g)
-    assert text[..2] == "8," && robots.aventura.read(mut g, std.bytes.of_str(text)) && robots.aventura.write(g) == text
+    assert text[..2] == "9," && robots.aventura.read(mut g, std.bytes.of_str(text)) && robots.aventura.write(g) == text
     // La mochila perdida en la selva no aparece en otro lugar
     robots.aventura.arrive(mut g, solid, robots.aventura.OUT, 11)
     assert !robots.aventura.bag_here(g) && g[19] == 2.0
@@ -1802,7 +1808,7 @@ test "una partida de antes de los talleres se abre con su equipo puesto" {
     assert robots.aventura.bag_here(g)
     // Truchas
     for q in [(7u64, "4"), (79u64, "2"), (85u64, "104"), (85u64, "0"), (92u64, "105"), (100u64, "191"), (21u64, "79"), (18u64, "0")] {
-        let h = [0.0f32; 2176]
+        let h = [0.0f32; 2912]
         assert !robots.aventura.read(mut h, std.bytes.of_str(forge(good, q.0, q.1)))
     }
 }
@@ -1850,7 +1856,7 @@ test "todo lo de cajas y perros cae al piso, separado y donde se llega" {
             // Con el piso así, se guarda, y al recargar está todo donde estaba, una sola vez
             quiet(mut g)
             let text = robots.aventura.write(g)
-            let h = [0.0f32; 2176]
+            let h = [0.0f32; 2912]
             assert robots.aventura.read(mut h, std.bytes.of_str(text))
             enter(mut h, solid, map)
             stock_up(mut h, solid)

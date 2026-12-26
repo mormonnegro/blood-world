@@ -84,7 +84,7 @@ test "las misiones se cumplen de a una y pagan su premio una sola vez" {
     assert robots.aventura.mission(g) == robots.aventura.RETURN && robots.aventura.lead(g, s, [500.0f32, 500.0, 0.3])[2] == robots.aventura.TO_CAMP
     // Se guarda en cuál iba
     let text = robots.aventura.write(g)
-    let h = [0.0f32; 2176]
+    let h = [0.0f32; 2912]
     assert robots.aventura.read(mut h, std.bytes.of_str(text)) && robots.aventura.mission(h) == robots.aventura.RETURN && robots.aventura.write(h) == text
     enter(mut g, solid, robots.aventura.BASE)
     calm(mut g)
@@ -130,18 +130,30 @@ test "ir y venir a las corridas no lo deja trabado" {
     wait(mut g, mut s, solid, 8.0)
     assert robots.aventura.mission(g) == robots.aventura.MAKE_DOCK
 }
+// Los primeros n números de una partida
+fn upto(text: str, n: u64) -> str {
+    let seen: u64 = 0
+    for i in 0..text.len() {
+        if text[i..(i + 1)] == "," { seen = seen + 1 }
+        if seen == n { return text[..i] }
+    }
+    text.clone()
+}
 test "las partidas de antes de las misiones se abren igual" {
     let solid = robots.noche.obstacles()
     let g = game(solid, 7.0, robots.aventura.BASE)
     let text = robots.aventura.write(g)
     // La versión 6 termina en la misión, y la 5 un número antes
-    let last = text.len() - 14
-    assert text[last..] == ",0,0,0,0,0,0,0"
-    let six = "6${text[1..(last + 2)]}"
-    let old = "5${text[1..last]}"
-    let h = [0.0f32; 2176]
+    let six = "6${upto(text, 183)[1..]}"
+    let old = "5${upto(text, 182)[1..]}"
+    let h = [0.0f32; 2912]
     // La 7 no guardaba lo que quedaba en el piso
-    assert robots.aventura.read(mut h, std.bytes.of_str("7${text[1..(last + 10)]}")) && robots.aventura.write(h) == text
+    assert robots.aventura.read(mut h, std.bytes.of_str("7${upto(text, 187)[1..]}")) && robots.aventura.write(h) == text
+    // La 8 no tenía campaña: lo del piso venía justo después de la cuenta
+    let floor = forge(upto(text, 189), 188, "2")
+    assert robots.aventura.read(mut h, std.bytes.of_str("8${floor[1..]},1281400,10003,1301300,11001")) && h[40] == 15.0
+    assert h[robots.aventura.THINGS + 13 * 8 + 2] == 5.0 && h[robots.aventura.THINGS + 13 * 8 + 3] == 3.0
+    assert !robots.aventura.read(mut h, std.bytes.of_str("8${floor[1..]},1281400,10003"))
     assert robots.aventura.read(mut h, std.bytes.of_str(six)) && robots.aventura.write(h) == text
     // Iba por la de tumbar un perro: le toca el comienzo nuevo. Más adelante sigue donde estaba, y el que terminó, terminó
     assert robots.aventura.read(mut h, std.bytes.of_str(forge(six, 182, "6"))) && robots.aventura.mission(h) == robots.aventura.LOOT

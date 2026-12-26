@@ -1,0 +1,568 @@
+// La campaña: liberar los lugares de a uno. En cada uno hay algo que hacer, y recién entonces el guardián da la cara.
+// Empieza cuando terminan las primeras misiones. Los datos de cada lugar están en capitulos.blood
+// g: 2176 cómo está cada lugar (WILD, AWAKE o FREED) · 2200 alerta: 0 la primera vuelta · 2201 último capítulo presentado, más uno · 2202 repetidoras ya apagadas acá, un bit cada una (o la radio prendida)
+// 2203 segundos que aguantó con la radio · 2204 cuántos aparatos hay · 2205 1 si abrió todos los lugares sin campaña · 2206 cuál perro es el guardián, más uno · 2207 el final: 1 por contar, 2 contado
+// 2208 segundos hasta que el guardián pueda usar su ataque · 2209-2210 hacia dónde embiste · 2211 cuántas veces llamó a los otros · 2212 cuánta vida le queda, de mil (0, entera) · 2213 si ya despertó
+// 2214 cuántos materiales llegaron al amanecer · 2215 segundos hasta el próximo refuerzo · 2216 si la embestida ya pegó
+// 2240 nivel de cada cosa del equipo · 2352 aparatos, TOWER floats cada uno: x, z, giro, si ya está, segundos desde entonces · 2384 raza de cada perro · 2400 caminos de los perros (ver jornada.blood)
+namespace robots.aventura
+
+pub const STATE: u64 = 2176
+pub const ALERT: u64 = 2200
+pub const TOLD: u64 = 2201
+pub const TOWER_BITS: u64 = 2202
+pub const HELD: u64 = 2203
+pub const TOWER_N: u64 = 2204
+pub const ROAM: u64 = 2205
+pub const BOSS: u64 = 2206
+pub const ENDING: u64 = 2207
+const BOSS_T: u64 = 2208
+pub const RUSH_TO: u64 = 2209
+const HOWLS: u64 = 2211
+const BOSS_LEFT: u64 = 2212
+pub const WOKE: u64 = 2213
+pub const BROUGHT: u64 = 2214
+const WAVE: u64 = 2215
+const STRUCK: u64 = 2216
+pub const LEVELS: u64 = 2240
+pub const TOWERS: u64 = 2352
+pub const TOWER: u64 = 6
+pub const BREED: u64 = 2384
+pub const WILD: f32 = 0.0
+pub const AWAKE: f32 = 1.0 // ya hizo lo que pedía; falta el guardián
+pub const FREED: f32 = 2.0
+pub const TOP_ALERT: f32 = 9.0
+
+// Lo que hace el guardián, además de lo de cualquier perro
+pub const ASLEEP: f32 = 6.0
+pub const AIM: f32 = 7.0 // apunta la embestida
+pub const RUSH: f32 = 8.0
+pub const STOMP: f32 = 9.0 // levanta las patas: el golpe llega en STOMP_AT
+pub const AIM_TIME: f32 = 0.85
+pub const RUSH_TIME: f32 = 0.75
+pub const RUSH_PACE: f32 = 12.5
+pub const STOMP_AT: f32 = 0.85
+pub const STOMP_REACH: f32 = 4.2
+const STOMP_END: f32 = 2.0
+pub const TOWER_TIME: f32 = 4.0
+pub const RADIO_TIME: f32 = 1.5
+pub const RADIO_REACH: f32 = 18.0 // más lejos que eso, la cuenta se frena
+pub const ON_TOWER: f32 = 101.0 // en g[SEEK], desde este número es un aparato
+
+pub const AT_TOWER: f32 = 7.0 // 27: cuál
+pub const SAY_GUARDED: f32 = 28.0 // le pegaste dormido: algo lo protege
+pub const SAY_CUT: f32 = 29.0 // apagaste una repetidora. 30: cuántas van
+pub const SAY_RADIO: f32 = 30.0 // prendiste la radio
+pub const SAY_WOKE: f32 = 31.0 // despertó el guardián
+pub const SAY_FREED: f32 = 32.0 // 30: el lugar, más cien si con ese terminó el capítulo
+pub const SAY_HOWL: f32 = 33.0 // el guardián llamó a los otros
+pub const SAY_BETTER: f32 = 34.0 // 30: qué mejoraste
+pub const SAY_LOCKED: f32 = 35.0 // ese lugar todavía no se abre
+
+// ---- Cómo va ----
+pub fn campaign(g: [f32]) -> bool { mission(g) >= END }
+pub fn state(g: [f32], place: u64) -> f32 { g[STATE + place] }
+pub fn freed_in(g: [f32], chapter: u64) -> u64 {
+    let n: u64 = 0
+    for i in 1..robots.catalogo.PLACES { if robots.catalogo.chapter_of(i) == chapter && state(g, i) == FREED { n = n + 1 } }
+    n
+}
+pub fn freed(g: [f32]) -> u64 {
+    let n: u64 = 0
+    for i in 1..robots.catalogo.PLACES { if state(g, i) == FREED { n = n + 1 } }
+    n
+}
+// En qué capítulo va. CHAPTERS si ya no quedan
+pub fn chapter(g: [f32]) -> u64 {
+    if g[ALERT] > 0.0 { return robots.catalogo.CHAPTERS }
+    for c in 0..robots.catalogo.CHAPTERS { if freed_in(g, c) < robots.catalogo.chapter(c).need { return c } }
+    robots.catalogo.CHAPTERS
+}
+// Con la alerta subida está todo abierto, pero a la fábrica se vuelve recién después de unos cuantos
+pub const BEFORE_FACTORY: u64 = 6
+pub fn opened(g: [f32], place: u64) -> bool {
+    if place == 0 || g[ROAM] > 0.5 || (g[19] == OUT && g[LOST_WHERE] == place.to_f32()) { return true }
+    if g[ALERT] > 0.0 { return place != robots.catalogo.FACTORY || freed(g) >= BEFORE_FACTORY }
+    robots.catalogo.chapter_of(place) <= chapter(g)
+}
+// Hasta qué nivel se puede mejorar el equipo
+pub fn level_cap(g: [f32]) -> u64 {
+    if g[ROAM] > 0.5 { return robots.catalogo.TOP_LEVEL }
+    std.num.min(std.num.min(chapter(g), 3u64) + g[ALERT].to_u64(), robots.catalogo.TOP_LEVEL)
+}
+pub fn can_alert(g: [f32]) -> bool { state(g, robots.catalogo.FACTORY) == FREED && g[ALERT] < TOP_ALERT }
+// Otra vuelta: vuelven todos los guardianes, más bravos. Lo tuyo queda como está
+pub fn raise_alert(mut g: [f32]) -> bool {
+    if g[0] != BASE || g[5] != PLAY || !can_alert(g) { return false }
+    g[ALERT] = g[ALERT] + 1.0
+    for i in 0..robots.catalogo.PLACES { g[STATE + i] = WILD }
+    true
+}
+// Abre todos los lugares, o vuelve a la campaña
+pub fn roam(mut g: [f32]) { g[ROAM] = if g[ROAM] > 0.5 { 0.0 } else { 1.0 } }
+
+// ---- Qué falta acá ----
+fn here(g: [f32]) -> u64 { g[WHERE].to_u64() }
+// ¿Hay algo para hacer en este mapa?
+pub fn on_duty(g: [f32]) -> bool { campaign(g) && g[0] == OUT && here(g) > 0 }
+pub fn is_boss(g: [f32], i: u64) -> bool { g[BOSS] == i.to_f32() + 1.0 }
+// Cuánto lleva y cuánto hace falta para que aparezca el guardián
+pub fn progress(g: [f32]) -> [f32; 2] {
+    let q = robots.catalogo.task(here(g))
+    let top = q.many.to_f32()
+    if q.goal == robots.catalogo.HOLD { return [low(g[HELD], top), top] }
+    let n: f32 = 0.0
+    if q.goal == robots.catalogo.CUT_OFF { for i in 0..q.many { if bit(g[TOWER_BITS], i) { n = n + 1.0 } } } else { for i in 0..g[41].to_u64() { if !is_boss(g, i) && bit(g[45], i) { n = n + 1.0 } } }
+    [low(n, top), top]
+}
+pub fn radio_on(g: [f32]) -> bool { on_duty(g) && robots.catalogo.task(here(g)).goal == robots.catalogo.HOLD && g[TOWER_BITS] > 0.5 && state(g, here(g)) == WILD }
+
+// ---- Las razas ----
+// Anotada al revés para que 0 sea el mastín, que es el que hay cuando no hay campaña
+pub fn breed(g: [f32], i: u64) -> u64 { [1u64, 0, 2][g[BREED + i].to_u64()] }
+fn set_breed(mut g: [f32], i: u64, dice: f32) { g[BREED + i] = [1.0f32, 0.0, 2.0][breed_for(g, i, dice)] }
+fn breed_for(g: [f32], i: u64, dice: f32) -> u64 {
+    if !on_duty(g) { return robots.catalogo.MASTIFF }
+    if is_boss(g, i) { return robots.catalogo.task(here(g)).breed }
+    let q = [[0.12f32, 0.0], [0.32f32, 0.0], [0.34f32, 0.22], [0.34f32, 0.36]][hard(g)]
+    if dice < q[0] { robots.catalogo.HOUND } else if dice < q[0] + q[1] { robots.catalogo.MULE } else { robots.catalogo.MASTIFF }
+}
+fn sturdy(g: [f32], i: u64) -> f32 { [0.6f32, 1.0, 2.4][breed(g, i)] }
+fn fangs(g: [f32], i: u64) -> f32 { if is_boss(g, i) { 1.25 } else { [0.75f32, 1.0, 1.5][breed(g, i)] } }
+fn chase_pace(g: [f32], i: u64) -> f32 { [6.2f32, 5.2, 4.1][breed(g, i)] + (if dark(g) { 0.4f32 } else { 0.0 }) }
+// Cuánto más cerca está de lo que parece: a los grandes se les pega antes
+pub fn girth(g: [f32], i: u64) -> f32 { if is_boss(g, i) { 0.9 } else if breed(g, i) == robots.catalogo.MULE { 0.35 } else { 0.0 } }
+// Por cuánto se agranda el modelo
+pub fn size(g: [f32], i: u64) -> f32 {
+    if is_boss(g, i) { return if here(g) == robots.catalogo.FACTORY { 2.0 } else { [1.75f32, 1.65, 1.55][breed(g, i)] } }
+    [0.95f32, 1.0, 1.12][breed(g, i)]
+}
+fn alert_life(g: [f32]) -> f32 { 1.0 + 0.45 * g[ALERT] }
+fn tougher(g: [f32]) -> f32 { if on_duty(g) { [1.0f32, 1.15, 1.5, 1.8][hard(g)] * alert_life(g) } else { 1.0 } }
+pub fn boss_life(g: [f32]) -> f32 { robots.catalogo.guardian_life(here(g)) * alert_life(g) }
+// Los dientes de los más bravos pasan parte de la armadura
+pub fn pierce(g: [f32]) -> f32 { if on_duty(g) { [0.0f32, 0.0, 8.0, 14.0][hard(g)] + 5.0 * g[ALERT] } else { 0.0 } }
+
+// ---- Llegar ----
+// Antes de repartir nada: lo que quedó de este lugar, y quién lo cuida
+fn settle_in(mut g: [f32], same: bool) {
+    if !same { for i in [TOWER_BITS, HELD, BOSS_LEFT] { g[i] = 0.0 } }
+    for i in [BOSS, BOSS_T, WOKE, WAVE, STRUCK, TOWER_N, BROUGHT] { g[i] = 0.0 }
+    g[HOWLS] = if g[BOSS_LEFT] == 0.0 || g[BOSS_LEFT] > 650.0 { 0.0 } else if g[BOSS_LEFT] > 300.0 { 1.0 } else { 2.0 }
+    // El guardián es el último de los perros
+    if on_duty(g) && state(g, here(g)) != FREED { g[BOSS] = dogs_in(g).to_f32() }
+}
+fn far_from_towers(g: [f32], x: f32, z: f32, much: f32) -> bool {
+    for i in 0..g[TOWER_N].to_u64() { if hyp(g[TOWERS + i * TOWER] - x, g[TOWERS + i * TOWER + 1] - z) < much { return false } }
+    true
+}
+// Reparte repetidoras o radio. Cerca del camino no: hay que ir a buscarlas
+fn raise_towers(mut g: [f32], solid: [f32], far: [u32], order: [u32], trip: u64) {
+    g[TOWER_N] = 0.0
+    if !on_duty(g) { return }
+    let q = robots.catalogo.task(here(g))
+    let want: u64 = if q.goal == robots.catalogo.CUT_OFF { q.many } else if q.goal == robots.catalogo.HOLD { 1 } else { 0 }
+    if want == 0 { return }
+    let spots = robots.mundo.SPOTS
+    for t in 0..160 {
+        let i = g[TOWER_N].to_u64()
+        if i >= want { break }
+        // Con las vueltas se va conformando con menos distancia y menos lugar
+        let ease = 1.0 - t.to_f32() / 230.0
+        let c = choose(g, far, order, trip + 52000 + t * 71, 1 + (i * 2 + t) % (spots - 1), 9.0, (if q.goal == robots.catalogo.HOLD { 16.0f32 } else { 14.0 }) * ease, things_in(g[0]), 0)
+        let x = cell_x(c)
+        let z = cell_z(c)
+        if !roomy(g, things_in(g[0]), x, z) || !far_from_towers(g, x, z, 18.0 * ease) || (t < 130 && !open_around(solid, x, z)) { continue }
+        let at = TOWERS + i * TOWER
+        g[at] = x
+        g[at + 1] = z
+        g[at + 2] = robots.mundo.hash(trip + t, 15) * std.f32.TAU
+        g[at + 3] = if bit(g[TOWER_BITS], i) || state(g, here(g)) != WILD { 1.0 } else { 0.0 }
+        g[at + 4] = 99.0
+        g[TOWER_N] = g[TOWER_N] + 1.0
+    }
+}
+// Dónde duerme el guardián: lejos y con lugar para pelear
+fn den(solid: [f32], far: [u32], order: [u32], seed: u64) -> u64 {
+    let pick = order[order.len() - 1].to_u64()
+    let best: f32 = -1.0
+    for t in 0..60 {
+        let c = order[((0.45 + 0.5 * robots.mundo.hash(seed, t + 900)) * order.len().to_f32()).to_u64()].to_u64()
+        let x = cell_x(c)
+        let z = cell_z(c)
+        let open: f32 = 0.0
+        let y = robots.mundo.ground(x, z)
+        for k in 0..12 {
+            let a = k.to_f32() * 0.5236
+            if straight(solid, x, z, x + a.sin() * 5.0, z + a.cos() * 5.0) && std.f32.abs(robots.mundo.ground(x + a.sin() * 5.0, z + a.cos() * 5.0) - y) < 1.5 { open = open + 1.0 }
+        }
+        let score = open + low(far[c].to_f32() / 60.0, 3.0)
+        if score > best {
+            best = score
+            pick = c
+        }
+    }
+    pick
+}
+
+// ---- Los aparatos ----
+pub fn work_time(g: [f32]) -> f32 { if robots.catalogo.task(here(g)).goal == robots.catalogo.HOLD { RADIO_TIME } else { TOWER_TIME } }
+pub fn tamper(mut g: [f32], i: u64) -> bool {
+    if !on_duty(g) || g[5] != PLAY || state(g, here(g)) != WILD || i >= g[TOWER_N].to_u64() || g[TOWERS + i * TOWER + 3] > 0.5 || g[SEEK] == ON_TOWER + i.to_f32() { return false }
+    g[SEEK] = ON_TOWER + i.to_f32()
+    g[SEEK_T] = 0.0
+    true
+}
+// Un paso trabajando en un aparato. Se corta igual que revisar una caja
+fn tinker(mut g: [f32], s: [f32]) {
+    let i = (g[SEEK] - ON_TOWER).to_u64()
+    let at = TOWERS + i * TOWER
+    g[SEEK_T] = g[SEEK_T] + DT
+    if g[5] != PLAY || hyp(g[at] - s[0], g[at + 1] - s[2]) > BOX_REACH + 0.3 || (s[4] > 1.5 && g[SEEK_T] > 0.35) || g[2] < DT * 1.5 {
+        g[SEEK] = 0.0
+        g[SEEK_T] = 0.0
+        return
+    }
+    // Hace un ruido bárbaro
+    g[46] = high(g[46], 20.0)
+    if g[SEEK_T] < work_time(g) { return }
+    g[SEEK] = 0.0
+    g[SEEK_T] = 0.0
+    g[at + 3] = 1.0
+    g[at + 4] = 0.0
+    g[TOWER_BITS] = with_bit(g[TOWER_BITS], i)
+    if robots.catalogo.task(here(g)).goal == robots.catalogo.HOLD { say(mut g, SAY_RADIO, 0.0) } else { say(mut g, SAY_CUT, progress(g)[0]) }
+    g[29] = 3.6
+}
+// Otro perro en lugar de uno tumbado, lejos y donde no se lo vea aparecer. Devuelve si pudo
+fn send_one(mut g: [f32], s: [f32]) -> bool {
+    for i in 0..g[41].to_u64() {
+        let d = DOGS + i * DOG
+        if is_boss(g, i) || g[d + 5] != DEAD || (g[d + 15] < 0.5 && g[d + 11] < 20.0) || hyp(g[d] - s[0], g[d + 1] - s[2]) < 14.0 { continue }
+        if rebirth(mut g, s, i, 22.0) { return true }
+    }
+    false
+}
+// Con la radio prendida van llegando: unos pocos al principio, más después
+fn raid(mut g: [f32], s: [f32], solid: [f32], i: u64) {
+    if !radio_on(g) || g[5] != PLAY { return }
+    let d = DOGS + i * DOG
+    if g[d + 5] == CHASE || g[d + 5] == BITE || g[d + 5] == STUNNED || g[BOOSTS + 3] > 0.0 || g[BOOSTS + 4] > 0.0 { return }
+    let before: u64 = 0
+    for k in 0..i { if g[DOGS + k * DOG + 5] != DEAD && !is_boss(g, k) { before = before + 1 } }
+    if before.to_f32() >= 1.0 + hard(g).to_f32() * 0.6 + g[HELD] / 20.0 { return }
+    stalk(mut g, solid, i, s[0], s[2])
+}
+fn wake_boss(mut g: [f32]) {
+    let i = g[BOSS].to_u64() - 1
+    g[WOKE] = 1.0
+    g[BOSS_T] = 2.0
+    g[DOGS + i * DOG + 5] = CHASE
+    g[DOGS + i * DOG + 11] = 0.0
+    say(mut g, SAY_WOKE, here(g).to_f32())
+    g[29] = 4.5
+}
+// Un paso de lo que hay que hacer en este lugar
+fn duty(mut g: [f32], s: [f32], solid: [f32]) {
+    for i in 0..g[TOWER_N].to_u64() { g[TOWERS + i * TOWER + 4] = low(99.0, g[TOWERS + i * TOWER + 4] + DT) }
+    if !on_duty(g) || g[BOSS] < 0.5 { return }
+    let p = here(g)
+    if radio_on(g) && g[5] == PLAY {
+        if hyp(g[TOWERS] - s[0], g[TOWERS + 1] - s[2]) < RADIO_REACH { g[HELD] = g[HELD] + DT }
+        g[WAVE] = g[WAVE] - DT
+        if g[WAVE] <= 0.0 { g[WAVE] = if send_one(mut g, s) { 9.0 } else { 2.0 } }
+    }
+    let i = g[BOSS].to_u64() - 1
+    let d = DOGS + i * DOG
+    if state(g, p) == WILD {
+        let q = progress(g)
+        if q[0] >= q[1] {
+            g[STATE + p] = AWAKE
+            wake_boss(mut g)
+        }
+        return
+    }
+    if state(g, p) != AWAKE { return }
+    if g[d + 5] == ASLEEP && g[5] == PLAY && hyp(g[d] - s[0], g[d + 1] - s[2]) < 15.0 { wake_boss(mut g) }
+    g[BOSS_LEFT] = high(1.0, (g[d + 6] / boss_life(g) * 1000.0).ceil())
+    if g[d + 5] != DEAD || g[d + 11] < 0.9 { return }
+    // Liberado. Lo que cuidaba cae al piso
+    let was = chapter(g)
+    g[STATE + p] = FREED
+    g[d + 15] = 1.0
+    g[45] = with_bit(g[45], i + 8)
+    let q = robots.catalogo.task(p)
+    let from = FROM_DOG + i.to_f32()
+    let cores: f32 = [1.0f32, 2.0, 3.0, 4.0, 8.0][std.num.min(robots.catalogo.chapter_of(p), 4u64)] + g[ALERT]
+    let had = owns(g, q.prize) || lies(g, q.prize)
+    if !had { toss(mut g, s, solid, GEAR + q.prize, 1.0, from) }
+    toss(mut g, s, solid, robots.catalogo.CORE, if had { cores + 2.0 } else { cores }, from)
+    toss(mut g, s, solid, robots.catalogo.place(p).a, 5.0, from)
+    if p == robots.catalogo.FACTORY && g[ALERT] == 0.0 && g[ENDING] < 0.5 { g[ENDING] = 1.0 }
+    say(mut g, SAY_FREED, p.to_f32() + (if chapter(g) > was { 100.0f32 } else { 0.0 }))
+    g[29] = 6.0
+}
+// Lo que cuidaba un guardián no se pierde: si se fue sin agarrarlo, igual es suyo
+fn keep_prize(mut g: [f32]) {
+    if g[0] != OUT || !campaign(g) || state(g, here(g)) != FREED { return }
+    let id = robots.catalogo.task(here(g)).prize
+    if id < robots.catalogo.ITEMS && lies(g, id) { g[OWNED + id] = 1.0 }
+}
+// Al amanecer, los lugares liberados mandan algo de lo suyo al cofre
+fn deliver(mut g: [f32]) {
+    g[BROUGHT] = 0.0
+    if !campaign(g) || g[17] < 0.5 { return }
+    settle(mut g)
+    for i in 1..robots.catalogo.PLACES {
+        if state(g, i) != FREED { continue }
+        let q = robots.catalogo.place(i)
+        for k in 0..2 {
+            let what = if k == 0 { q.a } else { q.b }
+            let n = low(if k == 0 { 2.0 } else { 1.0 }, space(g, what, true))
+            g[at_chest(what)] = kept(g, what) + n
+            g[BROUGHT] = g[BROUGHT] + n
+            settle(mut g)
+        }
+    }
+}
+
+// ---- El guardián ----
+// Embisten el mastín y el galgo; la mula pisa. El Primero hace las dos cosas
+fn rushes(g: [f32], i: u64) -> bool { breed(g, i) != robots.catalogo.MULE || here(g) == robots.catalogo.FACTORY }
+fn stomps(g: [f32], i: u64) -> bool { breed(g, i) == robots.catalogo.MULE }
+// Cuánto avisa antes de morder: más que los otros, que es más grande
+fn boss_warn(g: [f32], i: u64) -> f32 { if breed(g, i) == robots.catalogo.HOUND { 0.62 } else { 0.75 } }
+// Para dibujar: el reloj de la mordida, como si durara lo que la de cualquier perro
+pub fn bite_clock(g: [f32], i: u64) -> f32 { let t = g[DOGS + i * DOG + 11]
+    if !is_boss(g, i) { t } else if t < boss_warn(g, i) { t / boss_warn(g, i) * WARN } else { WARN + (t - boss_warn(g, i)) }
+}
+pub fn aim_time(g: [f32], i: u64) -> f32 { if breed(g, i) == robots.catalogo.HOUND { 0.6 } else { AIM_TIME } }
+fn boss_hit(mut g: [f32], s: [f32], i: u64, by: f32) {
+    if wears(g, robots.catalogo.SHIELD) && g[BOOSTS + 5] <= 0.0 { return bitten(mut g, s, i) }
+    hurt(mut g, s, jaw(g) * fangs(g, i) * by)
+}
+// Un paso del guardián, en lugar del de cualquier perro
+fn rule(mut g: [f32], s: [f32], solid: [f32], i: u64) {
+    let d = DOGS + i * DOG
+    let px = s[0] - g[d]
+    let pz = s[2] - g[d + 1]
+    let away = hyp(px, pz)
+    let now = g[d + 5]
+    g[BOSS_T] = high(0.0, g[BOSS_T] - DT)
+    if now == ASLEEP || g[5] != PLAY {
+        g[d + 3] = 0.0
+        g[d + 9] = g[d + 9] * 0.86
+        if now != ASLEEP { g[d + 5] = CHASE }
+        return
+    }
+    let mad = g[d + 6] < boss_life(g) * 0.5
+    if now == STUNNED {
+        g[d + 3] = 0.0
+        g[d + 9] = g[d + 9] * 0.86
+        g[d + 11] = g[d + 11] - DT
+        if g[d + 11] <= 0.0 {
+            g[d + 5] = CHASE
+            g[d + 11] = 0.0
+        }
+        return
+    }
+    let turn_to = wrap(px.atan2(pz) - g[d + 2])
+    if now == AIM {
+        // Gira con vos hasta último momento, y ahí ya no
+        g[d + 11] = g[d + 11] + DT
+        g[d + 3] = 0.0
+        g[d + 9] = g[d + 9] * 0.86
+        let all = aim_time(g, i)
+        if g[d + 11] < all * 0.72 { g[d + 2] = wrap(g[d + 2] + std.f32.clamp(turn_to, -0.12, 0.12)) }
+        g[RUSH_TO] = g[d + 2].sin()
+        g[RUSH_TO + 1] = g[d + 2].cos()
+        if g[d + 11] >= all {
+            g[d + 5] = RUSH
+            g[d + 11] = 0.0
+            g[STRUCK] = 0.0
+        }
+        return
+    }
+    if now == RUSH {
+        g[d + 11] = g[d + 11] + DT
+        let q = RUSH_PACE * DT
+        let x = g[d] + g[RUSH_TO] * q
+        let z = g[d + 1] + g[RUSH_TO + 1] * q
+        let ok = robots.juego.free(solid, x, z, robots.mundo.ground(g[d], g[d + 1]), q)
+        if ok {
+            g[d] = x
+            g[d + 1] = z
+            g[d + 9] = g[d + 9] + (1.0 - g[d + 9]) * 0.3
+            g[d + 4] = std.f32.rem_euclid(g[d + 4] + q / (robots.perros.travel(breed(g, i).to_u32(), 3) * robots.noche.SCALE * size(g, i)), 1.0)
+        }
+        if g[STRUCK] < 0.5 && hyp(s[0] - g[d], s[2] - g[d + 1]) < 1.6 {
+            g[STRUCK] = 1.0
+            boss_hit(mut g, s, i, 1.35)
+        }
+        if ok && g[d + 11] < RUSH_TIME { return }
+        // Erró: queda regalado un momento, y más si se la dio contra algo
+        g[BOSS_T] = if mad { 3.2 } else { 4.6 }
+        g[d + 5] = STUNNED
+        g[d + 11] = (if !ok { 2.3f32 } else if g[STRUCK] > 0.5 { 0.6 } else { 1.4 }) * (if breed(g, i) == robots.catalogo.HOUND { 0.75f32 } else { 1.0 })
+        return
+    }
+    if now == STOMP {
+        let was = g[d + 11]
+        g[d + 11] = was + DT
+        g[d + 3] = 0.0
+        g[d + 9] = g[d + 9] * 0.86
+        if was < STOMP_AT && g[d + 11] >= STOMP_AT && away < STOMP_REACH { boss_hit(mut g, s, i, 1.3) }
+        if g[d + 11] >= STOMP_END {
+            g[d + 5] = CHASE
+            g[d + 11] = 0.0
+            g[BOSS_T] = if mad { 2.6 } else { 4.0 }
+        }
+        return
+    }
+    if now == BITE {
+        let was = g[d + 11]
+        let warn = boss_warn(g, i)
+        g[d + 11] = was + DT
+        g[d + 3] = g[d + 3] * 0.8
+        g[d + 9] = g[d + 9] * 0.88
+        if was < warn * 0.55 { g[d + 2] = wrap(g[d + 2] + std.f32.clamp(turn_to, -0.09, 0.09)) }
+        if was < warn && was > warn - 0.13 && away > 1.3 {
+            let q = 6.0 * DT
+            let x = g[d] + g[d + 2].sin() * q
+            let z = g[d + 1] + g[d + 2].cos() * q
+            if robots.juego.free(solid, x, z, robots.mundo.ground(g[d], g[d + 1]), q) {
+                g[d] = x
+                g[d + 1] = z
+            }
+        }
+        if was < warn && g[d + 11] >= warn && away < 2.2 && (away < 0.8 || (px * g[d + 2].sin() + pz * g[d + 2].cos()) / away > 0.72) {
+            bitten(mut g, s, i)
+            if g[d + 5] == DEAD { return }
+        }
+        if g[d + 11] >= warn + (if breed(g, i) == robots.catalogo.HOUND { 0.7f32 } else { 1.05 }) {
+            g[d + 5] = CHASE
+            g[d + 11] = 0.0
+        }
+        return
+    }
+    // Dos veces en la pelea llama a los que quedan
+    if g[HOWLS] < 2.0 && g[d + 6] < boss_life(g) * (if g[HOWLS] < 1.0 { 0.65f32 } else { 0.3 }) {
+        g[HOWLS] = g[HOWLS] + 1.0
+        let _one = send_one(mut g, s)
+        for k in 0..g[41].to_u64() {
+            let e = DOGS + k * DOG
+            if k != i && g[e + 5] != DEAD && g[e + 5] != CHASE && g[e + 5] != BITE && hyp(g[e] - s[0], g[e + 1] - s[2]) < 45.0 { stalk(mut g, solid, k, s[0], s[2]) }
+        }
+        say(mut g, SAY_HOWL, 0.0)
+    }
+    g[d + 5] = CHASE
+    // En el humo no te encuentra
+    if g[BOOSTS + 4] > 0.0 && away > 2.6 {
+        g[d + 3] = 0.0
+        g[d + 9] = g[d + 9] * 0.86
+        return
+    }
+    let direct = away < 14.0 && (away < 2.0 || straight(solid, g[d], g[d + 1], s[0], s[2]))
+    if g[BOSS_T] <= 0.0 && direct {
+        if stomps(g, i) && away < STOMP_REACH - 0.7 && (!rushes(g, i) || g[42].to_u64() / 97 % 2 == 0) {
+            g[d + 5] = STOMP
+            g[d + 11] = 0.0
+            return
+        }
+        if rushes(g, i) && away > 1.4 && away < 9.0 && std.f32.abs(turn_to) < 0.9 {
+            g[d + 5] = AIM
+            g[d + 11] = 0.0
+            return
+        }
+    }
+    if away < 2.1 && std.f32.abs(turn_to) < 1.0 {
+        g[d + 5] = BITE
+        g[d + 11] = 0.0
+        return
+    }
+    let to = if direct { [s[0], s[2]] } else { way_to(mut g, solid, i, s[0], s[2]) }
+    let moved = run(mut g, solid, d, to[0], to[1], ([5.7f32, 4.9, 4.0][breed(g, i)]) + (if mad { 0.5f32 } else { 0.0 }), 0.1)
+    g[d + 9] = g[d + 9] + (low(moved / DT / 1.6, 1.0) - g[d + 9]) * 0.12
+    g[d + 4] = std.f32.rem_euclid(g[d + 4] + moved / (robots.perros.travel(breed(g, i).to_u32(), 3) * robots.noche.SCALE * size(g, i)), 1.0)
+}
+// Lo que le hace un golpe al guardián. Dormido está protegido; aturdido, le duele más
+fn wound(mut g: [f32], i: u64, much: f32, daze: f32) -> f32 {
+    let d = DOGS + i * DOG
+    if g[d + 5] == ASLEEP {
+        if state(g, here(g)) == WILD {
+            say(mut g, SAY_GUARDED, here(g).to_f32())
+            return 0.0
+        }
+        wake_boss(mut g)
+    }
+    // Solo lo pesado lo para, y no dos veces seguidas
+    if daze >= 1.2 && g[48 + i] <= 0.0 && g[d + 5] != RUSH {
+        g[48 + i] = 9.0
+        g[d + 5] = STUNNED
+        g[d + 11] = daze * 0.8
+    }
+    if g[d + 5] == STUNNED { much * 1.5 } else { much }
+}
+
+// ---- Mejorar el equipo ----
+pub fn level(g: [f32], id: u64) -> f32 { if id < robots.catalogo.ITEMS { g[LEVELS + id] } else { 0.0 } }
+// La vida con todo a favor: cada mejora de lo puesto suma
+pub fn top_life(g: [f32]) -> f32 {
+    let n: f32 = 0.0
+    for p in 0..robots.catalogo.PIECES { n = n + level(g, worn(g, p)) }
+    100.0 + n * robots.catalogo.LIFE_EACH
+}
+pub fn tuned_at(id: u64) -> u64 { if robots.catalogo.made_at(id) == robots.catalogo.NOWHERE { robots.catalogo.BENCH } else { robots.catalogo.made_at(id) } }
+fn affords_all(g: [f32], q: [u32; 8]) -> bool {
+    for i in 0..4 { if q[i * 2 + 1] > 0 && has(g, q[i * 2].to_u64()) + kept(g, q[i * 2].to_u64()) < q[i * 2 + 1].to_f32() { return false } }
+    true
+}
+fn pay(mut g: [f32], q: [u32; 8]) {
+    settle(mut g)
+    for i in 0..4 {
+        let k = q[i * 2].to_u64()
+        let n = q[i * 2 + 1].to_f32()
+        let from = low(has(g, k), n)
+        g[at_bag(k)] = has(g, k) - from
+        g[at_chest(k)] = kept(g, k) - (n - from)
+    }
+    settle(mut g)
+}
+// ¿Tiene sentido mostrarlo? Lo tiene y no llegó al tope de siempre
+pub fn next_level(g: [f32], id: u64) -> u64 { if !robots.catalogo.improvable(id) || !owns(g, id) || level(g, id) >= robots.catalogo.TOP_LEVEL.to_f32() { 0 } else { level(g, id).to_u64() + 1 } }
+pub fn can_improve(g: [f32], id: u64) -> bool {
+    let to = next_level(g, id)
+    to > 0 && to <= level_cap(g) && shop(g, tuned_at(id)) && affords_all(g, robots.catalogo.upgrade(id, to))
+}
+pub fn improve(mut g: [f32], id: u64) -> bool {
+    if g[0] != BASE || g[5] != PLAY || !can_improve(g, id) { return false }
+    pay(mut g, robots.catalogo.upgrade(id, next_level(g, id)))
+    g[LEVELS + id] = level(g, id) + 1.0
+    // Que se vuelva a sumar todo
+    g[SUMS + 16] = -1.0
+    tune(mut g)
+    say(mut g, SAY_BETTER, id.to_f32())
+    true
+}
+
+// ---- Adónde ir, cuando ya no hay misiones ----
+fn duty_lead(g: [f32], s: [f32]) -> [f32; 3] {
+    let none = [0.0f32, 0.0, TO_NOTHING]
+    if !on_duty(g) || g[5] != PLAY || g[BOSS] < 0.5 { return none }
+    let p = here(g)
+    let i = g[BOSS].to_u64() - 1
+    if state(g, p) == AWAKE { return if g[DOGS + i * DOG + 5] == DEAD { none } else { [g[DOGS + i * DOG], g[DOGS + i * DOG + 1], TO_PLACE] } }
+    if state(g, p) == FREED { return none }
+    if robots.catalogo.task(p).goal == robots.catalogo.HUNT { return nearest_dog(g, s, false) }
+    let best: f32 = 9999.0
+    let out = none
+    for k in 0..g[TOWER_N].to_u64() {
+        let at = TOWERS + k * TOWER
+        let q = trek(s, g[at], g[at + 1])
+        // A la radio prendida se vuelve solo si se alejó
+        if q >= best || (g[at + 3] > 0.5 && (!radio_on(g) || hyp(g[at] - s[0], g[at + 1] - s[2]) < RADIO_REACH - 3.0)) { continue }
+        best = q
+        out = [g[at], g[at + 1], TO_PLACE]
+    }
+    out
+}

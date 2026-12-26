@@ -1,6 +1,6 @@
 // Cajas y barriles para revisar: qué hay adentro no se sabe hasta que termina la barrita.
 // También el perro averiado del principio, que llega solo al campamento cuando ya revisaste las primeras.
-// g: 1152 cajas, BOX floats cada una · 1224 cuántas hay · 1225 cuál está revisando, más uno · 1226 segundos que lleva · 1227 las ya revisadas acá, un bit cada una
+// g: 1152 cajas, BOX floats cada una · 1224 cuántas hay · 1225 cuál está revisando, más uno (desde ON_TOWER, un aparato: ver campania.blood) · 1226 segundos que lleva · 1227 las ya revisadas acá, un bit cada una
 // 1228 revisadas en total · 1229 por dónde va el día, de 0 a 1 · 1230 cuántos días pasaron (ver jornada.blood)
 // Caja: 0 x, 1 z, 2 giro, 3 si ya la revisó, 4 segundos desde que se abrió (99 si ya estaba al llegar), 5 qué forma tiene
 namespace robots.aventura
@@ -94,7 +94,7 @@ pub fn boxes(mut g: [f32], solid: [f32], heaps: [f32]) -> u32 {
         let x = cell_x(c)
         let z = cell_z(c)
         // Con pocas vueltas por delante, se conforma con menos lugar
-        if !roomy(g, things_in(g[0]), x, z) || !far_from_boxes(g, x, z, if base { 4.0 } else { 7.0 }) || (t < 70 && !open_around(solid, x, z)) { continue }
+        if !roomy(g, things_in(g[0]), x, z) || !far_from_boxes(g, x, z, if base { 4.0 } else { 7.0 }) || !far_from_towers(g, x, z, 5.0) || (t < 70 && !open_around(solid, x, z)) { continue }
         add_box(mut g, x, z, robots.mundo.hash(trip + t, 5) * std.f32.TAU, (robots.mundo.hash(trip + t, 6) * 2.99).floor())
     }
     used
@@ -110,6 +110,7 @@ pub fn seek(mut g: [f32], i: u64) -> bool {
 fn rummage(mut g: [f32], s: [f32], solid: [f32]) {
     for i in 0..g[BOX_N].to_u64() { g[BOXES + i * BOX + 4] = low(99.0, g[BOXES + i * BOX + 4] + DT) }
     if g[SEEK] < 0.5 { return }
+    if g[SEEK] >= ON_TOWER { return tinker(mut g, s) }
     let i = g[SEEK].to_u64() - 1
     let at = BOXES + i * BOX
     g[SEEK_T] = g[SEEK_T] + DT
@@ -184,7 +185,7 @@ const LAME_LIFE: f32 = 60.0
 const LAME_BITE: f32 = 12.0
 const LAME_PACE: f32 = 3.7
 pub fn lame(g: [f32], i: u64) -> bool { i == 0 && g[0] == BASE && g[39] == 0.0 && mission(g) <= FIGHT }
-pub fn life_of(g: [f32], i: u64) -> f32 { if lame(g, i) { LAME_LIFE } else { dog_life(g) } }
+pub fn life_of(g: [f32], i: u64) -> f32 { if lame(g, i) { LAME_LIFE } else if is_boss(g, i) { boss_life(g) * (if g[BOSS_LEFT] > 0.0 { g[BOSS_LEFT] / 1000.0 } else { 1.0f32 }) } else { dog_life(g) * sturdy(g, i) * tougher(g) } }
 // Dónde espera: a la vista no, pero que no tarde en llegar caminando
 fn lair(g: [f32], far: [u32], order: [u32], seed: u64) -> u64 {
     let pick = order[order.len() - 1].to_u64()

@@ -1,0 +1,86 @@
+// La campaña: qué lugares abre cada capítulo, qué pide cada lugar, quién lo cuida y cuánto cuesta mejorar el equipo.
+// Solo datos. Las reglas están en campania.blood
+namespace robots.catalogo
+
+pub const CHAPTERS: u64 = 5
+pub const FACTORY: u64 = 6 // el volcán: ahí termina
+pub struct Chapter { title: str, need: u64, about: str }
+pub fn chapter(i: u64) -> Chapter {
+    match i {
+        0 => Chapter { title: "Los alrededores", need: 3, about: "Los perros no andan sueltos: cada zona tiene un guardián que los manda. Tumbá a tres y vas a poder ir más lejos." },
+        1 => Chapter { title: "La red", need: 4, about: "Las órdenes llegan por radio, siempre desde el mismo lado. Hay que ir cortándola, zona por zona." },
+        2 => Chapter { title: "Tierra adentro", need: 4, about: "Acá los hicieron más duros. Con lo que trajiste no alcanza: mejorá tu equipo antes de salir." },
+        3 => Chapter { title: "Los gigantes", need: 1, about: "Pelearon contra la fábrica y perdieron. Uno todavía tiene clavada la única hoja que corta esa chapa." },
+        _ => Chapter { title: "La fábrica", need: 1, about: "Los hacen adentro del volcán. El primero que hicieron sigue ahí. Apagala." },
+    }
+}
+// El capítulo de cada lugar. CHAPTERS para la base
+pub fn chapter_of(i: u64) -> u64 { [5u64, 1, 2, 0, 1, 2, 4, 2, 2, 0, 1, 1, 1, 0, 1, 2, 2, 0, 3, 1, 2][i] }
+
+// Qué hay que hacer para que el guardián dé la cara
+pub const CUT_OFF: u64 = 0 // apagar las repetidoras
+pub const HUNT: u64 = 1 // tumbar unos cuantos
+pub const HOLD: u64 = 2 // prender la radio y aguantar
+// Razas: el mismo número que su modelo
+pub const HOUND: u64 = 0 // galgo: rápido y flojo
+pub const MASTIFF: u64 = 1 // el de siempre
+pub const MULE: u64 = 2 // mula: lenta y dura
+// many: cuántas repetidoras, cuántos perros o cuántos segundos. prize: el equipo que cuida
+@derive(Copy)
+pub struct Task { goal: u64, many: u64, breed: u64, prize: u64 }
+pub fn task(i: u64) -> Task {
+    match i {
+        1 => Task { goal: HOLD, many: 60, breed: MASTIFF, prize: MAGNET },
+        2 => Task { goal: CUT_OFF, many: 3, breed: HOUND, prize: SCOPE },
+        3 => Task { goal: HUNT, many: 4, breed: HOUND, prize: 91 },
+        4 => Task { goal: CUT_OFF, many: 3, breed: MULE, prize: 83 },
+        5 => Task { goal: HOLD, many: 70, breed: MASTIFF, prize: 108 },
+        6 => Task { goal: CUT_OFF, many: 3, breed: MULE, prize: 71 },
+        7 => Task { goal: HUNT, many: 6, breed: MULE, prize: SCYTHE },
+        8 => Task { goal: CUT_OFF, many: 3, breed: HOUND, prize: SHIELD },
+        9 => Task { goal: CUT_OFF, many: 3, breed: MULE, prize: 103 },
+        10 => Task { goal: CUT_OFF, many: 3, breed: MASTIFF, prize: DETECTOR },
+        11 => Task { goal: HOLD, many: 60, breed: MASTIFF, prize: 92 },
+        12 => Task { goal: HUNT, many: 5, breed: HOUND, prize: SIREN },
+        13 => Task { goal: CUT_OFF, many: 3, breed: HOUND, prize: 79 },
+        14 => Task { goal: HUNT, many: 5, breed: HOUND, prize: 101 },
+        15 => Task { goal: HUNT, many: 6, breed: MULE, prize: 88 },
+        16 => Task { goal: CUT_OFF, many: 3, breed: MASTIFF, prize: 106 },
+        17 => Task { goal: HOLD, many: 45, breed: MASTIFF, prize: SALVAGE },
+        18 => Task { goal: HOLD, many: 80, breed: MASTIFF, prize: 90 },
+        19 => Task { goal: CUT_OFF, many: 3, breed: MULE, prize: 104 },
+        20 => Task { goal: HOLD, many: 70, breed: MULE, prize: 87 },
+        _ => Task { goal: HUNT, many: 0, breed: MASTIFF, prize: ITEMS },
+    }
+}
+// Cómo le dicen al guardián
+pub fn guardian(i: u64) -> str {
+    match i {
+        1 => "Mármol", 2 => "Duna", 3 => "El Flaco", 4 => "El Jardinero", 5 => "Escarcha", 6 => "El Primero", 7 => "El Sepulturero", 8 => "Eco", 9 => "Ancla", 10 => "El Comisario",
+        11 => "Ariete", 12 => "El Payaso", 13 => "Coyote", 14 => "Salitre", 15 => "Moho", 16 => "Interferencia", 17 => "El Fogonero", 18 => "Martillo", 19 => "El Viejo", _ => "El Arriero",
+    }
+}
+pub fn guardian_life(i: u64) -> f32 { [1900.0f32, 4000.0, 7500.0, 12000.0, 20000.0][std.num.min(chapter_of(i), 4u64)] }
+// Con qué conviene ir: armadura y daño por golpe, según el capítulo
+pub fn advice(i: u64) -> [f32; 2] { [[10.0f32, 34.0], [38.0f32, 56.0], [52.0f32, 80.0], [64.0f32, 110.0], [70.0f32, 150.0], [0.0f32, 0.0]][chapter_of(i)] }
+
+// ---------- Mejoras: de +1 a +5 ----------
+pub const TOP_LEVEL: u64 = 5
+pub const LIFE_EACH: f32 = 4.0 // vida de más por cada mejora de cada prenda puesta
+// Las herramientas y las mochilas hacen lo que hacen: no se mejoran. La barreta tampoco
+pub fn improvable(id: u64) -> bool { id != CROWBAR && (id < TOOLS || (id >= MODULES && id < ITEMS)) }
+// Lo que cuesta pasar a ese nivel: lo mismo de lo que está hecho, y desde +2, núcleos
+pub fn upgrade(id: u64, to: u64) -> [u32; 8] {
+    let q = price(id)
+    let n = to.to_u32()
+    let core: u32 = if n > 1 { n - 1 } else { 0 }
+    // Si ya lleva núcleos, el segundo material es el que le sigue
+    q3(q[0], (q[1] * n + 1) / 2 + 1, q[2], (q[3] * n + 1) / 2, CORE.to_u32(), core)
+}
+// Lo que da con sus mejoras. El daño del arma va aparte (ver sharper)
+pub fn gives_at(id: u64, s: u64, level: f32) -> f32 {
+    let x = gives(id, s)
+    if x <= 0.0 || level < 0.5 { return x }
+    x * (1.0 + level * (if id >= MODULES { 0.25f32 } else if s == ARMOR { 0.08 } else { 0.15 }))
+}
+pub fn sharper(level: f32) -> f32 { 1.0 + 0.2 * level }

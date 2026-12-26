@@ -1,6 +1,6 @@
 // El día y la noche. De noche los perros van a buscarte al campamento, pero a la luz de la fogata no entran.
 // g: 1229 por dónde va el día, de 0 (amanece) a 1 · 1230 cuántos días pasaron · 1231 segundos hasta que otro perro pueda buscar camino · 1255-1256 dónde está la fogata x z
-// 1280 en adelante, TREK floats por cada perro de la base: 0 cuántas esquinas tiene su camino, 1 por cuál va, 2-3 hasta dónde lo buscó x z, 4 hace cuánto, 6 en adelante las esquinas x z
+// 2400 en adelante, TREK floats por cada perro: 0 cuántas esquinas tiene su camino, 1 por cuál va, 2-3 hasta dónde lo buscó x z, 4 hace cuánto, 6 en adelante las esquinas x z
 namespace robots.aventura
 
 pub const DAY_LONG: f32 = 660.0 // segundos que dura el día entero
@@ -11,7 +11,7 @@ pub const FIRE_AT: u64 = 1255
 pub const GLOW: f32 = 7.5 // hasta dónde protege la fogata
 const EDGE: f32 = 11.2 // y a qué distancia se quedan dando vueltas
 const HUNT: u64 = 1231
-const TREKS: u64 = 1280
+const TREKS: u64 = 2400
 const TREK: u64 = 64
 const TURNS: u64 = 28
 pub const SAY_DUSK: f32 = 24.0 // 30: 1 si estás en la base
@@ -35,6 +35,7 @@ fn new_day(mut g: [f32], slept: bool) {
     g[DAY] = low(99999.0, g[DAY] + 1.0)
     say(mut g, SAY_DAWN, if slept { 1.0 } else { 0.0 })
     g[29] = 4.0
+    deliver(mut g)
 }
 // Un paso del reloj
 fn turn(mut g: [f32], s: [f32]) {
@@ -51,39 +52,52 @@ fn turn(mut g: [f32], s: [f32]) {
 fn return_dogs(mut g: [f32], s: [f32]) {
     for i in 0..g[41].to_u64() {
         let d = DOGS + i * DOG
-        if g[d + 5] != DEAD || hyp(g[d] - s[0], g[d + 1] - s[2]) < 18.0 { continue }
-        let best: f32 = 28.0
-        let who: u64 = 99
-        for k in 1..robots.mundo.SPOTS {
-            let q = robots.mundo.spot(k)
-            let far = hyp(q[0] - s[0], q[1] - s[2])
-            if far > best && (who == 99 || (k + i) % 2 == 0) {
-                best = far
-                who = k
-            }
-        }
-        if who == 99 { continue }
-        let q = robots.mundo.spot(who)
-        for k in 0..DOG { g[d + k] = 0.0 }
-        g[d] = q[0]
-        g[d + 1] = q[1]
-        g[d + 6] = dog_life(g)
-        g[d + 8] = 99.0
-        g[d + 11] = -0.5
-        g[d + 12] = q[0]
-        g[d + 13] = q[1]
-        g[d + 14] = who.to_f32()
-        g[45] = (g[45].to_u32() & (0xffffffffu32 ^ (257u32 << i.to_u32()))).to_f32()
+        if g[d + 5] == DEAD && hyp(g[d] - s[0], g[d + 1] - s[2]) >= 18.0 { let _came = rebirth(mut g, s, i, 28.0) }
     }
+}
+// Otro perro en el lugar i, en un punto del mapa a más de gap del mecánico. Falso si no hay ninguno
+fn rebirth(mut g: [f32], s: [f32], i: u64, gap: f32) -> bool {
+    let best = gap
+    let who: u64 = 99
+    for k in 1..robots.mundo.SPOTS {
+        let q = robots.mundo.spot(k)
+        let far = hyp(q[0] - s[0], q[1] - s[2])
+        if far > best && (who == 99 || (k + i) % 2 == 0) {
+            best = far
+            who = k
+        }
+    }
+    if who == 99 { return false }
+    let d = DOGS + i * DOG
+    let q = robots.mundo.spot(who)
+    for k in 0..DOG { g[d + k] = 0.0 }
+    g[TREKS + i * TREK] = 0.0
+    set_breed(mut g, i, robots.mundo.hash(g[42].to_u64() + i, 19))
+    g[d] = q[0]
+    g[d + 1] = q[1]
+    g[d + 6] = life_of(g, i)
+    g[d + 8] = 99.0
+    g[d + 11] = -0.5
+    g[d + 12] = q[0]
+    g[d + 13] = q[1]
+    g[d + 14] = who.to_f32()
+    g[45] = (g[45].to_u32() & (0xffffffffu32 ^ (257u32 << i.to_u32()))).to_f32()
+    true
 }
 fn forget(mut g: [f32]) {
     g[HUNT] = 0.0
-    for i in TREKS..(TREKS + TREK * 2) { g[i] = 0.0 }
+    for i in TREKS..(TREKS + TREK * MAX_DOGS) { g[i] = 0.0 }
 }
 // Por el camino que haya, a ese punto. Buscarlo cuesta: se acuerda de las esquinas y lo rehace solo si el punto se corrió bastante para lo lejos que está
 fn stalk(mut g: [f32], solid: [f32], i: u64, x: f32, z: f32) {
     let d = DOGS + i * DOG
-    let h = TREKS + std.num.min(i, 1u64) * TREK
+    let to = way_to(mut g, solid, i, x, z)
+    if g[d + 5] != CURIOUS || g[d + 11] < 0.0 || hyp(g[d + 12] - to[0], g[d + 13] - to[1]) > 0.1 { wary(mut g, d, to[0], to[1]) }
+}
+// Hacia dónde dar el próximo paso para llegar
+fn way_to(mut g: [f32], solid: [f32], i: u64, x: f32, z: f32) -> [f32; 2] {
+    let d = DOGS + i * DOG
+    let h = TREKS + i * TREK
     g[HUNT] = high(0.0, g[HUNT] - DT)
     g[h + 4] = g[h + 4] + DT
     let away = hyp(x - g[d], z - g[d + 1])
@@ -112,7 +126,7 @@ fn stalk(mut g: [f32], solid: [f32], i: u64, x: f32, z: f32) {
     let tz = if last { z } else { g[h + 7 + k * 2] }
     // Trabado contra algo: busca de nuevo
     if g[d + 10] > 0.7 && g[h + 4] > 1.5 { g[h] = 0.0 }
-    if g[d + 5] != CURIOUS || g[d + 11] < 0.0 || hyp(g[d + 12] - tx, g[d + 13] - tz) > 0.1 { wary(mut g, d, tx, tz) }
+    [tx, tz]
 }
 // Lo que hace un perro en la base de noche, antes que nada. true si ya está todo decidido
 fn prowl(mut g: [f32], s: [f32], solid: [f32], i: u64) -> bool {
@@ -173,7 +187,7 @@ pub fn sleep(mut g: [f32]) -> bool {
         g[d + 8] = 99.0
         g[d + 11] = -1.0
     }
-    g[1] = 100.0
+    g[1] = top_life(g)
     g[4] = SHOTS
     new_day(mut g, true)
     true

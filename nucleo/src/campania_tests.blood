@@ -1,0 +1,302 @@
+// La campaña, jugada por un robot
+namespace robots.aventura_tests
+
+// Una salida de la campaña, con el lugar sin tocar
+fn mission_at(solid: [f32], seed: u64, place: u64) -> [f32; 2912] {
+    let g = [0.0f32; 2912]
+    robots.aventura.fresh(mut g)
+    robots.aventura.skip_missions(mut g)
+    g[7] = seed.to_f32()
+    robots.aventura.arrive(mut g, solid, if place == 0 { robots.aventura.BASE } else { robots.aventura.OUT }, place)
+    g
+}
+fn boss_of(g: [f32]) -> u64 { g[robots.aventura.BOSS].to_u64() - 1 }
+fn only_boss(mut g: [f32], s: [f32], solid: [f32]) {
+    let n = boss_of(g)
+    for i in 0..n { g[foe(i) + 5] = robots.aventura.DEAD }
+    for k in 0..24 {
+        let x = s[0] + (k.to_f32() * 0.262).sin() * 8.0
+        let z = s[2] + (k.to_f32() * 0.262).cos() * 8.0
+        if !robots.juego.free(solid, x, z, robots.mundo.ground(x, z), 0.1) { continue }
+        g[foe(n)] = x
+        g[foe(n) + 1] = z
+        break
+    }
+}
+// Un paso de pelea con el guardián: pega cuando puede, se corre cuando avisa, y se cura con lo que lleva
+// skill: de cada cien avisos, cuántos ve a tiempo
+fn joust(mut g: [f32], mut s: [f32], solid: [f32], who: u64, skill: f32) {
+    let d = foe(who)
+    let far = dist(g[d], g[d + 1], s[0], s[2])
+    let x = (g[d] - s[0]) / (far + 0.001)
+    let z = (g[d + 1] - s[2]) / (far + 0.001)
+    let asleep = robots.mundo.hash((g[42] - g[d + 11] * 60.0 + 0.5).to_u64() / 4, 77) * 100.0 >= skill
+    let now = if asleep && g[d + 5] != robots.aventura.ASLEEP && g[d + 5] != robots.aventura.STUNNED { robots.aventura.CHASE } else { g[d + 5] }
+    if g[4] >= 1.0 && now != robots.aventura.ASLEEP { robots.aventura.shoot(mut g, s) }
+    if g[1] < robots.aventura.top_life(g) * 0.45 {
+        for k in [robots.catalogo.MEDKIT, robots.catalogo.BANDAGE] { if robots.aventura.has(g, k) >= 1.0 && robots.aventura.use_supply(mut g, s, k) { break } }
+    }
+    // Se corre para el costado con lugar; de la mula que pisa, para atrás
+    let side = if robots.juego.free(solid, s[0] + z * 1.5, s[2] - x * 1.5, s[1], 1.5) { 1.0f32 } else { -1.0f32 }
+    let bite = now == robots.aventura.BITE && g[d + 11] > 0.2 && robots.aventura.bite_clock(g, who) < robots.aventura.WARN
+    let aim = (now == robots.aventura.AIM && g[d + 11] > robots.aventura.aim_time(g, who) * 0.6) || (now == robots.aventura.RUSH && far < 6.0)
+    if now == robots.aventura.STOMP && g[d + 11] > 0.2 && g[d + 11] < robots.aventura.STOMP_AT { tick(mut g, mut s, solid, -x + z * side * 0.3, -z - x * side * 0.3, 1.0) }
+    else if bite || aim { tick(mut g, mut s, solid, z * side - x * (if bite { 1.0 } else { 0.1 }), -x * side - z * (if bite { 1.0 } else { 0.1 }), 1.0) }
+    else {
+        if far < 2.8 { robots.aventura.hit(mut g, s, x.atan2(z)) }
+        tick(mut g, mut s, solid, if far > 2.2 { x } else { 0.0 }, if far > 2.2 { z } else { 0.0 }, if far > 6.0 { 1.0 } else { 0.0 })
+    }
+}
+// Equipo de cada momento: juego de armadura, arma y nivel
+fn geared(mut g: [f32], set: u64, arm: u64, level: f32) {
+    for w in 0..3 { g[16 + w] = 1.0 }
+    if set < robots.catalogo.SETS { for p in 0..5 {
+        dress(mut g, set * 5 + p)
+        g[robots.aventura.LEVELS + set * 5 + p] = level
+    } }
+    dress(mut g, arm)
+    if arm != robots.catalogo.CROWBAR { g[robots.aventura.LEVELS + arm] = level }
+    g[g_sums()] = -1.0
+    robots.aventura.tune(mut g)
+    g[1] = robots.aventura.top_life(g)
+}
+fn g_sums() -> u64 { 640 }
+// Pelea solo contra el guardián. Devuelve en cuántos segundos lo tumbó (en negativo si cayó) y la vida y las vendas que le quedan
+fn face(solid: [f32], seed: u64, place: u64, set: u64, arm: u64, level: f32, cures: f32, skill: f32) -> [f32; 9] {
+    let n = [0.0f32; 6]
+    let g = mission_at(solid, seed, place)
+    let s = hero()
+    geared(mut g, set, arm, level)
+    g[robots.aventura.BAGS + robots.catalogo.BANDAGE] = cures
+    robots.aventura.settle(mut g)
+    only_boss(mut g, s, solid)
+    g[robots.aventura.STATE + place] = robots.aventura.AWAKE
+    let who = boss_of(g)
+    for i in 0..18000 {
+        let was = [g[foe(who) + 5], g[foe(who) + 11]]
+        joust(mut g, mut s, solid, who, skill)
+        // Cuántas veces atacó de cada forma, y cuántas dolió
+        let k: u64 = if was[0] == robots.aventura.BITE { 0 } else if was[0] == robots.aventura.RUSH { 1 } else { 2 }
+        if g[2] == 0.0 { n[k + 3] = n[k + 3] + 1.0 }
+        let now = g[foe(who) + 5]
+        if now != was[0] && now == robots.aventura.BITE { n[0] = n[0] + 1.0 }
+        if now != was[0] && now == robots.aventura.RUSH { n[1] = n[1] + 1.0 }
+        if now != was[0] && now == robots.aventura.STOMP { n[2] = n[2] + 1.0 }
+        if g[5] == robots.aventura.DOWN { return [-i.to_f32() / 60.0, g[foe(who) + 6] / robots.aventura.boss_life(g) * 100.0, 0.0, n[0], n[1], n[2], n[3], n[4], n[5]] }
+        if g[foe(who) + 5] == robots.aventura.DEAD { return [i.to_f32() / 60.0, g[1], robots.aventura.has(g, robots.catalogo.BANDAGE), n[0], n[1], n[2], n[3], n[4], n[5]] }
+    }
+    [-300.0f32, 0.0, 0.0, n[0], n[1], n[2], n[3], n[4], n[5]]
+}
+// De cuántas peleas gana, con las vendas que lleva cualquiera
+fn wins(solid: [f32], place: u64, set: u64, arm: u64, level: f32) -> u64 {
+    let n: u64 = 0
+    for seed in 1..7 { if face(solid, seed, place, set, arm, level, 3.0, 65.0)[0] > 0.0 { n = n + 1 } }
+    n
+}
+test "con el equipo de su capítulo cada guardián se puede; con el de antes, los últimos no" {
+    let solid = robots.noche.obstacles()
+    // Lugar, juego puesto, arma y nivel
+    assert wins(solid, 3, 0, 76, 0.0) >= 5 && wins(solid, 17, 0, 76, 0.0) >= 5 && wins(solid, 9, 0, 76, 0.0) >= 5
+    assert wins(solid, 11, 0, 78, 1.0) >= 5 && wins(solid, 4, 5, 81, 1.0) >= 5
+    assert wins(solid, 2, 5, 81, 2.0) >= 4 && wins(solid, 5, 6, 84, 2.0) >= 5
+    assert wins(solid, 18, 12, 87, 3.0) >= 5 && wins(solid, 6, 14, 90, 3.0) >= 4
+    assert wins(solid, 18, 0, 76, 1.0) <= 1 && wins(solid, 6, 0, 76, 1.0) == 0 && wins(solid, 6, 5, 81, 1.0) <= 2
+}
+test "el guardián duerme protegido hasta que hacés lo que pide el lugar" {
+    let solid = robots.noche.obstacles()
+    for place in 1..robots.catalogo.PLACES {
+        let q = robots.catalogo.task(place)
+        let g = mission_at(solid, 3, place)
+        let s = hero()
+        let who = boss_of(g)
+        assert who + 1 == g[41].to_u64() && g[foe(who) + 5] == robots.aventura.ASLEEP && robots.aventura.lead(g, s, [500.0f32, 500.0, 0.3])[2] == robots.aventura.TO_PLACE
+        for i in 0..who { g[foe(i) + 5] = robots.aventura.DEAD }
+        put(mut s, g[foe(who)] + 1.2, g[foe(who) + 1])
+        let full = g[foe(who) + 6]
+        robots.aventura.hit(mut g, s, -1.5708)
+        for _k in 0..60 { tick(mut g, mut s, solid, 0.0, 0.0, 0.0) }
+        assert g[foe(who) + 6] == full && g[1] == 100.0 && g[foe(who) + 5] == robots.aventura.ASLEEP
+        // Cuántos aparatos hay, separados y a mano
+        let way = [0.0f32; 128]
+        let camp = hero()
+        let n = g[robots.aventura.TOWER_N].to_u64()
+        assert n == (if q.goal == robots.catalogo.CUT_OFF { 3u64 } else if q.goal == robots.catalogo.HOLD { 1 } else { 0 })
+        for i in 0..n {
+            let at = robots.aventura.TOWERS + i * robots.aventura.TOWER
+            assert robots.aventura.route(solid, camp, g[at], g[at + 1], 1.4, mut way) > 0 && dist(g[at], g[at + 1], camp[0], camp[2]) > 8.0
+            for k in 0..i { assert dist(g[at], g[at + 1], g[robots.aventura.TOWERS + k * robots.aventura.TOWER], g[robots.aventura.TOWERS + k * robots.aventura.TOWER + 1]) > 6.0 }
+            put(mut s, g[at] + 1.0, g[at + 1])
+            assert robots.aventura.tamper(mut g, i) && !robots.aventura.tamper(mut g, i)
+            for _k in 0..260 { tick(mut g, mut s, solid, 0.0, 0.0, 0.0) }
+            assert g[at + 3] == 1.0 && !robots.aventura.tamper(mut g, i)
+        }
+        if q.goal == robots.catalogo.HUNT { for i in 0..q.many { g[45] = g[45] + (1u32 << i.to_u32()).to_f32() } }
+        if q.goal == robots.catalogo.HOLD {
+            assert robots.aventura.state(g, place) == robots.aventura.WILD && robots.aventura.radio_on(g)
+            g[robots.aventura.HELD] = q.many.to_f32() - 0.01
+        }
+        for _k in 0..3 { tick(mut g, mut s, solid, 0.0, 0.0, 0.0) }
+        assert robots.aventura.state(g, place) == robots.aventura.AWAKE && g[foe(who) + 5] != robots.aventura.ASLEEP
+        // Y viene
+        for i in 0..who { g[foe(i) + 5] = robots.aventura.DEAD }
+        put(mut s, camp[0], camp[2])
+        let near = false
+        for _k in 0..3600 {
+            g[1] = 100.0
+            tick(mut g, mut s, solid, 0.0, 0.0, 0.0)
+            if dist(g[foe(who)], g[foe(who) + 1], s[0], s[2]) < 3.0 { near = true }
+        }
+        assert near
+    }
+}
+// Cae el guardián de este lugar, sin pelear
+fn topple(mut g: [f32], mut s: [f32], solid: [f32]) {
+    let place = g[robots.aventura.WHERE].to_u64()
+    let who = boss_of(g)
+    g[robots.aventura.STATE + place] = robots.aventura.AWAKE
+    g[foe(who) + 5] = robots.aventura.DEAD
+    g[foe(who) + 6] = 0.0
+    g[foe(who) + 11] = 0.0
+    g[foe(who) + 15] = 1.0
+    g[45] = g[45] + (1u32 << who.to_u32()).to_f32()
+    put(mut s, g[foe(who)] + 1.5, g[foe(who) + 1])
+    for _k in 0..70 { tick(mut g, mut s, solid, 0.0, 0.0, 0.0) }
+}
+test "liberar lugares abre capítulos, deja lo que cuidaban y manda materiales" {
+    let solid = robots.noche.obstacles()
+    let g = mission_at(solid, 5, 0)
+    let s = hero()
+    g[17] = 1.0
+    // En cada capítulo hay lugares de sobra, y todos los lugares están en alguno
+    for c in 0..robots.catalogo.CHAPTERS {
+        let n: u64 = 0
+        for i in 1..robots.catalogo.PLACES { if robots.catalogo.chapter_of(i) == c { n = n + 1 } }
+        assert n >= robots.catalogo.chapter(c).need
+    }
+    for c in 0..robots.catalogo.CHAPTERS {
+        assert robots.aventura.chapter(g) == c && robots.aventura.level_cap(g) == std.num.min(c, 3u64)
+        for i in 1..robots.catalogo.PLACES { assert robots.aventura.opened(g, i) == (robots.catalogo.chapter_of(i) <= c) }
+        for i in 1..robots.catalogo.PLACES {
+            if robots.catalogo.chapter_of(i) != c || robots.aventura.chapter(g) != c { continue }
+            robots.aventura.arrive(mut g, solid, robots.aventura.OUT, i)
+            let prize = robots.catalogo.task(i).prize
+            topple(mut g, mut s, solid)
+            assert robots.aventura.state(g, i) == robots.aventura.FREED && g[28] == robots.aventura.SAY_FREED
+            // Cae al piso; si lo deja, igual le queda
+            let seen = false
+            for k in 27..g[40].to_u64() { if g[robots.aventura.THINGS + k * robots.aventura.THING + 2] == (robots.aventura.GEAR + prize).to_f32() { seen = true } }
+            assert seen && !robots.aventura.owns(g, prize)
+            // Abrir otra vez el mismo mapa no lo trae de vuelta
+            robots.aventura.arrive(mut g, solid, robots.aventura.OUT, i)
+            assert g[robots.aventura.BOSS] == 0.0 && robots.aventura.lead(g, s, [500.0f32, 500.0, 0.3])[2] == robots.aventura.TO_NOTHING
+            robots.aventura.arrive(mut g, solid, robots.aventura.BASE, 0)
+            assert robots.aventura.owns(g, prize)
+        }
+    }
+    assert robots.aventura.chapter(g) == robots.catalogo.CHAPTERS && g[robots.aventura.ENDING] == 1.0
+    // A la mañana llega lo de los trece
+    let was: f32 = 0.0
+    for k in 0..robots.aventura.KINDS { was = was + robots.aventura.kept(g, k) }
+    g[robots.aventura.CLOCK] = 0.9
+    calm(mut g)
+    assert robots.aventura.sleep(mut g)
+    let now: f32 = 0.0
+    for k in 0..robots.aventura.KINDS { now = now + robots.aventura.kept(g, k) }
+    assert robots.aventura.freed(g) == 13 && now - was == 39.0 && g[robots.aventura.BROUGHT] == 39.0
+    let text = robots.aventura.write(g)
+    let h = [0.0f32; 2912]
+    assert robots.aventura.read(mut h, std.bytes.of_str(text)) && robots.aventura.write(h) == text && robots.aventura.freed(h) == 13
+    // Otra vuelta: vuelven todos, más duros, y se puede mejorar un poco más
+    assert robots.aventura.raise_alert(mut g) && !robots.aventura.raise_alert(mut g) && robots.aventura.freed(g) == 0 && robots.aventura.level_cap(g) == 4
+    assert !robots.aventura.opened(g, robots.catalogo.FACTORY) && robots.aventura.opened(g, 18)
+    robots.aventura.arrive(mut g, solid, robots.aventura.OUT, 3)
+    assert robots.aventura.boss_life(g) > robots.catalogo.guardian_life(3) * 1.4
+}
+test "mejorar cuesta, tiene tope y se nota" {
+    let solid = robots.noche.obstacles()
+    let g = mission_at(solid, 5, 0)
+    for w in 0..3 { g[16 + w] = 1.0 }
+    for id in [0u64, 1, 2, 3, 4, 76, 110, 97] { dress(mut g, id) }
+    for k in 0..robots.aventura.KINDS { g[if k < 4 { 12 + k } else if k == 4 { 609 } else { robots.aventura.CHESTS + k }] = 90.0 }
+    robots.aventura.settle(mut g)
+    // Todavía no terminó ningún capítulo
+    assert robots.aventura.next_level(g, 76) == 1 && !robots.aventura.improve(mut g, 76)
+    for i in [3u64, 9, 17] { g[robots.aventura.STATE + i] = robots.aventura.FREED }
+    let hit = robots.aventura.power(g)
+    let had = robots.aventura.kept(g, 0)
+    assert robots.aventura.improve(mut g, 76) && robots.aventura.power(g) > hit * 1.19 && robots.aventura.kept(g, 0) < had && !robots.aventura.improve(mut g, 76)
+    let hard = robots.aventura.armor(g)
+    for id in 0..5 { assert robots.aventura.improve(mut g, id) }
+    assert robots.aventura.top_life(g) == 120.0 && robots.aventura.armor(g) > hard
+    // Ni la barreta, ni las herramientas, ni lo que no tiene
+    for id in [75u64, 97, 102, 80] { assert !robots.aventura.improve(mut g, id) }
+    g[robots.aventura.ROAM] = 1.0
+    for n in 2..6 { assert robots.aventura.improve(mut g, 76) && robots.aventura.level(g, 76) == n.to_f32() }
+    assert !robots.aventura.improve(mut g, 76) && robots.aventura.next_level(g, 76) == 0
+    let text = robots.aventura.write(g)
+    let h = [0.0f32; 2912]
+    assert robots.aventura.read(mut h, std.bytes.of_str(text)) && robots.aventura.write(h) == text && robots.aventura.power(h) == robots.aventura.power(g)
+    // Cada nivel cuesta más que el anterior, y nunca se paga con provisiones
+    for id in 0..robots.catalogo.ITEMS {
+        if !robots.catalogo.improvable(id) { continue }
+        let last: u32 = 0
+        for n in 1..6 {
+            let q = robots.catalogo.upgrade(id, n)
+            let sum: u32 = 0
+            for i in 0..4 {
+                sum = sum + q[i * 2 + 1]
+                assert q[i * 2 + 1] == 0 || q[i * 2] < 21 || q[i * 2] == 30
+            }
+            assert sum > last
+            last = sum
+        }
+    }
+}
+test "con la radio prendida van llegando, y lejos la cuenta se frena" {
+    let solid = robots.noche.obstacles()
+    let g = mission_at(solid, 2, 17)
+    let s = hero()
+    let at = robots.aventura.TOWERS
+    put(mut s, g[at] + 1.0, g[at + 1])
+    assert robots.aventura.tamper(mut g, 0)
+    let came: u64 = 0
+    for k in 0..3600 {
+        g[1] = 100.0
+        tick(mut g, mut s, solid, 0.0, 0.0, 0.0)
+        for i in 0..boss_of(g) {
+            // Al que llega lo tumba
+            if g[foe(i) + 5] != robots.aventura.DEAD && dist(g[foe(i)], g[foe(i) + 1], s[0], s[2]) < 2.0 {
+                g[foe(i) + 5] = robots.aventura.DEAD
+                g[foe(i) + 11] = 0.0
+                came = came + 1
+            }
+        }
+        if robots.aventura.state(g, 17) != robots.aventura.WILD { break }
+    }
+    assert came >= 4 && robots.aventura.state(g, 17) == robots.aventura.AWAKE
+    let far = mission_at(solid, 2, 17)
+    far[robots.aventura.TOWER_BITS] = 1.0
+    far[robots.aventura.TOWERS + 3] = 1.0
+    put(mut s, 500.0, 500.0)
+    for _k in 0..120 { tick(mut far, mut s, solid, 0.0, 0.0, 0.0) }
+    assert far[robots.aventura.HELD] == 0.0
+}
+test "salir a la mitad y volver a abrir deja la pelea donde estaba" {
+    let solid = robots.noche.obstacles()
+    let g = mission_at(solid, 4, 9)
+    let s = hero()
+    let who = boss_of(g)
+    g[robots.aventura.STATE + 9] = robots.aventura.AWAKE
+    g[foe(who) + 5] = robots.aventura.CHASE
+    g[foe(who) + 6] = robots.aventura.boss_life(g) * 0.5
+    calm(mut g)
+    tick(mut g, mut s, solid, 0.0, 0.0, 0.0)
+    let h = [0.0f32; 2912]
+    assert robots.aventura.read(mut h, std.bytes.of_str(robots.aventura.write(g)))
+    robots.aventura.arrive(mut h, solid, robots.aventura.OUT, 9)
+    assert robots.mundo.abs(h[foe(who) + 6] - robots.aventura.boss_life(g) * 0.5) < 10.0
+    // Si se va, vuelve entero
+    robots.aventura.arrive(mut h, solid, robots.aventura.BASE, 0)
+    robots.aventura.arrive(mut h, solid, robots.aventura.OUT, 9)
+    assert h[foe(who) + 6] == robots.aventura.boss_life(h) && robots.aventura.state(h, 9) == robots.aventura.AWAKE
+}

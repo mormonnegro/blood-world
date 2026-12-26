@@ -159,7 +159,7 @@ fn nearest_dog(g: [f32], s: [f32], down: bool) -> [f32; 3] {
     for i in 0..g[41].to_u64() {
         let d = DOGS + i * DOG
         let far = hyp(g[d] - s[0], g[d + 1] - s[2])
-        if (g[d + 5] == DEAD) != down || (down && g[d + 15] > 0.5) || far >= best { continue }
+        if (g[d + 5] == DEAD) != down || (down && g[d + 15] > 0.5) || g[d + 5] == ASLEEP || far >= best { continue }
         best = far
         out = [g[d], g[d + 1], TO_PLACE]
     }
@@ -169,6 +169,7 @@ fn nearest_dog(g: [f32], s: [f32], down: bool) -> [f32; 3] {
 pub fn lead(g: [f32], s: [f32], trees: [f32]) -> [f32; 3] {
     let none = [0.0f32, 0.0, TO_NOTHING]
     let k = mission(g)
+    if k >= END { return duty_lead(g, s) }
     if g[5] != PLAY || g[PRAISE] > 0.0 || k >= FAREWELL { return none }
     let work = lesson(g)
     if work < robots.catalogo.WORK_END {
