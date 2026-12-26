@@ -80,6 +80,21 @@ const CSS_BIG: str = "#panel > section.big { display: grid; grid-template-rows: 
 #panel .tile.lack { background: #2326244d; } .tile.lack img { filter: grayscale(1); opacity: .45; } .tile.lack b { color: #c3c4bb; font-weight: 500; } #panel .tile.can { box-shadow: inset 0 0 0 1.5px var(--accent); } #panel .tile.on { background: #2c5a57; box-shadow: inset 0 0 0 2px #6fd0c8; } .mark { display: block; width: 20px; height: 20px; flex: none; font: 700 14px/20px 'Avenir Next', sans-serif; text-align: center; } .tile .mark { position: absolute; right: 0; top: 0; } .mark.have { background: #4f7d3f; color: #fff; } .mark.can { background: var(--accent); color: #1c1f1a; } .mark.lack { background: #23262499; color: #a3a59b; }
 .deal { background: #00000026; display: flex; flex-direction: column; gap: 10px; } .deal .top { display: flex; gap: 14px; align-items: center; } .deal .top img { width: 92px; height: 92px; object-fit: contain; flex: none; } .deal .gives { color: #eceae2; } .deal ul { list-style: none; margin: 0; padding: 0; } #panel .deal ul { margin: 0; } #panel .deal li { display: grid; grid-template-columns: 34px 1fr auto; gap: 0 10px; align-items: center; justify-content: stretch; padding: 7px 0; border-top: 1px solid #efe6d226; } .deal li .ico { width: 34px; height: 34px; grid-row: span 2; } .deal li b { font-variant-numeric: tabular-nums; } .deal li.ok b { color: #bfe0b0; } .deal li.lack b { color: #ffb39f; } #panel .deal li small { grid-column: 2 / 4; font-size: 14px; color: #c3c4bb; } .deal button { width: 100%; min-height: 48px; } .deal .act { position: sticky; bottom: -24px; margin: auto -18px -24px; padding: 12px 18px 16px; background: #35403d; }
 .trips { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; align-content: start; grid-auto-rows: max-content; } #panel .trips button { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 5px; padding: 0 0 11px; min-width: 0; text-align: left; background: #23262499; color: #d6d5cd; position: relative; } #panel .trips button:hover { background: #2c5a57; } .trips img.photo { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #23262480; } .trips b { padding: 3px 11px 0; font-size: 18px; line-height: 1.15; font-weight: 600; color: #eceae2; } .trips .gets { display: flex; flex-wrap: wrap; gap: 2px 12px; padding: 0 9px; } .trips .gets span { display: inline-flex; align-items: center; gap: 4px; } .trips .ico { width: 26px; height: 26px; } .trips .hard { display: flex; align-items: center; gap: 4px; padding: 0 11px; margin-top: auto; font-size: 15px; } .trips .hard i { width: 14px; height: 7px; background: #efe6d233; } .trips .hard i.y { background: var(--accent); } .trips .hard.h4 i.y { background: var(--bad); } .trips .hard em { font-style: normal; margin-left: 5px; white-space: nowrap; } .trips .lost { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 5px; padding: 4px 10px 4px 6px; background: var(--accent); color: #1c1f1a; font-weight: 700; }
+.shop .own, .shop .cost { display: none; }
+@media (pointer: fine) and (min-width: 981px) {
+#panel > section.shop { max-width: 1060px; height: min(760px, 100%); grid-template-rows: auto minmax(0, 1fr); background: #2a2d28; }
+#panel .shop header { padding: 12px 12px 12px 22px; background: #1d201c; } #panel .shop header button { min-height: 40px; } #panel .shop header button.main { background: none; box-shadow: inset 0 0 0 1px #8b8e84; color: #e4e3dc; font-weight: 500; } #panel .shop header button.main:hover:enabled { background: #ffffff14; }
+.shop .body { grid-template-columns: minmax(0, 1fr) 328px; grid-template-rows: auto minmax(0, 1fr); }
+.shop nav { grid-column: 1 / 3; flex-direction: row; gap: 2px; padding: 0 12px; background: #1d201c; overflow: visible; } #panel .shop nav button { flex: 1 1 auto; width: auto; justify-content: center; min-height: 48px; padding: 0 12px; font-size: 18px; color: #c3c4bb; } .shop nav span { flex: none; } #panel .shop nav button.on { background: #2a2d28; box-shadow: inset 0 4px 0 var(--accent); color: #fff; font-weight: 600; } .shop nav .lock { width: 15px; } .shop nav b { min-width: 24px; font-size: 15px; }
+.shop .wares { min-height: 430px; padding: 16px 20px 24px; } #panel .shop .wares p.key { display: none; } #panel .shop .own { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; margin: 0 0 16px; font-size: 16px; color: #a9aba0; } .own span { display: inline-flex; align-items: center; gap: 5px; } .own b { color: #fff; font-size: 19px; font-weight: 600; font-variant-numeric: tabular-nums; } .own .ico { width: 30px; height: 30px; }
+#panel .shop .wares h3 { font-size: 21px; margin-top: 24px; } #panel .shop .wares .own + h3, #panel .shop .wares .warn + h3 { margin-top: 0; } .shop .wares h3 small { font-size: 16px; } .shop .wares h3 + p { font-size: 16px; }
+.shop .tiles { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; } #panel .shop .tile { min-height: 188px; padding: 8px 4px 0; background: #383c35; } #panel .shop .tile:hover { background: #454a41; } .shop .tile img { width: 104px; height: 100px; margin-bottom: 6px; } .shop .tile b { font-size: 17px; color: #f1efe6; } .shop .tile > small { font-size: 15px; margin-top: 2px; color: #c3c4bb; }
+.shop .cost { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 9px; margin-top: auto; width: calc(100% + 8px); padding: 5px 2px; background: #0000002e; } .shop .cost span { display: inline-flex; align-items: center; gap: 2px; font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; color: #f1efe6; } .shop .cost .no { color: #ff9f8a; } .shop .cost .ico { width: 25px; height: 25px; margin: 0; filter: none; } .shop .cost em { font-style: normal; font-size: 15px; line-height: 25px; color: #c6e6a6; font-weight: 600; }
+#panel .shop .tile.can { box-shadow: none; } #panel .shop .tile.can .cost { background: var(--accent); } .shop .tile.can .cost span { color: #1c1f1a; } #panel .shop .tile.lack { background: #30332d; } .shop .tile.lack img { filter: none; opacity: 1; } .shop .tile.lack > img { opacity: .82; } .shop .tile.lack b { color: #e0dfd6; } #panel .shop .tile.have { background: #323a30; } #panel .shop .tile.on, #panel .shop .tile.on:hover { background: #565c50; box-shadow: 0 0 0 3px #fff; z-index: 1; } .shop .tile.on > img { opacity: 1; } .shop .tile .mark { display: none; } .shop .tile.have .mark { display: block; width: 24px; height: 24px; font-size: 16px; line-height: 24px; }
+.shop .deal { padding: 18px 20px 20px; gap: 12px; background: #20231f; } .shop .deal .top { flex-direction: column; align-items: stretch; gap: 8px; } .shop .deal .top img { width: 100%; height: 150px; padding: 4px; background: radial-gradient(closest-side, #5a6053, #20231f); } #panel .shop .deal h3 { font-size: 28px; line-height: 1.1; color: #fff; } #panel .shop .deal p { font-size: 17px; line-height: 1.3; margin-top: 3px; } #panel .shop .deal .gives, #panel .shop .deal .vs { margin: 0; font-size: 18px; }
+#panel .shop .deal li { grid-template-columns: 42px 1fr auto; font-size: 18px; } .shop .deal li .ico { width: 42px; height: 42px; } .shop .deal li b { font-size: 18px; } #panel .shop .deal li small { font-size: 15px; } .shop .deal .act { position: sticky; bottom: -20px; margin: 4px -20px -20px; padding: 10px 20px 20px; background: #20231f; } #panel .shop .deal button { min-height: 58px; font-size: 21px; font-weight: 600; } #panel .shop .deal button.main { background: var(--accent); box-shadow: none; color: #1c1f1a; } #panel .shop .deal button.main:hover:enabled { background: #f5bb5a; }
+}
+@media (pointer: fine) and (min-width: 981px) and (max-height: 760px) { .shop .deal { padding-top: 12px; gap: 8px; } .shop .deal .top img { height: 92px; } #panel .shop .deal h3 { font-size: 24px; } #panel .shop .deal li { padding: 5px 0; } }
 @media (max-width: 980px) { .shop .body { grid-template-columns: 150px minmax(0, 1fr) 270px; } #panel .shop nav button { padding: 0 10px 0 14px; } }
 @media (max-width: 900px) and (max-height: 499px) { #panel .big header { padding: 6px 12px; } #panel .big h2 { font-size: 20px; } .shop .body { grid-template-columns: 132px minmax(0, 1fr) 250px; } .wares, .deal, .trips { padding: 10px 12px 16px; } .deal .top img { width: 60px; height: 60px; } .deal .act { bottom: -16px; margin: auto -12px -16px; padding: 8px 12px; } #panel .tile { min-height: 96px; padding: 5px 2px; font-size: 13px; } .tile b { font-size: 14px; } .tiles { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 5px; } .tile img { width: 46px; height: 42px; } .deal { gap: 7px; } #panel .deal li { padding: 4px 0; } }
 @media (max-width: 720px) { #panel .big header { flex-wrap: wrap; padding: 10px 12px; } #panel .big header h2 { flex: 1; font-size: 22px; } #panel .shop header h2 { flex: 1 1 calc(100% - 110px); } .shop #close { order: 1; } #panel .shop header .go { order: 2; flex: 1 1 auto; } .trips .hard i { width: 10px; } .shop .body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) minmax(0, 46%); } .shop nav { flex-direction: row; overflow-x: auto; padding: 0; } #panel .shop nav button { width: auto; padding: 0 12px; } #panel .shop nav button.on { box-shadow: inset 0 -4px 0 var(--teal); } .wares, .deal, .trips { padding: 12px 12px 16px; } .tiles { grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); } #panel .tile { min-height: 108px; } .tile img { width: 54px; height: 50px; } .deal .top img { width: 60px; height: 60px; } .deal .act { bottom: -16px; margin: auto -12px -16px; padding: 8px 12px 12px; } #panel .big p.warn { flex-wrap: wrap; } .deal { gap: 7px; } #panel .deal li { padding: 4px 0; } .deal li .ico { width: 28px; height: 28px; } .trips { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 9px; } .trips b { font-size: 16px; } #panel .big li > button { width: auto; } }
@@ -401,7 +416,38 @@ fn tile(g: [f32], work: u64, name: str, extra: str, chosen: u64) -> str {
     let state: u64 = if robots.aventura.made(g, work) { 2 } else if can(g, work) { 1 } else { 0 }
     let put = work < robots.catalogo.ITEMS && robots.aventura.wears(g, work)
     let said = if put { "lo llevás puesto" } else if state == 2 { "ya lo tenés" } else if state == 1 { "podés hacerlo" } else { "te falta algo" }
-    "<button class='tile ${["lack", "can", "have"][state]}${if chosen == work { " on" } else { "" }}' id='see${work}' aria-pressed='${chosen == work}' aria-label='${work_title(work)}: ${said}'>${pic(work_file(work), "")}<b>${name}</b><small>${if put { "Puesto" } else { extra }}</small>${mark(state)}</button>"
+    "<button class='tile ${["lack", "can", "have"][state]}${if chosen == work { " on" } else { "" }}' id='see${work}' aria-pressed='${chosen == work}' aria-label='${work_title(work)}: ${said}'>${pic(work_file(work), "")}<b>${name}</b><small>${if put { "Puesto" } else { extra }}</small>${cost(g, work, state)}${mark(state)}</button>"
+}
+// Lo que pide, en el pie de cada cosa: en rojo lo que no alcanza
+fn cost(g: [f32], work: u64, state: u64) -> str {
+    if state == 2 { return "<span class='cost'><em>${if work < robots.catalogo.ITEMS && robots.aventura.wears(g, work) { "Lo usás" } else { "Lo tenés" }}</em></span>" }
+    let q = robots.catalogo.price(work)
+    let out = ""
+    for i in 0..4 {
+        let need = q[i * 2 + 1]
+        if need == 0 { continue }
+        let k = q[i * 2].to_u64()
+        out.push("<span${if count(stock(g, k)) < need { " class='no'" } else { "" }}>${icon(k)}${need}</span>")
+    }
+    "<span class='cost'>${out}</span>"
+}
+// Cuánto tenés de lo que se usa en esta sección, entre la mochila y el cofre
+fn purse(g: [f32], s: u64) -> str {
+    let used = [false; 64]
+    for work in 0..robots.catalogo.WORK_END {
+        if !in_section(work, s) { continue }
+        let q = robots.catalogo.price(work)
+        for i in 0..4 { if q[i * 2 + 1] > 0 { used[q[i * 2].to_u64()] = true } }
+    }
+    let out = ""
+    for k in 0..robots.aventura.KINDS {
+        if !used[k] { continue }
+        let n = count(stock(g, k))
+        if n == 0 { continue }
+        out.push("<span title='${robots.catalogo.kind(k).title}'>${icon(k)}<b>${n}</b></span>")
+    }
+    if out.len() == 0 { return "<p class='own'>Todavía no tenés nada de lo que se usa acá</p>" }
+    "<p class='own'>Tenés${out}</p>"
 }
 // Lo que va abajo del nombre
 fn brief(g: [f32], work: u64) -> str {
@@ -411,7 +457,10 @@ fn brief(g: [f32], work: u64) -> str {
     }
     if work >= robots.catalogo.SHOP_WORK { return if robots.aventura.made(g, work) { "Construido" } else { "" } }
     if work >= robots.catalogo.WEAPONS && work < robots.catalogo.TOOLS { return "${num(robots.catalogo.weapon(work).harm)} de daño" }
-    if work < robots.catalogo.WEAPONS { return "+${num(robots.catalogo.gives(work, robots.catalogo.ARMOR))} armadura" }
+    if work < robots.catalogo.WEAPONS { 
+        let armor = robots.catalogo.gives(work, robots.catalogo.ARMOR)
+        return if armor > 0.0 { "+${num(armor)} armadura" } else { "" }
+    }
     ""
 }
 fn set_head(g: [f32], i: u64) -> str {
@@ -426,7 +475,7 @@ fn wares(g: [f32], s: u64, chosen: u64) -> str {
     // La marca de lo que se puede hacer lleva a lo próximo de la lista
     let next = next_can(g, s, chosen)
     let jump = if next < 999 { "<button id='see${next}' class='jump' aria-label='Ver lo próximo que podés hacer: ${work_title(next)}'><i class='mark can'>+</i>Podés hacerlo</button>" } else { "<span><i class='mark can'>+</i>Podés hacerlo</span>" }
-    let out = "<p class='key'><span><i class='mark have'>✓</i>Lo tenés</span>${jump}<span><i class='mark lack'></i>Falta algo</span></p>"
+    let out = "<p class='key'><span><i class='mark have'>✓</i>Lo tenés</span>${jump}<span><i class='mark lack'></i>Falta algo</span></p>${purse(g, s)}"
     let at = section_shop(s)
     if at != robots.catalogo.NOWHERE && !robots.aventura.shop(g, at) {
         let work = robots.catalogo.SHOP_WORK + at
@@ -468,7 +517,7 @@ fn deal(g: [f32], work: u64) -> str {
         }
         out.push("</ul>")
     }
-    if gear && !robots.aventura.wears(g, work) {
+    if gear && !robots.aventura.wears(g, work) && robots.aventura.worn(g, robots.catalogo.wear_of(work)) < robots.aventura.NOTHING {
         let vs = versus(g, robots.catalogo.wear_of(work), work)
         if vs.len() > 0 { out.push("<p class='vs'>Contra lo que llevás puesto: ${vs}</p>") }
     }
@@ -481,7 +530,7 @@ fn deal(g: [f32], work: u64) -> str {
         let at = robots.catalogo.SHOP_WORK + robots.catalogo.made_at(work)
         "<button id='see${at}'>Te falta ${the(at)}</button>"
     } else {
-        let word = if work >= robots.catalogo.SHOP_WORK { "Construir" } else if is_kind(work) { "Hacer ${some(work - robots.catalogo.KIND_WORK, count(robots.catalogo.batch(work)))}" } else { "Fabricar" }
+        let word = if work >= robots.catalogo.SHOP_WORK { "Construir" } else if is_kind(work) { "Hacer ${some(work - robots.catalogo.KIND_WORK, count(robots.catalogo.batch(work)))}" } else { "Fabricar ${small(work_title(work))}" }
         "<button id='build${work}'${if robots.aventura.affords(g, work) { " class='main'" } else { " disabled" }}>${if robots.aventura.affords(g, work) { word } else { "Te faltan materiales" }}</button>"
     }
     "${out}<div class='act'>${act}</div>"
