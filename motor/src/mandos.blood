@@ -122,6 +122,14 @@ fn quest_button(mut w: World, d: [u8]) needs { robots.navegador.Page } {
     let which = after(d, "build")
     if robots.catalogo.valid(which) && camp { made = which }
     if robots.catalogo.valid(made) { if robots.aventura.build(mut g, made) { done = true } else { made = NOPE } }
+    // La campaña: mejorar algo, abrir todos los lugares, dar otra vuelta
+    let finer = after(d, "better")
+    if finer < robots.catalogo.ITEMS && camp && robots.aventura.improve(mut g, finer) { done = true }
+    if is(d, "roam") && camp {
+        robots.aventura.roam(mut g)
+        done = true
+    }
+    if is(d, "alarm") && camp && robots.aventura.raise_alert(mut g) { done = true }
     w.g = g
     let slot = after(d, "cell")
     if slot < robots.aventura.PLACES { w.chosen = off(slot) }

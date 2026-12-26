@@ -2,7 +2,7 @@
 namespace robots.tablero
 
 // Lo último que se mostró de cada cosa, más uno: en cero todavía no se mostró nada
-pub const SEEN: u64 = 48
+pub const SEEN: u64 = 64
 
 const CSS: str = "#app.game { --bad: #e0634a; --teal: #2f9a93; --slot: #2b302bdb; }
 #app.game #play, #app.game #travel, #app.game #time { display: none; }
@@ -104,7 +104,7 @@ const CSS_REST: str = "#panel p.price { display: flex; flex-wrap: wrap; gap: 6px
 #say { position: fixed; left: 50%; top: 22%; transform: translateX(-50%); z-index: 6; width: max-content; max-width: calc(100vw - 32px); background: #181b17eb; box-shadow: inset 0 0 0 1px var(--line); padding: 9px 18px; font-size: 19px; text-align: center; pointer-events: none; } #say.off { display: none; } #say.a { animation: say1 .18s ease-out; } #say.b { animation: say2 .18s ease-out; } #say.warn { color: #ffb39f; }
 @keyframes say1 { from { opacity: 0; translate: 0 6px; } } @keyframes say2 { from { opacity: 0; translate: 0 6px; } }
 #what { visibility: hidden; position: fixed; left: 0; top: 0; z-index: 2; display: flex; align-items: center; gap: 10px; max-width: 290px; padding: 7px 13px 8px 8px; background: #181b17f0; box-shadow: inset 0 0 0 1px var(--line); pointer-events: none; } #what.off { display: none; } #what .ico { width: 38px; height: 38px; } #what b { display: block; font-size: 18px; line-height: 1.15; font-weight: 600; } #what b + span { display: block; font-size: 15px; line-height: 1.25; color: var(--soft); } #what div:first-child { padding-left: 5px; } #what .full { color: #ffb39f; }
-#seek { position: fixed; left: 50%; bottom: 158px; transform: translateX(-50%); width: 240px; padding: 9px 14px 12px; background: #181b17eb; box-shadow: inset 0 0 0 1px var(--line); font-size: 17px; text-align: center; pointer-events: none; } #seek.off { display: none; } #seek i { display: block; height: 7px; margin-top: 7px; background: #0b0d0aa6; } #seek i::after { content: ''; display: block; height: 100%; background: var(--accent); animation: seek 1.5s linear both; } @keyframes seek { from { width: 0; } to { width: 100%; } }
+#seek { position: fixed; left: 50%; bottom: 158px; transform: translateX(-50%); width: 240px; padding: 9px 14px 12px; background: #181b17eb; box-shadow: inset 0 0 0 1px var(--line); font-size: 17px; text-align: center; pointer-events: none; } #seek.off { display: none; } #seek i { display: block; height: 7px; margin-top: 7px; background: #0b0d0aa6; } #seek i::after { content: ''; display: block; height: 100%; background: var(--accent); animation: seek var(--s, 1.5s) linear both; } @keyframes seek { from { width: 0; } to { width: 100%; } }
 #found { position: fixed; left: 50%; top: 17%; transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: 18px; width: max-content; max-width: min(440px, calc(100vw - 32px)); padding: 12px 26px 13px 14px; background: linear-gradient(100deg, #235552f5, #181b17f5 62%); box-shadow: inset 0 0 0 1px var(--teal), 0 10px 40px #0009; pointer-events: none; } #found.off { display: none; } #found.a { animation: found1 .45s cubic-bezier(.2, 1.5, .4, 1); } #found.b { animation: found2 .45s cubic-bezier(.2, 1.5, .4, 1); } @keyframes found1 { from { opacity: 0; scale: .8; } } @keyframes found2 { from { opacity: 0; scale: .8; } }
 #found img { width: 92px; height: 92px; object-fit: contain; filter: brightness(1.25) drop-shadow(0 3px 5px #0009); } #found em { font-style: normal; color: #8fd8d0; font-size: 16px; } #found b { display: block; font-size: 25px; line-height: 1.1; font-weight: 600; } #found p { margin: 4px 0 0; font-size: 16px; line-height: 1.3; color: var(--soft); } #found .vs { color: #cfe8a8; }
 #hurt { position: fixed; inset: 0; pointer-events: none; opacity: 0; box-shadow: inset 0 0 90px 24px #c2351c; } #hurt.a { animation: hurt1 .6s ease-out; } #hurt.b { animation: hurt2 .6s ease-out; } @keyframes hurt1 { from { opacity: .9; } } @keyframes hurt2 { from { opacity: .9; } }
@@ -125,8 +125,23 @@ const CSS_REST: str = "#panel p.price { display: flex; flex-wrap: wrap; gap: 6px
 #app.game #bar { right: var(--r); bottom: calc(var(--b) + 160px); flex-direction: row; gap: 10px; } #app.game #bar .act { width: 48px; height: 48px; } #app.game #bar .act svg { width: 25px; height: 25px; }
 #panel { padding: var(--t) var(--r) var(--b) var(--l); } #panel > section { padding: 16px; } #panel h2 { font-size: 22px; } }
 @media (pointer: coarse) and (max-height: 480px) { #say { top: var(--t); } }"
+const CSS_WAR: str = "#boss { position: fixed; left: 50%; top: 20px; transform: translateX(-50%); width: min(440px, 34vw); pointer-events: none; text-align: center; text-shadow: 0 1px 3px #000, 0 0 5px #000a; } #boss.off { display: none; } #boss b { display: block; font-size: 24px; line-height: 1.1; font-weight: 700; color: #fff; } #boss i { display: block; height: 11px; margin-top: 6px; background: #0b0d0ab8; box-shadow: 0 0 0 1px #0008; } #boss u { display: block; height: 100%; background: #d2452e; } #boss.on { animation: come .6s ease-out; }
+#found.freed { gap: 20px; padding-left: 14px; } #found.freed img { width: 168px; height: 104px; object-fit: cover; filter: none; } #found.freed.a { animation: found1 .45s cubic-bezier(.2, 1.5, .4, 1); }
+#panel .chap { cursor: default; } #panel .chap .n { font-size: 20px; color: #ffc56b; font-weight: 600; } #panel .chap h2 { font-size: clamp(38px, 6.4vw, 76px); line-height: 1.08; } #panel .chap p { max-width: 34em; margin: 18px 0 0; font-size: 20px; line-height: 1.4; color: #ddd4bf; text-wrap: pretty; } #panel .chap .must { color: #fff; font-weight: 600; } #panel .chap .main { width: auto; min-width: 220px; min-height: 52px; margin-top: 34px; font-size: 19px; } #panel .chap > * { opacity: 0; animation: come 1s ease-out .2s forwards; } #panel .chap h2 { animation-delay: .5s; } #panel .chap h2 ~ p { animation-delay: 1.1s; } #panel .chap .main, #panel .chap .stats { animation-delay: 1.6s; }
+#panel .chap .stats { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px 44px; margin: 30px 0 0; } .stats div { display: grid; } .stats dd { margin: 0; font-size: 38px; line-height: 1; font-weight: 600; color: #fff; font-variant-numeric: tabular-nums; } .stats dt { order: 1; margin-top: 5px; font-size: 16px; color: #c3c4bb; }
+#panel .trips .part { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 16px; margin-top: 14px; padding-bottom: 6px; border-bottom: 1px solid #efe6d22e; } #panel .trips .part:first-child { margin-top: 0; } #panel .trips .part h3 { font-size: 22px; } #panel .trips .part p { font-size: 16px; } .part .short { color: #ffcf9a; } #panel .trips .part.shut h3 { color: #a9aba0; }
+#panel .trips button:disabled { background: #23262466; color: #8f9188; cursor: default; } .trips button:disabled img.photo { filter: grayscale(1) brightness(.45); } .trips button:disabled b { color: #a3a59b; } .trips button > .lock { position: absolute; left: 50%; top: 56px; width: 38px; height: 38px; margin: -19px 0 0 -19px; fill: #d6d5cd; opacity: .8; } .trips .free { position: absolute; right: 0; top: 0; padding: 4px 10px; background: #4f7d3f; color: #fff; font-weight: 700; } .trips .keeps { display: flex; align-items: center; gap: 7px; margin-top: auto; padding: 0 11px; font-size: 15px; line-height: 1.2; } .trips .keeps .ico { width: 34px; height: 34px; }
+#panel .trips .foot { grid-column: 1 / -1; display: grid; gap: 10px; margin-top: 18px; padding-top: 14px; border-top: 1px solid #efe6d22e; } .foot div { display: flex; align-items: center; justify-content: space-between; gap: 18px; } #panel .foot button { flex: none; display: block; min-height: 44px; padding: 0 18px; background: #0000001f; box-shadow: inset 0 0 0 1px #8b8e84; color: #e4e3dc; } #panel .foot button.main { background: #235552; box-shadow: inset 0 0 0 1.5px var(--teal); color: #d9f3ef; }
+.deal .fine { display: grid; gap: 6px; } #panel .deal .fine h3 { font-size: 19px; padding-top: 10px; } .deal .fine .vs { display: flex; } .lvl { color: #ffc56b; font-weight: 700; } #panel .tile .lvl { font-size: 15px; } .deal .act { display: grid; gap: 8px; } #panel .deal .two { grid-template-columns: 1.25fr 1fr; } #panel .deal .two button { padding: 0 8px; font-size: 17px; line-height: 1.1; } @media (pointer: fine) and (min-width: 981px) { .shop .deal:has(.fine) .top { flex-direction: row; align-items: center; } #panel .shop .deal:has(.fine) .top img { width: 96px; height: 96px; } #panel .shop .deal:has(.fine) h3 { font-size: 22px; } #panel .shop .deal:has(.fine) .top p { font-size: 15px; } #panel .shop .deal .fine li { padding: 5px 0; } }
+#goal.duty .n .tw { width: 40px; height: 40px; left: 13px; top: 6px; } #goal.duty .in > p { margin-top: 5px; padding-top: 0; } #goal .advise { color: #ffcf9a; }
+@media (max-width: 900px) { #found.freed img { width: 104px; height: 70px; } #panel .foot div { flex-wrap: wrap; } }
+@media (pointer: fine) and (min-width: 760px) { #goal.duty.a { animation: brief 4.4s cubic-bezier(.3, 0, .1, 1); } #goal.duty.b { animation: brief2 4.4s cubic-bezier(.3, 0, .1, 1); } @keyframes brief2 { 0%, 100% { zoom: 1.45; top: 12.4px; right: 55.2px; } 0% { opacity: 0; translate: 28px 0; } 8% { opacity: 1; translate: 0 0; } 82% { scale: 1; } 100% { scale: .69; } } }
+#goal.war { animation: turn .35s ease-out; } @media (pointer: fine) and (max-width: 1240px) { #boss { left: 24px; transform: none; width: min(380px, 40vw); text-align: left; } #boss.on { animation: none; } }
+@media (pointer: coarse) { #boss { left: var(--l); top: calc(var(--t) + 118px); transform: none; width: min(270px, calc(100vw - 24px)); text-align: left; } #boss b { font-size: 19px; } #boss i { height: 9px; margin-top: 4px; } #app:has(#boss.on) #goal { display: none; } #panel .chap p { font-size: 17px; } #panel .chap { padding: 16px 20px; } }
+@media (pointer: coarse) and (max-height: 480px) { #boss { top: var(--t); left: calc(var(--l) + 204px); } #panel .chap h2 { font-size: 32px; } #panel .chap p { margin-top: 8px; } #panel .chap .main { margin-top: 14px; } #panel .chap .stats { margin-top: 12px; } .stats dd { font-size: 26px; } }
+@media (prefers-reduced-motion: reduce) { #panel .chap > * { opacity: 1; animation: none; } #boss.on { animation: none; } }"
 const BODY: str = "<i id='shade'></i><i id='hurt'></i><div id='corner'><div id='life'></div><p id='day'></p><div id='boosts' class='off'></div></div>
-<div id='goal' class='off'></div><button id='use' class='off' data-ya></button>
+<div id='goal' class='off'></div><div id='boss' class='off' role='status'></div><button id='use' class='off' data-ya></button>
 <div id='deck'><div id='hands'><button id='hit' data-ya aria-label='Golpear'><span id='arm'></span><span id='arrows' class='off'></span><kbd class='keys'>J</kbd></button><button id='shoot' data-ya aria-label='Tiro del dron'><span id='gun'></span><span id='shots'><i></i><i></i><i></i></span><kbd class='keys'>K</kbd></button></div><div id='belt'><div id='quick'></div><button id='bag' data-ya></button></div></div>
 <div id='what' class='off'></div><div id='seek' class='off' role='status'></div><div id='found' class='off' role='status'></div><div id='panel' class='off'></div><div id='say' class='off' role='status'></div><div id='dawn' role='status'></div>"
 
@@ -141,7 +156,7 @@ pub fn what_thing(k: u64, many: f32, fits: bool) needs { robots.navegador.Page }
 }
 pub fn what_shop(k: u64) needs { robots.navegador.Page } { what(work_file(robots.catalogo.SHOP_WORK + k), work_title(robots.catalogo.SHOP_WORK + k), work_about(robots.catalogo.SHOP_WORK + k)) }
 pub fn open(home: bool) needs { robots.navegador.Page } {
-    robots.navegador.Page.html("game", "<style>${CSS}${CSS_BAG}${CSS_BIG}${CSS_REST}${CSS_GUIDE}</style>${BODY}")
+    robots.navegador.Page.html("game", "<style>${CSS}${CSS_BAG}${CSS_BIG}${CSS_REST}${CSS_GUIDE}${CSS_WAR}</style>${BODY}")
     robots.navegador.Page.class("app", if home { "game home" } else { "game" })
 }
 // ¿Cambió? Y lo anota
@@ -177,7 +192,7 @@ fn bulk(k: u64) -> bool { k < 2 || (k > 4 && k < 10) || k == 11 || (k > 12 && k 
 // Equipo tirado en el piso: qué es, qué da y si te lo vas a poner
 pub fn what_gear(g: [f32], id: u64) needs { robots.navegador.Page } {
     let bare = robots.aventura.worn(g, robots.catalogo.wear_of(id)) == robots.aventura.NOTHING
-    what(robots.catalogo.file(id), robots.catalogo.title(id), "${if robots.aventura.owns(g, id) { "Ya tenés uno igual." } else if bare { "Si lo agarrás, te lo ponés." } else { "Si lo agarrás, queda entre tus cosas." }}<span class='vs'>${gives(id)}</span>")
+    what(robots.catalogo.file(id), robots.catalogo.title(id), "${if robots.aventura.owns(g, id) { "Ya tenés uno igual." } else if bare { "Si lo agarrás, te lo ponés." } else { "Si lo agarrás, queda entre tus cosas." }}<span class='vs'>${gives(g, id)}</span>")
 }
 fn some(k: u64, n: u32) -> str {
     let q = robots.catalogo.kind(k)
@@ -207,6 +222,10 @@ fn work_file(work: u64) -> str {
     if work >= robots.catalogo.SHOP_WORK { robots.catalogo.shop_file(work - robots.catalogo.SHOP_WORK) }
     else if is_kind(work) { robots.catalogo.kind(work - robots.catalogo.KIND_WORK).file } else { robots.catalogo.file(work) }
 }
+// Con cuántas mejoras va: « +2»
+fn plus(g: [f32], id: u64) -> str { let n = count(robots.aventura.level(g, id))
+    if n > 0 { " +${n}" } else { "" }
+}
 fn work_about(work: u64) -> str {
     if work >= robots.catalogo.SHOP_WORK { robots.catalogo.shop_about(work - robots.catalogo.SHOP_WORK) }
     else if is_kind(work) { robots.catalogo.kind(work - robots.catalogo.KIND_WORK).about } else { robots.catalogo.about(work) }
@@ -218,15 +237,15 @@ fn gender(work: u64) -> u64 {
     if work < robots.catalogo.WEAPONS {
         let i = work / robots.catalogo.PIECES
         return match work % robots.catalogo.PIECES {
-            0 => match i { 1 => 1, 4 => 1, 10 => 1, 14 => 1, _ => 0 },
-            1 => match i { 3 => 1, 5 => 1, 7 => 1, 8 => 1, 12 => 1, _ => 0 },
-            2 => 2,
-            3 => match i { 4 => 2, 6 => 2, 11 => 0, _ => 3 },
-            _ => match i { 3 => 2, 4 => 2, 5 => 2, _ => 3 },
+            0 => match i { 1 => 1, 3 => 1, 9 => 1, 11 => 1, _ => 0 },
+            1 => match i { 4 => 1, 14 => 1, _ => 0 },
+            2 => match i { 12 => 3, _ => 2 },
+            3 => match i { 0 => 3, 5 => 3, 14 => 3, _ => 0 },
+            _ => match i { 0 => 3, 4 => 3, 11 => 3, _ => 2 },
         }
     }
     match work {
-        77 => 0, 78 => 0, 82 => 0, 84 => 0, 86 => 3, 91 => 0, 93 => 0, 80 => 0, 94 => 0, 95 => 0, 97 => 3, 98 => 0, 99 => 0, 100 => 0, 105 => 0, 106 => 3, 108 => 0, 110 => 0,
+        77 => 0, 78 => 0, 86 => 0, 91 => 0, 93 => 0, 80 => 0, 94 => 0, 95 => 0, 97 => 3, 98 => 0, 99 => 0, 100 => 0, 105 => 0, 106 => 3, 108 => 0, 110 => 0,
         _ => 1,
     }
 }
@@ -254,14 +273,15 @@ fn gain(s: u64, x: f32) -> str {
 fn stat_name(s: u64) -> str {
     match s { 0 => " armadura", 1 => "% daño", 2 => "% silencio", 3 => "% velocidad", 4 => " vida cada 10 s", 5 => "% daño del dron", 6 => "% recarga del dron", 7 => " daño al que muerde", 8 => "% sigilo", 9 => "% suerte", 10 => " lugares", _ => " golpes menos por árbol" }
 }
-fn gives(id: u64) -> str {
+fn gives(g: [f32], id: u64) -> str { gives_at(id, robots.aventura.level(g, id)) }
+fn gives_at(id: u64, level: f32) -> str {
     let out = ""
     if id >= robots.catalogo.WEAPONS && id < robots.catalogo.TOOLS {
         let a = robots.catalogo.weapon(id)
-        out = "<span>${num(a.harm)} de daño</span><span>${num(a.reach)} m de alcance</span><span>${num(1.0 / a.pace)} golpes por segundo</span><span>Aturde ${num(a.daze)} s</span><span>Se oye a ${num(a.noise)} m</span>"
+        out = "<span>${num(a.harm * robots.catalogo.sharper(level))} de daño</span><span>${num(a.reach)} m de alcance</span><span>${num(1.0 / a.pace)} golpes por segundo</span><span>Aturde ${num(a.daze)} s</span><span>Se oye a ${num(a.noise)} m</span>"
     }
     for s in 0..robots.catalogo.STATS {
-        let x = robots.catalogo.gives(id, s)
+        let x = robots.catalogo.gives_at(id, s, level)
         if x != 0.0 { out = "${out}<span>${gain(s, x)}</span>" }
     }
     out
@@ -330,6 +350,7 @@ fn boost_text(i: u64, left: u32) -> str {
 fn small_thing(what: f32) -> str { small(if what >= robots.aventura.GEAR.to_f32() { robots.catalogo.title(what.to_u64() - robots.aventura.GEAR) } else { "${robots.catalogo.kind(what.to_u64()).title}" }) }
 fn use_text(g: [f32], near: [f32], many: bool, beside: u64) -> str {
     let at = g[26]
+    if at == robots.aventura.AT_TOWER { return if goal_here(g) == robots.catalogo.HOLD { "Prender la radio" } else { "Apagar la repetidora" } }
     if at == robots.aventura.AT_BOX { return "Revisar ${["la caja", "el barril", "el baúl", "las cajas"][g[robots.aventura.BOXES + g[27].to_u64() * robots.aventura.BOX + 5].to_u64()]}" }
     if at == robots.aventura.AT_DOG { return "Revisar el perro" }
     if many { return if near[0] > 1.0 { "Juntar todo, ${count(near[0])} cosas" } else if near[1] == robots.aventura.A_DOG { "Revisar el perro" } else if near[1] == robots.aventura.A_BAG { "Recuperar tu mochila" } else { "Juntar ${small_thing(near[1])}" } }
@@ -380,7 +401,8 @@ fn say_text(g: [f32], code: f32, x: f32) -> str {
     else if code == robots.aventura.SAY_CROWDED { "No entra nada más en el piso. Levantá algo antes" }
     else if code == robots.aventura.SAY_BARE { "No había nada" }
     else if code == robots.aventura.SAY_DUSK { if x > 0.5 { "Se hace de noche. Quedate cerca de la fogata: ahí los perros no entran" } else { "Se hace de noche. Los perros son más rápidos; con el faro apagado te ven menos" } }
-    else if code == robots.aventura.SAY_DAWN { "Amaneció. Día ${count(g[robots.aventura.DAY]) + 1}" }
+    else if code == robots.aventura.SAY_DAWN { "Amaneció. Día ${count(g[robots.aventura.DAY]) + 1}${if g[robots.aventura.BROUGHT] > 0.0 { ". De los lugares liberados llegaron ${count(g[robots.aventura.BROUGHT])} materiales al cofre" } else { "" }}" }
+    else if code >= robots.aventura.SAY_GUARDED && code <= robots.aventura.SAY_LOCKED { war_text(g, code, id) }
     else if code == robots.aventura.SAY_GIFT { "Premio: ${some(id / 100, count(x) % 100)}. Está en el piso, al lado tuyo" }
     else { "Guardaste todo en el cofre" }
 }
@@ -391,7 +413,7 @@ fn found_card(g: [f32], x: f32) -> str {
     let more = list(g[robots.aventura.GAINS..(robots.aventura.GAINS + robots.aventura.KINDS)])
     let also = "${if others > 0 { "${others} de equipo" } else { "" }}${if others > 0 && more.len() > 0 { " y " } else { "" }}${more}"
     let on = robots.aventura.wears(g, id)
-    "${pic(robots.catalogo.file(id), "")}<div><em>${if on { "Agarraste y te pusiste" } else { "Agarraste" }}</em><b>${robots.catalogo.title(id)}</b><p class='vs'>${gives(id)}</p>${if also.len() > 0 { "<p>También juntaste ${also}</p>" } else { "" }}</div>"
+    "${pic(robots.catalogo.file(id), "")}<div><em>${if on { "Agarraste y te pusiste" } else { "Agarraste" }}</em><b>${robots.catalogo.title(id)}</b><p class='vs'>${gives(g, id)}</p>${if also.len() > 0 { "<p>También juntaste ${also}</p>" } else { "" }}</div>"
 }
 // ---------- Taller ----------
 // Lo elegido ahí adentro: OPEN + sección * 1000 + trabajo, con 999 si todavía ninguno
@@ -410,7 +432,10 @@ pub fn section_of(work: u64) -> u64 {
     for s in 1..SECTIONS { if section_shop(s) == robots.catalogo.made_at(work) { return s } }
     0
 }
-fn can(g: [f32], work: u64) -> bool { !robots.aventura.made(g, work) && robots.aventura.has_shop(g, work) && robots.aventura.affords(g, work) }
+// Para hacer, o para mejorar
+fn better(g: [f32], work: u64) -> bool { work < robots.catalogo.ITEMS && robots.aventura.can_improve(g, work) }
+fn can(g: [f32], work: u64) -> bool { better(g, work) || new(g, work) }
+fn new(g: [f32], work: u64) -> bool { !robots.aventura.made(g, work) && robots.aventura.has_shop(g, work) && robots.aventura.affords(g, work) }
 fn stock(g: [f32], k: u64) -> f32 { robots.aventura.has(g, k) + robots.aventura.kept(g, k) }
 // Dónde se consigue un material
 fn whence(k: u64) -> str {
@@ -424,22 +449,22 @@ fn whence(k: u64) -> str {
         out = if n == 0 { small(place_title(i)) } else { "${out}; ${small(place_title(i))}" }
         n = n + 1
     }
-    if k == robots.catalogo.CORE { "Lo llevan los perros de: ${out}" }
+    if k == robots.catalogo.CORE { "Lo dejan los guardianes. También los perros de: ${out}" }
     else if k == robots.catalogo.FOOD { "Hay arbustos con bayas en todos los lugares" }
     else if k == 2 || k == 3 { "En los perros tumbados y en cualquier salida. Más en: ${out}" }
     else if n == 0 { robots.catalogo.kind(k).about } else { "En: ${out}" }
 }
-fn mark(state: u64) -> str { if state == 2 { "<i class='mark have'>✓</i>" } else if state == 1 { "<i class='mark can'>+</i>" } else { "" } }
+fn mark(state: u64) -> str { if state == 3 { "<i class='mark can'>↑</i>" } else if state == 2 { "<i class='mark have'>✓</i>" } else if state == 1 { "<i class='mark can'>+</i>" } else { "" } }
 fn tile(g: [f32], work: u64, name: str, extra: str, chosen: u64) -> str {
-    let state: u64 = if robots.aventura.made(g, work) { 2 } else if can(g, work) { 1 } else { 0 }
+    let state: u64 = if better(g, work) { 3 } else if robots.aventura.made(g, work) { 2 } else if can(g, work) { 1 } else { 0 }
     let put = work < robots.catalogo.ITEMS && robots.aventura.wears(g, work)
-    let said = if put { "lo llevás puesto" } else if state == 2 { "ya lo tenés" } else if state == 1 { "podés hacerlo" } else { "te falta algo" }
-    "<button class='tile ${["lack", "can", "have"][state]}${if chosen == work { " on" } else { "" }}' id='see${work}' aria-pressed='${chosen == work}' aria-label='${work_title(work)}: ${said}'>${pic(work_file(work), "")}<b>${name}</b><small>${if put { "Puesto" } else { extra }}</small>${cost(g, work, state)}${mark(state)}</button>"
+    let said = if state == 3 { "ya lo tenés y podés mejorarlo" } else if put { "lo llevás puesto" } else if state == 2 { "ya lo tenés" } else if state == 1 { "podés hacerlo" } else { "te falta algo" }
+    "<button class='tile ${["lack", "can", "have", "have can"][state]}${if chosen == work { " on" } else { "" }}' id='see${work}' aria-pressed='${chosen == work}' aria-label='${work_title(work)}: ${said}'>${pic(work_file(work), "")}<b>${name}${if work < robots.catalogo.ITEMS && robots.aventura.level(g, work) > 0.0 { "<span class='lvl'>${plus(g, work)}</span>" } else { "" }}</b><small>${if put { "Puesto" } else { extra }}</small>${cost(g, work, state)}${mark(state)}</button>"
 }
 // Lo que pide, en el pie de cada cosa: en rojo lo que no alcanza
 fn cost(g: [f32], work: u64, state: u64) -> str {
     if state == 2 { return "<span class='cost'><em>${if work < robots.catalogo.ITEMS && robots.aventura.wears(g, work) { "Lo usás" } else { "Lo tenés" }}</em></span>" }
-    let q = robots.catalogo.price(work)
+    let q = if state == 3 { robots.catalogo.upgrade(work, robots.aventura.next_level(g, work)) } else { robots.catalogo.price(work) }
     let out = ""
     for i in 0..4 {
         let need = q[i * 2 + 1]
@@ -474,9 +499,9 @@ fn brief(g: [f32], work: u64) -> str {
         return if n > 0 { "Tenés ${n}" } else { "" }
     }
     if work >= robots.catalogo.SHOP_WORK { return if robots.aventura.made(g, work) { "Construido" } else { "" } }
-    if work >= robots.catalogo.WEAPONS && work < robots.catalogo.TOOLS { return "${num(robots.catalogo.weapon(work).harm)} de daño" }
+    if work >= robots.catalogo.WEAPONS && work < robots.catalogo.TOOLS { return "${num(robots.catalogo.weapon(work).harm * robots.catalogo.sharper(robots.aventura.level(g, work)))} de daño" }
     if work < robots.catalogo.WEAPONS { 
-        let armor = robots.catalogo.gives(work, robots.catalogo.ARMOR)
+        let armor = robots.catalogo.gives_at(work, robots.catalogo.ARMOR, robots.aventura.level(g, work))
         return if armor > 0.0 { "+${num(armor)} armadura" } else { "" }
     }
     ""
@@ -514,27 +539,57 @@ fn wares(g: [f32], s: u64, chosen: u64) -> str {
     out.push("</div>")
     out
 }
+// Lo que cuesta algo, con lo que tenés de cada cosa
+fn bill(g: [f32], q: [u32; 8]) -> str {
+    let out = "<ul>"
+    for i in 0..4 {
+        let need = q[i * 2 + 1]
+        if need == 0 { continue }
+        let k = q[i * 2].to_u64()
+        let mine = count(stock(g, k))
+        let lack = mine < need
+        out.push("<li class='${if lack { "lack" } else { "ok" }}'>${icon(k)}<span>${some(k, need)}</span><b>${if mine == 0 { "no tenés" } else { "tenés ${mine}" }}</b>${if lack { "<small>${whence(k)}.</small>" } else { "" }}</li>")
+    }
+    out.push("</ul>")
+    out
+}
+// Lo que gana si se lo mejora una vez más. Vacío si no se puede más
+fn improving(g: [f32], id: u64) -> str {
+    let to = robots.aventura.next_level(g, id)
+    if to == 0 || !robots.aventura.campaign(g) { return "" }
+    let was = robots.aventura.level(g, id)
+    let out = ""
+    if id >= robots.catalogo.WEAPONS && id < robots.catalogo.TOOLS {
+        let harm = robots.catalogo.weapon(id).harm
+        out = step(harm * robots.catalogo.sharper(was + 1.0) - harm * robots.catalogo.sharper(was), " daño", true)
+    }
+    for s in 0..robots.catalogo.STATS {
+        let x = robots.catalogo.gives_at(id, s, was + 1.0) - robots.catalogo.gives_at(id, s, was)
+        if differs(x) { out.push(step(x, stat_name(s), true)) }
+    }
+    if id < robots.catalogo.WEAPONS { out.push(step(robots.catalogo.LIFE_EACH, " vida", true)) }
+    "<div class='fine'><h3>Mejorar a +${to}</h3><p class='vs'>${out}</p>${if to <= robots.aventura.level_cap(g) { bill(g, robots.catalogo.upgrade(id, to)) } else { "" }}</div>"
+}
+fn improve_button(g: [f32], id: u64) -> str {
+    let to = robots.aventura.next_level(g, id)
+    if to > robots.aventura.level_cap(g) { return "<button disabled>${if to > 3 { "Pasa de +3 subiendo la alerta" } else { "Se abre al terminar el capítulo ${to}" }}</button>" }
+    let at = robots.aventura.tuned_at(id)
+    if !robots.aventura.shop(g, at) { return "<button id='see${robots.catalogo.SHOP_WORK + at}'>Te falta ${the(robots.catalogo.SHOP_WORK + at)}</button>" }
+    let able = robots.aventura.can_improve(g, id)
+    "<button id='better${id}'${if able { " class='main'" } else { " disabled" }}>${if able { "Mejorar a +${to}" } else { "Te faltan materiales" }}</button>"
+}
 // La receta elegida
 fn deal(g: [f32], work: u64) -> str {
     let have = robots.aventura.made(g, work)
     let gear = work < robots.catalogo.ITEMS
-    let out = "<div class='top'>${pic(work_file(work), "")}<div><h3>${work_title(work)}</h3><p>${work_about(work)}</p></div></div>"
+    let out = "<div class='top'>${pic(work_file(work), "")}<div><h3>${work_title(work)}${if gear { plus(g, work) } else { "" }}</h3><p>${work_about(work)}</p></div></div>"
     if gear {
-        out.push("<p class='vs gives'>${gives(work)}</p>")
+        out.push("<p class='vs gives'>${gives(g, work)}</p>")
     }
     if !have {
-        let q = robots.catalogo.price(work)
-        out.push("<ul>")
-        for i in 0..4 {
-            let need = q[i * 2 + 1]
-            if need == 0 { continue }
-            let k = q[i * 2].to_u64()
-            let mine = count(stock(g, k))
-            let lack = mine < need
-            out.push("<li class='${if lack { "lack" } else { "ok" }}'>${icon(k)}<span>${some(k, need)}</span><b>${if mine == 0 { "no tenés" } else { "tenés ${mine}" }}</b>${if lack { "<small>${whence(k)}.</small>" } else { "" }}</li>")
-        }
-        out.push("</ul>")
+        out.push(bill(g, robots.catalogo.price(work)))
     }
+    let finer = if gear && have { improving(g, work) } else { "" }
     if gear && !robots.aventura.wears(g, work) && robots.aventura.worn(g, robots.catalogo.wear_of(work)) < robots.aventura.NOTHING {
         let vs = versus(g, robots.catalogo.wear_of(work), work)
         if vs.len() > 0 { out.push("<p class='vs'>Contra lo que llevás puesto: ${vs}</p>") }
@@ -551,7 +606,7 @@ fn deal(g: [f32], work: u64) -> str {
         let word = if work >= robots.catalogo.SHOP_WORK { "Construir" } else if is_kind(work) { "Hacer ${some(work - robots.catalogo.KIND_WORK, count(robots.catalogo.batch(work)))}" } else { "Fabricar ${small(work_title(work))}" }
         "<button id='build${work}'${if robots.aventura.affords(g, work) { " class='main'" } else { " disabled" }}>${if robots.aventura.affords(g, work) { word } else { "Te faltan materiales" }}</button>"
     }
-    "${out}<div class='act'>${act}</div>"
+    "${out}${finer}<div class='act${if finer.len() > 0 { " two" } else { "" }}'>${if finer.len() > 0 { improve_button(g, work) } else { "" }}${act}</div>"
 }
 fn in_section(work: u64, s: u64) -> bool { robots.catalogo.valid(work) && section_of(work) == s }
 // Lo próximo que se puede hacer después de lo elegido, dando la vuelta. 999 si nada
@@ -589,19 +644,52 @@ fn camp(g: [f32], chosen: u32) -> str {
 }
 
 // ---------- Salir ----------
+// Por capítulos: lo cerrado se ve, pero apagado
 fn trips(g: [f32]) -> str {
     let out = ""
-    for hard in 1u32..5 {
+    let now = robots.aventura.chapter(g)
+    let armor = robots.aventura.armor(g)
+    let harm = robots.aventura.power(g)
+    for c in 0..robots.catalogo.CHAPTERS {
+        let q = robots.catalogo.chapter(c)
+        let tiles = ""
+        let open = false
+        let some_place: u64 = 1
         for i in 1..robots.catalogo.PLACES {
-            let q = robots.catalogo.place(i)
-            if q.hard != hard { continue }
-            let lost = if g[19] > 0.0 && g[robots.aventura.LOST_WHERE].to_u64() == i { "<span class='lost'>${pic("mochila", "ico")}Tu mochila</span>" } else { "" }
-            let pips = ""
-            for k in 0u32..4 { pips = "${pips}<i${if k < hard { " class='y'" } else { "" }}></i>" }
-            out.push("<button id='go${i}'><img class='photo' src='mapas/${q.id}.jpg' alt='' loading='lazy' decoding='async'>${lost}<b>${place_title(i)}</b><span class='gets'><span>${icon(q.a)}${robots.catalogo.kind(q.a).title}</span><span>${icon(q.b)}${robots.catalogo.kind(q.b).title}</span></span><span class='hard h${hard}'>${pips}<em>Dificultad ${hard} de 4</em></span></button>")
+            if robots.catalogo.chapter_of(i) != c { continue }
+            some_place = i
+            if robots.aventura.opened(g, i) { open = true }
+            tiles.push(trip(g, i))
         }
+        let ask = robots.catalogo.advice(some_place)
+        let short = armor < ask[0] - 1.0 || harm < ask[1] - 1.0
+        let text = if !open { "Se abre al terminar el capítulo ${c}" } else { "${robots.aventura.freed_in(g, c)} de ${places_in(c)} ${if places_in(c) == 1 { "liberado" } else { "liberados" }}${if c == now && q.need < places_in(c) { ". Con ${q.need} seguís al próximo" } else { "" }}" }
+        let gear = if open { "<p${if short { " class='short'" } else { "" }}>Conviene ir con ${count(ask[0])} de armadura y ${count(ask[1])} de daño. Tenés ${count(armor + 0.5)} y ${count(harm + 0.5)}.</p>" } else { "" }
+        out.push("<div class='part${if open { "" } else { " shut" }}'><h3>${c + 1}. ${q.title}</h3><p>${text}</p>${gear}</div>${tiles}")
     }
-    "<section role='dialog' tabindex='-1' aria-label='¿Adónde vas?' class='big'><header><h2>¿Adónde vas?</h2><button id='camp'>Volver</button><button id='close'>Cerrar</button></header><div class='trips' id='trips' data-queda>${out}</div></section>"
+    let free = g[robots.aventura.ROAM] > 0.5
+    let foot = if !robots.aventura.campaign(g) { "" } else {
+        let alarm = if robots.aventura.can_alert(g) { "<div><p>Subir la alerta: vuelven todos los guardianes, más duros, y tu equipo puede mejorar un nivel más. Lo tuyo queda como está.</p><button id='alarm' class='main'>Subir a alerta ${count(g[robots.aventura.ALERT]) + 1}</button></div>" } else { "" }
+        "<div class='foot'>${alarm}<div><p>${if free { "Modo libre: están todos los lugares abiertos." } else { "Modo libre: abre todos los lugares, sin orden." }}</p><button id='roam'>${if free { "Volver a la campaña" } else { "Abrir todos los lugares" }}</button></div></div>"
+    }
+    let alert = if g[robots.aventura.ALERT] > 0.0 { ". Alerta ${count(g[robots.aventura.ALERT])}" } else { "" }
+    "<section role='dialog' tabindex='-1' aria-label='¿Adónde vas?' class='big'><header><h2>¿Adónde vas?${alert}</h2><button id='camp'>Volver</button><button id='close'>Cerrar</button></header><div class='trips' id='trips' data-queda>${out}${foot}</div></section>"
+}
+fn places_in(c: u64) -> u64 {
+    let n: u64 = 0
+    for i in 1..robots.catalogo.PLACES { if robots.catalogo.chapter_of(i) == c { n = n + 1 } }
+    n
+}
+fn trip(g: [f32], i: u64) -> str {
+    let q = robots.catalogo.place(i)
+    let open = robots.aventura.opened(g, i)
+    let done = robots.aventura.state(g, i) == robots.aventura.FREED
+    let lost = if g[19] > 0.0 && g[robots.aventura.LOST_WHERE].to_u64() == i { "<span class='lost'>${pic("mochila", "ico")}Tu mochila</span>" } else { "" }
+    let prize = robots.catalogo.task(i).prize
+    let keeps = if done { "<span class='keeps'>Cada amanecer manda ${small(robots.catalogo.kind(q.a).title)} y ${small(robots.catalogo.kind(q.b).title)}</span>" }
+        else if robots.aventura.owns(g, prize) { "<span class='keeps'>${icon(robots.catalogo.CORE)}<span>${robots.catalogo.guardian(i)} lleva núcleos</span></span>" }
+        else { "<span class='keeps'>${pic(robots.catalogo.file(prize), "ico")}<span>${robots.catalogo.guardian(i)} cuida ${the(prize)}</span></span>" }
+    "<button id='go${i}'${if open { "" } else { " disabled" }}><img class='photo' src='mapas/${q.id}.jpg' alt='' loading='lazy' decoding='async'>${lost}${if done { "<span class='free'>Liberado</span>" } else if !open { LOCK } else { "" }}<b>${place_title(i)}</b><span class='gets'><span>${icon(q.a)}${robots.catalogo.kind(q.a).title}</span><span>${icon(q.b)}${robots.catalogo.kind(q.b).title}</span></span>${keeps}</button>"
 }
 
 // ---------- Inventario ----------
@@ -657,9 +745,9 @@ fn picks(g: [f32], part: u64, near: bool) -> str {
             if robots.catalogo.wear_of(id) != part || !robots.aventura.owns(g, id) || (id == on) != (pass == 0) { continue }
             n = n + 1
             let stuck = id == on && part == robots.catalogo.WEAPON
-            let vs = if id == on { gives(id) } else { versus(g, part, id) }
+            let vs = if id == on { gives(g, id) } else { versus(g, part, id) }
             let word = if id != on { "Poner" } else if stuck { "En la mano" } else { "Sacar" }
-            out.push("<button class='pick${if id == on { " on" } else { "" }}' id='${if id == on { "off${part}" } else { "put${id}" }}'${if stuck { " aria-disabled='true'" } else { "" }}>${pic(robots.catalogo.file(id), "")}<span><b>${robots.catalogo.title(id)}</b>${robots.catalogo.about(id)}<span class='vs'>${vs}</span></span><em>${word}</em></button>")
+            out.push("<button class='pick${if id == on { " on" } else { "" }}' id='${if id == on { "off${part}" } else { "put${id}" }}'${if stuck { " aria-disabled='true'" } else { "" }}>${pic(robots.catalogo.file(id), "")}<span><b>${robots.catalogo.title(id)}${plus(g, id)}</b>${robots.catalogo.about(id)}<span class='vs'>${vs}</span></span><em>${word}</em></button>")
         }
     }
     if n == 0 { out = "<p>Todavía no tenés nada para esta parte. ${if near { "Se fabrica en el taller." } else { "Se fabrica en el campamento." }}</p>" }
@@ -726,7 +814,7 @@ fn bag(g: [f32], chosen: u32, near: bool, chest: bool) -> str {
         let box = near && g[17] > 0.5
         let gear = ""
         for q in [5u64, 6, 7, 8, 0, 1, 2, 3, 4] { gear.push(part_cell(g, q, at)) }
-        "<span class='name'>Mecánico</span><span class='left'>${life} de vida</span><div class='pulse${if life <= 30 { " low" } else { "" }}'><i style='width:${life}%'></i></div><div class='row'>${supplies(g, if box { 5 } else { 7 })}${if box { "<button id='side' class='do'>Cofre</button>" } else { "" }}</div>${gear}${set_note(g)}<dl class='sums'>${sums(g)}</dl>"
+        "<span class='name'>Mecánico</span><span class='left'>${life} de ${count(robots.aventura.top_life(g))} de vida</span><div class='pulse${if g[1] <= robots.aventura.top_life(g) * 0.3 { " low" } else { "" }}'><i style='width:${count(g[1] * 100.0 / robots.aventura.top_life(g))}%'></i></div><div class='row'>${supplies(g, if box { 5 } else { 7 })}${if box { "<button id='side' class='do'>Cofre</button>" } else { "" }}</div>${gear}${set_note(g)}<dl class='sums'>${sums(g)}</dl>"
     }
     "<section role='dialog' tabindex='-1' aria-label='Inventario' class='inv'><i class='back${if chest { "" } else { " open" }}'></i><i class='edge${if chest { " slim" } else { "" }}'></i><div class='stage'>${left}${right}<button id='close' class='shutter' aria-label='Cerrar'>${CROSS}<span>Cerrar</span></button></div></section>"
 }
@@ -751,9 +839,10 @@ fn fall(g: [f32]) -> str {
 pub fn show(g: [f32], near: [f32], mut seen: [f32], panel: u32, chosen: u32, camp_near: bool, chest: bool, beside: u64) needs { robots.navegador.Page } {
     // La vida se redondea para arriba: con 0 a la vista ya caíste
     let life = std.f32.max(g[1], 0.0).ceil()
-    if fresh(mut seen, 0, life) {
-        robots.navegador.Page.html("life", "<svg viewBox='0 0 20 20' role='img' aria-label='Vida'><path d='M7 1h6v6h6v6h-6v6H7v-6H1V7h6z'/></svg><em>${count(life)}</em><b><i style='width:${count(life)}%'></i></b>")
-        robots.navegador.Page.class("life", if life <= 30.0 { "low" } else { "" })
+    let top = robots.aventura.top_life(g)
+    if fresh(mut seen, 0, life * 1000.0 + top) {
+        robots.navegador.Page.html("life", "<svg viewBox='0 0 20 20' role='img' aria-label='Vida'><path d='M7 1h6v6h6v6h-6v6H7v-6H1V7h6z'/></svg><em>${count(life)}</em><b><i style='width:${count(life * 100.0 / top)}%'></i></b>")
+        robots.navegador.Page.class("life", if life <= top * 0.3 { "low" } else { "" })
     }
     let phase: u64 = if g[robots.aventura.CLOCK] < 0.2 { 0 } else if g[robots.aventura.CLOCK] < 0.42 { 1 } else if g[robots.aventura.CLOCK] < robots.aventura.DUSK { 2 } else if g[robots.aventura.CLOCK] < robots.aventura.NIGHT { 3 } else if g[robots.aventura.CLOCK] < robots.aventura.DAWN { 4 } else { 5 }
     if fresh(mut seen, 46, g[robots.aventura.DAY] * 8.0 + phase.to_f32()) {
@@ -800,22 +889,23 @@ pub fn show(g: [f32], near: [f32], mut seen: [f32], panel: u32, chosen: u32, cam
     let many = near[2] > 0.0
     let seeking = g[robots.aventura.SEEK] > 0.5
     if fresh(mut seen, 44, g[robots.aventura.SEEK]) {
-        if seeking { robots.navegador.Page.html("seek", "Revisando<i></i>") }
+        if seeking { robots.navegador.Page.html("seek", if g[robots.aventura.SEEK] < robots.aventura.ON_TOWER { "Revisando<i></i>" } else { "${if goal_here(g) == robots.catalogo.HOLD { "Prendiendo la radio" } else { "Apagando la repetidora" }}<i style='--s:${num(robots.aventura.work_time(g))}s'></i>".replace(",", ".") }) }
         robots.navegador.Page.class("seek", if seeking { "" } else { "off" })
     }
     let any = (many || g[26] > 0.0) && !seeking
     let box = g[26] == robots.aventura.AT_BOX
-    if fresh(mut seen, 3, if !any { 0.0 } else if box { 300000.0 + g[27] } else if many && g[26] != robots.aventura.AT_DOG { 100000.0 + near[0] * 300.0 + (if near[0] > 1.0 { 0.0 } else { near[1] }) } else { g[26] * 300.0 + what + beside.to_f32() * 5000.0 }) {
+    if fresh(mut seen, 3, if !any { 0.0 } else if g[26] == robots.aventura.AT_TOWER { 400000.0 + g[27] } else if box { 300000.0 + g[27] } else if many && g[26] != robots.aventura.AT_DOG { 100000.0 + near[0] * 300.0 + (if near[0] > 1.0 { 0.0 } else { near[1] }) } else { g[26] * 300.0 + what + beside.to_f32() * 5000.0 }) {
         if any { robots.navegador.Page.html("use", "${use_text(g, near, many, beside)}<kbd class='keys'>Espacio</kbd>") }
         robots.navegador.Page.class("use", if any { "" } else { "off" })
     }
     // Avisos: el reloj que sube quiere decir que es uno nuevo, aunque diga lo mismo
     let left = if g[28] > 0.0 { std.f32.max(g[29], 0.0) } else { 0.0 }
-    let gem = left > 0.0 && g[28] == robots.aventura.SAY_FOUND
+    let gem = left > 0.0 && (g[28] == robots.aventura.SAY_FOUND || g[28] == robots.aventura.SAY_FREED)
     if gem && left > seen[4] {
         seen[45] = 3.0 - high(seen[45], 1.0)
-        robots.navegador.Page.html("found", found_card(g, g[30]))
-        robots.navegador.Page.class("found", if seen[45] > 1.5 { "a" } else { "b" })
+        let won = g[28] == robots.aventura.SAY_FREED
+        robots.navegador.Page.html("found", if won { freed_card(g, g[30].to_u64()) } else { found_card(g, g[30]) })
+        robots.navegador.Page.class("found", "${if won { "freed " } else { "" }}${if seen[45] > 1.5 { "a" } else { "b" }}")
         robots.navegador.Page.class("say", "off")
         seen[5] = g[28]
     } else if !gem && seen[45] > 0.0 {
@@ -829,7 +919,7 @@ pub fn show(g: [f32], near: [f32], mut seen: [f32], panel: u32, chosen: u32, cam
             robots.navegador.Page.text("dawn", "Día ${count(g[robots.aventura.DAY]) + 1}")
             robots.navegador.Page.class("dawn", if seen[7] > 0.5 { "a" } else { "b" })
         }
-        let warn = g[28] == robots.aventura.SAY_SEEN || g[28] == robots.aventura.SAY_NO_ARROWS
+        let warn = g[28] == robots.aventura.SAY_SEEN || g[28] == robots.aventura.SAY_NO_ARROWS || g[28] == robots.aventura.SAY_GUARDED || g[28] == robots.aventura.SAY_WOKE || g[28] == robots.aventura.SAY_HOWL
         robots.navegador.Page.class("say", if seen[7] > 0.5 { if warn { "a warn" } else { "a" } } else if warn { "b warn" } else { "b" })
         seen[5] = g[28]
         seen[6] = g[30]
@@ -841,6 +931,7 @@ pub fn show(g: [f32], near: [f32], mut seen: [f32], panel: u32, chosen: u32, cam
     }
     seen[8] = g[38]
     mission_card(g, mut seen)
+    boss_bar(g, mut seen)
     let base = "${if g[0] == robots.aventura.BASE { "game home" } else { "game" }}${if robots.aventura.guided(g) { " guided" } else { "" }}"
     if fresh(mut seen, 43, if robots.aventura.guided(g) { 1.0 } else { 0.0 }) && panel == 0 { robots.navegador.Page.class("app", base) }
     // Paneles: se rearman si cambia algo de lo que cuentan
@@ -859,6 +950,10 @@ pub fn show(g: [f32], near: [f32], mut seen: [f32], panel: u32, chosen: u32, cam
     for i in 608..611 { sum[0] = (sum[0] * 31.0 + g[i] * 7.0 + 1.0) % 99991.0 }
     for i in robots.aventura.OWNED..robots.aventura.GAINS { if i < robots.aventura.BOOSTS || i >= robots.aventura.BAGS { sum[1] = (sum[1] * 31.0 + g[i] * 7.0 + 1.0) % 99991.0 } }
     for i in 0..2 { if fresh(mut seen, 12 + i, sum[i]) { news = true } }
+    // Los lugares y las mejoras
+    let war: f32 = 0.0
+    for i in robots.aventura.STATE..robots.aventura.TOWERS { if i <= robots.aventura.TOLD || i == robots.aventura.ROAM || i >= robots.aventura.LEVELS { war = (war * 31.0 + g[i] * 7.0 + 1.0) % 99991.0 } }
+    if fresh(mut seen, 10, war) { news = true }
     if fresh(mut seen, 24, chosen.to_f32()) { news = true }
     if fresh(mut seen, 25, (if camp_near { 1.0f32 } else { 0.0 }) + (if chest { 2.0f32 } else { 0.0 })) { news = true }
     if fresh(mut seen, 31, life) { news = true }
@@ -869,5 +964,5 @@ pub fn show(g: [f32], near: [f32], mut seen: [f32], panel: u32, chosen: u32, cam
         robots.navegador.Page.class("panel", if panel == 2 { "pack" } else { "" })
         robots.navegador.Page.class("app", if panel == 2 { "game pack" } else { "${base} busy" })
     }
-    robots.navegador.Page.html("panel", if panel == 1 { camp(g, chosen) } else if panel == 2 { bag(g, chosen, camp_near, chest && camp_near && g[17] > 0.5) } else if panel == 3 { home_text(g) } else if panel == 5 { trips(g) } else if panel == 6 { intro() } else { fall(g) })
+    robots.navegador.Page.html("panel", if panel == 1 { camp(g, chosen) } else if panel == 2 { bag(g, chosen, camp_near, chest && camp_near && g[17] > 0.5) } else if panel == 3 { home_text(g) } else if panel == 5 { trips(g) } else if panel == 6 { intro() } else if panel == 7 { chapter_card(g) } else if panel == 8 { ending(g) } else { fall(g) })
 }

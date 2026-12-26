@@ -59,7 +59,7 @@ fn listen(mut w: World) {
     e[46] = g[robots.aventura.PRAISE]
     for i in 0..robots.aventura.MAX_DOGS {
         e[10 + i] = g[robots.aventura.DOGS + i * robots.aventura.DOG + 6]
-        e[18 + i] = if g[robots.aventura.DOGS + i * robots.aventura.DOG + 5] == robots.aventura.BITE { g[robots.aventura.DOGS + i * robots.aventura.DOG + 11] } else { 9.0 }
+        e[18 + i] = if g[robots.aventura.DOGS + i * robots.aventura.DOG + 5] == robots.aventura.BITE { robots.aventura.bite_clock(g, i) } else if g[robots.aventura.DOGS + i * robots.aventura.DOG + 5] == robots.aventura.STOMP { g[robots.aventura.DOGS + i * robots.aventura.DOG + 11] } else { 9.0 }
     }
     for k in 0..robots.aventura.MAX_CUTS { e[26 + k] = if g[robots.aventura.CUTS + k * robots.aventura.CUT] < 0.5 { 999.0 } else { g[robots.aventura.CUTS + k * robots.aventura.CUT + 2] } }
     w.ear = e
@@ -86,7 +86,8 @@ fn hear(mut w: World, dt: f32) needs { robots.navegador.Page } {
             let at = robots.aventura.DOGS + i * robots.aventura.DOG
             if was[10 + i] > 0.0 && g[at + 6] <= 0.0 { noise(w, SCRAP, g[at], g[at + 1], 0.9, any) } else if g[at + 6] < was[10 + i] - 0.5 { noise(w, CLANG, g[at], g[at + 1], 0.75, any) }
             // Las mandíbulas se cierran agarren o no
-            if g[at + 5] == robots.aventura.BITE && g[at + 11] >= robots.aventura.WARN - 0.1 && was[18 + i] < robots.aventura.WARN - 0.1 { noise(w, JAWS, g[at], g[at + 1], 0.8, any) }
+            if g[at + 5] == robots.aventura.BITE && robots.aventura.bite_clock(g, i) >= robots.aventura.WARN - 0.1 && was[18 + i] < robots.aventura.WARN - 0.1 { noise(w, JAWS, g[at], g[at + 1], 0.8, if robots.aventura.is_boss(g, i) { 0.7 * any } else { any }) }
+            if g[at + 5] == robots.aventura.STOMP && g[at + 11] >= robots.aventura.STOMP_AT && was[18 + i] < robots.aventura.STOMP_AT { noise(w, TIMBER, g[at], g[at + 1], 1.2, 1.35) }
         }
         for k in 0..robots.aventura.MAX_CUTS {
             let at = robots.aventura.CUTS + k * robots.aventura.CUT
@@ -104,7 +105,10 @@ fn hear(mut w: World, dt: f32) needs { robots.navegador.Page } {
                 let i = foe(w, x, z, 40.0)
                 if i != 99 { noise(w, BARK, g[robots.aventura.DOGS + i * robots.aventura.DOG], g[robots.aventura.DOGS + i * robots.aventura.DOG + 1], 1.2, any) }
             }
-            let k = if said == robots.aventura.SAY_FOUND { LUCK } else if said == robots.aventura.SAY_BUILT { BUILD }
+            // El guardián se oye desde cualquier lado, más grave que los otros
+            if said == robots.aventura.SAY_WOKE || said == robots.aventura.SAY_HOWL { robots.navegador.Page.noise(BARK, 0.9, 0.0, 0.55) }
+            if said == robots.aventura.SAY_CUT { robots.navegador.Page.noise(SCRAP, 0.6, 0.0, 1.2) }
+            let k = if said == robots.aventura.SAY_FOUND || said == robots.aventura.SAY_FREED { LUCK } else if said == robots.aventura.SAY_BETTER || said == robots.aventura.SAY_RADIO { BUILD } else if said == robots.aventura.SAY_CUT { ZAP } else if said == robots.aventura.SAY_GUARDED || said == robots.aventura.SAY_LOCKED { NO } else if said == robots.aventura.SAY_BUILT { BUILD }
                 else if said == robots.aventura.SAY_ATE || said == robots.aventura.SAY_USED { CLOTH }
                 else if said == robots.aventura.SAY_GOT || said == robots.aventura.SAY_ALL || said == robots.aventura.SAY_BAG || said == robots.aventura.SAY_STORED || said == robots.aventura.SAY_WORE { TAKE }
                 else if said == robots.aventura.SAY_SPILL { SCRAP }

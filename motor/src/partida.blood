@@ -44,8 +44,8 @@ pub struct World {
     items_buf: u32,
     grass: u32,
     grass_buf: u32,
-    bodies: [u32; 4],
-    body_n: [u32; 4],
+    bodies: [u32; 6], // 1 dron, 2 estatua, 3 mastín, 4 galgo y 5 mula (estos dos, solo si la campaña los pide)
+    body_n: [u32; 6],
     blur_n: u32,
     pose: [u32; 16],
     hero: u32,
@@ -201,7 +201,7 @@ pub struct World {
     shaken: u32, // la caja que revisaba en el cuadro anterior, más uno
     stump: [f32; 20], // de qué árbol es cada tocón, más uno
     named: [f32; 2], // qué dice el cartel del mouse
-    seen: [f32; 56], // lo último que mostró el tablero
+    seen: [f32; 64], // lo último que mostró el tablero
     due: f32,
     fell: f32,
     saved: f32,
@@ -212,7 +212,7 @@ pub struct World {
     calm: u32, // pidió menos movimiento: la cámara no tiembla
     gear: [u32; 280], // modelos ya armados (ver modelos.blood); se arman la primera vez que hacen falta
     gear_n: [u32; 280],
-    spots: [u32; 228],
+    spots: [u32; 232],
     tips: [f32; 57], // la punta de cada arma, en el espacio de la mano
     nest: [f32; 444], // cómo queda cada equipo apoyado en el piso: qué se le resta en x, y, z y cuánto se agranda (ver settle_gear)
     armed: f32, // cuánto levantó el arma que apunta o la motosierra
@@ -232,8 +232,8 @@ pub struct World {
     show_id: u32,
     show_at: [f32; 8], // giro, altura de la cámara, centro x y z y medio alto de lo que se ve
     show_back: f32, // gris del fondo
-    shade: u32, // perro simple, para la sombra en teléfonos
-    shade_n: u32,
+    shade: [u32; 3], // cada perro simple, para la sombra en teléfonos
+    shade_n: [u32; 3],
 }
 fn p(x: f32, y: f32, z: f32) -> robots.malla.V { robots.malla.v(x, y, z) }
 fn low(a: f32, b: f32) -> f32 { std.f32.min(a, b) }

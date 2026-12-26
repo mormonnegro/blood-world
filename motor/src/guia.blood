@@ -34,7 +34,7 @@ const CSS_GUIDE: str = "
 @media (pointer: coarse) and (max-height: 480px) { #goal { top: var(--t); left: calc(var(--l) + 204px); } }"
 
 fn intro() -> str {
-    "<section role='dialog' tabindex='-1' aria-label='Empieza la aventura' class='intro'><h2><span>Nadie va a venir a buscarte.</span><span>Los perros, sí.</span></h2><button id='begin'><span>${both("Hacé clic para empezar", "Tocá para empezar")}</span></button><button id='solo'>Ya sé jugar, sin misiones</button></section>"
+    "<section role='dialog' tabindex='-1' aria-label='Empieza la aventura' class='intro'><h2><span>Nadie va a venir a buscarte.</span><span>Los perros, sí.</span></h2><button id='begin'><span>${both("Hacé clic para empezar", "Tocá para empezar")}</span></button><button id='solo'>Ya sé jugar, saltear la guía</button></section>"
 }
 fn press(key: str) -> str { "<kbd class='keys'>${key}</kbd>" }
 // Lo mismo dicho para la compu y para el teléfono
@@ -57,7 +57,7 @@ fn mission_text(g: [f32], k: u64) -> str {
     if k == robots.aventura.FIGHT { return "Viene averiado, pero muerde. ${both("Pegale con ${press("J")} y frenalo con el tiro del dron, ${press("K")}.", "Pegale con el botón del arma y frenalo con el del dron.")} Cuando se agacha, correte." }
     if k == robots.aventura.SEARCH { return "Lo que trae cae al piso: chatarra, cables y baterías. Agarrá lo que te sirva." }
     if k == robots.aventura.DRESS { return if ready { "Andá a la fogata y hacete el casco. Te lo ponés solo y las mordidas duelen menos." } else { "Un casco se hace a mano, en la fogata. Juntá la chatarra que falta." } }
-    if k == robots.aventura.LEAVE { return "En la fogata, tocá Salir a buscar cosas. Empezá por un lugar de dificultad 1." }
+    if k == robots.aventura.LEAVE { return "En la fogata, tocá Salir a buscar cosas. Elegí cualquiera de los que están abiertos." }
     if k == robots.aventura.FILL {
         if base { return "Desde la fogata. ${if g[19] > 0.0 { "Tu mochila quedó tirada donde caíste: podés ir a buscarla." } else { "Los materiales que faltan están afuera." }}" }
         let q = robots.catalogo.place(g[robots.aventura.WHERE].to_u64())
@@ -83,6 +83,15 @@ fn tally(art: str, name: str, mine: f32, was: f32, top: f32) -> str {
 }
 fn mission_card(g: [f32], mut seen: [f32]) needs { robots.navegador.Page } {
     let k = robots.aventura.mission(g)
+    if k >= robots.aventura.END {
+        let p = here(g)
+        let q = robots.aventura.progress(g)
+        // Qué pide, y aparte lo que va cambiando
+        let what = 1000.0 + (if g[0] == robots.aventura.BASE { robots.aventura.chapter(g).to_f32() * 10.0 + g[robots.aventura.ALERT] * 100.0 } else { 5000.0 + robots.aventura.state(g, p) * 10.0 + (if robots.aventura.radio_on(g) { 5.0f32 } else { 0.0 }) })
+        let turn = fresh(mut seen, 40, what)
+        if fresh(mut seen, 42, (if g[0] == robots.aventura.BASE { robots.aventura.freed(g).to_f32() + (robots.aventura.armor(g) + 0.5).floor() * 21.0 + (robots.aventura.power(g) + 0.5).floor() * 2100.0 } else { q[0].floor() })) || turn { duty_card(g, turn, mut seen) }
+        return
+    }
     let done = k < robots.aventura.FAREWELL && g[robots.aventura.PRAISE] > 0.0
     // Todo lo que cambia lo que dice
     let work = robots.aventura.lesson(g)
@@ -93,10 +102,6 @@ fn mission_card(g: [f32], mut seen: [f32]) needs { robots.navegador.Page } {
     let other = fresh(mut seen, 41, if done { 1.0 } else { 0.0 })
     let more = fresh(mut seen, 42, sum)
     if !turn && !other && !more { return }
-    if k >= robots.aventura.END {
-        robots.navegador.Page.class("goal", "off")
-        return
-    }
     let q = robots.aventura.count_of(g)
     let prize = robots.aventura.gift(k)
     let last = k == robots.aventura.FAREWELL
@@ -144,4 +149,149 @@ fn mission_card(g: [f32], mut seen: [f32]) needs { robots.navegador.Page } {
     } else { "<div class='duo'>${if need.len() > 0 { need } else { "<span class='n art'>${mission_art(k)}</span>" }}${fold}</div>" }
     robots.navegador.Page.html("goal", "${head}${body}</div>")
     robots.navegador.Page.class("goal", if last { "done last" } else if turn { "new" } else if able { "ready" } else { "" })
+}
+
+// ---------- La campaña ----------
+// Las reglas están en nucleo/src/campania.blood
+fn here(g: [f32]) -> u64 { g[robots.aventura.WHERE].to_u64() }
+fn goal_here(g: [f32]) -> u64 { robots.catalogo.task(here(g)).goal }
+fn war_text(g: [f32], code: f32, x: u64) -> str {
+    let task = robots.catalogo.task(here(g))
+    if code == robots.aventura.SAY_GUARDED { return if task.goal == robots.catalogo.HUNT { "Dormido no le hacés nada. Tumbá antes a los otros perros" } else if task.goal == robots.catalogo.HOLD { "Dormido no le hacés nada. Prendé la radio y va a salir" } else { "Dormido no le hacés nada. Apagá antes las repetidoras" } }
+    if code == robots.aventura.SAY_CUT { return if x.to_u32() >= task.many.to_u32() { "Era la última repetidora" } else if task.many - x == 1 { "Repetidora apagada. Falta una" } else { "Repetidora apagada. Faltan ${task.many - x}" } }
+    if code == robots.aventura.SAY_RADIO { return "Los perros vienen a la radio. Quedate cerca ${task.many} segundos" }
+    if code == robots.aventura.SAY_WOKE { return "Despertó ${robots.catalogo.guardian(here(g))}" }
+    if code == robots.aventura.SAY_HOWL { return "${robots.catalogo.guardian(here(g))} llamó a los otros perros" }
+    if code == robots.aventura.SAY_BETTER { return "Mejoraste ${the(x)} a +${count(robots.aventura.level(g, x))}" }
+    if code == robots.aventura.SAY_LOCKED { return "Ese lugar todavía no se abre" }
+    "Liberaste ${small(place_title(x % 100))}"
+}
+fn freed_card(g: [f32], x: u64) -> str {
+    let q = robots.catalogo.place(x % 100)
+    let next = robots.aventura.chapter(g)
+    let more = if x < 100 || g[robots.aventura.ENDING] == 1.0 { "" } else if next < robots.catalogo.CHAPTERS { "<p class='vs'>Se abrieron lugares nuevos: ${small(robots.catalogo.chapter(next).title)}.</p>" } else { "" }
+    "<img src='mapas/${q.id}.jpg' alt=''><div><em>Lugar liberado</em><b>${place_title(x % 100)}</b><p>Cada amanecer va a mandar ${small(robots.catalogo.kind(q.a).title)} y ${small(robots.catalogo.kind(q.b).title)} al cofre.</p>${more}</div>"
+}
+// Lo que se ve al pasar el mouse por un perro
+pub fn what_dog(g: [f32], i: u64, life: f32) needs { robots.navegador.Page } {
+    let boss = robots.aventura.is_boss(g, i)
+    let at = robots.aventura.DOGS + i * robots.aventura.DOG
+    if boss && g[at + 5] == robots.aventura.ASLEEP {
+        what("", robots.catalogo.guardian(here(g)), if robots.aventura.state(g, here(g)) == robots.aventura.WILD { "Es el guardián. Dormido no le hacés nada." } else { "Es el guardián." })
+        return
+    }
+    let breed = robots.aventura.breed(g, i)
+    let name = if boss { robots.catalogo.guardian(here(g)) } else if robots.aventura.lame(g, i) { "Perro averiado" } else if breed == robots.catalogo.HOUND { "Galgo robot" } else if breed == robots.catalogo.MULE { "Mula robot" } else if robots.aventura.on_duty(g) { "Mastín robot" } else { "Perro robot" }
+    let about = if boss { "" } else if breed == robots.catalogo.HOUND { "Corre mucho, aguanta poco. " } else if breed == robots.catalogo.MULE { "Lenta, y muerde fuerte. " } else { "" }
+    what("", name, "${about}Vida: ${count(high(life, 0.0))} de ${count(if boss { robots.aventura.boss_life(g) } else { robots.aventura.life_of(g, i) })}")
+}
+pub fn what_mast(g: [f32]) needs { robots.navegador.Page } {
+    if goal_here(g) == robots.catalogo.HOLD { what("", "Radio de los perros", "Si la prendés, vienen todos. También el guardián.") } else { what("", "Repetidora", "Les pasa las órdenes a los perros. Apagarla hace ruido.") }
+}
+fn chapter_card(g: [f32]) -> str {
+    let c = std.num.min(robots.aventura.chapter(g), robots.catalogo.CHAPTERS - 1)
+    let q = robots.catalogo.chapter(c)
+    let must = if c == 4 { "Liberá la forja del volcán." } else if places_in(c) == 1 { "Hay un solo lugar adonde ir." } else { "Liberá ${q.need} de estos ${places_in(c)} lugares." }
+    let up = robots.aventura.level_cap(g)
+    let gain = if c > 0 && c < 4 { " Ya podés mejorar tu equipo a +${up} en los talleres." } else { "" }
+    "<section role='dialog' tabindex='-1' aria-label='Capítulo ${c + 1}: ${q.title}' class='intro chap'><p class='n'>Capítulo ${c + 1}</p><h2>${q.title}</h2><p>${q.about}</p><p class='must'>${must}${gain}</p><button id='close' class='main'>Seguir</button></section>"
+}
+fn ending(g: [f32]) -> str {
+    let ups: f32 = 0.0
+    let gear: u32 = 0
+    for i in 0..robots.catalogo.ITEMS {
+        ups = ups + robots.aventura.level(g, i)
+        if robots.aventura.owns(g, i) { gear = gear + 1 }
+    }
+    let row = "${sum_row("${count(g[robots.aventura.DAY]) + 1}", "días")}${sum_row("${robots.aventura.freed(g)} de ${robots.catalogo.PLACES - 1}", "lugares liberados")}${sum_row("${gear}", "cosas de equipo")}${sum_row("${count(ups)}", "mejoras")}"
+    "<section role='dialog' tabindex='-1' aria-label='Final' class='intro chap'><p class='n'>La fábrica está apagada</p><h2>No vino nadie.<br>No hizo falta.</h2><dl class='stats'>${row}</dl><p>Los que quedaron sueltos no tienen quien los mande. Podés liberar lo que falta, o subir la alerta desde Salir a buscar cosas: vuelven los guardianes, más duros, y tu equipo puede seguir mejorando.</p><button id='close' class='main'>Seguir jugando</button></section>"
+}
+// La vida del guardián, arriba y en el medio
+fn boss_bar(g: [f32], mut seen: [f32]) needs { robots.navegador.Page } {
+    let on = robots.aventura.on_duty(g) && g[robots.aventura.BOSS] > 0.5 && g[robots.aventura.WOKE] > 0.5 && robots.aventura.state(g, here(g)) == robots.aventura.AWAKE
+    let left = if on { std.f32.clamp(g[robots.aventura.DOGS + (g[robots.aventura.BOSS].to_u64() - 1) * robots.aventura.DOG + 6] / robots.aventura.boss_life(g), 0.0, 1.0) } else { 0.0 }
+    if fresh(mut seen, 22, if on { 1.0 } else { 0.0 }) {
+        if on { robots.navegador.Page.html("boss", "<b>${robots.catalogo.guardian(here(g))}</b><i id='bleed'></i>") }
+        robots.navegador.Page.class("boss", if on { "on" } else { "off" })
+        seen[23] = 0.0
+    }
+    if on && fresh(mut seen, 23, (left * 200.0).ceil()) { robots.navegador.Page.html("bleed", "<u style='width:${(left * 1000.0).to_u32() / 10}%'></u>") }
+}
+const TOWER_ART: str = "<svg class='tw' viewBox='0 0 24 24' aria-hidden='true'><path fill-rule='evenodd' d='M12 5.500a2.300 2.300 0 0 1 1.100 4.300L17 22h-2.200l-.9-2.900h-3.800L9.200 22H7l3.900-12.200A2.300 2.300 0 0 1 12 5.500zm0 7.200l-1.300 4.300h2.600zM6.300 2.100l1.500 1.500a6 6 0 0 0 0 8.400l-1.500 1.500a8 8 0 0 1 0-11.400zm11.400 0a8 8 0 0 1 0 11.400L16.200 12a6 6 0 0 0 0-8.400z'/></svg>"
+const PAW: str = "<svg class='tw' viewBox='0 0 24 24' aria-hidden='true'><path d='M3 6l4-3 3 3h4l3-3 4 3-2 5v5l-4 5H9l-4-5v-5zm4.500 5v2.500l3 1V12zm9 0l-3 1v2.500l3-1z'/></svg>"
+// «a Mármol», «al Flaco»
+fn to_him(name: str) -> str { if name.len() > 3 && name[0..3] == "El " { "al ${name[3..]}" } else { "a ${name}" } }
+// Cómo se le gana a cada uno
+fn boss_hint(g: [f32]) -> str {
+    let breed = robots.catalogo.task(here(g)).breed
+    if here(g) == robots.catalogo.FACTORY { return "Embiste y pisa. Mirá el piso: marca por dónde va el golpe. Cuando se choca, pegale." }
+    if breed == robots.catalogo.MULE { "Cuando se para en dos patas, salí del círculo. Después queda quieta: pegale ahí." } else { "Cuando se agacha, va a embestir: salí del carril. Si se choca con algo queda mareado, y ahí duele más." }
+}
+// El cartel cuando ya no hay misiones: el capítulo en el campamento, lo que hay que hacer afuera
+fn duty_card(g: [f32], turn: bool, mut seen: [f32]) needs { robots.navegador.Page } {
+    let base = g[0] == robots.aventura.BASE
+    let now = robots.aventura.chapter(g)
+    let state = robots.aventura.state(g, here(g))
+    let task = robots.catalogo.task(here(g))
+    let q = robots.aventura.progress(g)
+    let no = ""
+    let title = ""
+    let text = ""
+    let art = ""
+    let last = false
+    if base {
+        if now < robots.catalogo.CHAPTERS {
+            let c = robots.catalogo.chapter(now)
+            let n = robots.aventura.freed_in(g, now)
+            no = "Capítulo ${now + 1}"
+            title = if now == 4 { "Apagá la fábrica" } else if c.need == 1 { "Llegá al campo de los gigantes caídos" } else { "Liberá ${c.need} lugares" }
+            let any: u64 = 1
+            for i in 1..robots.catalogo.PLACES { if robots.catalogo.chapter_of(i) == now { any = i } }
+            let ask = robots.catalogo.advice(any)
+            let short = robots.aventura.armor(g) < ask[0] - 1.0 || robots.aventura.power(g) < ask[1] - 1.0
+            text = if short { "<span class='advise'>Conviene ir con ${count(ask[0])} de armadura y ${count(ask[1])} de daño. Tenés ${count(robots.aventura.armor(g) + 0.5)} y ${count(robots.aventura.power(g) + 0.5)}: ${if robots.aventura.level_cap(g) > 0 { "mejorá" } else { "fabricá" }} algo en los talleres.</span>" } else { "Estás bien equipado. Se sale desde la fogata." }
+            art = if c.need > 1 { tally(PAW, "Lugares", n.to_f32(), n.to_f32(), c.need.to_f32()) } else { "" }
+        } else {
+            let n = robots.aventura.freed(g).to_f32()
+            let all = (robots.catalogo.PLACES - 1).to_f32()
+            no = if g[robots.aventura.ALERT] > 0.0 { "Alerta ${count(g[robots.aventura.ALERT])}" } else { "La fábrica está apagada" }
+            title = if n >= all { "Está todo liberado" } else { "Liberá lo que queda" }
+            text = if robots.aventura.can_alert(g) { "Para que el equipo mejore más, subí la alerta desde Salir a buscar cosas." } else { "Con ${robots.aventura.BEFORE_FACTORY} lugares se abre otra vez la fábrica." }
+            art = tally(PAW, "Lugares", n, n, all)
+        }
+    } else if state == robots.aventura.FREED {
+        no = "Lugar liberado"
+        title = "Volvé cuando quieras"
+        text = if g[robots.aventura.ENDING] == 1.0 { "La fábrica está apagada. Volvé al campamento." } else { "Agarrá lo que dejó el guardián. Lo que quede acá sigue siendo tuyo para juntar." }
+        last = true
+    } else if state == robots.aventura.AWAKE {
+        no = "Guardián"
+        title = "Tumbá ${to_him(robots.catalogo.guardian(here(g)))}"
+        text = boss_hint(g)
+    } else if task.goal == robots.catalogo.HUNT {
+        no = "Para que salga el guardián"
+        title = "Tumbá ${task.many} perros"
+        text = "Cuando queden pocos, ${robots.catalogo.guardian(here(g))} se despierta."
+        art = tally(PAW, "Perros", q[0], if turn { q[0] } else { seen[48] }, q[1])
+    } else if task.goal == robots.catalogo.CUT_OFF {
+        no = "Para que salga el guardián"
+        title = "Apagá las ${task.many} repetidoras"
+        text = "Las flechas llevan a la más cercana. Apagarla tarda ${count(robots.aventura.TOWER_TIME)} segundos y hace ruido."
+        art = tally(TOWER_ART, "Repetidoras", q[0], if turn { q[0] } else { seen[48] }, q[1])
+    } else if !robots.aventura.radio_on(g) {
+        no = "Para que salga el guardián"
+        title = "Prendé la radio"
+        text = "Los va a llamar a todos. Antes de prenderla, curate y mirá por dónde escapar."
+        art = "<span class='n art'>${TOWER_ART}</span>"
+    } else {
+        no = "Para que salga el guardián"
+        title = "Aguantá cerca de la radio"
+        text = "Si salís del círculo, la cuenta se frena."
+        art = tally(TOWER_ART, "Segundos", q[0].floor(), q[0].floor(), q[1])
+    }
+    seen[48] = q[0]
+    let fold = "<div class='fold'><div><p>${text}</p></div></div>"
+    robots.navegador.Page.html("goal", "<p class='no' aria-hidden='true'>${no}</p><div class='in'><p class='step'>${no}</p><h3>${title}</h3>${if art.len() > 0 { "<div class='duo'>${art}${fold}</div>" } else { fold }}</div>")
+    if turn { seen[49] = 1.0 - seen[49] }
+    robots.navegador.Page.class("goal", if last { "duty done last" } else if !base && state == robots.aventura.AWAKE { "duty war" } else if seen[49] > 0.5 { "duty new a" } else { "duty new b" })
 }

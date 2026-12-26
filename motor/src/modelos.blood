@@ -1,5 +1,5 @@
 // Qué modelo es cada cosa. Cada número se arma la primera vez que hace falta.
-// 0-17 aparejos.blood (los de siempre) · 100 + equipo del catálogo · 220 + clase · 260 + taller · 270 + forma de caja
+// 0-17 aparejos.blood (los de siempre) · 100 + equipo del catálogo · 220 + clase · 260 + taller · 270 + forma de caja · 274 repetidora y 275 radio
 namespace robots.modelos
 
 pub const COUNT: u64 = 280
@@ -20,6 +20,6 @@ pub fn build(mut m: robots.malla.Mesh, k: u64) {
         if set < 3 { robots.armaduras_a.build(mut m, set, piece) } else if set < 6 { robots.armaduras_b.build(mut m, set, piece) } else if set < 9 { robots.armaduras_c.build(mut m, set, piece) }
         else if set < 12 { robots.armaduras_d.build(mut m, set, piece) } else { robots.armaduras_e.build(mut m, set, piece) }
     } else if k < 185 { robots.armas_a.build(mut m, k - 100) } else if k < 194 { robots.armas_b.build(mut m, k - 100) } else if k < 220 { robots.utiles.build(mut m, k - 100) }
-    else if k < 260 { robots.materiales.build(mut m, k - 220) } else if k < robots.cajones.FIRST { robots.talleres.build(mut m, k - 260) } else { robots.cajones.build(mut m, k - robots.cajones.FIRST) }
+    else if k < 260 { robots.materiales.build(mut m, k - 220) } else if k < robots.cajones.FIRST { robots.talleres.build(mut m, k - 260) } else if k < robots.aparatos.FIRST { robots.cajones.build(mut m, k - robots.cajones.FIRST) } else { robots.aparatos.build(mut m, k - robots.aparatos.FIRST) }
     m.xf = robots.malla.ident()
 }

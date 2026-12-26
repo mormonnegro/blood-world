@@ -16,11 +16,11 @@ const KINDS = 31, OWNED = 720, WORN = 848, WHERE = 858, BOOSTS = 868, SLOTS = 97
 // Ojo: world_quest usa del 1000 al 1007 para otras cosas, así que los lugares 12 a 15 no se pueden mirar desde acá
 const inBag = (k) => k < 4 ? 8 + k : k === 4 ? 608 : 880 + k, inChest = (k) => k < 4 ? 12 + k : k === 4 ? 609 : 912 + k, every = [...Array(KINDS).keys()];
 const have = (p, k) => p.g(inBag(k)) + p.g(inChest(k)), done = (p, id) => id >= 303 ? p.g(860 + id - 300) : id >= 300 ? p.g(id - 284) : id >= 200 ? have(p, id - 200) : p.g(OWNED + id);
-const module = {}, chart = {}, woods = {}, steps = new Set(), noises = {};
+const module = {}, chart = {}, woods = {}, steps = new Set(), noises = {}, cards = []; // cards: los capítulos (7) y el final (8) que se fueron mostrando
 let partida = "", saves = 0, longest = 0;
 
 async function visit(map, first, mouse = 0) {
-  module[map] ??= await WebAssembly.compile(readFileSync(new URL(`./web/mapas/${map}.wasm`, import.meta.url)));
+  module[map] ??= await WebAssembly.compile(readFileSync(new URL(map === "centro" ? "./web/robots.wasm" : `./web/mapas/${map}.wasm`, import.meta.url)));
   let e, page, went = null;
   const read = (p, n) => new TextDecoder().decode(new Uint8Array(e.memory.buffer, p, n).slice());
   const own = {
@@ -41,7 +41,7 @@ async function visit(map, first, mouse = 0) {
     g: (i) => e.world_quest(w, 1, i), s: (i) => e.world_peek(w, 1, i), went: () => went,
     tell: (kind, x, y, n, s = "") => e.world_event(w, 1, kind, x, y, n, text, put(s)),
     press: (id) => page.tell(8, 0, 0, 0, id),
-    frame: () => { e.world_frame(w, 1, now, 390, 800, 2, 1); now += 1000 / 60; },
+    frame: () => { e.world_frame(w, 1, now, 390, 800, 2, 1); now += 1000 / 60; if (page.g(1000) >= 7) { cards.push(page.g(1000)); page.press("close"); } },
   };
   page.tell(14, HOME[0], HOME[1], 0); page.frame();
   // La bienvenida, solo al empezar de cero. El que prueba el mouse va sin misiones
@@ -64,7 +64,9 @@ async function visit(map, first, mouse = 0) {
     woods[map] = []; for (let i = 0; i < l.length; i += 9) if (kinds.includes(l[i]) && l[i + 8] > 0 && l[i + 8] < 1 && l[i + 5] > 0.6) woods[map].push([l[i + 1], l[i + 3], l[i + 8]]);
   }
   page.trees = woods[map];
-  page.free = chart[map]; page.landing = [page.s(0), page.s(2)];
+  // Los aparatos de la campaña también chocan
+  const masts = Array.from({ length: page.g(2204) }, (_, i) => [page.g(2352 + i * 6), page.g(2353 + i * 6)]);
+  page.free = (i, j) => chart[map](i, j) && !masts.some((q) => Math.hypot(i / 2 - q[0], j / 2 - q[1]) < 0.9); page.landing = [page.s(0), page.s(2)];
   return page;
 }
 function route(p, x, z) {
@@ -92,7 +94,7 @@ function go(p, x, z, stop, run = false) {
   let path = route(p, x, z), k = 0, stuck = 0; if (!path) return false;
   for (let n = 0; n < 60 * 90; n++) {
     if (p.g(5) || p.went()) { still(p); return false; }
-    const near = dogs(p).filter((q) => q.what !== DEAD).sort((a, b) => a.d - b.d)[0];
+    const near = dogs(p).filter((q) => q.what !== DEAD && q.what !== 6) /* 6: el guardián dormido */.sort((a, b) => a.d - b.d)[0];
     if (near?.d < 11 && near.what === 2 && p.g(4) >= 1 && p.g(31) <= 0) { p.press("shoot"); tally.tiros++; }
     if (near?.d < 3 && p.g(3) <= 0) { p.press("hit"); tally.golpes++; }
     // En pleno tarascón se corre para atrás
@@ -182,9 +184,9 @@ function gather(p, wants) {
   }
 }
 
-// Sin nada corre todo; con "juego" o con "mouse", una mitad, para poder hacerlas a la vez
+// Sin nada corre todo; con "juego", "mouse" o "campania", esa parte, para poder hacerlas a la vez
 const half = process.argv[2] ?? "";
-if (half !== "mouse") {
+if (!half || half === "juego") {
 let map = "valle", p = await visit(map), cut = false;
 assert.equal(p.g(0), BASE); assert.equal(p.g(1), 100);
 for (let i = 0; i < p.g(40); i++) assert.notEqual(p.g(THINGS + i * THING + 2), 1, "hay leña tirada");
@@ -227,7 +229,7 @@ for (let turn = 0; turn < 60 && next(p).length; turn++) {
 console.log(Object.entries(tally).map(([k, v]) => `${k} ${Math.round(v)}`).join(" | "), "| guardó", saves, "veces, hasta", longest, "letras");
 assert(p.g(877) >= 11, "las misiones quedaron trabadas en la " + p.g(877)); console.log("misiones: pasó por", [...steps].join(" "));
 console.log("se oyó:", Object.entries(noises).map(([k, n]) => k + "x" + n).join(" ")); for (const k of [1, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 21, 22]) assert(noises[k], "nunca sonó el " + k); assert.equal(noises[15], tally.cajas, "la tapa no suena una vez por caja"); assert(noises[7] >= tally.talados && noises[6] >= tally.talados * 3, "los hachazos no suenan");
-assert.deepEqual(next(p).map((q) => q[1]), [], "no llegó a hacer todo"); assert.deepEqual([...seen].sort(), ["puerto", "selva"]); assert(tally.cajas > 5, "casi no revisó cajas"); assert(cut, "no probó cortar la página"); assert(longest < 2400);
+assert.deepEqual(next(p).map((q) => q[1]), [], "no llegó a hacer todo"); assert.deepEqual([...seen].sort(), ["puerto", "selva"]); assert(tally.cajas > 5, "casi no revisó cajas"); assert(cut, "no probó cortar la página"); assert(longest < 2700);
 const later = await visit("valle"); for (const [id, name] of GOALS) assert(done(later, id), "se perdió " + name);
 for (const [part, id] of [[0, 5], [1, 1], [5, 77], [8, 105]]) assert.equal(later.g(WORN + part), id + 1, "no lo tiene puesto: " + id);
 // Se saca y se pone; el arma no se saca, se cambia; y tira el señuelo
@@ -235,7 +237,7 @@ later.press("off0"); assert.equal(later.g(WORN), 0); later.press("put5"); assert
 { const from = Array.from({ length: 40 }, (_, i) => SACK + i).find((i) => later.g(SLOTS + i * 2) === 27); later.press("use26"); assert.equal(later.g(BOOSTS + 3), 0, "usó algo que está en el cofre"); go(later, ...camp, 1.2, true); later.press("use"); later.frame(); later.press("chest"); later.press("quick" + from); later.press("close"); const lures = later.g(906); assert(lures > 0); later.press("use26"); assert(later.g(BOOSTS + 3) > 11 && later.g(906) === lures - 1, "no tiró el señuelo"); }
 }
 // Con mouse: lo que está debajo se señala, un clic va y lo hace, y la barra levanta todo
-if (half !== "juego") {
+if (!half || half === "mouse") {
 partida = "";
 const m = await visit("valle", false, 1), run = (n, done = () => false) => { for (let i = 0; i < n && !done(); i++) m.frame(); };
 const seek = (kind, ok = () => true) => { for (let y = 120; y < 700; y += 12) for (let x = 6; x < 390; x += 12) { m.tell(2, x, y); m.frame(); if (m.g(1001) === kind && ok()) return [x, y]; } };
@@ -292,5 +294,56 @@ for (const bad of ["mv", "mv-", "mv1-", "mv999-1", "mv1-99", "mv64-1", "quick99"
 const kept = all().join(); const u = await visit("valle"); assert.equal([8, 9, 10, 11, 608, 12, 13, 14, 15, 609].map((i) => u.g(i)).join(), kept, "al recargar cambió el inventario"); assert.equal(u.g(WORN + 7), 103);
 // De noche se duerme en la fogata, y de día no se puede
 { const s = partida.split(","); s[185] = 800; partida = s.join(","); const n = await visit("valle"), days = n.g(1230); n.frame(); assert(n.s(22) > 0.9, "no se hizo de noche"); n.press("use"); n.press("sleep"); n.frame(); assert.equal(n.g(1230), days + 1, "no durmió"); assert(n.g(1229) < 0.01 && n.s(22) < 0.2, "no amaneció"); assert.equal(n.g(1000), 0); n.press("sleep"); assert.equal(n.g(1230), days + 1, "durmió de día"); }
+}
+// La campaña: en cada lugar se puede hacer lo que pide, y de punta a punta en tres, uno por cada pedido
+if (!half || half === "campania") {
+const PLACES = ["valle", "acropolis", "desierto", "selva", "jardin", "nieve", "volcan", "pantano", "caverna", "puerto", "centro", "castillo", "feria", "oeste", "arrecife", "hongos", "salar", "estacion", "colosos", "fiordo", "andes"];
+const RADIO = [1, 5, 11, 17, 18, 20], DOWN = [3, 7, 12, 14, 15], STATE = 2176, TOWERS = 2352, BOSS = 2206;
+partida = ""; { const v = await visit("valle", false, 1); v.frame(); } const base = partida.split(",").map(Number); assert.equal(base[0], 9);
+// Bien equipado: juego de acero y hoja de plasma, todo a +3, y los lugares que se pidan
+const ready = (state = {}) => { const a = [...base]; a[182] = 12; a[192] = 0; for (const [part, id] of [[0, 70], [1, 71], [2, 72], [3, 73], [4, 74], [5, 90]]) { a[15 + part] = id + 1; a[24 + Math.floor(id / 20)] |= 1 << id % 20; a[198 + Math.floor(id / 6)] += 3 * 2 ** (id % 6 * 3); } a[2] = 160; for (const [i, v] of Object.entries(state)) a[189 + Math.floor((i - 1) / 10)] += v * 4 ** ((i - 1) % 10); return a.join(); };
+const beside = (p, x, z, r) => { for (let k = 0; k < 13; k++) { const a = x + Math.sin(k / 2) * r, b = z + Math.cos(k / 2) * r; if (p.free(Math.round(a * 2), Math.round(b * 2)) && route(p, a, b)) return [a, b]; } };
+const some = (process.argv[3] ?? "").split(",").filter(Boolean).map(Number), all = some.length ? some : PLACES.map((_, i) => i).slice(1);
+for (const i of all) {
+  partida = ready(); const p = await visit(PLACES[i]); p.frame(); const n = p.g(BOSS); assert(n > 0 && n === p.g(41), PLACES[i] + ": no hay guardián"); assert.equal(p.g(DOGS + (n - 1) * DOG + 5), 6, "el guardián no duerme");
+  const den = [p.g(DOGS + (n - 1) * DOG), p.g(DOGS + 1 + (n - 1) * DOG)]; assert(beside(p, ...den, 1.2), PLACES[i] + ": no se llega al guardián"); const far = Math.hypot(den[0] - p.landing[0], den[1] - p.landing[1]); assert(far > 18, PLACES[i] + ": el guardián duerme en la puerta");
+  const want = DOWN.includes(i) ? 0 : RADIO.includes(i) ? 1 : 3; assert.equal(p.g(2204), want, PLACES[i] + ": faltan aparatos");
+  const at = Array.from({ length: want }, (_, k) => [p.g(TOWERS + k * 6), p.g(TOWERS + 1 + k * 6)]); for (const q of at) assert(beside(p, ...q, 1.3), PLACES[i] + ": no se llega a un aparato en " + q);
+  let near = 99; for (const a of at) for (const b of at) if (a !== b) near = Math.min(near, Math.hypot(a[0] - b[0], a[1] - b[1])); assert(near > 8, PLACES[i] + ": aparatos pegados");
+  console.log(`${PLACES[i]}: guardián a ${far.toFixed(0)} m${want ? `, ${want === 1 ? "radio" : "repetidoras"} a ${at.map((q) => Math.hypot(q[0] - p.landing[0], q[1] - p.landing[1]).toFixed(0)).join(", ")} m` : ""}`);
+}
+// Pega y se corre: del pisotón para atrás, de la embestida para el costado
+function brawl(p, until, limit = 60 * 200) {
+  for (let n = 0; n < limit && !until(); n++) {
+    assert(!p.g(5), "lo tumbaron"); const list = dogs(p).filter((q) => q.what !== DEAD && q.what !== 6).sort((a, b) => a.d - b.d), q = list[0]; let to = null;
+    if (q) {
+      const dx = (q.x - p.s(0)) / (q.d || 1), dz = (q.z - p.s(2)) / (q.d || 1);
+      if (q.what === 9 && q.d < 5) steer(p, -dx, -dz, true); else if (q.what === 7 || q.what === 8) steer(p, dz, -dx, true); else if (q.what === 3 && q.d < 2.8) steer(p, -dx, -dz, true);
+      else { if (q.d < 3.2 && p.g(3) <= 0) p.press("hit"); if (q.d > 2) { const path = route(p, q.x, q.z); to = path?.[Math.min(2, path.length - 1)]; to ? steer(p, to[0] - p.s(0), to[1] - p.s(2), true) : still(p); } else still(p); }
+    } else return still(p);
+    p.frame(); tally.segundos += 1 / 60;
+  }
+  still(p);
+}
+for (const [i, prize] of some.length ? [] : [[3, 91], [9, 103], [17, 97]]) {
+  partida = ready(); const p = await visit(PLACES[i]), from = tally.segundos, mine = () => p.g(STATE + i), boss = p.g(BOSS) - 1;
+  // Dormido no le pasa nada
+  const life = p.g(DOGS + 6 + boss * DOG); assert(life > 1500);
+  if (p.g(2204) === 3) for (let k = 0; k < 3; k++) for (let t = 0; t < 12 && !p.g(TOWERS + 3 + k * 6); t++) { const a = beside(p, p.g(TOWERS + k * 6), p.g(TOWERS + 1 + k * 6), 1.3); if (!go(p, ...a, 0.4, true)) { assert(!p.g(5), "lo tumbaron"); continue; } for (let j = 0; j < 20; j++) p.frame(); if (p.g(26) !== 7) continue; p.press("use"); for (let j = 0; j < 300 && p.g(1225); j++) { p.frame(); if (p.g(3) <= 0 && dogs(p).some((q) => q.what !== DEAD && q.d < 2.6)) { p.press("hit"); } } brawl(p, () => !dogs(p).some((q) => q.what === 2 || q.what === 3), 60 * 40); }
+  else if (p.g(2204) === 1) { for (let t = 0; t < 8 && !p.g(2202); t++) { go(p, ...beside(p, p.g(TOWERS), p.g(TOWERS + 1), 1.3), 0.4, true); for (let j = 0; j < 20; j++) p.frame(); p.press("use"); for (let j = 0; j < 120; j++) p.frame(); } assert(p.g(2202), "no prendió la radio"); for (let j = 0; j < 60 * 150 && mine() === 0; j++) { brawl(p, () => mine() !== 0, 60); if (mine() === 0 && Math.hypot(p.g(TOWERS) - p.s(0), p.g(TOWERS + 1) - p.s(2)) > 12) go(p, ...beside(p, p.g(TOWERS), p.g(TOWERS + 1), 1.6), 1, true); p.frame(); } }
+  else for (let t = 0; t < 40 && mine() === 0; t++) { const q = dogs(p).filter((q) => q.what !== DEAD && q.i !== boss).sort((a, b) => a.d - b.d)[0]; if (!q) break; go(p, q.x, q.z, 2.5, true); brawl(p, () => mine() !== 0 || !dogs(p).some((q) => q.what === 2 || q.what === 3), 60 * 40); }
+  assert.equal(mine(), 1, PLACES[i] + ": hizo lo que pedía y el guardián no despertó"); 
+  for (let t = 0; t < 30 && mine() === 1; t++) { const q = dogs(p)[boss]; if (q.what === 6 || q.d > 12) go(p, q.x, q.z, 3, true); brawl(p, () => mine() !== 1); }
+  assert.equal(mine(), 2, PLACES[i] + ": no pudo con el guardián"); settle(p); assert(floor(p).some((q) => q.what === 100 + prize), "no dejó lo que cuidaba"); assert(floor(p).some((q) => q.what === 30), "no dejó núcleos");
+  const back = await visit(PLACES[i]); assert.equal(back.g(STATE + i), 2, "al recargar se olvidó"); assert.equal(back.g(BOSS), 0); assert(back.g(OWNED + prize) || floor(back).some((q) => q.what === 100 + prize), "se perdió el premio");
+  console.log(`${PLACES[i]}: liberado en ${((tally.segundos - from) / 60).toFixed(1)} min`);
+}
+if (!some.length) {
+  // El primer capítulo, contado una sola vez; lo cerrado no se abre, y con tres liberados sí
+  cards.length = 0; partida = ready(); let v = await visit("valle"); for (let i = 0; i < 400; i++) v.frame(); assert.deepEqual(cards, [7]); v.press("go6"); assert.equal(v.went(), null, "dejó ir a la fábrica"); assert.equal(v.g(28), 35); v.press("go1"); assert.equal(v.went(), null); v = await visit("valle"); for (let i = 0; i < 400; i++) v.frame(); assert.deepEqual(cards, [7], "contó dos veces lo mismo");
+  partida = ready({ 3: 2, 9: 2, 17: 2 }); v = await visit("valle"); for (let i = 0; i < 400; i++) v.frame(); v.press("go6"); assert.equal(v.went(), null); v.press("go1"); assert.equal(v.went(), "?mapa=acropolis&juego=1", "no se abrió el capítulo 2");
+  // Con la fábrica apagada, el final; y una vuelta más
+  const end = ready({ 6: 2, 18: 2, 3: 2, 9: 2, 17: 2, 1: 2, 4: 2, 10: 2, 11: 2, 2: 2, 5: 2, 7: 2, 8: 2 }).split(","); end[192] = 5; end[196] = 1; partida = end.join(); cards.length = 0; v = await visit("valle"); for (let i = 0; i < 400; i++) v.frame(); assert.deepEqual(cards, [8], "no contó el final"); v.press("alarm"); v.frame(); assert.equal(v.g(2200), 1); assert.equal(v.g(STATE + 6), 0); v.press("go6"); assert.equal(v.went(), null); v.press("roam"); v.press("go6"); assert.equal(v.went(), "?mapa=volcan&juego=1");
+}
 }
 console.log("la aventura: bien", half || "entera");

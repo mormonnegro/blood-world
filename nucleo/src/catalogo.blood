@@ -137,7 +137,7 @@ pub fn set_words(i: u64) -> Words {
         11 => Words { file: "quimico", title: "de químico", about: "Traje sellado: adentro no entra nada." },
         12 => Words { file: "artificiero", title: "de artificiero", about: "Para caminar hacia la bomba. Pesa." },
         13 => Words { file: "comando", title: "de comando", about: "Negro, callado y con visor nocturno." },
-        _ => Words { file: "blindado", title: "blindado", about: "Placas de acero de gigante, soldadas a mano." },
+        _ => Words { file: "blindado", title: "de acero", about: "Placas de acero de gigante, soldadas a mano." },
     }
 }
 pub fn piece_file(p: u64) -> str { match p { 0 => "casco", 1 => "pecho", 2 => "guantes", 3 => "piernas", _ => "botas" } }
