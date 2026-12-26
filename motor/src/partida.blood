@@ -160,7 +160,7 @@ pub struct World {
     loaded: u32, // si había una partida guardada
     panel: u32,
     raising: u32, // construcción recién hecha, más uno
-    g: [f32; 1152],
+    g: [f32; 1280],
     ping: f32, // cuándo se tocó el piso, y dónde
     ping_x: f32,
     ping_z: f32,
@@ -197,6 +197,7 @@ pub struct World {
     tree_y: [f32; 400],
     placed: [u32; 24], // leños que ya quedaron quietos
     chopping: u32, // árbol que está talando, más uno
+    shaken: u32, // la caja que revisaba en el cuadro anterior, más uno
     stump: [f32; 20], // de qué árbol es cada tocón, más uno
     named: [f32; 2], // qué dice el cartel del mouse
     seen: [f32; 48], // lo último que mostró el tablero
@@ -210,7 +211,7 @@ pub struct World {
     calm: u32, // pidió menos movimiento: la cámara no tiembla
     gear: [u32; 280], // modelos ya armados (ver modelos.blood); se arman la primera vez que hacen falta
     gear_n: [u32; 280],
-    spots: [u32; 120],
+    spots: [u32; 132],
     tips: [f32; 57], // la punta de cada arma, en el espacio de la mano
     armed: f32, // cuánto levantó el arma que apunta o la motosierra
     palm: [f32; 3], // dónde está su mano, y dónde estaba al tirar la última flecha
@@ -611,7 +612,7 @@ fn dress(mut w: World, dt: f32) needs { robots.navegador.Gl } {
     w.yaw = w.s[3]
     let lean = if dt > 0.0 { std.f32.clamp(turn / dt * w.s[4] * 0.012, -0.32, 0.32) } else { 0.0 }
     w.bank = w.bank + (lean - w.bank) * low(1.0, dt * 7.0)
-    w.busy = w.busy + (w.scout.to_f32() - w.busy) * low(1.0, dt * 6.0)
+    w.busy = w.busy + ((if w.scout == 1 || w.g[robots.aventura.SEEK] > 0.5 { 1.0f32 } else { 0.0 }) - w.busy) * low(1.0, dt * 6.0)
     let bones = Vec.new<robots.malla.Xf>()
     let alone = portrait(w)
     if alone && w.show == 1 && w.show_at[6] > 0.0 { robots.heroe.pose(mut bones, 1.0, w.show_at[6], 1.0, w.show_at[7], 0.0, 0.0) } else if alone { robots.heroe.pose(mut bones, w.t, 0.0, 0.0, 0.0, 0.0, 0.0) } else { robots.heroe.pose(mut bones, w.t, w.s[5], w.s[6], w.s[7], w.busy, w.bank) }

@@ -21,7 +21,7 @@ fn press(key: str) -> str { "<kbd class='keys'>${key}</kbd>" }
 fn both(keys: str, touch: str) -> str { "<span class='keys'>${keys}</span><span class='touch'>${touch}</span>" }
 fn mission_title(g: [f32], k: u64) -> str {
     if k == robots.aventura.FILL && g[0] == robots.aventura.BASE { return "Volvé a salir" }
-    ["Estirá las piernas", "Juntá chatarra", "Talá un árbol", "Construí el cofre", "Guardá algo en el cofre", "Construí el banco de trabajo", "Tumbá un perro robot", "Revisá el perro", "Hacete algo para protegerte", "Salí a otro lugar", "Juntá 5 cosas", "Volvé a la base", "Construí la estación del dron", "El campamento ya funciona"][k].clone()
+    ["Revisá las cajas", "Se acerca un perro", "Revisá el perro", "Construí el cofre", "Guardá algo en el cofre", "Construí el banco de trabajo", "Hacete algo para protegerte", "Salí a otro lugar", "Juntá 5 cosas", "Volvé a la base", "Construí la estación del dron", "El campamento ya funciona"][k].clone()
 }
 // Con todo lo que pide, manda a la fogata; si no, dice cómo conseguirlo
 fn mission_text(g: [f32], k: u64) -> str {
@@ -29,13 +29,11 @@ fn mission_text(g: [f32], k: u64) -> str {
     let ready = work < robots.catalogo.WORK_END && robots.aventura.affords(g, work)
     let base = g[0] == robots.aventura.BASE
     if work < robots.catalogo.WORK_END && !base { return "Se hace en el campamento. Volvé cuando tengas lo que falta." }
-    if k == robots.aventura.WALK { return both("Caminá con ${press("WASD")} o haciendo clic en el piso. Con ${press("Shift")} corrés.", "Caminá con la palanca o tocando el piso. Con la palanca al borde, corrés.") }
-    if k == robots.aventura.SCRAP { return "Seguí las flechas verdes. ${both("Hacé clic en la chatarra, o acercate y apretá ${press("Espacio")}.", "Tocá la chatarra y va a buscarla.")}" }
-    if k == robots.aventura.TIMBER { return "${both("Hacé clic en un árbol", "Tocá un árbol")} y lo tala solo. Después levantá la leña del piso." }
-    if k == robots.aventura.MAKE_CHEST { return if ready { "Ya tenés todo. Andá a la fogata y tocá Construir." } else { "Se hace en la fogata. Todavía te faltan materiales: seguí las flechas." } }
+    if k == robots.aventura.LOOT { return both("Hacé clic en una caja, o caminá con ${press("WASD")} y apretá ${press("Espacio")} al lado. Mirá qué dejaron.", "Tocá una caja y va a revisarla. También podés caminar con la palanca.") }
+    if k == robots.aventura.MAKE_CHEST { return if ready { "Ya tenés todo. Andá a la fogata y tocá Construir." } else { both("Hacé clic en un árbol y lo tala solo. Con toda la madera, se construye en la fogata.", "Tocá un árbol y lo tala solo. Con toda la madera, se construye en la fogata.") } }
     if k == robots.aventura.STASH { return if robots.aventura.load(g) < 1.0 { "Juntá algo primero. Si te tumban perdés lo de la mochila, pero no lo del cofre." } else { "Abrilo y tocá Guardar todo. Si te tumban perdés lo de la mochila, pero no lo del cofre." } }
     if k == robots.aventura.MAKE_BENCH { return if ready { "Ya tenés todo. Andá a la fogata y tocá Construir." } else { "Con el banco pegás el doble y talás más rápido. Juntá lo que falta." } }
-    if k == robots.aventura.FIGHT { return "${both("Pegale con ${press("J")} y frenalo con el tiro del dron, ${press("K")}.", "Pegale con el botón del arma y frenalo con el del dron.")} Cuando se agacha está por morder: correte." }
+    if k == robots.aventura.FIGHT { return "Viene averiado, pero muerde. ${both("Pegale con ${press("J")} y frenalo con el tiro del dron, ${press("K")}.", "Pegale con el botón del arma y frenalo con el del dron.")} Cuando se agacha, correte." }
     if k == robots.aventura.SEARCH { return "Adentro trae chatarra, cables y baterías." }
     if k == robots.aventura.DRESS { return if ready { "Andá a la fogata y hacete el casco. Te lo ponés solo y las mordidas duelen menos." } else { "Un casco se hace a mano, en la fogata. Juntá la chatarra que falta." } }
     if k == robots.aventura.LEAVE { return "En la fogata, tocá Salir a buscar cosas. Empezá por un lugar de dificultad 1." }
@@ -75,8 +73,7 @@ fn mission_card(g: [f32], mut seen: [f32]) needs { robots.navegador.Page } {
             need.push("<span class='${if mine >= top { "ok" } else { "" }}'>${icon(what)}${robots.catalogo.kind(what).title} ${count(mine)}/${count(top)}</span>")
         }
     } else if q[1] > 0.0 {
-        let what = if k == robots.aventura.TIMBER { 1u64 } else { 0u64 }
-        need = if k == robots.aventura.FILL { "<span>${pic("mochila", "ico")}${count(q[0])}/${count(q[1])}</span>" } else { "<span>${icon(what)}${robots.catalogo.kind(what).title} ${count(q[0])}/${count(q[1])}</span>" }
+        need = if k == robots.aventura.FILL { "<span>${pic("mochila", "ico")}${count(q[0])}/${count(q[1])}</span>" } else { "<span>Cajas ${count(q[0])}/${count(q[1])}</span>" }
     }
     let prize = robots.aventura.gift(k)
     let last = k == robots.aventura.FAREWELL

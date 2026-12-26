@@ -18,30 +18,34 @@ test "las misiones se cumplen de a una y pagan su premio una sola vez" {
     let s = hero()
     let g = game(solid, 7.0, robots.aventura.BASE)
     calm(mut g)
-    // Quieto no avanza; caminando, sí
+    let _u = robots.aventura.boxes(mut g, solid, [0.0f32; 1])
+    // La señal va a la caja más cercana; quieto no avanza
     wait(mut g, mut s, solid, 5.0)
-    assert robots.aventura.mission(g) == robots.aventura.WALK
-    s[4] = 4.0
-    wait(mut g, mut s, solid, 5.0)
-    s[4] = 0.0
-    assert robots.aventura.mission(g) == robots.aventura.SCRAP
-    let to = robots.aventura.lead(g, s, [500.0f32, 500.0, 0.3])
-    assert to[2] == robots.aventura.TO_PLACE
-    give(mut g, 0, 2.0)
+    assert robots.aventura.mission(g) == robots.aventura.LOOT && robots.aventura.lead(g, s, [500.0f32, 500.0, 0.3])[2] == robots.aventura.TO_PLACE
+    g[robots.aventura.SEARCHED] = 1.0
     wait(mut g, mut s, solid, 3.0)
-    assert robots.aventura.mission(g) == robots.aventura.TIMBER
-    // La señal va al árbol, y si hay leña en el piso, a la leña
+    assert robots.aventura.mission(g) == robots.aventura.LOOT && robots.aventura.count_of(g)[0] == 1.0
+    g[robots.aventura.SEARCHED] = 2.0
+    wait(mut g, mut s, solid, 3.0)
+    assert robots.aventura.mission(g) == robots.aventura.FIGHT
+    // Un perro tumbado sin revisar
+    g[39] = 1.0
+    g[robots.aventura.DOGS + 15] = 0.0
+    wait(mut g, mut s, solid, 6.0)
+    assert robots.aventura.mission(g) == robots.aventura.SEARCH && robots.aventura.lead(g, s, [500.0f32, 500.0, 0.3])[0] == g[robots.aventura.DOGS]
+    g[robots.aventura.DOGS + 15] = 1.0
+    wait(mut g, mut s, solid, 1.0)
+    assert g[robots.aventura.PRAISE] > 0.0 && robots.aventura.has(g, 0) == 0.0
+    wait(mut g, mut s, solid, 2.0)
+    assert robots.aventura.mission(g) == robots.aventura.MAKE_CHEST && robots.aventura.has(g, 0) == 3.0
+    // Falta madera: la señal va al árbol, y si hay leña en el piso, a la leña
     assert robots.aventura.lead(g, s, [5.0f32, 6.0, 0.3])[0] == 5.0
     give(mut g, 1, 6.0)
-    wait(mut g, mut s, solid, 1.0)
-    assert g[robots.aventura.PRAISE] > 0.0 && robots.aventura.has(g, 4) == 0.0
-    wait(mut g, mut s, solid, 2.0)
-    assert robots.aventura.mission(g) == robots.aventura.MAKE_CHEST && robots.aventura.has(g, 4) == 2.0
     // Con todo, la señal manda al campamento
     assert robots.aventura.lesson(g) == 301 && robots.aventura.lead(g, s, [500.0f32, 500.0, 0.3])[2] == robots.aventura.TO_CAMP
     assert robots.aventura.build(mut g, 301)
     wait(mut g, mut s, solid, 3.0)
-    assert robots.aventura.mission(g) == robots.aventura.STASH && robots.aventura.has(g, 4) == 2.0
+    assert robots.aventura.mission(g) == robots.aventura.STASH && robots.aventura.has(g, 0) == 1.0
     robots.aventura.store(mut g)
     wait(mut g, mut s, solid, 3.0)
     assert robots.aventura.mission(g) == robots.aventura.MAKE_BENCH
@@ -49,15 +53,8 @@ test "las misiones se cumplen de a una y pagan su premio una sola vez" {
     give(mut g, 1, 4.0)
     assert robots.aventura.build(mut g, 300)
     wait(mut g, mut s, solid, 3.0)
-    assert robots.aventura.mission(g) == robots.aventura.FIGHT && robots.aventura.has(g, 21) == 2.0
-    // Un perro tumbado sin revisar
-    g[39] = 1.0
-    g[robots.aventura.DOGS + 15] = 0.0
-    wait(mut g, mut s, solid, 6.0)
-    assert robots.aventura.mission(g) == robots.aventura.SEARCH && robots.aventura.lead(g, s, [500.0f32, 500.0, 0.3])[0] == g[robots.aventura.DOGS]
-    g[robots.aventura.DOGS + 15] = 1.0
-    wait(mut g, mut s, solid, 3.0)
-    assert robots.aventura.mission(g) == robots.aventura.DRESS && robots.aventura.has(g, 0) == 3.0
+    // La barreta y la mochila no protegen: pide ropa
+    assert robots.aventura.mission(g) == robots.aventura.DRESS && robots.aventura.has(g, 21) == 2.0
     give(mut g, 0, 5.0)
     assert robots.aventura.build(mut g, 0)
     wait(mut g, mut s, solid, 3.0)
@@ -78,7 +75,7 @@ test "las misiones se cumplen de a una y pagan su premio una sola vez" {
     assert robots.aventura.mission(g) == robots.aventura.RETURN && robots.aventura.lead(g, s, [500.0f32, 500.0, 0.3])[2] == robots.aventura.TO_CAMP
     // Se guarda en cuál iba
     let text = robots.aventura.write(g)
-    let h = [0.0f32; 1152]
+    let h = [0.0f32; 1280]
     assert robots.aventura.read(mut h, std.bytes.of_str(text)) && robots.aventura.mission(h) == robots.aventura.RETURN && robots.aventura.write(h) == text
     enter(mut g, solid, robots.aventura.BASE)
     calm(mut g)
@@ -97,11 +94,11 @@ test "lo que ya hizo no se lo vuelven a pedir" {
     let s = hero()
     let g = game(solid, 7.0, robots.aventura.BASE)
     calm(mut g)
-    // Construyó el banco antes que nada: de juntar y talar pasa solo
+    // Tumbó un perro antes que nada: de las cajas y de la pelea pasa solo. Con el banco hecho, tampoco se lo piden
+    g[39] = 1.0
     give(mut g, 0, 6.0)
     give(mut g, 1, 4.0)
     assert robots.aventura.build(mut g, 300)
-    s[4] = 4.0
     wait(mut g, mut s, solid, 12.0)
     assert robots.aventura.mission(g) == robots.aventura.MAKE_CHEST
     robots.aventura.skip_missions(mut g)
@@ -128,13 +125,21 @@ test "las partidas de antes de las misiones se abren igual" {
     let solid = robots.noche.obstacles()
     let g = game(solid, 7.0, robots.aventura.BASE)
     let text = robots.aventura.write(g)
-    // La versión 5 es igual, sin el último número
-    let last = text.len() - 2
+    // La versión 6 termina en la misión, y la 5 un número antes
+    let last = text.len() - 10
+    assert text[last..] == ",0,0,0,0,0"
+    let six = "6${text[1..(last + 2)]}"
     let old = "5${text[1..last]}"
-    let h = [0.0f32; 1152]
-    assert text[last..] == ",0" && robots.aventura.read(mut h, std.bytes.of_str(old))
+    let h = [0.0f32; 1280]
+    assert robots.aventura.read(mut h, std.bytes.of_str(six)) && robots.aventura.write(h) == text
+    // Iba por la de tumbar un perro: le toca el comienzo nuevo. Más adelante sigue donde estaba, y el que terminó, terminó
+    assert robots.aventura.read(mut h, std.bytes.of_str(forge(six, 182, "6"))) && robots.aventura.mission(h) == robots.aventura.LOOT
+    assert robots.aventura.read(mut h, std.bytes.of_str(forge(six, 182, "10"))) && robots.aventura.mission(h) == robots.aventura.FILL
+    assert robots.aventura.read(mut h, std.bytes.of_str(forge(six, 182, "14"))) && !robots.aventura.guided(h)
+    assert !robots.aventura.read(mut h, std.bytes.of_str(forge(six, 182, "15")))
+    assert robots.aventura.read(mut h, std.bytes.of_str(old))
     // Recién empezada: le sirven. Con algo construido, no
     assert robots.aventura.mission(h) == 0 && robots.aventura.write(h) == text
     assert robots.aventura.read(mut h, std.bytes.of_str(forge(old, 7, "1"))) && !robots.aventura.guided(h)
-    assert !robots.aventura.read(mut h, std.bytes.of_str(forge(text, 182, "15")))
+    assert !robots.aventura.read(mut h, std.bytes.of_str(forge(text, 182, "13")))
 }

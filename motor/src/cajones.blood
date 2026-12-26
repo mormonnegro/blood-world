@@ -1,0 +1,98 @@
+// Las cajas para revisar: 0 cajón de madera, 1 barril, 2 baúl militar, 3 pila. Origen en el piso, frente hacia +z.
+// La tapa es la pieza 1 y está dibujada cerrada; lid dice cómo se mueve. Las reglas están en nucleo/src/cajas.blood
+namespace robots.cajones
+
+const DARK: f32 = 1.0
+const STEEL: f32 = 5.0
+const RUST: f32 = 8.0
+const GREEN: f32 = 9.0
+const IRON: f32 = 15.0
+const TIMBER: f32 = 18.0
+const OCHRE: f32 = 20.0
+const RED: f32 = 22.0
+const WOOD: f32 = 28.0
+pub const FIRST: u64 = 270 // en modelos.blood
+pub const SHAPES: u64 = 4
+
+fn p(x: f32, y: f32, z: f32) -> robots.malla.V { robots.malla.v(x, y, z) }
+pub fn build(mut m: robots.malla.Mesh, shape: u64) {
+    if shape == 0 { crate(mut m) } else if shape == 1 { drum(mut m, 0.0, 0.0) } else if shape == 2 { locker(mut m) } else {
+        crate(mut m)
+        m.part = 0.0
+        // Lo que la rodea no se abre
+        m.mat = TIMBER
+        m.block(0.86, 0.23, 0.26, 0.46, 0.46, 0.46, 0.02)
+        m.mat = WOOD
+        for y in [0.05f32, 0.41] { m.block(0.86, y, 0.26, 0.49, 0.06, 0.49, 0.01) }
+        m.mat = RUST
+        m.cyl(1, p(-0.86, 0.42, 0.12), 0.27, 0.27, 0.84, 14)
+        m.mat = IRON
+        for y in [0.03f32, 0.3, 0.56, 0.82] { m.ring(p(-0.86, y, 0.12), 0.25, 0.29, 0.04, 14) }
+    }
+    m.part = 0.0
+}
+// Tablas con luz entre medio, parantes en las puntas y fondo oscuro: abierto se ve hueco
+fn crate(mut m: robots.malla.Mesh) {
+    m.mat = DARK
+    m.block(0.0, 0.25, 0.0, 0.92, 0.4, 0.64, 0.01)
+    m.mat = TIMBER
+    for i in 0..3 {
+        let y = 0.12 + i.to_f32() * 0.2
+        for z in [-0.35f32, 0.35] { m.block(0.0, y, z, 1.0, 0.185, 0.04, 0.008) }
+        for x in [-0.48f32, 0.48] { m.block(x, y, 0.0, 0.04, 0.185, 0.68, 0.008) }
+    }
+    m.mat = WOOD
+    for x in [-0.44f32, 0.44] { for z in [-0.375f32, 0.375] { m.block(x, 0.31, z, 0.09, 0.62, 0.035, 0.008) } }
+    m.mat = IRON
+    for x in [-0.44f32, 0.44] { m.block(x, 0.31, 0.396, 0.035, 0.05, 0.012, 0.004) }
+    m.part = 1.0
+    m.mat = TIMBER
+    for i in 0..4 { m.block(0.0, 0.645, -0.285 + i.to_f32() * 0.19, 1.04, 0.035, 0.18, 0.008) }
+    m.mat = WOOD
+    for x in [-0.36f32, 0.36] { m.block(x, 0.675, 0.0, 0.09, 0.03, 0.76, 0.008) }
+}
+fn drum(mut m: robots.malla.Mesh, x: f32, z: f32) {
+    m.mat = RED
+    m.cyl(1, p(x, 0.45, z), 0.33, 0.33, 0.88, 18)
+    m.mat = DARK
+    m.cyl(1, p(x, 0.885, z), 0.3, 0.3, 0.02, 18)
+    m.mat = IRON
+    for y in [0.03f32, 0.31, 0.6, 0.88] { m.ring(p(x, y, z), 0.31, 0.352, 0.04, 18) }
+    m.mat = OCHRE
+    m.block(x, 0.46, z + 0.33, 0.2, 0.2, 0.02, 0.005)
+    m.part = 1.0
+    m.mat = RUST
+    m.cyl(1, p(x, 0.915, z), 0.335, 0.335, 0.03, 18)
+    m.mat = IRON
+    m.cyl(1, p(x + 0.17, 0.935, z), 0.05, 0.05, 0.03, 8)
+}
+fn locker(mut m: robots.malla.Mesh) {
+    m.mat = GREEN
+    m.block(0.0, 0.22, 0.0, 1.08, 0.4, 0.58, 0.02)
+    m.mat = IRON
+    for x in [-0.36f32, 0.36] { m.block(x, 0.22, 0.0, 0.05, 0.42, 0.61, 0.008) }
+    for x in [-0.56f32, 0.56] { m.block(x, 0.28, 0.0, 0.04, 0.05, 0.22, 0.01) }
+    m.mat = STEEL
+    for x in [-0.22f32, 0.22] { m.block(x, 0.38, 0.3, 0.07, 0.1, 0.025, 0.006) }
+    m.mat = DARK
+    m.block(0.0, 0.415, 0.0, 1.0, 0.02, 0.5, 0.004)
+    m.mat = OCHRE
+    m.block(0.0, 0.2, 0.292, 0.26, 0.1, 0.01, 0.003)
+    m.part = 1.0
+    m.mat = GREEN
+    m.block(0.0, 0.49, 0.0, 1.1, 0.13, 0.6, 0.03)
+    m.mat = IRON
+    for x in [-0.36f32, 0.36] { m.block(x, 0.5, 0.0, 0.05, 0.14, 0.62, 0.01) }
+}
+// La tapa: 0 cerrada, 1 abierta del todo
+pub fn lid(shape: u64, k: f32) -> robots.malla.Xf {
+    if shape == 1 {
+        // Se corre y queda apoyada contra el costado
+        let turn = robots.malla.rot_z(-1.25 * k)
+        let hop = (k * std.f32.PI).sin() * 0.2
+        return robots.malla.compose(robots.malla.moved(turn, 0.5 * k, 0.915 - 0.6 * k + hop, 0.1 * k), robots.malla.at(0.0, -0.915, 0.0))
+    }
+    let y: f32 = if shape == 2 { 0.43 } else { 0.63 }
+    let z: f32 = if shape == 2 { -0.3 } else { -0.37 }
+    robots.malla.compose(robots.malla.moved(robots.malla.rot_x(-1.85 * k), 0.0, y, z), robots.malla.at(0.0, -y, -z))
+}
