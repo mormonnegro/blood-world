@@ -9,6 +9,7 @@ fn calm(mut g: [f32]) {
         g[robots.aventura.DOGS + i * robots.aventura.DOG + 15] = 1.0
     }
 }
+fn clear(mut g: [f32]) { for i in 0..g[40].to_u64() { g[robots.aventura.THINGS + i * robots.aventura.THING + 4] = 1.0 } }
 fn give(mut g: [f32], what: u64, many: f32) {
     g[if what < 4 { 8 + what } else { robots.aventura.BAGS + what }] = many
     robots.aventura.settle(mut g)
@@ -37,7 +38,11 @@ test "las misiones se cumplen de a una y pagan su premio una sola vez" {
     wait(mut g, mut s, solid, 1.0)
     assert g[robots.aventura.PRAISE] > 0.0 && robots.aventura.has(g, 0) == 0.0
     wait(mut g, mut s, solid, 2.0)
-    assert robots.aventura.mission(g) == robots.aventura.MAKE_CHEST && robots.aventura.has(g, 0) == 3.0
+    assert robots.aventura.mission(g) == robots.aventura.MAKE_CHEST && robots.aventura.has(g, 0) == 0.0 && floor_sum(g, 0) >= 3.0
+    // El premio está en el piso y la señal lo marca: sin agarrarlo no se traba
+    assert robots.aventura.lead(g, s, [500.0f32, 500.0, 0.3])[2] == robots.aventura.TO_PLACE
+    clear(mut g)
+    give(mut g, 0, 3.0)
     // Falta madera: la señal va al árbol, y si hay leña en el piso, a la leña
     assert robots.aventura.lead(g, s, [5.0f32, 6.0, 0.3])[0] == 5.0
     give(mut g, 1, 6.0)
@@ -54,7 +59,7 @@ test "las misiones se cumplen de a una y pagan su premio una sola vez" {
     assert robots.aventura.build(mut g, 300)
     wait(mut g, mut s, solid, 3.0)
     // La barreta y la mochila no protegen: pide ropa
-    assert robots.aventura.mission(g) == robots.aventura.DRESS && robots.aventura.has(g, 21) == 2.0
+    assert robots.aventura.mission(g) == robots.aventura.DRESS && floor_sum(g, 21) == 2.0
     give(mut g, 0, 5.0)
     assert robots.aventura.build(mut g, 0)
     wait(mut g, mut s, solid, 3.0)
@@ -71,21 +76,25 @@ test "las misiones se cumplen de a una y pagan su premio una sola vez" {
     give(mut g, 1, 0.0)
     calm(mut g)
     give(mut g, 2, 4.0)
+    // Revisar no alcanza: cuenta lo que se agarra
+    wait(mut g, mut s, solid, 3.0)
+    assert robots.aventura.count_of(g)[0] == 0.0
+    g[robots.aventura.LIFTED] = 5.0
     wait(mut g, mut s, solid, 3.0)
     assert robots.aventura.mission(g) == robots.aventura.RETURN && robots.aventura.lead(g, s, [500.0f32, 500.0, 0.3])[2] == robots.aventura.TO_CAMP
     // Se guarda en cuál iba
     let text = robots.aventura.write(g)
-    let h = [0.0f32; 1408]
+    let h = [0.0f32; 2176]
     assert robots.aventura.read(mut h, std.bytes.of_str(text)) && robots.aventura.mission(h) == robots.aventura.RETURN && robots.aventura.write(h) == text
     enter(mut g, solid, robots.aventura.BASE)
     calm(mut g)
     wait(mut g, mut s, solid, 3.0)
-    assert robots.aventura.mission(g) == robots.aventura.MAKE_DOCK && robots.aventura.has(g, 3) == 2.0
+    assert robots.aventura.mission(g) == robots.aventura.MAKE_DOCK && floor_sum(g, 3) == 2.0
     give(mut g, 0, 3.0)
     give(mut g, 3, 3.0)
     assert robots.aventura.build(mut g, 302)
     wait(mut g, mut s, solid, 3.0)
-    assert robots.aventura.mission(g) == robots.aventura.FAREWELL && robots.aventura.has(g, 22) == 1.0
+    assert robots.aventura.mission(g) == robots.aventura.FAREWELL && floor_sum(g, 22) == 1.0
     wait(mut g, mut s, solid, 20.0)
     assert !robots.aventura.guided(g) && robots.aventura.lead(g, s, [500.0f32, 500.0, 0.3])[2] == robots.aventura.TO_NOTHING
 }
@@ -126,11 +135,13 @@ test "las partidas de antes de las misiones se abren igual" {
     let g = game(solid, 7.0, robots.aventura.BASE)
     let text = robots.aventura.write(g)
     // La versión 6 termina en la misión, y la 5 un número antes
-    let last = text.len() - 10
-    assert text[last..] == ",0,0,0,0,0"
+    let last = text.len() - 14
+    assert text[last..] == ",0,0,0,0,0,0,0"
     let six = "6${text[1..(last + 2)]}"
     let old = "5${text[1..last]}"
-    let h = [0.0f32; 1408]
+    let h = [0.0f32; 2176]
+    // La 7 no guardaba lo que quedaba en el piso
+    assert robots.aventura.read(mut h, std.bytes.of_str("7${text[1..(last + 10)]}")) && robots.aventura.write(h) == text
     assert robots.aventura.read(mut h, std.bytes.of_str(six)) && robots.aventura.write(h) == text
     // Iba por la de tumbar un perro: le toca el comienzo nuevo. Más adelante sigue donde estaba, y el que terminó, terminó
     assert robots.aventura.read(mut h, std.bytes.of_str(forge(six, 182, "6"))) && robots.aventura.mission(h) == robots.aventura.LOOT

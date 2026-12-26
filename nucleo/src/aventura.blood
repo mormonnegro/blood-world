@@ -10,12 +10,13 @@
 // 40 cuántas cosas hay · 41 cuántos perros · 42 pasos dados · 43-44 cosas ya juntadas en este mapa, un bit cada una (24 por número) · 45 perros tumbados en este mapa, un bit cada uno (y desde el bit 8, los ya revisados)
 // 46 ruido que hacés, en metros · 47 hacia dónde va el golpe (giro) · 48-55 cuánto falta para que cada perro se pueda volver a aturdir
 // 56-63 cuánto hace que el dron entretiene a cada perro; si se aburre pasa del tope (bored) y lo ignora hasta que vuelve a bajar
-// 64: perros, DOG floats cada uno · 192: cosas, THING floats cada una · 432: árboles golpeados o talados, CUT floats cada uno · 512: leños en el piso, LOG floats cada uno
+// 64: perros, DOG floats cada uno · 192-431 libre · 432: árboles golpeados o talados, CUT floats cada uno · 512: leños en el piso, LOG floats cada uno
 // 608 bayas en la mochila · 609 en el cofre · 610 en la mochila perdida
 // 624: lo que suma todo lo puesto, por mejora del catálogo; 636 el juego completo más uno; 640-648 lo que llevaba puesto cuando se sumó (ver tune)
 // 720: equipo que tiene · 848-856 lo puesto · 858 en qué lugar está · 859 en cuál quedó la mochila perdida · 863-866 talleres del 3 al 6 · 868-875 efectos · 876 quién tiró
 // 877-879: las primeras misiones (ver misiones.blood)
 // 880, 912 y 944: mochila, cofre y mochila perdida, por clase, de la 5 en adelante · 1104 lo último que juntó todo junto, por clase
+// 1232 cuántas cosas de las que cayeron al piso levantó en este viaje · 1408: cosas en el piso, THING floats cada una: primero las del mapa y después lo que fue cayendo
 // 1152 en adelante: cajas para revisar (ver cajas.blood), hora del día y lo que hacen los perros de noche (ver jornada.blood)
 // 976: lugares del inventario, dos floats cada uno: clase más uno (0 es libre) y cuánto. Los primeros SACK son la mochila (los abiertos: open_slots), los demás el cofre
 // Las cuentas (8-15, 608, 609) mandan; los lugares se acomodan solos a ellas (ver settle)
@@ -23,13 +24,13 @@
 //   11 reloj de lo que hace, 12-13 adónde va x z, 14 lugar que cuida, 15 si ya lo revisaste
 //   El reloj 11, según 5: mordida, sube de 0; muerde justo en WARN y termina en REST. Aturdido, baja a 0. Tumbado, sube desde que cayó (99 si ya estaba al llegar).
 //   Ronda y curioso: sube mientras va; negativo es que está parado mirando
-// Cosa: 0 x, 1 z, 2 qué es (catalogo.kind), 3 cuánto, 4 si ya la juntaste, 5 giro
+// Cosa: 0 x, 1 z, 2 qué es (catalogo.kind, o GEAR más el equipo), 3 cuánto, 4 si ya la juntaste, 5 giro, 6 segundos desde que cayó, 7 de dónde salió (FROM_…)
 // Árbol: 0 cuál, más uno (0 es lugar libre), 1 golpes que lleva (FELLED si ya cayó), 2 segundos desde el último golpe o desde que cayó, 3 para qué lado cae (giro)
 // Leño: 0 x, 1 z, 2 si está (1) o el lugar está libre (0), 3 segundos desde que tocó el piso; negativo mientras el árbol todavía cae
 // Los árboles del mapa vienen aparte, en trees: x, z y radio de cada uno, siempre en el mismo orden
 namespace robots.aventura
 
-pub const SIZE: u64 = 1408
+pub const SIZE: u64 = 2176
 const PACKS: u64 = 608
 const SUMS: u64 = 624
 pub const KINDS: u64 = robots.catalogo.KINDS
@@ -53,9 +54,15 @@ pub const DT: f32 = 0.016666668
 pub const DOGS: u64 = 64
 pub const DOG: u64 = 16
 pub const MAX_DOGS: u64 = 8
-pub const THINGS: u64 = 192
-pub const THING: u64 = 6
-pub const MAX_THINGS: u64 = 40
+pub const THINGS: u64 = 1408
+pub const THING: u64 = 8
+pub const MAX_THINGS: u64 = 96
+pub const GEAR: u64 = 100 // en el piso, desde este número es equipo
+pub const LIFTED: u64 = 1232
+pub const FROM_YOU: f32 = 0.0 // lo soltaste vos, o ya estaba en el mapa
+pub const FROM_BOX: f32 = 1.0 // más cuál
+pub const FROM_DOG: f32 = 21.0 // más cuál
+pub const FROM_GIFT: f32 = 40.0 // el premio de una misión
 pub const CUTS: u64 = 432
 pub const CUT: u64 = 4
 pub const MAX_CUTS: u64 = 20
@@ -68,7 +75,7 @@ pub const LOG: u64 = 4
 pub const MAX_LOGS: u64 = 24
 pub const GIVES: u64 = 3 // leños que deja
 pub const LAND: f32 = 2.0 // segundos desde el último golpe hasta que toca el piso
-pub const HOP: f32 = 0.5 // lo que tarda un leño en quedar quieto
+pub const HOP: f32 = 0.5 // lo que tarda en quedar quieto lo que salta al piso
 
 pub const OFF: f32 = 0.0
 pub const BASE: f32 = 1.0
@@ -101,7 +108,7 @@ pub const AT_TREE: f32 = 5.0 // 27: cuál. Se tala a golpes
 
 // Avisos. 30 lleva el dato: cuánto, o qué construcción
 pub const SAY_NOTHING: f32 = 0.0
-pub const SAY_GOT: f32 = 1.0 // 30: qué*100 + cuánto. De un perro, lo que más dio
+pub const SAY_GOT: f32 = 1.0 // 30: qué*100 + cuánto
 pub const SAY_FULL: f32 = 2.0 // mochila llena
 pub const SAY_BUILT: f32 = 3.0 // 30: cuál
 pub const SAY_SHORT: f32 = 4.0 // no alcanza para construir
@@ -120,6 +127,8 @@ pub const SAY_USED: f32 = 16.0 // 30: la clase que usaste
 pub const SAY_NO_ARROWS: f32 = 17.0
 pub const SAY_BLOCKED: f32 = 18.0 // el escudo frenó una mordida
 pub const SAY_WORE: f32 = 19.0 // 30: el equipo que te pusiste
+pub const SAY_SPILL: f32 = 26.0 // revisaste un perro: lo que cayó, en GAINS
+pub const SAY_CROWDED: f32 = 27.0 // no hay lugar para soltar más cosas
 pub const AROUND: f32 = 5.0 // hasta dónde se levanta todo de una
 
 // ---- Equipo ----
@@ -299,7 +308,8 @@ fn space(g: [f32], what: u64, chest: bool) -> f32 {
     n
 }
 // Cuántos más de esta clase entran en la mochila
-pub fn fits(g: [f32], what: u64) -> f32 { space(g, what, false) }
+// El equipo no ocupa lugar
+pub fn fits(g: [f32], what: u64) -> f32 { if what >= GEAR { 1.0 } else { space(g, what, false) } }
 // ¿Se puede tocar este lugar ahora? El cofre, solo en la base
 fn reach(g: [f32], slot: u64) -> bool { g[5] == PLAY && usable(g, slot) && (slot < SACK || g[0] == BASE) }
 // Lleva lo de un lugar a otro: junta si es lo mismo, cambia si es distinto
@@ -831,17 +841,21 @@ pub fn arrive(mut g: [f32], solid: [f32], map: f32, place: u64) {
     }
     if g[5] == DOWN && map == BASE { rise(mut g) }
     // Lo que quedaba de cada montón, si volvés a abrir el mismo mapa
-    let left = [255.0f32; 40]
-    if same { for i in 0..std.num.min(g[40].to_u64(), MAX_THINGS) { left[i] = g[THINGS + i * THING + 3] } }
+    let left = [255.0f32; 96]
+    let n = things_in(map)
+    if same { for i in 0..std.num.min(g[40].to_u64(), n) { left[i] = g[THINGS + i * THING + 3] } }
+    // Lo que había caído al piso sigue ahí
+    let fallen: f32 = if same { high(0.0, g[40] - n.to_f32()) } else { 0.0 }
+    for i in THINGS..(if same { THINGS + n * THING } else { SIZE }) { g[i] = 0.0 }
+    if !same { g[LIFTED] = 0.0 }
     g[2] = 99.0
     g[3] = 0.0
     for i in 26..39 { g[i] = 0.0 }
     g[42] = 0.0
     // Los árboles talados y los leños siguen solo si es el mismo mapa
     for i in 46..(if same { CUTS } else { PACKS }) { g[i] = 0.0 }
-    let n = things_in(map)
     let dogs = dogs_in(g)
-    g[40] = n.to_f32()
+    g[40] = n.to_f32() + fallen
     g[41] = dogs.to_f32()
     forget(mut g)
     let hearth = robots.mundo.spot(0)
@@ -869,6 +883,7 @@ pub fn arrive(mut g: [f32], solid: [f32], map: f32, place: u64) {
         g[at] = cell_x(c)
         g[at + 1] = cell_z(c)
         g[at + 5] = robots.mundo.hash(trip + i, 5) * std.f32.TAU
+        g[at + 6] = 99.0
         path[i] = far[c]
     }
     for i in 0..n {
@@ -1281,7 +1296,7 @@ fn at_hand(mut g: [f32], s: [f32], trees: [f32]) {
     let best: f32 = 1.8
     for i in 0..g[40].to_u64() {
         let at = THINGS + i * THING
-        if g[at + 4] > 0.5 { continue }
+        if !still(g, i) { continue }
         let q = hyp(g[at] - s[0], g[at + 1] - s[2])
         if q < best {
             best = q
@@ -1289,6 +1304,8 @@ fn at_hand(mut g: [f32], s: [f32], trees: [f32]) {
             g[27] = i.to_f32()
         }
     }
+    // Lo que está por revisar va antes que lo que ya está en el piso: si no, con la mochila llena lo taparía
+    best = 1.8
     for i in 0..g[41].to_u64() {
         let d = DOGS + i * DOG
         if g[d + 5] != DEAD || g[d + 15] > 0.5 { continue }
@@ -1352,6 +1369,7 @@ pub fn step(mut g: [f32], mut s: [f32], solid: [f32], trees: [f32], scout: bool,
     g[3] = high(0.0, was - DT)
     let due = weapon(g).pace - impact(g)
     if g[5] == PLAY && was > due && g[3] <= due { strike(mut g, s, solid, trees) }
+    for i in 0..g[40].to_u64() { g[THINGS + i * THING + 6] = low(99.0, g[THINGS + i * THING + 6] + DT) }
     pick(mut g, s)
     for i in 0..MAX_CUTS {
         let at = CUTS + i * CUT
@@ -1370,7 +1388,7 @@ pub fn step(mut g: [f32], mut s: [f32], solid: [f32], trees: [f32], scout: bool,
         if hyp(c[0] - s[0], c[1] - s[2]) < 9.0 { g[1] = low(100.0, g[1] + 7.0 * DT) }
     }
     at_hand(mut g, s, trees)
-    guide(mut g)
+    guide(mut g, s, solid)
 }
 // A quién le tira el arco: el perro en pie más cercano que tenga a la vista y al alcance. MAX_DOGS si no hay
 pub fn mark(g: [f32], s: [f32], solid: [f32]) -> u64 {
@@ -1492,7 +1510,133 @@ fn rich(g: [f32], what: u64) -> f32 {
     let soft = what == FOOD || what == 8 || what == 16 || what == 20
     if (mineral && wears(g, robots.catalogo.PICK)) || (soft && wears(g, robots.catalogo.SICKLE)) { 2.0 } else { 1.0 }
 }
-// Levanta lo que entre de una cosa. Lo que soltaste vos vuelve tal cual. Devuelve cuánto entró
+// ---- Lo que cae al piso ----
+// ¿Está en el piso, ya quieta?
+pub fn still(g: [f32], i: u64) -> bool { g[THINGS + i * THING + 4] < 0.5 && g[THINGS + i * THING + 6] >= HOP }
+// ¿Hay uno de este equipo tirado acá?
+fn lies(g: [f32], id: u64) -> bool {
+    for i in things_in(g[0])..g[40].to_u64() { if g[THINGS + i * THING + 4] < 0.5 && g[THINGS + i * THING + 2] == (GEAR + id).to_f32() { return true } }
+    false
+}
+// Un lugar libre para algo más, o MAX_THINGS
+fn vacant(g: [f32]) -> u64 {
+    for i in things_in(g[0])..g[40].to_u64() { if g[THINGS + i * THING + 4] > 0.5 { return i } }
+    g[40].to_u64()
+}
+// Cuántos lugares se guardan para lo que todavía puede caer: tres por caja cerrada, cuatro por perro y un premio
+fn reserved(g: [f32]) -> u64 {
+    let n = g[41].to_u64() * 4 + 1
+    for i in 0..g[BOX_N].to_u64() { if g[BOXES + i * BOX + 3] < 0.5 { n = n + 3 } }
+    n
+}
+fn vacancies(g: [f32]) -> u64 {
+    let n = MAX_THINGS - g[40].to_u64()
+    for i in things_in(g[0])..g[40].to_u64() { if g[THINGS + i * THING + 4] > 0.5 { n = n + 1 } }
+    n
+}
+// ¿Queda a la vista y al alcance? Ni encima del mecánico ni de otra cosa, ni de una caja, la fogata o donde va un taller
+fn spaced(g: [f32], s: [f32], x: f32, z: f32, gap: f32) -> bool {
+    if hyp(x - s[0], z - s[2]) < 0.8 || hyp(x - g[FIRE_AT], z - g[FIRE_AT + 1]) < 1.3 { return false }
+    for i in 0..g[40].to_u64() { if g[THINGS + i * THING + 4] < 0.5 && hyp(g[THINGS + i * THING] - x, g[THINGS + i * THING + 1] - z) < gap { return false } }
+    for i in 0..MAX_LOGS { if g[LOGS + i * LOG + 2] > 0.5 && hyp(g[LOGS + i * LOG] - x, g[LOGS + i * LOG + 1] - z) < gap * 0.7 { return false } }
+    for i in 0..g[BOX_N].to_u64() { if hyp(g[BOXES + i * BOX] - x, g[BOXES + i * BOX + 1] - z) < (if g[BOXES + i * BOX + 5] == PILED { 1.6 } else { 1.2 }) { return false } }
+    // Abajo de un perro tumbado no se vería
+    for i in 0..g[41].to_u64() { if g[DOGS + i * DOG + 5] == DEAD && hyp(g[DOGS + i * DOG] - x, g[DOGS + i * DOG + 1] - z) < 1.45 { return false } }
+    if g[0] == BASE && gap > 1.0 { for k in 0..robots.catalogo.SHOPS { if hyp(plot(k)[0] - x, plot(k)[1] - z) < 1.6 { return false } } }
+    true
+}
+// Dónde cae algo: alrededor de la caja, del lado del mecánico y hasta donde se pueda ir caminando; o alrededor del perro o del mecánico
+fn landing(g: [f32], s: [f32], solid: [f32], from: f32) -> [f32; 2] {
+    let boxed = from >= FROM_BOX && from < FROM_DOG
+    for gap in [1.2f32, 0.8f32] {
+        if boxed {
+            let at = BOXES + (from - FROM_BOX).to_u64() * BOX
+            let a0 = (s[0] - g[at]).atan2(s[2] - g[at + 1])
+            for r in [1.4f32, 2.0f32, 2.6f32] {
+                let far = if g[at + 5] == PILED { r + 0.3 } else { r }
+                if !straight(solid, s[0], s[2], g[at] + a0.sin() * far, g[at + 1] + a0.cos() * far) { continue }
+                let open = [true, true]
+                let high_at = [robots.mundo.ground(s[0], s[2]); 2]
+                for k in 1..15 {
+                    for side in 0..2 {
+                        if !open[side] { continue }
+                        let a = a0 + k.to_f32() * 0.21 * (if side == 0 { 1.0f32 } else { -1.0f32 })
+                        let x = g[at] + a.sin() * far
+                        let z = g[at + 1] + a.cos() * far
+                        if !robots.juego.free(solid, x, z, high_at[side], 0.3) {
+                            open[side] = false
+                            continue
+                        }
+                        high_at[side] = robots.mundo.ground(x, z)
+                        if spaced(g, s, x, z, gap) { return [x, z] }
+                    }
+                }
+            }
+        }
+        let dog = from >= FROM_DOG && from < FROM_GIFT
+        for who in (if dog { 0u64 } else { 1 })..2 {
+            let d = DOGS + (from - FROM_DOG).to_u64() * DOG
+            let cx = if who == 0 { g[d] } else { s[0] }
+            let cz = if who == 0 { g[d + 1] } else { s[2] }
+            // De frente, y abriéndose para los dos lados
+            let a0 = if who == 0 { (s[0] - cx).atan2(s[2] - cz) } else { s[3] }
+            for far in (if who == 0 { [1.6f32, 2.2, 2.9] } else { [1.3f32, 2.0, 2.7] }) {
+                for k in 0..16 {
+                    let a = a0 + ((k + 1) / 2).to_f32() * 0.3927 * (if k % 2 == 0 { 1.0f32 } else { -1.0f32 })
+                    let x = cx + a.sin() * far
+                    let z = cz + a.cos() * far
+                    if robots.juego.free(solid, x, z, robots.mundo.ground(x, z), 0.3) && spaced(g, s, x, z, gap) && straight(solid, cx, cz, x, z) { return [x, z] }
+                }
+            }
+        }
+    }
+    [s[0], s[2]]
+}
+// Suelta algo al piso. Nunca se pierde: sin lugar se suma a lo que haya igual, y si no hay, va a la mochila
+fn toss(mut g: [f32], s: [f32], solid: [f32], what: u64, many: f32, from: f32) {
+    if many < 1.0 { return }
+    let slot = vacant(g)
+    if slot >= MAX_THINGS {
+        for i in things_in(g[0])..MAX_THINGS {
+            if what < GEAR && g[THINGS + i * THING + 2] == what.to_f32() {
+                g[THINGS + i * THING + 3] = g[THINGS + i * THING + 3] + many
+                return
+            }
+        }
+        if what < GEAR { let _n = pack(mut g, what, many) } else { g[OWNED + what - GEAR] = 1.0 }
+        return
+    }
+    let q = landing(g, s, solid, from)
+    put_at(mut g, slot, q[0], q[1], what, many, from)
+    g[THINGS + slot * THING + 5] = robots.mundo.hash(slot + g[42].to_u64(), 23) * std.f32.TAU
+    g[THINGS + slot * THING + 6] = 0.0
+}
+fn put_at(mut g: [f32], slot: u64, x: f32, z: f32, what: u64, many: f32, from: f32) {
+    if slot == g[40].to_u64() { g[40] = g[40] + 1.0 }
+    let at = THINGS + slot * THING
+    g[at] = x
+    g[at + 1] = z
+    g[at + 2] = what.to_f32()
+    g[at + 3] = many
+    g[at + 4] = 0.0
+    g[at + 6] = 99.0
+    g[at + 7] = from
+}
+// Agarra equipo del piso: queda como tuyo, y si no llevás nada en ese lugar te lo ponés
+fn claim(mut g: [f32], i: u64) {
+    let at = THINGS + i * THING
+    let id = g[at + 2].to_u64() - GEAR
+    g[at + 3] = 0.0
+    g[at + 4] = 1.0
+    if g[at + 7] > 0.0 { g[LIFTED] = g[LIFTED] + 1.0 }
+    g[OWNED + id] = 1.0
+    if worn(g, robots.catalogo.wear_of(id)) == NOTHING { let _on = wear(mut g, id) }
+}
+fn found_it(mut g: [f32], id: u64, others: f32) {
+    say(mut g, SAY_FOUND, id.to_f32() + others * 1000.0)
+    g[29] = 4.5
+}
+// Levanta lo que entre de una cosa. Lo que no es del mapa vuelve tal cual. Devuelve cuánto entró
 fn take(mut g: [f32], i: u64) -> f32 {
     let at = THINGS + i * THING
     let what = g[at + 2].to_u64()
@@ -1504,7 +1648,7 @@ fn take(mut g: [f32], i: u64) -> f32 {
     if n >= full { g[at + 3] = 0.0 }
     if g[at + 3] <= 0.0 {
         g[at + 4] = 1.0
-        taken(mut g, i)
+        if !own { taken(mut g, i) } else if g[at + 7] > 0.0 { g[LIFTED] = g[LIFTED] + 1.0 }
     }
     n
 }
@@ -1514,36 +1658,49 @@ fn haul(mut g: [f32], i: u64) -> f32 {
 }
 // ¿Trae un núcleo este perro?
 fn core_in(g: [f32], i: u64) -> bool { cores(g) > 0.0 && roll(g, 900 + i, 97) < cores(g) + stat(g, robots.catalogo.LUCK) / 2.0 }
-// ¿Entra algo de esto en la mochila? kind: AT_THING, AT_DOG o AT_BAG, y cuál
+// ¿Entra algo de esto en la mochila? kind: AT_THING o AT_BAG, y cuál
 fn worth(g: [f32], kind: f32, i: u64) -> bool {
     if kind == AT_THING { return fits(g, g[THINGS + i * THING + 2].to_u64()) >= 1.0 }
-    if kind == AT_DOG && core_in(g, i) { return fits(g, robots.catalogo.CORE) >= 1.0 }
-    if kind == AT_DOG { return fits(g, 0) >= 1.0 || fits(g, 2) >= 1.0 || fits(g, 3) >= 1.0 }
     for k in 0..KINDS { if g[at_lost(k)] > 0.0 && fits(g, k) >= 1.0 { return true } }
     false
 }
-// Usa lo que hay a mano, salvo el campamento, que lo abre la pantalla. true si hizo algo
-pub fn grab(mut g: [f32]) -> bool {
+// Revisa un perro tumbado: lo que trae cae alrededor
+fn frisk(mut g: [f32], s: [f32], solid: [f32], i: u64) {
+    let by: f32 = if wears(g, robots.catalogo.SALVAGE) { 2.0 } else { 1.0 }
+    let from = FROM_DOG + i.to_f32()
+    for k in 0..KINDS { g[GAINS + k] = 0.0 }
+    g[GAINS + robots.catalogo.CORE] = if core_in(g, i) { by } else { 0.0 }
+    g[GAINS + 3] = by
+    g[GAINS + 2] = by + (if lucky(g, 700 + i) { 1.0f32 } else { 0.0 })
+    g[GAINS] = 2.0 * by
+    for k in [robots.catalogo.CORE, 3u64, 2, 0] { toss(mut g, s, solid, k, g[GAINS + k], from) }
+    g[DOGS + i * DOG + 15] = 1.0
+    g[45] = with_bit(g[45], i + 8)
+    say(mut g, SAY_SPILL, 0.0)
+    g[29] = 3.4
+}
+// Usa lo que hay a mano, y solo eso; el campamento lo abre la pantalla. true si hizo algo
+pub fn grab(mut g: [f32], s: [f32], solid: [f32]) -> bool {
     if g[5] != PLAY || g[26] == AT_NOTHING || g[26] == AT_CAMP || g[26] == AT_TREE || g[26] == AT_BOX { return false }
     let i = g[27].to_u64()
+    let kind = g[26]
     settle(mut g)
-    if !worth(g, g[26], i) {
+    if kind != AT_DOG && !worth(g, kind, i) {
         say(mut g, SAY_FULL, 0.0)
         return false
     }
-    if g[26] == AT_THING {
-        let n = take(mut g, i)
-        say(mut g, SAY_GOT, g[THINGS + i * THING + 2] * 100.0 + n)
-    } else if g[26] == AT_DOG {
-        // Primero lo que más vale; lo que no entra se pierde
-        let by: f32 = if wears(g, robots.catalogo.SALVAGE) { 2.0 } else { 1.0 }
-        let core = if core_in(g, i) { pack(mut g, robots.catalogo.CORE, by) } else { 0.0f32 }
-        let _a = pack(mut g, 3, by)
-        let c = pack(mut g, 2, by + (if lucky(g, 700 + i) { 1.0f32 } else { 0.0 }))
-        let m = pack(mut g, 0, 2.0 * by)
-        say(mut g, SAY_GOT, if core > 0.0 { robots.catalogo.CORE.to_f32() * 100.0 + core } else if m > 0.0 { m } else if c > 0.0 { 200.0 + c } else { 300.0 + _a })
-        g[DOGS + i * DOG + 15] = 1.0
-        g[45] = with_bit(g[45], i + 8)
+    // Para que un segundo toque en el mismo paso no use lo que ya no está
+    g[26] = AT_NOTHING
+    if kind == AT_DOG { frisk(mut g, s, solid, i) } else if kind == AT_THING {
+        let what = g[THINGS + i * THING + 2]
+        if what >= GEAR.to_f32() {
+            for k in 0..KINDS { g[GAINS + k] = 0.0 }
+            claim(mut g, i)
+            found_it(mut g, what.to_u64() - GEAR, 0.0)
+        } else {
+            let n = take(mut g, i)
+            say(mut g, SAY_GOT, what * 100.0 + n)
+        }
     } else {
         // Lo que no entra queda en la mochila perdida
         let rest: f32 = 0.0
@@ -1556,21 +1713,51 @@ pub fn grab(mut g: [f32]) -> bool {
         if rest <= 0.0 { g[19] = 0.0 }
         say(mut g, SAY_BAG, rest)
     }
-    // Para que un segundo toque en el mismo paso no use lo que ya no está
-    g[26] = AT_NOTHING
     true
 }
-// Lo que hay para levantar a la redonda: cuántas cosas, qué es la última (la clase; A_DOG un perro, A_BAG tu mochila) y cuántas entran
+// Levanta un leño, ese solo
+pub fn grab_log(mut g: [f32], i: u64) -> bool {
+    if g[5] != PLAY || g[LOGS + i * LOG + 2] < 0.5 || g[LOGS + i * LOG + 3] < HOP { return false }
+    settle(mut g)
+    if fits(g, 1) < 1.0 {
+        say(mut g, SAY_FULL, 0.0)
+        return false
+    }
+    let n = haul(mut g, i)
+    say(mut g, SAY_GOT, 100.0 + n)
+    true
+}
+// Lo que hay para usar a la redonda: cuántas cosas, qué es la última (la clase o GEAR y el equipo; A_DOG un perro, A_BAG tu mochila) y cuántas entran.
+// Un perro sin revisar cuenta recién cuando no queda nada que se pueda levantar
 pub const A_DOG: f32 = 90.0
 pub const A_BAG: f32 = 91.0
 pub fn around(g: [f32], s: [f32]) -> [f32; 3] {
+    let q = nearby(g, s)
+    if q[2] < 1.0 && downed(g, s) < MAX_DOGS { [1.0f32, A_DOG, 1.0] } else { q }
+}
+// El perro tumbado y sin revisar más cercano, o MAX_DOGS
+fn downed(g: [f32], s: [f32]) -> u64 {
+    let best = AROUND
+    let who = MAX_DOGS
+    if g[5] != PLAY { return who }
+    for i in 0..g[41].to_u64() {
+        let d = DOGS + i * DOG
+        let far = hyp(g[d] - s[0], g[d + 1] - s[2])
+        if g[d + 5] == DEAD && g[d + 15] < 0.5 && far < best {
+            best = far
+            who = i
+        }
+    }
+    who
+}
+fn nearby(g: [f32], s: [f32]) -> [f32; 3] {
     let n: f32 = 0.0
     let what: f32 = 0.0
     let fit: f32 = 0.0
     if g[5] != PLAY { return [n, what, fit] }
     for i in 0..g[40].to_u64() {
         let at = THINGS + i * THING
-        if g[at + 4] < 0.5 && hyp(g[at] - s[0], g[at + 1] - s[2]) < AROUND {
+        if still(g, i) && hyp(g[at] - s[0], g[at + 1] - s[2]) < AROUND {
             n = n + 1.0
             what = g[at + 2]
             if worth(g, AT_THING, i) { fit = fit + 1.0 }
@@ -1584,14 +1771,6 @@ pub fn around(g: [f32], s: [f32]) -> [f32; 3] {
             if fits(g, 1) >= 1.0 { fit = fit + 1.0 }
         }
     }
-    for i in 0..g[41].to_u64() {
-        let d = DOGS + i * DOG
-        if g[d + 5] == DEAD && g[d + 15] < 0.5 && hyp(g[d] - s[0], g[d + 1] - s[2]) < AROUND {
-            n = n + 1.0
-            what = A_DOG
-            if worth(g, AT_DOG, i) { fit = fit + 1.0 }
-        }
-    }
     if bag_here(g) && hyp(g[20] - s[0], g[21] - s[2]) < AROUND {
         n = n + 1.0
         what = A_BAG
@@ -1599,34 +1778,39 @@ pub fn around(g: [f32], s: [f32]) -> [f32; 3] {
     }
     [n, what, fit]
 }
-// Levanta todo lo que entre de lo que hay a la redonda. Primero lo tuyo y lo que más vale
-pub fn sweep(mut g: [f32], s: [f32]) -> bool {
+// Levanta todo lo que entre de lo que hay a la redonda. Primero el equipo (una mochila hace lugar) y lo tuyo. Si no hay nada, revisa el perro
+pub fn sweep(mut g: [f32], s: [f32], solid: [f32]) -> bool {
     settle(mut g)
-    let q = around(g, s)
-    if q[0] < 1.0 { return false }
+    let q = nearby(g, s)
     if q[2] < 1.0 {
-        say(mut g, SAY_FULL, 0.0)
+        let i = downed(g, s)
+        if i < MAX_DOGS {
+            frisk(mut g, s, solid, i)
+            g[26] = AT_NOTHING
+            return true
+        }
+        if q[0] > 0.0 { say(mut g, SAY_FULL, 0.0) }
         return false
     }
     let had = [0.0f32; 32]
     for k in 0..KINDS { had[k] = has(g, k) }
+    let gear: u64 = 0
+    let pieces: f32 = 0.0
+    for i in things_in(g[0])..g[40].to_u64() {
+        let at = THINGS + i * THING
+        if !still(g, i) || g[at + 2] < GEAR.to_f32() || hyp(g[at] - s[0], g[at + 1] - s[2]) >= AROUND { continue }
+        gear = g[at + 2].to_u64()
+        pieces = pieces + 1.0
+        claim(mut g, i)
+    }
     if bag_here(g) && worth(g, AT_BAG, 0) && hyp(g[20] - s[0], g[21] - s[2]) < AROUND {
         g[26] = AT_BAG
-        let _b = grab(mut g)
-    }
-    for i in 0..g[41].to_u64() {
-        let d = DOGS + i * DOG
-        if g[d + 5] != DEAD || g[d + 15] > 0.5 || hyp(g[d] - s[0], g[d + 1] - s[2]) >= AROUND || !worth(g, AT_DOG, i) { continue }
-        g[26] = AT_DOG
-        g[27] = i.to_f32()
-        let _d = grab(mut g)
+        let _b = grab(mut g, s, solid)
     }
     for i in 0..g[40].to_u64() {
         let at = THINGS + i * THING
-        if g[at + 4] > 0.5 || hyp(g[at] - s[0], g[at + 1] - s[2]) >= AROUND || !worth(g, AT_THING, i) { continue }
-        g[26] = AT_THING
-        g[27] = i.to_f32()
-        let _t = grab(mut g)
+        if !still(g, i) || hyp(g[at] - s[0], g[at + 1] - s[2]) >= AROUND || !worth(g, AT_THING, i) { continue }
+        let _n = take(mut g, i)
     }
     for i in 0..MAX_LOGS {
         let at = LOGS + i * LOG
@@ -1635,8 +1819,7 @@ pub fn sweep(mut g: [f32], s: [f32]) -> bool {
     }
     g[26] = AT_NOTHING
     for k in 0..KINDS { g[GAINS + k] = has(g, k) - had[k] }
-    let left = around(g, s)
-    say(mut g, SAY_ALL, if left[0] > 0.0 { 1.0 } else { 0.0 })
+    if gear > 0 { found_it(mut g, gear - GEAR, pieces - 1.0) } else { say(mut g, SAY_ALL, if nearby(g, s)[0] > 0.0 { 1.0 } else { 0.0 }) }
     true
 }
 // Fabrica: un taller, algo de equipo (y se lo pone) o una tanda de provisiones
@@ -1794,18 +1977,14 @@ fn leave(mut g: [f32], s: [f32], solid: [f32], what: u64, n: f32) -> bool {
             return true
         }
     }
-    // Un lugar usado de algo que también se había dejado, o uno nuevo
-    let slot = g[40].to_u64()
-    for i in things_in(g[0])..g[40].to_u64() { if g[THINGS + i * THING + 4] > 0.5 { slot = i } }
-    if slot >= MAX_THINGS { return false }
-    if slot == g[40].to_u64() { g[40] = g[40] + 1.0 }
-    let at = THINGS + slot * THING
-    g[at] = x
-    g[at + 1] = z
-    g[at + 2] = what.to_f32()
-    g[at + 3] = n
-    g[at + 4] = 0.0
-    g[at + 5] = s[3] + 2.0
+    // Siempre queda lugar para lo que falta caer
+    if vacancies(g) <= reserved(g) {
+        say(mut g, SAY_CROWDED, 0.0)
+        return false
+    }
+    let slot = vacant(g)
+    put_at(mut g, slot, x, z, what, n, FROM_YOU)
+    g[THINGS + slot * THING + 5] = s[3] + 2.0
     true
 }
 // Después de caer: vida llena, mochila vacía. El motor cambia de página a la base
@@ -1819,16 +1998,18 @@ pub fn rise(mut g: [f32]) {
 }
 
 // ---- Partida guardada ----
-// Números enteros separados por comas. La versión 7, en orden:
+// Números enteros separados por comas. La versión 8, en orden:
 // 0 versión · 1 mapa · 2 vida · 3 tiros del dron, en décimos · 4 estado · 5 salida · 6 semilla · 7 talleres, un bit cada uno · 8 lugar
 // 9 mapa de la mochila perdida · 10 su lugar · 11-12 dónde, en decímetros · 13 perros en total · 14 perros de este mapa (g[45])
 // 15-23 lo puesto · 24-29 el equipo, 20 bits por número · 30-35 efectos, en décimos · 36-37 dónde está el señuelo
 // 38 cuántos montones hay · 39-42 cuánto queda en cada uno, de a diez por número · 43 árboles talados: cuál (más uno) * 200 + segundos · 63 leños: dónde, en decímetros
 // 87 qué tenía la mochila perdida, por clase · 118 los lugares del inventario: clase más uno * 100 + cuánto (las cuentas salen de ahí) · 182 en qué misión va
 // 183 cajas revisadas acá, un bit cada una · 184 revisadas en total · 185 por dónde va el día, en milésimos · 186 cuántos días pasaron
-// Las de antes se pasan a esta (ver older): la 1 no tenía árboles, la 2 leños, la 3 bayas ni lugares, la 4 tenía cinco cosas de equipo y 32 lugares, la 5 no tenía misiones, la 6 tenía otras y no había cajas ni días
-const VERSION: i64 = 7
-const PARTS: u64 = 187
+// 187 cuántas cosas caídas levantó en este viaje · 188 cuántas hay en el piso que no son del mapa, y de cada una dos números: dónde, en decímetros (como los leños), y (qué es * 2 + si la soltaste vos) * 1000 + cuánto
+// Las de antes se pasan a esta (ver older): la 1 no tenía árboles, la 2 leños, la 3 bayas ni lugares, la 4 tenía cinco cosas de equipo y 32 lugares, la 5 no tenía misiones, la 6 tenía otras y no había cajas ni días, la 7 no guardaba lo que quedaba en el piso
+const VERSION: i64 = 8
+const PARTS: u64 = 189 // sin contar lo del piso
+const MOST: u64 = 355 // con todo lo que puede haber en el piso: MAX_THINGS menos las de la base
 const S_WORN: u64 = 15
 const S_OWNED: u64 = 24
 const S_BOOSTS: u64 = 30
@@ -1839,13 +2020,15 @@ const S_SLOTS: u64 = 118
 const S_MISSION: u64 = 182
 const S_BOXES: u64 = 183
 const S_CLOCK: u64 = 185
-pub const LONGEST: u64 = 1400 // letras: más largo que eso no se abre
+const S_LIFTED: u64 = 187
+const S_FLOOR: u64 = 188
+pub const LONGEST: u64 = 2400 // letras: más largo que eso no se abre
 fn put(mut o: [i64], i: u64, x: f32) { o[i] = if x < 0.0 { -((-x + 0.5).to_i64()) } else { (x + 0.5).to_i64() } }
 pub fn write(now: [f32]) -> str {
-    let g = [0.0f32; 1408]
+    let g = [0.0f32; 2176]
     for i in 0..SIZE { g[i] = now[i] }
     settle(mut g)
-    let o = [0i64; 187]
+    let o = [0i64; 355]
     o[0] = VERSION
     put(mut o, 1, g[0])
     put(mut o, 2, if g[5] == PLAY { high(1.0, g[1]) } else { 0.0f32 })
@@ -1867,7 +2050,6 @@ pub fn write(now: [f32]) -> str {
     for p in 0..robots.catalogo.WEARS { put(mut o, S_WORN + p, g[WORN + p]) }
     for i in 0..robots.catalogo.ITEMS { if owns(g, i) { o[S_OWNED + i / 20] = o[S_OWNED + i / 20] | (1i64 << (i % 20).to_i64()) } }
     for k in 0..8 { put(mut o, S_BOOSTS + k, g[BOOSTS + k] * 10.0) }
-    // Lo que dejaste vos en el piso no se guarda
     let count = std.num.min(things_in(g[0]), g[40].to_u64())
     put(mut o, 38, count.to_f32())
     for i in 0..count {
@@ -1888,8 +2070,18 @@ pub fn write(now: [f32]) -> str {
     put(mut o, S_BOXES + 1, g[SEARCHED])
     put(mut o, S_CLOCK, low((g[CLOCK] * 1000.0).floor(), 999.0))
     put(mut o, S_CLOCK + 1, g[DAY])
+    put(mut o, S_LIFTED, low(g[LIFTED], 9999.0))
+    let last = PARTS
+    for i in things_in(g[0])..g[40].to_u64() {
+        let at = THINGS + i * THING
+        if g[at + 4] > 0.5 || last >= MOST { continue }
+        o[last] = (std.f32.clamp(g[at] + 64.0, 0.0, 128.0) * 10.0 + 0.5).to_i64() * 2000 + (std.f32.clamp(g[at + 1] + 70.0, 0.0, 140.0) * 10.0 + 0.5).to_i64()
+        o[last + 1] = (g[at + 2].to_i64() * 2 + (if g[at + 7] == FROM_YOU { 1 } else { 0 })) * 1000 + low(g[at + 3], 999.0).to_i64()
+        last = last + 2
+        o[S_FLOOR] = o[S_FLOOR] + 1
+    }
     let text = ""
-    for i in 0..PARTS { text = if i == 0 { "${o[i]}" } else { "${text},${o[i]}" } }
+    for i in 0..last { text = if i == 0 { "${o[i]}" } else { "${text},${o[i]}" } }
     text
 }
 fn within(o: [i64], from: u64, to: u64, least: i64, top: i64) -> bool {
@@ -1898,8 +2090,13 @@ fn within(o: [i64], from: u64, to: u64, least: i64, top: i64) -> bool {
 }
 // Quien ya había construido, peleado o salido no necesita que le enseñen
 fn veteran(o: [i64]) -> i64 { if o[5] > 0 || o[7] > 0 || o[13] > 0 { END.to_i64() } else { 0 } }
-// Pasa una partida de las versiones 1 a 6, ya partida en n números, a los de ahora. Falso si no puede haber salido de jugar
+// Pasa una partida de las versiones 1 a 7, ya partida en n números, a los de ahora. Falso si no puede haber salido de jugar
 fn older(a: [i64], n: u64, mut o: [i64]) -> bool {
+    if n == S_LIFTED && a[0] == 7 {
+        for i in 1..S_LIFTED { o[i] = a[i] }
+        o[0] = VERSION
+        return true
+    }
     if n == S_MISSION + 1 && a[0] == 6 {
         if a[S_MISSION] < 0 || a[S_MISSION] > 14 { return false }
         for i in 1..S_MISSION { o[i] = a[i] }
@@ -1983,14 +2180,14 @@ fn older(a: [i64], n: u64, mut o: [i64]) -> bool {
 pub fn read(mut g: [f32], d: [u8]) -> bool {
     if d.len() < 40 || d.len() > LONGEST { return false }
     // Los números, sin adivinar nada: signo opcional, hasta siete cifras, y comas entre medio
-    let a = [0i64; 187]
+    let a = [0i64; 355]
     let n: u64 = 0
     let digits: u64 = 0
     let minus = false
     for i in 0..(d.len() + 1) {
         let c = if i == d.len() { 44u8 } else { d[i] }
         if c == 44u8 {
-            if digits == 0 || n >= PARTS { return false }
+            if digits == 0 || n >= MOST { return false }
             if minus { a[n] = -a[n] }
             n = n + 1
             digits = 0
@@ -2000,12 +2197,12 @@ pub fn read(mut g: [f32], d: [u8]) -> bool {
             minus = true
         } else if c >= 48u8 && c <= 57u8 {
             digits = digits + 1
-            if digits > 7 || n >= PARTS { return false }
+            if digits > 7 || n >= MOST { return false }
             a[n] = a[n] * 10 + (c - 48u8).to_i64()
         } else { return false }
     }
-    let o = [0i64; 187]
-    if n == PARTS && a[0] == VERSION { o = a } else if !older(a, n, mut o) { return false }
+    let o = [0i64; 355]
+    if n >= PARTS && a[0] == VERSION && a[S_FLOOR] >= 0 && a[S_FLOOR] < 100 && n == PARTS + a[S_FLOOR].to_u64() * 2 { o = a } else if !older(a, n, mut o) { return false }
     // Cada número en su rango
     let top = [5i64, 2, 100, 30, 1, 99999, 99999, 127, robots.catalogo.PLACES.to_i64() - 1, 2, robots.catalogo.PLACES.to_i64() - 1, 1500, 1500, 999999, 65535]
     for i in 1..S_WORN { if !within(o, i, i + 1, if i == 11 || i == 12 { -1500 } else { 0 }, top[i]) { return false } }
@@ -2014,7 +2211,16 @@ pub fn read(mut g: [f32], d: [u8]) -> bool {
     if !within(o, 36, 38, -1500, 1500) || !within(o, 38, 39, 0, 40) || !within(o, 39, 43, 0, 1048575) || !within(o, S_LOST, S_SLOTS, 0, 120) { return false }
     for i in S_CUTS..S_LOGS { if o[i] != 0 && (o[i] < 200 || o[i] / 200 > MAX_TREES.to_i64() || o[i] % 200 >= GROW.to_i64()) { return false } }
     for i in S_LOGS..S_LOST { if o[i] < 0 || o[i] / 2000 > 1280 || o[i] % 2000 > 1400 { return false } }
-    if !within(o, S_MISSION, S_BOXES, 0, END.to_i64()) || !within(o, S_BOXES, S_BOXES + 1, 0, 4095) || !within(o, S_BOXES + 1, S_CLOCK, 0, 99999) || !within(o, S_CLOCK, S_CLOCK + 1, 0, 999) || !within(o, S_CLOCK + 1, PARTS, 0, 99999) { return false }
+    if !within(o, S_MISSION, S_BOXES, 0, END.to_i64()) || !within(o, S_BOXES, S_BOXES + 1, 0, 4095) || !within(o, S_BOXES + 1, S_CLOCK, 0, 99999) || !within(o, S_CLOCK, S_CLOCK + 1, 0, 999) || !within(o, S_CLOCK + 1, S_FLOOR, 0, 99999) { return false }
+    let fallen = o[S_FLOOR].to_u64()
+    if fallen > MAX_THINGS - things_in(o[1].to_f32()) { return false }
+    for i in 0..fallen {
+        let q = o[PARTS + i * 2]
+        let v = o[PARTS + i * 2 + 1]
+        let what = v / 2000
+        if q < 0 || q / 2000 > 1280 || q % 2000 > 1400 || v < 0 || v % 1000 == 0 { return false }
+        if what >= KINDS.to_i64() && (what < GEAR.to_i64() || what >= (GEAR + robots.catalogo.ITEMS).to_i64() || v % 1000 != 1) { return false }
+    }
     // Lo que no puede pasar jugando
     if (o[4] == 0) != (o[2] > 0) || (o[14] >> 8) & ~o[14] != 0 { return false }
     if (o[1] == 1 && o[8] != 0) || (o[9] < 2 && o[10] != 0) { return false }
@@ -2022,7 +2228,7 @@ pub fn read(mut g: [f32], d: [u8]) -> bool {
     for i in S_LOST..S_SLOTS { stacks = stacks + (o[i] + 4) / 5 }
     if stacks > (if o[9] == 0 { 0 } else { SACK.to_i64() }) { return false }
 
-    let h = [0.0f32; 1408]
+    let h = [0.0f32; 2176]
     fresh(mut h)
     // Los talleres y el equipo. Puede tener cosas de un taller que no construyó: también salen de las cajas
     for w in 0..robots.catalogo.SHOPS { h[shop_at(w)] = ((o[7] >> w.to_i64()) & 1).to_f32() }
@@ -2088,8 +2294,17 @@ pub fn read(mut g: [f32], d: [u8]) -> bool {
     }
     // Los montones: solo si el mapa sigue teniendo los mismos que cuando se guardó
     let count = o[38].to_u64()
-    if count == things_in(h[0]) {
-        h[40] = count.to_f32()
+    let own = things_in(h[0])
+    h[40] = own.to_f32()
+    h[LIFTED] = o[S_LIFTED].to_f32()
+    for i in 0..own { h[THINGS + i * THING + 3] = 255.0 }
+    for i in 0..fallen {
+        let q = o[PARTS + i * 2]
+        let v = o[PARTS + i * 2 + 1]
+        put_at(mut h, own + i, (q / 2000).to_f32() / 10.0 - 64.0, (q % 2000).to_f32() / 10.0 - 70.0, (v / 2000).to_u64(), (v % 1000).to_f32(), if v / 1000 % 2 == 1 { FROM_YOU } else { FROM_GIFT })
+        h[THINGS + (own + i) * THING + 5] = robots.mundo.hash(i, 23) * std.f32.TAU
+    }
+    if count == own {
         for i in 0..count {
             let left = (o[39 + i / 10] >> (i % 10 * 2).to_i64()) & 3
             h[THINGS + i * THING + 3] = left.to_f32()

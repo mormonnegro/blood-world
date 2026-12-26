@@ -57,10 +57,53 @@ fn thing_mesh(mut w: World, k: u64) needs { robots.navegador.Gl } {
             i = i + 8
         }
     }
+    for id in 0..robots.catalogo.ITEMS { if robots.modelos.of_item(id) == k { settle_gear(mut w, id, m) } }
+}
+// Cómo se acuesta cada equipo en el piso: la campera y el pantalón, de espaldas; las armas, de plano; lo demás, parado
+fn lean(id: u64) -> robots.malla.Xf {
+    let part = robots.catalogo.wear_of(id)
+    if part == 1 || part == 3 { robots.malla.rot_x(-1.5708) } else if part == robots.catalogo.WEAPON { robots.malla.rot_z(1.5708) } else { robots.malla.ident() }
+}
+// Los guantes y las botas vienen uno a cada lado del cuerpo: en el piso, juntos
+fn bone(id: u64, i: u64) -> f32 {
+    let part = robots.catalogo.wear_of(id)
+    if part == 2 && i >= 3 && i <= 8 { if i % 2 == 1 { -0.35 } else { 0.35 } } else { 0.0 }
+}
+fn settle_gear(mut w: World, id: u64, m: robots.malla.Mesh) {
+    let lo = p(99.0, 99.0, 99.0)
+    let hi = p(-99.0, -99.0, -99.0)
+    let turn = lean(id)
+    let i: u64 = 0
+    while i < m.data.len() {
+        let v = robots.malla.apply(turn, p(m.data[i] + bone(id, m.data[i + 7].to_u64()), m.data[i + 1], m.data[i + 2]))
+        lo = p(low(lo.x, v.x), low(lo.y, v.y), low(lo.z, v.z))
+        hi = p(high(hi.x, v.x), high(hi.y, v.y), high(hi.z, v.z))
+        i = i + 8
+    }
+    // La tela del uniforme es parte del cuerpo, no del modelo
+    if robots.uniformes.only(id) > 2.5 {
+        let q = [[0.0f32; 6], [-0.3, 0.92, -0.15, 0.3, 1.5, 0.15], [-0.13, 0.86, -0.06, 0.13, 1.1, 0.06], [-0.2, 0.2, -0.12, 0.2, 0.96, 0.12], [-0.18, 0.0, -0.1, 0.18, 0.3, 0.2]][id % robots.catalogo.PIECES]
+        for k in 0..2 {
+            let v = robots.malla.apply(turn, p(q[k * 3], q[k * 3 + 1], q[k * 3 + 2]))
+            lo = p(low(lo.x, v.x), low(lo.y, v.y), low(lo.z, v.z))
+            hi = p(high(hi.x, v.x), high(hi.y, v.y), high(hi.z, v.z))
+        }
+    }
+    let at = id * 4
+    w.nest[at] = (lo.x + hi.x) * 0.5
+    w.nest[at + 1] = lo.y
+    w.nest[at + 2] = (lo.z + hi.z) * 0.5
+    // Lo chico se agranda un poco, para que se vea de lejos
+    w.nest[at + 3] = std.f32.clamp(0.85 / high(0.05, high(hi.x - lo.x, high(hi.y - lo.y, hi.z - lo.z))), 1.0, 1.8)
 }
 // El próximo modelo que va a hacer falta y todavía no está: lo puesto, los talleres, lo que se encuentra acá y lo de talar
 const ALL_SET: u64 = 999
 fn missing(w: World) -> u64 {
+    // Lo que acaba de caer va primero
+    for i in 0..w.g[40].to_u64() {
+        let at = robots.aventura.THINGS + i * robots.aventura.THING
+        if w.g[at + 4] < 0.5 && w.g[at + 2] >= robots.aventura.GEAR.to_f32() && w.gear[mesh_of(w.g[at + 2])] == 0 { return mesh_of(w.g[at + 2]) }
+    }
     for part in 0..robots.catalogo.WEARS {
         let id = robots.aventura.worn(w.g, part)
         if id < robots.catalogo.ITEMS && part != robots.catalogo.TOOL && w.gear[robots.modelos.of_item(id)] == 0 { return robots.modelos.of_item(id) }
@@ -88,13 +131,46 @@ fn warm(mut w: World) needs { robots.navegador.Gl, robots.navegador.Page } {
         thing_mesh(mut w, k)
     }
 }
+// Una cosa del piso, a mitad de camino (q de 0 a 1) entre de donde salió y donde queda
+fn lay_thing(mut w: World, i: u64, q: f32) needs { robots.navegador.Gl } {
+    let at = robots.aventura.THINGS + i * robots.aventura.THING
+    let x = w.g[at]
+    let z = w.g[at + 1]
+    let from = w.g[at + 7]
+    let what = w.g[at + 2].to_u64()
+    if w.spots[LAID + i] == 0 { w.spots[LAID + i] = robots.navegador.Gl.buffer() }
+    let sx = x
+    let sz = z
+    if from >= robots.aventura.FROM_BOX && from < robots.aventura.FROM_DOG {
+        let b = robots.aventura.BOXES + (from - robots.aventura.FROM_BOX).to_u64() * robots.aventura.BOX
+        sx = w.g[b]
+        sz = w.g[b + 1]
+    } else if from >= robots.aventura.FROM_DOG && from < robots.aventura.FROM_GIFT {
+        let b = robots.aventura.DOGS + (from - robots.aventura.FROM_DOG).to_u64() * robots.aventura.DOG
+        sx = w.g[b]
+        sz = w.g[b + 1]
+    }
+    let y = robots.mundo.ground(x, z)
+    let hop = 4.0 * q * (1.0 - q) * 0.8 + (robots.mundo.ground(sx, sz) + 0.45 - y) * (1.0 - q) * (1.0 - q)
+    let turn = robots.malla.rot_y(w.g[at + 5] + (1.0 - q) * 2.5)
+    let body = turn
+    let parts = Vec.new<robots.malla.Xf>()
+    if what >= robots.aventura.GEAR {
+        let id = what - robots.aventura.GEAR
+        let k = w.nest[id * 4 + 3]
+        let base = robots.malla.moved(scaled(lean(id), k), -w.nest[id * 4] * k, -w.nest[id * 4 + 1] * k, -w.nest[id * 4 + 2] * k)
+        for b in 0..16 { parts.push(robots.malla.compose(base, robots.malla.at(bone(id, b), 0.0, 0.0))) }
+    } else { for _b in 0..16 { parts.push(robots.malla.ident()) } }
+    upload_pose(w.spots[LAID + i], robots.malla.moved(body, sx + (x - sx) * q, y + high(hop, 0.0) + (if what >= robots.aventura.GEAR { 0.05 } else { 0.0 }), sz + (z - sz) * q), parts)
+}
 fn set_down(mut w: World, slot: u64, x: f32, z: f32, yaw: f32) needs { robots.navegador.Gl } {
     if w.spots[slot] == 0 { w.spots[slot] = robots.navegador.Gl.buffer() }
     let parts = Vec.new<robots.malla.Xf>()
     for i in 0..16 { parts.push(robots.malla.ident()) }
     upload_pose(w.spots[slot], robots.malla.moved(robots.malla.rot_y(yaw), x, robots.mundo.ground(x, z), z), parts)
 }
-// Lugares fijos: 0-39 cosas, 43 mochila perdida, 44 barreta, 45-64 tocones, 65-84 cortes, 85-108 leños, 109-115 talleres, 116 vitrina, 117 módulo del dron, 118 flecha, 119 señuelo, 120-131 cajas
+// Lugares fijos: 43 mochila perdida, 44 barreta, 45-64 tocones, 65-84 cortes, 85-108 leños, 109-115 talleres, 116 vitrina, 117 módulo del dron, 118 flecha, 119 señuelo, 120-131 cajas, 132 en adelante las cosas del piso
+const LAID: u64 = 132
 const BUILT: u64 = 109
 const STAND: u64 = 116
 const MOUNT: u64 = 117
@@ -289,7 +365,8 @@ fn panel(mut w: World, k: u32) needs { robots.navegador.Page } {
 }
 fn gather(mut w: World) needs { robots.navegador.Page } {
     let g = w.g
-    let done = robots.aventura.sweep(mut g, w.s)
+    let n = w.solid_n.to_u64()
+    let done = robots.aventura.sweep(mut g, w.s, w.solid[0..n])
     w.g = g
     if done { keep(mut w) }
 }
@@ -328,8 +405,8 @@ fn use_it(mut w: World) needs { robots.navegador.Page } {
         return
     }
     let near = robots.aventura.around(w.g, w.s)
-    // Primero lo que hay para levantar, todo junto. Con la mochila llena, lo que tenga a mano
-    if near[0] > 0.0 && (near[2] > 0.0 || w.g[26] == robots.aventura.AT_NOTHING) {
+    // Un perro a mano se revisa antes: lo que cae se junta con la próxima. Si no, lo que hay para levantar, todo junto; con la mochila llena, lo que tenga a mano
+    if w.g[26] != robots.aventura.AT_DOG && near[0] > 0.0 && (near[2] > 0.0 || w.g[26] == robots.aventura.AT_NOTHING) {
         gather(mut w)
         return
     }
@@ -343,10 +420,28 @@ fn use_it(mut w: World) needs { robots.navegador.Page } {
         w.has_goal = 0
         return
     }
+    pluck(mut w)
+}
+// Usa lo que quedó anotado a mano, y solo eso
+fn pluck(mut w: World) needs { robots.navegador.Page } {
     let g = w.g
-    let done = robots.aventura.grab(mut g)
+    let n = w.solid_n.to_u64()
+    let done = robots.aventura.grab(mut g, w.s, w.solid[0..n])
     w.g = g
     if done { keep(mut w) }
+}
+// Lo que se tocó con un clic: esa cosa y ninguna otra
+fn pluck_one(mut w: World, kind: u32, id: u64) needs { robots.navegador.Page } {
+    if kind == WOOD {
+        let g = w.g
+        let done = robots.aventura.grab_log(mut g, id)
+        w.g = g
+        if done { keep(mut w) }
+        return
+    }
+    w.g[26] = if kind == DOWNED { robots.aventura.AT_DOG } else if kind == PACK { robots.aventura.AT_BAG } else { robots.aventura.AT_THING }
+    w.g[27] = id.to_f32()
+    pluck(mut w)
 }
 // ---------- Señalar y mandar ----------
 // Lo que se puede señalar: cosa suelta, leño, perro tumbado, mochila perdida, árbol, perro en pie, campamento y caja sin revisar
@@ -367,7 +462,7 @@ fn whereis(w: World, kind: u32, id: u64) -> Spot {
     let g = w.g
     if kind == LOOSE {
         let at = robots.aventura.THINGS + id * robots.aventura.THING
-        return Spot { hit: g[at + 4] < 0.5, x: g[at], z: g[at + 1] }
+        return Spot { hit: robots.aventura.still(g, id), x: g[at], z: g[at + 1] }
     }
     if kind == WOOD {
         let at = robots.aventura.LOGS + id * robots.aventura.LOG
@@ -480,13 +575,14 @@ fn name_it(mut w: World) needs { robots.navegador.Page } {
     let thing = robots.aventura.THINGS + std.num.min(id, robots.aventura.MAX_THINGS - 1) * robots.aventura.THING
     let kind = if w.hot == WOOD { 1u64 } else { w.g[thing + 2].to_u64() }
     let fits = robots.aventura.fits(w.g, kind) >= 1.0
-    let more = if w.hot == FOE { w.g[dog + 6].ceil() } else if w.hot == LOOSE { w.g[thing + 3] * 100.0 + w.g[thing + 2] * 2.0 + (if fits { 1.0f32 } else { 0.0 }) } else if fits { 1.0 } else { 0.0 }
+    let more = if w.hot == FOE { w.g[dog + 6].ceil() } else if w.hot == LOOSE { w.g[thing + 3] * 1000.0 + w.g[thing + 2] * 2.0 + (if fits { 1.0f32 } else { 0.0 }) } else if fits { 1.0 } else { 0.0 }
     let now = [w.hot.to_f32() * 1000.0 + w.hot_id.to_f32(), more]
     if w.named[0] == now[0] && w.named[1] == now[1] { return }
     w.named = now
-    if w.hot == LOOSE { robots.tablero.what_thing(kind, w.g[thing + 3], fits) }
+    if w.hot == LOOSE && kind >= robots.aventura.GEAR { robots.tablero.what_gear(w.g, kind - robots.aventura.GEAR) }
+    else if w.hot == LOOSE { robots.tablero.what_thing(kind, w.g[thing + 3], fits) }
     else if w.hot == WOOD { robots.tablero.what_thing(1, 1.0, fits) }
-    else if w.hot == DOWNED { robots.tablero.what("", "Perro tumbado", "Adentro trae chatarra, cables y baterías.") }
+    else if w.hot == DOWNED { robots.tablero.what("", "Perro tumbado", "Si lo revisás, lo que trae cae al piso.") }
     else if w.hot == PACK { robots.tablero.what("mochila", "Tu mochila", "Lo que perdiste cuando te tumbaron.") }
     else if w.hot == TREE { robots.tablero.what("madera", "Árbol", "Talalo para sacar madera.") }
     else if w.hot == FOE { robots.tablero.what("", if robots.aventura.lame(w.g, id) { "Perro averiado" } else { "Perro robot" }, "Vida: ${off(high(more, 0.0).to_u64())} de ${off(robots.aventura.life_of(w.g, id).to_u64())}") }
@@ -543,7 +639,7 @@ fn near_enough(w: World, kind: u32, id: u64) -> f32 {
 // En primera persona el clic levanta lo que tiene adelante; si no hay nada, golpea
 fn poke(mut w: World) needs { robots.navegador.Page } {
     let q = aimed(w, 1.0)
-    if q.kind == CASE && gap(w, whereis(w, CASE, q.id).x, whereis(w, CASE, q.id).z) < robots.aventura.BOX_REACH { rummage(mut w, q.id) } else if q.kind > 0 && q.kind < TREE { gather(mut w) } else { strike(mut w) }
+    if q.kind == CASE && gap(w, whereis(w, CASE, q.id).x, whereis(w, CASE, q.id).z) < robots.aventura.BOX_REACH { rummage(mut w, q.id) } else if q.kind > 0 && q.kind < TREE { pluck_one(mut w, q.kind, q.id) } else { strike(mut w) }
 }
 fn job_done(mut w: World) {
     w.job = 0
@@ -608,16 +704,9 @@ fn job_on(mut w: World, dt: f32) needs { robots.navegador.Page } {
             return
         }
     } else if there {
-        // Los leños se levantan solos al pisarlos
+        // Esa cosa y ninguna otra
         job_done(mut w)
-        if kind != WOOD || robots.aventura.fits(w.g, 1) < 1.0 {
-            w.g[26] = if kind == DOWNED { robots.aventura.AT_DOG } else if kind == PACK { robots.aventura.AT_BAG } else { robots.aventura.AT_THING }
-            w.g[27] = id.to_f32()
-            let g = w.g
-            let done = robots.aventura.grab(mut g)
-            w.g = g
-            if done { keep(mut w) }
-        }
+        pluck_one(mut w, kind, id)
         return
     }
     // No encontró por dónde
@@ -929,14 +1018,18 @@ fn quest_tick(mut w: World, dt: f32) needs { robots.navegador.Gl, robots.navegad
     if w.panel == NONE || w.panel == FELL { sparks(mut w, dt) }
     for i in 0..g[robots.aventura.BOX_N].to_u64() { if g[robots.aventura.BOXES + i * robots.aventura.BOX + 4] < 0.6 || g[robots.aventura.SEEK] == i.to_f32() + 1.0 || w.shaken == off(i) + 1 { case_pose(mut w, i) } }
     w.shaken = g[robots.aventura.SEEK].to_u32()
-    // Lo que se dejó en el piso se dibuja donde quedó
+    // Lo que cae salta desde donde salió y queda quieto; lo que se dejó en el piso se dibuja donde quedó
     for i in 0..g[40].to_u64() {
         let at = robots.aventura.THINGS + i * robots.aventura.THING
-        if g[at + 4] < 0.5 && (w.laid[i * 2] != g[at] || w.laid[i * 2 + 1] != g[at + 1]) {
-            set_down(mut w, i, g[at], g[at + 1], g[at + 5])
-            w.laid[i * 2] = g[at]
-            w.laid[i * 2 + 1] = g[at + 1]
+        if g[at + 4] > 0.5 || w.gear[mesh_of(g[at + 2])] == 0 {
+            w.laid[i * 2] = 9999.0
+            continue
         }
+        let fresh = g[at + 6] < robots.aventura.HOP && w.calm == 0
+        if !fresh && w.laid[i * 2] == g[at] && w.laid[i * 2 + 1] == g[at + 1] { continue }
+        w.laid[i * 2] = if fresh { 9999.0 } else { g[at] }
+        w.laid[i * 2 + 1] = g[at + 1]
+        lay_thing(mut w, i, if fresh { g[at + 6] / robots.aventura.HOP } else { 1.0 })
     }
     let seen = w.seen
     robots.tablero.show(w.g, robots.aventura.around(w.g, w.s), mut seen, w.panel, w.chosen, by_camp(w) && home(), w.chest == 1, if home() { robots.aventura.beside(w.g, w.s) } else { 0 })
@@ -979,7 +1072,7 @@ fn gear(mut w: World, m: [f32; 16], k: u64, slot: u64, x: f32, z: f32, r: f32) n
     draw(mut w, robots.navegador.TRIANGLES, 0, n, 1)
 }
 // Qué modelo es cada clase de cosa suelta
-fn mesh_of(kind: f32) -> u64 { robots.modelos.of_kind(kind.to_u64()) }
+fn mesh_of(kind: f32) -> u64 { if kind.to_u64() >= robots.aventura.GEAR { robots.modelos.of_item(kind.to_u64() - robots.aventura.GEAR) } else { robots.modelos.of_kind(kind.to_u64()) } }
 // La ropa que lleva cambia la tela del mecánico (ver uniformes.blood). Se apaga apenas se dibujó: otras cosas usan los mismos materiales
 fn uniform(mut w: World, prog: u64, d: [f32; 4], b: [f32; 4]) needs { robots.navegador.Gl } {
     robots.navegador.Gl.set(w.prog[prog], "uDress", d[0], d[1], d[2], d[3])
@@ -1086,7 +1179,18 @@ fn quest_bodies(mut w: World, m: [f32; 16], pass: u64) needs { robots.navegador.
         // Las cosas chicas no hacen sombra del faro
         if g[at + 4] < 0.5 && pass < 2 {
             shine(mut w, LOOSE, i)
-            gear(mut w, m, mesh_of(g[at + 2]), i, g[at], g[at + 1], 0.6)
+            let r: f32 = if g[at + 6] < robots.aventura.HOP { 2.5 } else { 0.9 }
+            if w.spots[LAID + i] != 0 { gear(mut w, m, mesh_of(g[at + 2]), LAID + i, g[at], g[at + 1], r) }
+            // De la ropa, también la tela
+            let id = if g[at + 2] >= robots.aventura.GEAR.to_f32() { g[at + 2].to_u64() - robots.aventura.GEAR } else { robots.catalogo.ITEMS }
+            if robots.uniformes.only(id) > 2.5 && w.spots[LAID + i] != 0 && robots.camara.sees(m, g[at], robots.mundo.ground(g[at], g[at + 1]) + 0.5, g[at + 1], r) {
+                let prog: u64 = if pass == 1 { 17 } else if w.glowing > 0 { 4 } else { 24 }
+                uniform(mut w, prog, robots.uniformes.cloth([id; 5]), [robots.uniformes.only(id), 0.0, 0.0, 0.0])
+                robots.navegador.Gl.block(1, w.spots[LAID + i])
+                robots.navegador.Gl.bind_layout(w.hero)
+                robots.navegador.Gl.draw_index(robots.navegador.TRIANGLES, w.hero_n)
+                uniform(mut w, prog, [0.0f32; 4], [0.0f32; 4])
+            }
             dim(mut w)
         }
     }
@@ -1189,7 +1293,7 @@ fn quest_marks(w: World, mut d: Vec<f32>) {
         let dx = g[at] - w.s[0]
         let dz = g[at + 1] - w.s[2]
         // Encendido fuerte, todo lo que se levanta de una
-        if g[at + 4] < 0.5 && dx * dx + dz * dz < 200.0 { ring(mut d, g[at], g[at + 1], 0.62, 14, if lit(w, LOOSE, i) { -1.4 } else if dx * dx + dz * dz < reach { -pulse } else { -0.28 }) }
+        if robots.aventura.still(g, i) && dx * dx + dz * dz < 200.0 { ring(mut d, g[at], g[at + 1], if g[at + 7] > 0.0 { 0.5 } else { 0.62 }, 14, if lit(w, LOOSE, i) { -1.4 } else if dx * dx + dz * dz < reach { -pulse } else { -0.28 }) }
     }
     for i in 0..g[41].to_u64() {
         let at = robots.aventura.DOGS + i * robots.aventura.DOG
@@ -1537,15 +1641,21 @@ fn glares(mut w: World) needs { robots.navegador.Gl } {
     for i in 0..g[40].to_u64() {
         let at = robots.aventura.THINGS + i * robots.aventura.THING
         let kind = g[at + 2].to_u64()
-        if g[at + 4] > 0.5 || !robots.golpes.rare(kind) || gap(w, g[at], g[at + 1]) > 40.0 { continue }
+        if !robots.aventura.still(g, i) || !(kind >= robots.aventura.GEAR || robots.golpes.rare(kind)) || gap(w, g[at], g[at + 1]) > 40.0 { continue }
         let c = robots.golpes.tone(kind)
         let pulse = high(0.0, (w.t * 5.0).sin())
         let beat = if kind == robots.catalogo.CORE { 0.45 + 0.55 * pulse * pulse * pulse } else { 0.75 + 0.25 * (w.t * 1.9 + i.to_f32()).sin() }
         // Un poco hacia la cámara, para que el piso no lo corte
         let base = p(g[at], robots.mundo.ground(g[at], g[at + 1]) + 0.24, g[at + 1])
         let o = robots.malla.add(base, robots.malla.mul(robots.malla.unit(robots.malla.sub(from.o, base)), 0.75))
-        robots.golpes.glow(mut d, o, right, up, 0.75, 1.0, c, 0.34 * beat, 0.0)
-        robots.golpes.glow(mut d, o, right, up, 0.3, 1.0, c, 0.4 * beat, 0.0)
+        if kind >= robots.aventura.GEAR {
+            // El equipo se ve de lejos por una luz finita que sube; encima, casi nada, para no taparlo
+            robots.golpes.beam(mut d, robots.malla.add(base, robots.malla.mul(sky, 0.1)), robots.malla.add(base, robots.malla.mul(sky, 1.5)), from.o, 0.05, c, 0.55 * beat, 0.0, 0.4)
+            robots.golpes.glow(mut d, o, right, up, 0.6, 1.0, c, 0.1 * beat, 0.0)
+        } else {
+            robots.golpes.glow(mut d, o, right, up, 0.75, 1.0, c, 0.34 * beat, 0.0)
+            robots.golpes.glow(mut d, o, right, up, 0.3, 1.0, c, 0.4 * beat, 0.0)
+        }
         // Un destello que cruza cada tanto
         let q = std.f32.rem_euclid(w.t * 0.45 + i.to_f32() * 0.37, 1.0)
         if q < 0.22 {
