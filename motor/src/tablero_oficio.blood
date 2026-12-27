@@ -1,0 +1,203 @@
+// Los paneles para armar cosas: la mesada, las máquinas y la mesa de desarme; y los textos de los muebles y de lo que se junta.
+// Qué hace cada botón, en enseres.blood; las reglas, en nucleo/src/oficio.blood
+namespace robots.tablero
+
+const CSS_CRAFT: str = "#craft { display: none; } #app.game #craft { position: fixed; top: 18px; right: 336px; z-index: 2; display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 16px; background: #181b17eb; box-shadow: inset 0 0 0 1px var(--line); border-radius: 2px; font-weight: 600; font-size: 17px; } #app.game #craft:hover { background: #2b3029; } #app.busy #craft, #app.pack #craft, #app:has(#kit:not(.off)) #craft, #app.guided #craft, #app:has(#sheet.open) #craft { display: none; }
+#panel > section.oficio { max-width: 1060px; height: auto; max-height: min(780px, 100%); background: #2a2d28; } #panel .oficio header { background: #1d201c; } #panel .oficio header small { font-size: 15px; color: #c3c4bb; }
+.oficio .desk { display: grid; grid-template-columns: minmax(0, 1fr) 356px; min-height: 0; } .oficio .side { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #71746b #0000; padding: 16px 18px 22px; } .oficio .table { padding: 18px; background: #1d201c80; display: grid; align-content: start; justify-items: center; gap: 14px; }
+.oficio .grid { display: grid; grid-template-columns: repeat(3, 84px); grid-auto-rows: 84px; gap: 5px; } .oficio .grid.two { grid-template-columns: repeat(2, 84px); } #panel .oficio .sq { position: relative; display: grid; place-items: center; width: 100%; height: 100%; min-width: 0; min-height: 0; padding: 0; background: #14161299; box-shadow: inset 0 0 0 1px #4c5048; } #panel .oficio .sq:hover { background: #2f3633; } #panel .oficio .sq.to { box-shadow: inset 0 0 0 2px var(--teal); background: #2c5a5799; } .oficio .sq img { width: 72px; height: 72px; object-fit: contain; pointer-events: none; } .oficio .sq.miss img { opacity: .4; filter: grayscale(1); } .oficio .sq.miss { box-shadow: inset 0 0 0 1.5px #b5563f !important; } .oficio .lifted img { opacity: .3; }
+.oficio .result { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 84px; padding: 8px 12px; box-sizing: border-box; background: #14161299; } .oficio .result img { width: 72px; height: 72px; object-fit: contain; flex: none; } .oficio .result b { display: block; font-size: 18px; color: #eceae2; font-weight: 600; } .oficio .result span { font-size: 15px; color: #c3c4bb; } .oficio .result .no { color: #ffb39f; } .oficio .acts { display: flex; gap: 8px; width: 100%; } #panel .oficio .acts button, #panel .oficio .line button, #panel .oficio .slot button { min-height: 46px; padding: 0 14px; background: #383c35; color: #eceae2; font-weight: 500; } #panel .oficio .acts button { flex: 1; } #panel .oficio button.main { background: #235552; box-shadow: inset 0 0 0 1.5px var(--teal); color: #d9f3ef; font-weight: 600; } #panel .oficio button:disabled { color: #8f9188; background: #2f332d; box-shadow: none; }
+#panel .oficio h3 { margin: 0 0 8px; } #panel .oficio .tiles + h3 { margin-top: 20px; } .oficio .stuff { display: grid; grid-template-columns: repeat(auto-fill, minmax(66px, 1fr)); gap: 5px; } #panel .oficio .ing { position: relative; display: grid; place-items: center; width: 100%; height: 66px; min-width: 0; min-height: 0; padding: 0; background: #383c35; } #panel .oficio .ing:hover { background: #454a41; } #panel .oficio .ing.on { background: #2c5a57; box-shadow: inset 0 0 0 2px #6fd0c8; } .oficio .ing img { width: 54px; height: 54px; object-fit: contain; pointer-events: none; } .oficio .ing b { position: absolute; right: 5px; bottom: 3px; font-size: 16px; font-weight: 600; text-shadow: 0 1px 2px #000, 0 0 3px #000; font-variant-numeric: tabular-nums; }
+#panel .oficio .tile { min-height: 118px; background: #383c35; } #panel .oficio .tile.lack { background: #30342d; } #panel .oficio .tile.on { background: #2c5a57; } .oficio .tile .cost { display: flex; flex-wrap: wrap; justify-content: center; gap: 1px 7px; margin-top: auto; padding-top: 4px; font-size: 14px; } .oficio .tile .cost span { display: inline-flex; align-items: center; gap: 2px; } .oficio .tile .cost .ico { width: 20px; height: 20px; margin: 0; filter: none; opacity: 1; } .oficio .tile .cost .no { color: #ff9d86; }
+.oficio .mach { display: grid; grid-template-columns: 1fr 120px 1fr; align-items: center; gap: 12px; padding: 18px; background: #1d201c80; } .oficio .slot { display: grid; justify-items: center; gap: 6px; min-height: 190px; align-content: center; padding: 10px; background: #14161299; text-align: center; font-size: 15px; } .oficio .slot > b { font-size: 17px; font-weight: 600; color: #eceae2; } .oficio .slot img { width: 84px; height: 84px; object-fit: contain; } .oficio .mid { text-align: center; font-size: 15px; } .oficio .bar { display: block; height: 12px; margin: 8px 0; background: #14161299; overflow: hidden; } .oficio .bar i { display: block; height: 100%; background: var(--accent); } .oficio .bar.fire i { background: #e0723a; }
+.oficio .lines { overflow-y: auto; padding: 14px 18px 20px; display: grid; gap: 6px; align-content: start; } .oficio .line { display: flex; align-items: center; gap: 8px; min-height: 58px; padding: 5px 8px 5px 10px; background: #383c35; } .oficio .line .ico { width: 44px; height: 44px; object-fit: contain; } .oficio .line p { flex: 1; } #panel .oficio .line p b { display: block; color: #eceae2; font-weight: 600; } #panel .oficio .line p { font-size: 15px; line-height: 1.2; }
+@media (pointer: coarse) { #app.game #craft { top: calc(var(--t) + 104px); right: var(--r); min-height: 44px; padding: 0 13px; font-size: 16px; } }
+@media (pointer: coarse) and (max-height: 480px) { #app.game #craft { top: var(--t); right: calc(var(--r) + 290px); } }
+@media (max-width: 760px) { .oficio .desk { display: flex; flex-direction: column; overflow-y: auto; } .oficio .table { order: -1; flex: none; padding: 12px; gap: 10px; } .oficio .side { overflow: visible; padding: 12px 12px 20px; } .oficio .grid { grid-template-columns: repeat(3, 68px); grid-auto-rows: 68px; } .oficio .grid.two { grid-template-columns: repeat(2, 68px); } .oficio .sq img { width: 58px; height: 58px; } .oficio .mach { grid-template-columns: 1fr 74px 1fr; gap: 6px; padding: 10px; } .oficio .slot { min-height: 160px; } .oficio .line { flex-wrap: wrap; } .oficio .line p { flex: 1 1 60%; } }
+@media (max-height: 520px) and (min-width: 761px) { .oficio .table { padding: 10px; gap: 8px; overflow-y: auto; } .oficio .grid { grid-template-columns: repeat(3, 56px); grid-auto-rows: 56px; } .oficio .grid.two { grid-template-columns: repeat(2, 56px); } .oficio .sq img { width: 46px; height: 46px; } .oficio .result { min-height: 60px; } .oficio .result img { width: 48px; height: 48px; } }
+"
+const CRAFT: str = "<button id='craft'>Fabricar<kbd class='keys'>G</kbd></button>"
+
+// ---------- La mesada ----------
+// Las que se arman: el equipo va por su nombre
+fn made_file(what: u64) -> str { if what >= robots.aventura.GEAR { robots.catalogo.file(what - robots.aventura.GEAR) } else { "${robots.catalogo.kind(what).file}" } }
+fn made_title(what: u64) -> str { if what >= robots.aventura.GEAR { robots.catalogo.title(what - robots.aventura.GEAR) } else { "${robots.catalogo.kind(what).title}" } }
+fn is_letter(k: u64) -> bool {
+    for i in 0..robots.aventura.RECIPES { if robots.aventura.recipe_needs(i, k) > 0.0 { return true } }
+    false
+}
+fn craft_panel(g: [f32], table: [u32; 12], chosen: u64) -> str {
+    let grid = [0u32; 9]
+    let empty = true
+    for q in 0..9 {
+        grid[q] = table[q]
+        if table[q] > 0u32 { empty = false }
+    }
+    let bench = table[9] == 1u32
+    let i = robots.aventura.recipe_of(grid, bench)
+    // Los cuadros. En rojo, lo que no alcanza
+    let cells = ""
+    for q in 0..9 {
+        if !bench && (q % 3 == 2 || q > 5) { continue }
+        if grid[q] == 0u32 {
+            cells.push("<button class='sq' id='grid${q}' data-celda='${300 + q}' aria-label='Cuadro vacío'></button>")
+            continue
+        }
+        let k = grid[q].to_u64() - 1
+        let before: f32 = 0.0
+        for c in 0..(q + 1) { if grid[c] == grid[q] { before = before + 1.0 } }
+        cells.push("<button class='sq${if robots.aventura.stock(g, k) < before { " miss" } else { "" }}' id='grid${q}' data-celda='${300 + q}' data-lleva='${300 + q}' aria-label='${robots.catalogo.kind(k).title}' title='${robots.catalogo.kind(k).title}'>${pic(robots.catalogo.kind(k).file, "")}</button>")
+    }
+    let times = robots.aventura.recipe_times(g, i)
+    let result = if i < robots.aventura.RECIPES {
+        let q = robots.aventura.recipe(i)
+        let gear = q.what >= robots.aventura.GEAR
+        let had = if gear { robots.aventura.owns(g, q.what - robots.aventura.GEAR) } else { false }
+        "${pic(made_file(q.what), "")}<div><b>${if q.many > 1.0 { "${count(q.many)} " } else { "" }}${if q.many > 1.0 { small(made_title(q.what)) } else { made_title(q.what) }}</b>${if had { "<span>Ya lo tenés</span>" } else if times < 1.0 { "<span class='no'>Te falta ${lacking(g, i)}</span>" } else if gear { "<span>Te lo ponés al armarlo</span>" } else { "<span>Te alcanza para ${count(times)} ${if times > 1.5 { "veces" } else { "vez" }}</span>" }}</div>"
+    } else if empty { "<span>${if chosen > 0 { "Ahora tocá un cuadro para ponerlo." } else { "Elegí una receta, o poné los materiales en los cuadros a ver qué sale." }}</span>" } else { "<span>Con esto, así, no sale nada.</span>" }
+    let table_html = "<div class='table'><div class='grid cells2${if bench { "" } else { " two" }}'>${cells}</div><div class='result' role='status'>${result}</div><div class='acts'><button id='arm1' class='main'${if times >= 1.0 { "" } else { " disabled" }}>Armar</button><button id='armall'${if times >= 2.0 { "" } else { " disabled" }}>Armar todo</button><button id='wipe'${if empty { " disabled" } else { "" }}>Vaciar</button></div>${if bench { "" } else { "<p>A mano entran cuatro cosas. Al lado de un banco de trabajo, nueve.</p>" }}</div>"
+    // Lo que tenés para usar
+    let stuff = ""
+    for k in 0..robots.catalogo.KINDS {
+        let n = robots.aventura.stock(g, k)
+        if n < 1.0 || !is_letter(k) { continue }
+        stuff.push("<button class='ing${if chosen == k + 1 { " on" } else { "" }}' id='ing${k}' data-lleva='${200 + k}' aria-pressed='${chosen == k + 1}' aria-label='${robots.catalogo.kind(k).title}: ${count(n)}' title='${robots.catalogo.kind(k).title}'>${pic(robots.catalogo.kind(k).file, "")}<b>${count(n)}</b></button>")
+    }
+    if stuff.len() == 0 { stuff = "<p>No tenés nada para armar. Talá un árbol, cortá pasto o picá una roca.</p>" }
+    let lists = ["", "", "", ""]
+    for r in 0..robots.aventura.RECIPES {
+        let what = robots.aventura.recipe(r).what
+        let at: u64 = if what >= robots.aventura.GEAR { 3 } else if what >= robots.catalogo.FURNITURE { 2 } else if what >= robots.catalogo.WARES { 0 } else { 1 }
+        lists[at].push(recipe_tile(g, r, bench, i == r))
+    }
+    let out = ""
+    for s in [0u64, 2, 1, 3] { out.push("<h3>${["Materiales", "Para llevar", "Muebles", "Herramientas y armas"][s]}</h3><div class='tiles'>${lists[s]}</div>") }
+    "<section role='dialog' tabindex='-1' aria-label='Fabricar' class='big oficio'><header><h2>Fabricar</h2><small>${if bench { "Banco de trabajo" } else { "A mano" }}</small><button id='close'>Cerrar</button></header><div class='desk'><div class='side' id='recetas' data-queda><h3>Lo que tenés</h3><div class='stuff' style='margin-bottom:20px'>${stuff}</div>${out}</div>${table_html}</div></section>"
+}
+// «2 clavos y 1 tabla»: lo que falta para una vez
+fn lacking(g: [f32], i: u64) -> str {
+    let need = [0.0f32; 64]
+    for k in 0..robots.catalogo.KINDS { need[k] = high(0.0, robots.aventura.recipe_needs(i, k) - robots.aventura.stock(g, k)) }
+    list(need[0..robots.catalogo.KINDS])
+}
+fn recipe_tile(g: [f32], r: u64, bench: bool, on: bool) -> str {
+    let q = robots.aventura.recipe(r)
+    let far = robots.aventura.needs_bench(r) && !bench
+    let had = if q.what >= robots.aventura.GEAR { robots.aventura.owns(g, q.what - robots.aventura.GEAR) } else { false }
+    let able = !far && robots.aventura.recipe_times(g, r) >= 1.0
+    let cost = ""
+    for k in 0..robots.catalogo.KINDS {
+        let n = robots.aventura.recipe_needs(r, k)
+        if n > 0.0 { cost.push("<span${if robots.aventura.stock(g, k) < n { " class='no'" } else { "" }}>${icon(k)}${count(n)}</span>") }
+    }
+    "<button class='tile ${if able { "can" } else if had { "have" } else { "lack" }}${if on { " on" } else { "" }}' id='fit${r}' aria-pressed='${on}'${if far { " aria-disabled='true'" } else { "" }}>${pic(made_file(q.what), "")}<b>${made_title(q.what)}${if q.many > 1.0 { " ×${count(q.many)}" } else { "" }}</b>${if had { "<small>Ya lo tenés</small>" } else if far { "<small>En el banco</small>" } else { "" }}<span class='cost'>${cost}</span></button>"
+}
+
+// ---------- La sierra y el horno ----------
+fn works(g: [f32], i: u64) -> str {
+    let kind = robots.aventura.machine_kind(g, i)
+    let oven = kind == robots.refugio.OVEN
+    let fed = robots.aventura.feed_kind(g, i)
+    let made = robots.aventura.made_kind(g, i)
+    let stuck = robots.aventura.machine_stuck(g, i)
+    let in_slot = if fed < robots.catalogo.KINDS { "${pic(robots.catalogo.kind(fed).file, "")}<b>${some(fed, count(robots.aventura.feed_count(g, i)))}</b><button id='unfeed'>Sacar</button>" } else { "<span>Nada para trabajar</span>" }
+    let out_slot = if made < robots.catalogo.KINDS { "${pic(robots.catalogo.kind(made).file, "")}<b>${some(made, count(robots.aventura.made_count(g, i)))}</b><button id='collect' class='main'>Agarrar</button>" } else { "<span>Acá sale lo hecho</span>" }
+    let state = match stuck { 0 => "Trabajando", 1 => if fed < robots.catalogo.KINDS { "Falta más de lo mismo" } else { "Parada" }, 2 => "Falta fuego", _ => "Llena: agarrá lo hecho" }
+    let q = robots.aventura.job_of(kind, fed)
+    let lines = ""
+    for k in 0..robots.catalogo.KINDS {
+        let j = robots.aventura.job_of(kind, k)
+        if j.many < 0.5 { continue }
+        let n = robots.aventura.stock(g, k)
+        lines.push("<div class='line'>${icon(k)}<p><b>${some(k, count(j.takes))} → ${some(j.what, count(j.many))}</b>${count(j.time)} segundos. Tenés ${count(n)}</p><button id='one${k}'${if n < j.takes { " disabled" } else { "" }}>Poner ${count(j.takes)}</button><button id='all${k}'${if n < j.takes { " disabled" } else { "" }}>Todo</button></div>")
+    }
+    let fire = ""
+    if oven {
+        for k in [1u64, 13, robots.catalogo.PLANK] {
+            let n = robots.aventura.stock(g, k)
+            fire.push("<div class='line'>${icon(k)}<p><b>${robots.catalogo.kind(k).title}</b>${count(robots.aventura.burns(k))} segundos de fuego. Tenés ${count(n)}</p><button id='log${k}'${if n < 1.0 { " disabled" } else { "" }}>Quemar 1</button><button id='burn${k}'${if n < 1.0 { " disabled" } else { "" }}>Llenar</button></div>")
+        }
+    }
+    let name = if oven { "Horno" } else { "Sierra" }
+    "<section role='dialog' tabindex='-1' aria-label='${name}' class='big oficio'><header><h2>${name}</h2><small>Sigue sola aunque te vayas</small><button id='close'>Cerrar</button></header><div style='display:grid;grid-template-rows:auto minmax(0,1fr);min-height:0'><div class='mach'><div class='slot'>${in_slot}</div><div class='mid'><b>${state}</b><span class='bar' id='done'></span>${if stuck == 0 { "${count(q.time)} s cada una" } else { "" }}${if oven { "<br><br>Fuego<span class='bar fire' id='fire'></span>" } else { "" }}</div><div class='slot'>${out_slot}</div></div><div class='lines' id='tareas' data-queda><h3>Para poner</h3>${lines}${if oven { "<h3 style='margin-top:14px'>Para el fuego</h3>${fire}" } else { "" }}</div></div></section>"
+}
+// Lo que avanza a cada rato va aparte, para no rearmar el panel entero
+fn works_bars(g: [f32], i: u64) needs { robots.navegador.Page } {
+    robots.navegador.Page.html("done", "<i style='width:${count(robots.aventura.machine_done(g, i) * 100.0)}%'></i>")
+    if robots.aventura.machine_kind(g, i) == robots.refugio.OVEN { robots.navegador.Page.html("fire", "<i style='width:${count(robots.aventura.fuel_left(g, i) * 100.0 / robots.aventura.FUEL + 0.99)}%'></i>") }
+}
+fn works_sum(g: [f32], i: u64) -> f32 {
+    let at = robots.aventura.MACHINES + i * robots.aventura.MACHINE
+    ((g[at + 2] * 53.0 + g[at + 3]) * 71.0 + g[at + 5] * 53.0 + g[at + 6] + robots.aventura.machine_stuck(g, i).to_f32() * 7919.0) % 99991.0
+}
+
+// ---------- La mesa de desarme ----------
+fn salvage_panel(g: [f32], chosen: u64) -> str {
+    let out = ""
+    let n: u64 = 0
+    for id in 0..robots.catalogo.CLOTHES {
+        if !robots.aventura.can_salvage(g, id) { continue }
+        n = n + 1
+        out.push("<button class='tile${if chosen == id { " on" } else { "" }}' id='see${id}' aria-pressed='${chosen == id}'>${pic(robots.catalogo.file(id), "")}<b>${robots.catalogo.title(id)}${plus(g, id)}</b></button>")
+    }
+    let body = if n == 0 { "<p>No tenés equipo suelto para desarmar. Lo que llevás puesto y lo que está en un perchero no aparece acá.</p>" } else { "<p>Elegí qué desarmar. Lo que llevás puesto y lo que está en un perchero no aparece acá.</p><div class='tiles'>${out}</div>" }
+    let deal = if robots.aventura.can_salvage(g, chosen) {
+        let q = robots.aventura.salvage_of(chosen)
+        let back = ""
+        for i in 0..4 { if q[i * 2 + 1] > 0 { back.push("<div class='line'>${icon(q[i * 2].to_u64())}<p><b>${some(q[i * 2].to_u64(), q[i * 2 + 1])}</b></p></div>") } }
+        "<div class='result'>${pic(robots.catalogo.file(chosen), "")}<div><b>${robots.catalogo.title(chosen)}</b><span>${if robots.aventura.sand(g) { "En el sandbox no se gasta. Te devuelve:" } else { "Se pierde, y te devuelve:" }}</span></div></div><div style='display:grid;gap:6px;width:100%'>${back}</div><div class='acts'><button id='strip1' class='main'>Desarmar</button></div>"
+    } else { "<p>Te devuelve la mitad de lo que cuesta hacerlo.</p>" }
+    "<section role='dialog' tabindex='-1' aria-label='Mesa de desarme' class='big oficio'><header><h2>Mesa de desarme</h2><button id='close'>Cerrar</button></header><div class='desk'><div class='side' id='sueltos' data-queda>${body}</div><div class='table'>${deal}</div></div></section>"
+}
+
+// ---------- Textos ----------
+fn ware_word(kind: u32) -> str { ["la sierra", "el horno", "el banco de trabajo", "el baúl", "la cama", "la fogata", "el farol", "el perchero", "la mesa de desarme"][(kind - robots.refugio.SAW).to_u64()].clone() }
+// El botón de usar. x: ver ware_task en enseres.blood
+fn ware_text(x: f32) -> str {
+    let kind = (x % 100.0).to_u32()
+    let more = (x / 100.0).to_u64()
+    if kind == robots.refugio.TABLE { return "Fabricar en el banco" }
+    if kind == robots.refugio.TRUNK { return "Abrir el baúl" }
+    if kind == robots.refugio.COT { return if more == 4 { "Dormir hasta mañana" } else { "Cama" } }
+    if kind == robots.refugio.RACK { return "Cambiarte con el perchero" }
+    if kind == robots.refugio.SCRAPPER { return "Desarmar equipo" }
+    "${if more == 3 { "Agarrar lo que hizo" } else if more == 2 { "Darle fuego a" } else if more == 1 { "Ver" } else { "Usar" }}${if more == 3 { if kind == robots.refugio.OVEN { " el horno" } else { " la sierra" } } else if more == 2 { "l horno" } else { " ${ware_word(kind)}" }}"
+}
+fn node_text(kind: f32) -> str { ["", "Picar la roca", "Cortar el pasto", "Sacar arcilla", "Desarmar el mueble viejo"][kind.to_u64()].clone() }
+pub fn what_node(kind: f32) needs { robots.navegador.Page } {
+    let i = kind.to_u64()
+    what(["", "piedra", "fibra", "arcilla", "tablas"][i], ["", "Roca", "Pasto alto", "Barro", "Mueble viejo"][i], ["", "Picala para sacar piedra. A veces trae hierro.", "Cortalo para sacar fibra: con eso se hace soga.", "Tiene arcilla. Con una pala sale el doble.", "Desarmalo para sacar tablas y clavos."][i])
+}
+pub fn what_ware(g: [f32], kind: u32, key: f32) needs { robots.navegador.Page } {
+    let q = robots.catalogo.kind(ware_kind(kind))
+    let about = "${q.about}"
+    if kind == robots.refugio.SAW || kind == robots.refugio.OVEN {
+        let i = robots.aventura.machine_at(g, key)
+        if i < robots.aventura.MAX_MACHINES {
+            let made = robots.aventura.made_kind(g, i)
+            about = match robots.aventura.machine_stuck(g, i) { 0 => "Está trabajando.", 1 => "No tiene nada para hacer.", 2 => "Le falta fuego.", _ => "Está llena." }
+            if made < robots.catalogo.KINDS { about = "${about} Ya hizo ${some(made, count(robots.aventura.made_count(g, i)))}." }
+        }
+    } else if kind == robots.refugio.TRUNK {
+        let t = robots.aventura.trunk_at(g, key)
+        about = if t < robots.aventura.MAX_TRUNKS { "Tiene ${robots.aventura.trunk_full(g, t)} de ${robots.aventura.TRUNK} lugares ocupados." } else { about }
+    } else if kind == robots.refugio.COT { about = if robots.aventura.can_sleep(g) { "Dormís hasta que amanece y te curás." } else { "Desde que atardece se puede dormir." } } else if kind == robots.refugio.TABLE { about = "Para armar cosas de tres por tres." } else if kind == robots.refugio.SCRAPPER { about = "Rompe equipo que no uses y te devuelve la mitad." } else if kind == robots.refugio.RACK {
+        let i = robots.aventura.rack_at(g, key)
+        let n: u64 = 0
+        for p in 0..5 { if i < robots.aventura.MAX_RACKS { if robots.aventura.rack_piece(g, i, p) < robots.aventura.NOTHING { n = n + 1 } } }
+        about = if n == 0 { "Está vacío. Tocalo para colgar lo que llevás puesto." } else { "Tiene ${n} ${if n == 1 { "pieza colgada" } else { "piezas colgadas" }}. Tocalo para cambiarte." }
+    }
+    what(q.file, q.title, about)
+}
+fn craft_say(g: [f32], code: f32, x: f32) -> str {
+    let id = x.to_u64()
+    if code == robots.aventura.SAY_CRAFTED { return "A la mochila: ${some(id / 100, count(x) % 100)}" }
+    if code == robots.aventura.SAY_CRAFTED_GEAR { return "${ready(id)}. Ya lo llevás puesto" }
+    if code == robots.aventura.SAY_LACK { return "No te alcanzan los materiales" }
+    if code == robots.aventura.SAY_FINISHED { return "${if id / 100 == robots.catalogo.PLANK { "La sierra terminó" } else { "El horno terminó" }}: ${some(id / 100, count(x) % 100)}" }
+    if code == robots.aventura.SAY_SWAPPED { return "Te cambiaste con lo del perchero" }
+    if code == robots.aventura.SAY_EMPTY_RACK { return "Ponete algo de armadura y tocá el perchero para colgarla" }
+    if code == robots.aventura.SAY_AWAKE { return if x > 0.5 { "No podés dormir con un enemigo encima" } else { "Todavía es de día. Se puede dormir desde que atardece" } }
+    if code == robots.aventura.SAY_SALVAGED { return "Desarmaste ${the(id)}: ${fallen(g, robots.catalogo.ITEMS)}" }
+    "Cayó al piso: ${fallen(g, robots.catalogo.ITEMS)}"
+}

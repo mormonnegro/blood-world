@@ -348,7 +348,7 @@ const steer = (v) => {
     if (far > -4 && score < least) { least = score; best = b; }
   }
   if (!best) return true;
-  if (load) { aim = +best.dataset.celda < 100 ? "cell" + best.dataset.celda : "wear" + (best.dataset.celda - 100); tell(8, 0, 0, 0, `mv${load}-${best.dataset.celda}`); } else best.focus();
+  if (load) { aim = +best.dataset.celda < 100 ? "cell" + best.dataset.celda : +best.dataset.celda < 300 ? "wear" + (best.dataset.celda - 100) : "grid" + (best.dataset.celda - 300); tell(8, 0, 0, 0, `mv${load}-${best.dataset.celda}`); } else best.focus();
   return true;
 };
 addEventListener("keydown", (v) => { if (steer(v)) return; if (/^(Space|Enter)$/.test(v.code) && /^(BUTTON|A)$/.test(v.target.tagName)) return; // ahí la tecla aprieta el botón
@@ -389,7 +389,7 @@ const letGo = (v) => {
   const to = under(v)?.dataset.celda;
   // Entre dos lugares, o sobre un botón, no pasa nada: solo se tira afuera de la grilla
   if (to !== undefined) { if (to !== l.k) tell(8, 0, 0, 0, `mv${l.k}-${to}`); }
-  else if (!document.elementFromPoint(v.clientX, v.clientY)?.closest(".cells, button:not(#drop)")) tell(8, 0, 0, 0, "out" + l.k);
+  else if (!document.elementFromPoint(v.clientX, v.clientY)?.closest(".cells, .grid, button:not(#drop)")) tell(8, 0, 0, 0, "out" + l.k);
 };
 addEventListener("pointerup", letGo); addEventListener("pointercancel", letGo);
 // Empezar de nuevo pide dos toques

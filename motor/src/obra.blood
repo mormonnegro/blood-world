@@ -2,7 +2,10 @@
 // Las reglas están en nucleo/src/refugio.blood; los modelos, en maderas.blood; los botones, en tablero_obra.blood
 namespace robots.partida
 
-const TAKE_OFF: u32 = 9 // la herramienta de sacar; las piezas son 1 a 6
+const TAKE_OFF: u32 = 20 // la herramienta de sacar, y la de mover; las piezas son 1 a 6 y los muebles 7 a 15 (ver refugio)
+const MOVE: u32 = 21
+const POOR: u32 = 13 // no alcanzan los materiales
+const STUFFED: u32 = 14 // el baúl tiene cosas
 // Montones de triángulos: lo que siempre se ve entero, las paredes que dan a la cámara (enteras y cortadas), los techos, y la pieza por poner
 const REST: u64 = 0
 const NEAR: u64 = 1
@@ -29,7 +32,23 @@ fn may(w: World, p: u32) -> u32 {
     // La fogata y el lugar donde se aparece quedan libres
     let c = robots.mundo.spot(0)
     if robots.refugio.away(p, w.camp[0], w.camp[1]) < 2.0 || robots.refugio.away(p, c[0], c[1]) < 1.6 { return robots.refugio.BLOCKED }
-    robots.refugio.check(w.fort, in_the_way(w), everyone(w), p)
+    if w.lifted > 0 { return robots.refugio.check_move(w.fort, in_the_way(w), everyone(w), robots.refugio.at(w.fort, w.lifted), p) }
+    let why = robots.refugio.check(w.fort, in_the_way(w), everyone(w), p)
+    if why == robots.refugio.FITS && !robots.aventura.can_raise(w.g, p, standing_at(w, p)) { POOR } else { why }
+}
+// Lo que hay ahora en el lugar de esa pieza, o 0
+fn standing_at(w: World, p: u32) -> u32 {
+    let i = robots.refugio.at(w.fort, p)
+    if i < robots.refugio.SIZE { w.fort[i] } else { 0u32 }
+}
+// Sacar: lo que tiene algo encima o adentro, no
+fn may_take(w: World, p: u32) -> u32 {
+    if robots.refugio.kind(p) == robots.refugio.FLOOR && robots.refugio.over(w.fort, p) < robots.refugio.SIZE { return robots.refugio.HOLDING }
+    if robots.refugio.kind(p) == robots.refugio.TRUNK {
+        let t = robots.aventura.trunk_at(w.g, robots.aventura.key_of(p))
+        if t < robots.aventura.MAX_TRUNKS && robots.aventura.trunk_full(w.g, t) > 0 { return STUFFED }
+    }
+    robots.refugio.FITS
 }
 // Con qué choca una pieza: lo mismo que el mecánico, menos los árboles que ya taló
 fn in_the_way(w: World) -> Vec<f32> {
@@ -104,6 +123,16 @@ fn struck_by(w: World, fat: f32) -> u64 {
         let p = w.fort[i]
         let k = robots.refugio.kind(p)
         if k == robots.refugio.ROOF && !tops { continue }
+        if robots.refugio.furniture(k) {
+            // Un mueble se elige por su bulto, y gana sobre el piso que tiene abajo
+            if k == robots.refugio.LAMP && w.opened == 1 && faces_us(w.fort, p) { continue }
+            let t = robots.refugio.struck(p, e, d, if k == robots.refugio.LAMP { 1.1 } else { 0.06 }, [1.1f32, 1.5, 0.95, 0.75, 0.6, 0.5, 2.0, 1.75, 0.95][(k - robots.refugio.SAW).to_u64()], if k == robots.refugio.LAMP { 0.2 } else { fat - 0.15 })
+            if t < best {
+                best = t
+                out = i
+            }
+            continue
+        }
         let lo: f32 = if k == robots.refugio.ROOF { robots.maderas.TALL } else { 0.0 }
         // Lo que se ve cortado se elige por lo que queda
         let hi = if !robots.refugio.upright(k) { lo + (if k == robots.refugio.ROOF { 0.24 } else if k == robots.refugio.BED { 0.16 } else { 0.08 }) } else if w.opened == 1 && faces_us(w.fort, p) { robots.maderas.STUB } else { robots.maderas.TALL + 0.15 }
@@ -135,23 +164,45 @@ fn line_at(w: World, kind: u32, x: f32, z: f32) -> u32 {
 // La pieza que se pondría (o se sacaría) donde apunta
 fn plan(mut w: World) {
     let p = 0u32
-    if w.making == TAKE_OFF {
+    // Lo que se está por poner: la clase elegida, o la pieza que se está moviendo
+    let what = if w.lifted > 0 { robots.refugio.kind(w.lifted) } else { w.making }
+    if w.making == TAKE_OFF || (w.making == MOVE && w.lifted == 0) {
         let i = touched(w)
         if i < robots.refugio.SIZE { p = w.fort[i] }
+    } else if what == robots.refugio.LAMP {
+        // En la pared que señala, o en la línea más cercana
+        let i = touched(w)
+        let wall = i < robots.refugio.SIZE && robots.refugio.upright(robots.refugio.kind(w.fort[i]))
+        let at = touch_at(w, 0.0)
+        if wall {
+            let c = robots.refugio.middle(w.fort[i])
+            p = line_at(w, what, c[0], c[1])
+        } else if at.hit && on_map(at) { p = line_at(w, what, at.x, at.z) }
+    } else if w.making > 0 && w.lifted == 0 && w.grade > 0 && w.laid_from == 0 && better_wall(w) > 0 {
+        p = better_wall(w)
     } else if w.making > 0 {
-        let at = touch_at(w, if w.making == robots.refugio.ROOF { robots.maderas.TALL } else { 0.0 })
-        if at.hit && at.x > -62.0 && at.x < robots.mundo.SPAN_X.to_f32() - 66.0 && at.z > -66.0 && at.z < robots.mundo.SPAN_Z.to_f32() - 70.0 {
-            if !robots.refugio.upright(w.making) { p = robots.refugio.piece(w.making, robots.refugio.col_of(at.x), robots.refugio.row_of(at.z), 0u32) } else if w.laid_from > 0 {
+        let at = touch_at(w, if what == robots.refugio.ROOF { robots.maderas.TALL } else { 0.0 })
+        if at.hit && on_map(at) {
+            if !robots.refugio.upright(what) { p = robots.refugio.piece(what, robots.refugio.col_of(at.x), robots.refugio.row_of(at.z), if robots.refugio.furniture(what) { w.spin } else { 0u32 }) } else if w.laid_from > 0 {
                 // Arrastrando, la pared sigue derecho
                 let z_way = robots.refugio.along_z(w.laid_from)
                 p = robots.refugio.piece(w.making, if z_way { robots.refugio.col(w.laid_from) } else { robots.refugio.col_of(at.x) }, if z_way { robots.refugio.row_of(at.z) } else { robots.refugio.row(w.laid_from) }, robots.refugio.turn(w.laid_from))
-            } else { p = line_at(w, w.making, at.x, at.z) }
+            } else { p = line_at(w, what, at.x, at.z) }
+            if robots.refugio.upright(what) { p = robots.refugio.graded(p, if w.lifted > 0 { robots.refugio.grade(w.lifted) } else { w.grade }) }
         }
     }
     w.plan = p
     judge(mut w)
 }
-fn judge(mut w: World) { w.plan_why = if w.plan == 0 { robots.refugio.NOWHERE } else if w.making == TAKE_OFF { robots.refugio.FITS } else { may(w, w.plan) } }
+fn judge(mut w: World) { w.plan_why = if w.plan == 0 { robots.refugio.NOWHERE } else if w.making == TAKE_OFF { may_take(w, w.plan) } else if w.making == MOVE && w.lifted == 0 { robots.refugio.FITS } else { may(w, w.plan) } }
+fn on_map(at: Spot) -> bool { at.x > -62.0 && at.x < robots.mundo.SPAN_X.to_f32() - 66.0 && at.z > -66.0 && at.z < robots.mundo.SPAN_Z.to_f32() - 70.0 }
+// Señalando una pared de un material más flojo que el elegido, se cambia esa misma, sin moverla. 0 si no hay
+fn better_wall(w: World) -> u32 {
+    if !robots.refugio.upright(w.making) { return 0u32 }
+    let i = struck_by(w, 0.0)
+    if i == robots.refugio.SIZE || robots.refugio.kind(w.fort[i]) != w.making || robots.refugio.grade(w.fort[i]) >= w.grade { return 0u32 }
+    robots.refugio.graded(w.fort[i], w.grade)
+}
 
 // ---------- Poner y sacar ----------
 fn tool(mut w: World, k: u32) needs { robots.navegador.Page } {
@@ -165,29 +216,82 @@ fn tool(mut w: World, k: u32) needs { robots.navegador.Page } {
         robots.navegador.Page.class("what", "off")
     }
     w.making = k
+    w.lifted = 0
+    if robots.refugio.furniture(k) && k < robots.refugio.KINDS { w.kit_kind = k }
     w.plan = 0
     w.plan_why = robots.refugio.NOWHERE
     w.laying = 0
     w.laid_from = 0
     w.told = 99
-    robots.tablero.kit(k)
+    w.kit_was = -1.0
+    if k == 0 { robots.navegador.Page.class("kit", "off") } else { show_kit(mut w) }
 }
 // Lo que se ve marcado, hecho. Falso si no se pudo
 fn lay(mut w: World) -> bool needs { robots.navegador.Page } {
     if w.plan == 0 || !can_build(w) { return false }
     let r = w.fort
+    let g = w.g
+    let n = w.solid_n.to_u64()
     if w.making == TAKE_OFF {
-        let i = robots.refugio.at(r, w.plan)
-        if robots.refugio.take(mut r, i) == 0 { return false }
-        if robots.refugio.kind(w.plan) == robots.refugio.BED { empty_bed(mut w, w.plan) }
+        w.plan_why = may_take(w, w.plan)
+        let out = [0u32; 241]
+        let which = robots.refugio.at(r, w.plan)
+        let many = if w.plan_why == robots.refugio.FITS { robots.refugio.take_all(mut r, which, mut out) } else { 0 }
+        if many == 0 {
+            robots.navegador.Page.noise(NO, 0.4, 0.0, 1.0)
+            return false
+        }
+        if robots.refugio.kind(w.plan) == robots.refugio.BED {
+            empty_bed(mut w, w.plan)
+            g = w.g
+        }
+        // Lo que tenía adentro y lo que costó, de vuelta
+        for i in 0..many {
+            let key = robots.aventura.key_of(out[i])
+            let kind = robots.refugio.kind(out[i])
+            let m = robots.aventura.machine_at(g, key)
+            let q = robots.aventura.rack_at(g, key)
+            if kind == robots.refugio.SAW || kind == robots.refugio.OVEN { robots.aventura.empty_machine(mut g, w.s, w.solid[0..n], m) }
+            if kind == robots.refugio.RACK { robots.aventura.empty_rack(mut g, q) }
+            robots.aventura.refund(mut g, w.s, w.solid[0..n], out[i])
+        }
+        w.g = g
         robots.navegador.Page.noise(SCRAP, 0.5, 0.0, 0.9)
         w.plan = 0
+    } else if w.making == MOVE && w.lifted == 0 {
+        // La agarra: a partir de acá sigue al mouse
+        w.lifted = w.plan
+        w.spin = robots.refugio.turn(w.plan)
+        w.plan = 0
+        w.told = 99
+        robots.navegador.Page.noise(TAKE, 0.5, 0.0, 0.8)
+        return true
+    } else if w.lifted > 0 {
+        w.plan_why = may(w, w.plan)
+        let i = robots.refugio.at(r, w.lifted)
+        if w.plan_why != robots.refugio.FITS || i == robots.refugio.SIZE {
+            robots.navegador.Page.noise(NO, 0.4, 0.0, 1.0)
+            return false
+        }
+        if robots.refugio.kind(w.lifted) == robots.refugio.BED && !near_to(robots.aventura.key_of(w.lifted), robots.aventura.key_of(w.plan)) {
+            empty_bed(mut w, w.lifted)
+            g = w.g
+        }
+        let _ok = robots.refugio.relocate(mut r, in_the_way(w), everyone(w), i, w.plan)
+        robots.aventura.carry(mut g, robots.aventura.key_of(w.lifted), robots.aventura.key_of(r[i]))
+        w.g = g
+        w.lifted = 0
+        w.plan = 0
+        w.told = 99
+        robots.navegador.Page.noise(BUILD, 0.55, 0.0, vary(w))
     } else {
         w.plan_why = may(w, w.plan)
         if w.plan_why != robots.refugio.FITS {
-            if w.plan_why != robots.refugio.TAKEN { robots.navegador.Page.noise(NO, 0.4, 0.0, 1.0) }
+            if w.plan_why != robots.refugio.TAKEN && w.laying == 0 { robots.navegador.Page.noise(NO, 0.4, 0.0, 1.0) }
             return false
         }
+        if !robots.aventura.raise(mut g, w.s, w.solid[0..n], w.plan, standing_at(w, w.plan)) { return false }
+        w.g = g
         // El piso y el techo son iguales de cualquier lado
         let _ok = robots.refugio.put(mut r, in_the_way(w), everyone(w), w.plan)
         robots.navegador.Page.noise(BUILD, 0.55, 0.0, vary(w))
@@ -196,7 +300,13 @@ fn lay(mut w: World) -> bool needs { robots.navegador.Page } {
     w.fort = r
     w.fort_new = 1
     fence(mut w)
+    // Los muebles se anotan ya: si no, por un cuadro no se sabría de quién es lo que tienen
+    g = w.g
+    robots.aventura.match_house(mut g, w.fort)
+    robots.aventura.hide_nodes(mut g, w.fort)
+    w.g = g
     robots.navegador.Page.shelter(robots.refugio.write(w.fort))
+    keep(mut w)
     judge(mut w)
     true
 }
@@ -207,7 +317,7 @@ fn build_tap(mut w: World, finger: bool) needs { robots.navegador.Page } {
     plan(mut w)
     if finger && w.plan != was { return }
     let _done = lay(mut w)
-    if !finger && w.making != TAKE_OFF && w.making != robots.refugio.DOOR { w.laying = 1 }
+    if !finger && w.making < robots.refugio.SAW && w.making != robots.refugio.DOOR { w.laying = 1 }
 }
 fn obra_button(mut w: World, d: [u8]) -> bool needs { robots.navegador.Page } {
     if is(d, "make") {
@@ -215,26 +325,82 @@ fn obra_button(mut w: World, d: [u8]) -> bool needs { robots.navegador.Page } {
         return true
     }
     let k = after(d, "mk")
-    if k == TAKE_OFF.to_u64() || (k > 0 && k < robots.refugio.KINDS.to_u64()) {
+    if k == TAKE_OFF.to_u64() || k == MOVE.to_u64() || (k > 0 && k < robots.refugio.KINDS.to_u64()) {
         tool(mut w, k.to_u32())
         return true
     }
     if w.making == 0 { return false }
-    if is(d, "mkdone") { tool(mut w, 0) } else if is(d, "mkturn") { turn_over(mut w) } else if is(d, "mkput") { let _done = lay(mut w) } else { return false }
+    let of = after(d, "of")
+    if of < robots.refugio.LEVELS.to_u64() {
+        w.grade = of.to_u32()
+        w.told = 99
+    } else if is(d, "mkware") { tool(mut w, some_ware(w)) } else if is(d, "mkfree") && robots.aventura.sand(w.g) {
+        let g = w.g
+        let on = !robots.aventura.free_build(g)
+        robots.aventura.set_free(mut g, on)
+        w.g = g
+        w.told = 99
+        keep(mut w)
+    } else if is(d, "mkdone") { tool(mut w, 0) } else if is(d, "mkturn") { turn_over(mut w) } else if is(d, "mkput") { let _done = lay(mut w) } else { return false }
     true
 }
 fn turn_over(mut w: World) {
+    let what = if w.lifted > 0 { robots.refugio.kind(w.lifted) } else { w.making }
+    if robots.refugio.furniture(what) && what < robots.refugio.LAMP || what > robots.refugio.LAMP && what < robots.refugio.KINDS {
+        w.spin = (w.spin + 1) & 3u32
+        if w.plan > 0 {
+            w.plan = robots.refugio.piece(what, robots.refugio.col(w.plan), robots.refugio.row(w.plan), w.spin)
+            judge(mut w)
+        }
+        return
+    }
     w.flip = 1 - w.flip
-    if w.plan > 0 && w.making != TAKE_OFF && robots.refugio.upright(w.making) {
+    if w.plan > 0 && robots.refugio.on_line(what) {
         w.plan = w.plan ^ (2u32 << 17u32)
         judge(mut w)
     }
+}
+// El mueble con el que empieza: el último que puso, o el primero que tenga
+fn some_ware(w: World) -> u32 {
+    for pass in 0..2 {
+        for i in 0u32..9u32 {
+            let k = if pass == 0 { high_u(w.kit_kind, robots.refugio.SAW) } else { robots.refugio.SAW + i }
+            if robots.aventura.stock(w.g, ware_item(k)) > 0.0 { return k }
+        }
+    }
+    high_u(w.kit_kind, robots.refugio.SAW)
+}
+fn high_u(a: u32, b: u32) -> u32 { if a > b { a } else { b } }
+// Qué cosa de la mochila es ese mueble
+fn ware_item(k: u32) -> u64 { robots.catalogo.FURNITURE + (k - robots.refugio.SAW).to_u64() }
+// Los botones de construir: se rearman si cambia algo de lo que cuentan
+fn show_kit(mut w: World) needs { robots.navegador.Page } {
+    let now = w.making.to_f32() + w.grade.to_f32() * 40.0 + (if robots.aventura.free_build(w.g) { 200.0f32 } else { 0.0 }) + (if w.lifted > 0 { 400.0f32 } else { 0.0 })
+    for k in [1u64, 6, 36, 37, 41] { now = (now * 31.0 + robots.aventura.stock(w.g, k)) % 99991.0 }
+    for k in robots.catalogo.FURNITURE..robots.catalogo.KINDS { now = (now * 31.0 + robots.aventura.stock(w.g, k)) % 99991.0 }
+    // Donde ya hay una pared, se paga la diferencia
+    let old = if w.plan > 0 && w.making < robots.refugio.SAW { standing_at(w, w.plan) } else { 0u32 }
+    if old > 0 && old == w.plan { old = 0u32 }
+    now = now + (robots.refugio.kind(old) * 4 + robots.refugio.grade(old)).to_f32() * 0.01
+    if now == w.kit_was { return }
+    w.kit_was = now
+    robots.tablero.kit(w.g, w.making, w.grade, w.lifted, old)
+    w.told = 99
 }
 // Verdadero si la tecla era para construir
 fn obra_key(mut w: World, d: [u8]) -> bool needs { robots.navegador.Page } {
     if is(d, "KeyC") && (can_build(w) || w.making > 0) && w.panel == NONE { return obra_button(mut w, std.bytes.of_str("make")) }
     if w.making == 0 { return false }
-    if is(d, "Escape") { tool(mut w, 0) } else if is(d, "KeyR") { turn_over(mut w) } else if is(d, "KeyX") { tool(mut w, TAKE_OFF) } else {
+    if is(d, "Escape") {
+        // Con algo en la mano, primero lo deja donde estaba
+        if w.lifted > 0 {
+            w.lifted = 0
+            w.told = 99
+        } else { tool(mut w, 0) }
+    } else if is(d, "KeyG") { tool(mut w, MOVE) } else if is(d, "KeyT") && robots.refugio.upright(w.making) {
+        w.grade = (w.grade + 1) % robots.refugio.LEVELS
+        w.told = 99
+    } else if is(d, "Digit7") { tool(mut w, some_ware(w)) } else if is(d, "KeyR") { turn_over(mut w) } else if is(d, "KeyX") { tool(mut w, TAKE_OFF) } else {
         for i in 0..6 {
             if is(d, ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6"][i]) {
                 tool(mut w, off(i) + 1)
@@ -357,8 +523,8 @@ fn faces_us(r: [u32], p: u32) -> bool {
 }
 fn roofs_on(w: World) -> bool {
     if w.first == 1 { return true }
-    if w.making == robots.refugio.ROOF { return true }
-    w.opened == 0 && (w.making == 0 || w.making == TAKE_OFF)
+    if w.making == robots.refugio.ROOF || (w.lifted > 0 && robots.refugio.kind(w.lifted) == robots.refugio.ROOF) { return true }
+    w.opened == 0 && (w.making == 0 || w.making == TAKE_OFF || w.making == MOVE)
 }
 fn fort_tick(mut w: World, dt: f32) needs { robots.navegador.Gl, robots.navegador.Page } {
     if !home() { return }
@@ -376,10 +542,11 @@ fn fort_tick(mut w: World, dt: f32) needs { robots.navegador.Gl, robots.navegado
         }
         if w.fine == 1 { plan(mut w) } else if w.plan > 0 { judge(mut w) }
         if w.laying == 1 && w.plan > 0 && w.plan_why == robots.refugio.FITS { let _more = lay(mut w) }
-        let told = if w.making == TAKE_OFF { if w.plan > 0 { 20u32 } else { 21u32 } } else if w.plan == 0 { 22u32 } else if w.plan_why == robots.refugio.FITS && w.making == robots.refugio.DOOR { 23u32 } else { w.plan_why }
+        show_kit(mut w)
+        let told = if w.making == MOVE && w.lifted == 0 { if w.plan > 0 { 24u32 } else { 25u32 } } else if w.lifted > 0 && w.plan > 0 && w.plan_why == robots.refugio.FITS { 26u32 } else if w.making == TAKE_OFF { if w.plan == 0 { 21u32 } else if w.plan_why == robots.refugio.FITS { 20u32 } else { w.plan_why } } else if w.plan == 0 { 22u32 } else if w.plan_why == robots.refugio.FITS && w.making == robots.refugio.DOOR { 23u32 } else { w.plan_why }
         if told != w.told {
             w.told = told
-            robots.tablero.kit_say(told, w.fine == 1)
+            robots.tablero.kit_say(told, w.fine == 1, if w.lifted > 0 { robots.refugio.kind(w.lifted) } else { w.making })
         }
     } else { w.told = 99 }
     doors_tick(mut w, dt)
@@ -388,12 +555,13 @@ fn fort_tick(mut w: World, dt: f32) needs { robots.navegador.Gl, robots.navegado
         w.chart_new = 1
         raise_fort(mut w)
         sync_beds(mut w)
+        sync_wares(mut w)
     }
     if w.plan != w.plan_drawn {
         w.plan_drawn = w.plan
         let d = Vec.new<f32>()
         if w.plan > 0 {
-            add_piece(mut d, shape(robots.refugio.kind(w.plan), false), w.plan, 0.012, 0.0)
+            if robots.refugio.furniture(robots.refugio.kind(w.plan)) { add_ware(mut d, w.plan) } else { add_piece(mut d, wall_shape(w.plan, false), w.plan, 0.012, 0.0) }
             if robots.refugio.kind(w.plan) == robots.refugio.DOOR { add_piece(mut d, shape(robots.maderas.LEAF, false), w.plan, 0.012, robots.maderas.HINGE) }
         }
         heap(mut w, PLAN, d)
@@ -415,8 +583,18 @@ fn shape(kind: u32, short: bool) -> Vec<f32> {
     paint(m, 0.0, false, mut d, false)
     d
 }
+// Una pieza según de qué está hecha
+fn wall_shape(p: u32, short: bool) -> Vec<f32> { made_of(robots.refugio.kind(p), robots.refugio.grade(p), short) }
+fn made_of(kind: u32, grade: u32, short: bool) -> Vec<f32> {
+    if grade == 0u32 { return shape(kind, short) }
+    let m = robots.malla.Mesh.new()
+    robots.paredes.build(mut m, kind, grade, short)
+    let d = Vec.new<f32>()
+    paint(m, 0.0, false, mut d, false)
+    d
+}
 // Para dónde mira el lado de afuera de una pieza parada
-fn facing(p: u32) -> f32 { if !robots.refugio.upright(robots.refugio.kind(p)) { 0.0 } else { [std.f32.PI, -std.f32.HALF_PI, 0.0, std.f32.HALF_PI][robots.refugio.turn(p).to_u64()] } }
+fn facing(p: u32) -> f32 { if !robots.refugio.on_line(robots.refugio.kind(p)) { 0.0 } else { [std.f32.PI, -std.f32.HALF_PI, 0.0, std.f32.HALF_PI][robots.refugio.turn(p).to_u64()] } }
 // Copia una pieza en su lugar del mundo, siguiendo la altura de las esquinas. swell: un poco más gorda. shift: corrida a lo largo
 fn add_piece(mut o: Vec<f32>, d: Vec<f32>, p: u32, swell: f32, shift: f32) {
     let h = robots.refugio.corners(robots.refugio.col(p), robots.refugio.row(p))
@@ -463,20 +641,22 @@ fn raise_fort(mut w: World) needs { robots.navegador.Gl } {
     let short = Vec.new<f32>()
     let tops = Vec.new<f32>()
     for k in 1..robots.refugio.KINDS {
-        // Los canteros se dibujan aparte: cambian a cada rato
-        if k == robots.refugio.BED { continue }
+        // Los canteros y los muebles se dibujan aparte: cambian a cada rato
+        if k >= robots.refugio.BED { continue }
+        for of in 0u32..robots.refugio.LEVELS {
         let any = false
-        for i in 1..n { if robots.refugio.kind(r[i]) == k { any = true } }
+        for i in 1..n { if robots.refugio.kind(r[i]) == k && robots.refugio.grade(r[i]) == of { any = true } }
         if !any { continue }
-        let whole = shape(k, false)
-        let stub = shape(k, true)
+        let whole = made_of(k, of, false)
+        let stub = made_of(k, of, true)
         for i in 1..n {
             let p = r[i]
-            if robots.refugio.kind(p) != k { continue }
+            if robots.refugio.kind(p) != k || robots.refugio.grade(p) != of { continue }
             if k == robots.refugio.ROOF { add_piece(mut tops, whole, p, 0.0, 0.0) } else if robots.refugio.upright(k) && faces_us(r, p) {
                 add_piece(mut near, whole, p, 0.0, 0.0)
                 add_piece(mut short, stub, p, 0.0, 0.0)
             } else { add_piece(mut rest, whole, p, 0.0, 0.0) }
+        }
         }
     }
     heap(mut w, REST, rest)
@@ -516,7 +696,7 @@ fn hang(mut w: World, k: u64, p: u32) needs { robots.navegador.Gl } {
 // Sin pasto ni matas debajo de los pisos y los canteros
 fn clear_ground(mut w: World) needs { robots.navegador.Gl } {
     let on = [0u8; 9600]
-    for i in 1..(robots.refugio.count(w.fort) + 1) { if robots.refugio.kind(w.fort[i]) == robots.refugio.FLOOR || robots.refugio.kind(w.fort[i]) == robots.refugio.BED { on[robots.refugio.col(w.fort[i]).to_u64() + robots.refugio.row(w.fort[i]).to_u64() * 96] = 1u8 } }
+    for i in 1..(robots.refugio.count(w.fort) + 1) { if robots.refugio.kind(w.fort[i]) == robots.refugio.FLOOR || robots.refugio.kind(w.fort[i]) == robots.refugio.BED || robots.refugio.kind(w.fort[i]) == robots.refugio.HEARTH { on[robots.refugio.col(w.fort[i]).to_u64() + robots.refugio.row(w.fort[i]).to_u64() * 96] = 1u8 } }
     sink(mut w, on)
     // Al pasto tapado se le da vuelta el tamaño: crece para abajo y no se ve
     let n = w.grass_n.to_u64() * 6
@@ -625,7 +805,7 @@ fn fort_bodies(mut w: World, pass: u64) needs { robots.navegador.Gl } {
 }
 // La pieza por poner, transparente: verde si entra, roja si no
 fn fort_plan(mut w: World) needs { robots.navegador.Gl } {
-    if w.making == 0 || w.plan == 0 || w.plan_why == robots.refugio.TAKEN || w.plan_drawn != w.plan || w.fort_pose == 0 { return }
+    if w.making == 0 || w.plan == 0 || (w.plan_why == robots.refugio.TAKEN && w.lifted == 0) || w.plan_drawn != w.plan || w.fort_pose == 0 { return }
     robots.navegador.Gl.use_program(w.prog[4])
     let good = w.making != TAKE_OFF && w.plan_why == robots.refugio.FITS
     robots.navegador.Gl.set(w.prog[4], "uStep", 0.0, if good { 1.0 } else { -1.0 }, 0.0, 0.0)

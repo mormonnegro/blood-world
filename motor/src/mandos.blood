@@ -72,6 +72,7 @@ fn quest_button(mut w: World, d: [u8]) needs { robots.navegador.Page } {
         return
     }
     if seed_button(mut w, d) { return }
+    if ware_button(mut w, d) { return }
     if obra_button(mut w, d) { return }
     if robots.aventura.sand(w.g) && arena_button(mut w, d) { return }
     // Salir y volver, solo desde la fogata
@@ -176,7 +177,7 @@ fn quest_button(mut w: World, d: [u8]) needs { robots.navegador.Page } {
     let see = after(d, "see")
     if robots.catalogo.valid(see) { w.chosen = off(robots.tablero.OPEN + robots.tablero.section_of(see) * 1000 + see) }
     if is(d, "side") {
-        w.chest = if w.chest == 1 { 0 } else { 1 }
+        w.chest = if w.chest > 0 { 0 } else { 1 }
         w.chosen = off(WEAR + robots.catalogo.WEARS)
     }
     if is(d, "chest") {
@@ -242,6 +243,7 @@ fn quest_key(mut w: World, d: [u8]) needs { robots.navegador.Page } {
     if obra_key(mut w, d) || seed_key(mut w, d) { return }
     if is(d, "KeyP") && robots.aventura.sand(w.g) { quest_button(mut w, std.bytes.of_str("arena")) }
     if is(d, "KeyM") && (w.panel == NONE || w.panel == CHART) { quest_button(mut w, std.bytes.of_str("mini")) }
+    if is(d, "KeyG") && w.making == 0 && (w.panel == NONE || w.panel == CRAFT || w.panel == BAG) { quest_button(mut w, std.bytes.of_str("craft")) }
     if is(d, "KeyJ") { strike(mut w) }
     if is(d, "KeyK") { fire(mut w) }
     if is(d, "KeyH") { quest_button(mut w, std.bytes.of_str("eat")) }

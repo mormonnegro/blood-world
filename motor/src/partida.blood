@@ -215,9 +215,9 @@ pub struct World {
     puff_layout: u32,
     puff_buf: u32,
     calm: u32, // pidió menos movimiento: la cámara no tiembla
-    gear: [u32; 336], // modelos ya armados (ver modelos.blood); se arman la primera vez que hacen falta
-    gear_n: [u32; 336],
-    spots: [u32; 312],
+    gear: [u32; 376], // modelos ya armados (ver modelos.blood); se arman la primera vez que hacen falta
+    gear_n: [u32; 376],
+    spots: [u32; 406],
     tips: [f32; 57], // la punta de cada arma, en el espacio de la mano
     nest: [f32; 456], // cómo queda cada equipo apoyado en el piso: qué se le resta en x, y, z y cuánto se agranda (ver settle_gear)
     armed: f32, // cuánto levantó el arma que apunta o la motosierra
@@ -283,6 +283,22 @@ pub struct World {
     chart_t: f32,
     lift: f32, // cuánto levanta el piso de tablas al mecánico
     razed: [f32; 3500], // el tamaño de las matas que quedaron abajo de un piso
+    grade: u32, // de qué se construye: 0 madera, 1 ladrillo, 2 metal
+    spin: u32, // para dónde mira el mueble por poner, en cuartos de vuelta
+    lifted: u32, // la pieza que está moviendo, o 0
+    kit_kind: u32, // el último mueble elegido para poner
+    kit_was: f32, // lo que muestran los botones de construir
+    grid: [u32; 9], // la mesada (ver oficio.blood): cada cuadro, la clase más uno
+    unit: u32, // qué máquina o baúl tiene abierto
+    bar_was: f32, // cuánto marcaba el avance de la máquina
+    ware: [u32; 54], // los muebles puestos, para dibujarlos (ver enseres.blood)
+    ware_n: u32,
+    own_n: u32, // luces del refugio, después de las del mapa
+    own_fires: u32, // fuegos con llama, y sus datos
+    own_layout: u32,
+    own_buf: u32,
+    cracking: u32, // la roca, el pasto o lo que esté golpeando, más uno
+    nodes_were: [f32; 80], // cómo se dibujó cada uno: estado y si la vio moverse
 }
 fn p(x: f32, y: f32, z: f32) -> robots.malla.V { robots.malla.v(x, y, z) }
 fn low(a: f32, b: f32) -> f32 { std.f32.min(a, b) }
@@ -1585,7 +1601,7 @@ fn setup(mut w: World, dt: f32) {
     let which = [0u64, 0u64, 0u64, 0u64, 0u64]
     let far = [1000000.0f32, 1000000.0f32, 1000000.0f32, 1000000.0f32, 1000000.0f32]
     for i in 0..5 {
-        for f in 0..w.lights_n.to_u64() {
+        for f in 0..(w.lights_n + w.own_n).to_u64() {
             let dx = w.fires[f * 4] - hero.x
             let dz = w.fires[f * 4 + 2] - hero.z
             let d = (dx * dx + dz * dz).sqrt()
@@ -1600,7 +1616,7 @@ fn setup(mut w: World, dt: f32) {
         let f = which[i]
         let n = f.to_f32()
         let flicker = 0.85 + 0.15 * (w.t * 11.0 + n * 2.0).sin() * (w.t * 7.3 + n).sin()
-        let power = if f < w.fires_n.to_u64() { (10.0 + 26.0 * night) * flicker } else { 58.0 * night }
+        let power = if f >= w.lights_n.to_u64() { own_power(w, f, night) * flicker } else if f < w.fires_n.to_u64() { (10.0 + 26.0 * night) * flicker } else { 58.0 * night }
         put(mut w, 96 + i * 4, w.fires[f * 4], w.fires[f * 4 + 1] + 0.55, w.fires[f * 4 + 2], power * std.f32.clamp((low(far[4], 30.0) - far[i]) / 4.0, 0.0, 1.0))
     }
     let right = robots.malla.unit(robots.malla.cross(front, p(0.0, 1.0, 0.0)))
@@ -1730,7 +1746,11 @@ fn bodies(mut w: World, pass: u64) needs { robots.navegador.Gl } {
     if w.film.on == 1 && robots.camara.sees(m, w.film.show[17], 0.8, w.film.show[18], 2.0) { body(mut w, 3, 7) }
     quest_bodies(mut w, m, pass)
     fort_bodies(mut w, pass)
-    if w.quest == 1 { bed_bodies(mut w, m, pass) }
+    if w.quest == 1 {
+        bed_bodies(mut w, m, pass)
+        ware_bodies(mut w, m, pass)
+        node_bodies(mut w, m, pass)
+    }
     if robots.camara.sees(m, robots.mundo.WRECK_X, 1.0, robots.mundo.WRECK_Z, 4.0) { body(mut w, 3, 5) }
 }
 fn shadow(mut w: World, k: u64, on: bool) needs { robots.navegador.Gl } {
@@ -1993,6 +2013,11 @@ fn render(mut w: World, dt: f32) needs { robots.navegador.Gl } {
     robots.navegador.Gl.use_program(w.prog[7])
     let flames = w.fires_n
     draw(mut w, 5, 0, 4, flames)
+    if w.own_fires > 0 {
+        robots.navegador.Gl.bind_layout(w.own_layout)
+        let own = w.own_fires
+        draw(mut w, 5, 0, 4, own)
+    }
     if w.quest == 1 { quest_puffs(mut w) }
     if w.frame[75] > 0.0001 {
         robots.navegador.Gl.bind_layout(w.shaft_layout)

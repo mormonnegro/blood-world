@@ -134,8 +134,8 @@ fn hear(mut w: World, dt: f32) needs { robots.navegador.Page } {
             let k = if said == robots.aventura.SAY_FOUND || said == robots.aventura.SAY_FREED { LUCK } else if said == robots.aventura.SAY_BETTER || said == robots.aventura.SAY_RADIO { BUILD } else if said == robots.aventura.SAY_CUT { ZAP } else if said == robots.aventura.SAY_GUARDED || said == robots.aventura.SAY_LOCKED { NO } else if said == robots.aventura.SAY_BUILT { BUILD }
                 else if said == robots.aventura.SAY_ATE || said == robots.aventura.SAY_USED { CLOTH }
                 else if said == robots.aventura.SAY_GOT || said == robots.aventura.SAY_ALL || said == robots.aventura.SAY_BAG || said == robots.aventura.SAY_STORED || said == robots.aventura.SAY_WORE || said == robots.aventura.SAY_OFF { TAKE }
-                else if said == robots.aventura.SAY_SPILL { SCRAP }
-                else if said == robots.aventura.SAY_FULL || said == robots.aventura.SAY_CROWDED || said == robots.aventura.SAY_SHORT || said == robots.aventura.SAY_EMPTY || said == robots.aventura.SAY_NONE || said == robots.aventura.SAY_HUNGRY || said == robots.aventura.SAY_NO_SEED || said == robots.aventura.SAY_NO_ARROWS { NO } else { 0u32 }
+                else if said == robots.aventura.SAY_SPILL { SCRAP } else if said == robots.aventura.SAY_FINISHED { LID }
+                else if said == robots.aventura.SAY_FULL || said == robots.aventura.SAY_CROWDED || said == robots.aventura.SAY_SHORT || said == robots.aventura.SAY_EMPTY || said == robots.aventura.SAY_NONE || said == robots.aventura.SAY_HUNGRY || said == robots.aventura.SAY_NO_SEED || said == robots.aventura.SAY_LACK || said == robots.aventura.SAY_AWAKE || said == robots.aventura.SAY_EMPTY_RACK || said == robots.aventura.SAY_NO_ARROWS { NO } else { 0u32 }
             if k > 0 { robots.navegador.Page.noise(k, 0.5, 0.0, 1.0) }
         }
     }

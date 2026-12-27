@@ -157,7 +157,7 @@ pub fn what_thing(k: u64, many: f32, fits: bool) needs { robots.navegador.Page }
 }
 pub fn what_shop(k: u64) needs { robots.navegador.Page } { what(work_file(robots.catalogo.SHOP_WORK + k), work_title(robots.catalogo.SHOP_WORK + k), work_about(robots.catalogo.SHOP_WORK + k)) }
 pub fn open(home: bool) needs { robots.navegador.Page } {
-    robots.navegador.Page.html("game", "<style>${CSS}${CSS_BAG}${CSS_BIG}${CSS_REST}${CSS_GUIDE}${CSS_WAR}${CSS_LAB}${CSS_KIT}${CSS_SEEDS}${CSS_MAP}</style>${BODY}${LAB}${KIT}${SEEDS}${MAP}")
+    robots.navegador.Page.html("game", "<style>${CSS}${CSS_BAG}${CSS_BIG}${CSS_REST}${CSS_GUIDE}${CSS_WAR}${CSS_LAB}${CSS_KIT}${CSS_CRAFT}${CSS_SEEDS}${CSS_MAP}</style>${BODY}${LAB}${KIT}${CRAFT}${SEEDS}${MAP}")
     robots.navegador.Page.class("app", if home { "game home" } else { "game" })
 }
 // ¿Cambió? Y lo anota
@@ -369,6 +369,8 @@ fn use_text(g: [f32], near: [f32], many: bool, beside: u64) -> str {
     let at = g[26]
     if at == robots.aventura.AT_DOOR { return if g[27] > 0.5 { "Cerrar la puerta" } else { "Abrir la puerta" } }
     if at == robots.aventura.AT_BED { return bed_text(g[27]) }
+    if at == robots.aventura.AT_WARE { return ware_text(g[27]) }
+    if at == robots.aventura.AT_NODE && !many { return node_text(robots.aventura.node_kind(g, g[27].to_u64())) }
     if at == robots.aventura.AT_EXIT { return "Ir ${toward(g[27].to_u64())}" }
     if at == robots.aventura.AT_TOWER { return if goal_here(g) == robots.catalogo.HOLD { "Prender la radio" } else { "Apagar la repetidora" } }
     if at == robots.aventura.AT_BOX { return "Revisar ${["la caja", "el barril", "el baúl", "las cajas"][g[robots.aventura.BOXES + g[27].to_u64() * robots.aventura.BOX + 5].to_u64()]}" }
@@ -426,6 +428,7 @@ fn say_text(g: [f32], code: f32, x: f32) -> str {
     else if code == robots.aventura.SAY_DAWN { "Amaneció. Día ${count(g[robots.aventura.DAY]) + 1}${if g[robots.aventura.BROUGHT] > 0.0 { ". De los lugares liberados llegaron ${count(g[robots.aventura.BROUGHT])} materiales al cofre" } else { "" }}" }
     else if code == robots.aventura.SAY_OFF { "Guardaste ${the(id)} en la mochila" }
     else if code >= robots.aventura.SAY_PLANTED && code <= robots.aventura.SAY_SOWED { bed_say(code, x) }
+    else if code >= robots.aventura.SAY_CRAFTED { craft_say(g, code, x) }
     else if code >= robots.aventura.SAY_CALLED { lab_text(g, code, x) }
     else if code >= robots.aventura.SAY_GUARDED && code <= robots.aventura.SAY_LOCKED { war_text(g, code, id) }
     else if code == robots.aventura.SAY_GIFT { "Premio: ${some(id / 100, count(x) % 100)}. Está en el piso, al lado tuyo" }
@@ -461,7 +464,7 @@ pub fn section_of(work: u64) -> u64 {
 fn better(g: [f32], work: u64) -> bool { work < robots.catalogo.ITEMS && robots.aventura.can_improve(g, work) }
 fn can(g: [f32], work: u64) -> bool { better(g, work) || new(g, work) }
 fn new(g: [f32], work: u64) -> bool { !robots.aventura.made(g, work) && robots.aventura.has_shop(g, work) && robots.aventura.affords(g, work) }
-fn stock(g: [f32], k: u64) -> f32 { robots.aventura.has(g, k) + robots.aventura.kept(g, k) }
+fn stock(g: [f32], k: u64) -> f32 { robots.aventura.has(g, k) + robots.aventura.kept(g, k) + robots.aventura.trunked(g, k) }
 // Dónde se consigue un material
 fn whence(k: u64) -> str {
     if k == 0 { return "Hay tirada en todos lados" }
@@ -475,6 +478,7 @@ fn whence(k: u64) -> str {
         n = n + 1
     }
     if k == robots.catalogo.CORE { "Lo dejan los guardianes. También los perros de: ${out}" }
+    else if k >= robots.catalogo.WARES { "${robots.catalogo.kind(k).about}" }
     else if k >= robots.catalogo.GREENS { "De la huerta: se planta una y salen varias" }
     else if k == robots.catalogo.FOOD { "Hay arbustos con bayas en todos los lugares" }
     else if k == 2 || k == 3 { "En los perros tumbados y en cualquier salida. Más en: ${out}" }
@@ -736,15 +740,17 @@ const LOCK: str = "<svg class='lock' viewBox='0 0 24 24' aria-hidden='true'><pat
 // Lo elegido: hasta 63, un lugar; desde WEAR, una parte del cuerpo (catalogo.wear_of)
 const WEAR: u64 = 100
 // Un lugar. Los que tienen algo se levantan; en cualquiera abierto se puede dejar
-fn cell(g: [f32], i: u64, chosen: u64) -> str {
-    let k = robots.aventura.slot_kind(g, i)
-    if !robots.aventura.usable(g, i) { return "<i class='cell shut' role='img' aria-label='Lugar cerrado: hace falta otra mochila' title='Hace falta otra mochila'>${LOCK}</i>" }
+fn cell(g: [f32], i: u64, chosen: u64) -> str { cell_of(g, i, i, chosen) }
+// slot: el lugar de verdad. En un baúl no es el mismo número que el del cuadro
+fn cell_of(g: [f32], i: u64, slot: u64, chosen: u64) -> str {
+    let k = robots.aventura.slot_kind(g, slot)
+    if !robots.aventura.usable(g, slot) { return "<i class='cell shut' role='img' aria-label='Lugar cerrado: hace falta otra mochila' title='Hace falta otra mochila'>${LOCK}</i>" }
     if k == robots.aventura.KINDS { return "<i class='cell' data-celda='${i}'></i>" }
     if k >= robots.aventura.GEAR {
         let name = robots.catalogo.title(k - robots.aventura.GEAR)
         return "<button class='cell${if chosen == i { " on" } else { "" }}' id='cell${i}' data-celda='${i}' data-lleva='${i}' aria-pressed='${chosen == i}' aria-label='${name}' title='${name}'>${pic(robots.catalogo.file(k - robots.aventura.GEAR), "")}</button>"
     }
-    let n = count(robots.aventura.slot_count(g, i))
+    let n = count(robots.aventura.slot_count(g, slot))
     let q = robots.catalogo.kind(k)
     "<button class='cell${if chosen == i { " on" } else { "" }}' id='cell${i}' data-celda='${i}' data-lleva='${i}' aria-pressed='${chosen == i}' aria-label='${q.title}: ${n}' title='${q.title}'>${pic(q.file, "")}<b>${n}</b></button>"
 }
@@ -827,7 +833,7 @@ fn supplies(g: [f32], room: u64) -> str {
     if n == 0 { "<span>No llevás provisiones</span>" } else { out }
 }
 fn note(g: [f32], at: u64, chest: bool) -> str {
-    if at < robots.aventura.PLACES && robots.aventura.slot_kind(g, at) != robots.aventura.KINDS {
+    if (at < robots.aventura.PLACES || (chest && at >= robots.aventura.TRUNK_FROM && at < robots.aventura.TRUNK_END)) && robots.aventura.slot_kind(g, at) != robots.aventura.KINDS {
         let k = robots.aventura.slot_kind(g, at)
         if k >= robots.aventura.GEAR {
             let id = k - robots.aventura.GEAR
@@ -838,9 +844,13 @@ fn note(g: [f32], at: u64, chest: bool) -> str {
     }
     if chest { "" } else { "Para sacarte algo, arrastralo a la mochila o tocalo dos veces. Lo que sueltes afuera queda en el piso." }
 }
-fn bag(g: [f32], chosen: u32, near: bool, chest: bool) -> str {
-    let at = chosen.to_u64()
-    let full = at < robots.aventura.PLACES && robots.aventura.slot_kind(g, at) != robots.aventura.KINDS
+// trunk: el baúl abierto, o MAX_TRUNKS. Sus cuadros van del 80 al 91
+fn bag(g: [f32], chosen: u32, near: bool, chest: bool, trunk: u64) -> str {
+    let shown = chosen.to_u64()
+    let boxed = trunk < robots.aventura.MAX_TRUNKS
+    let at = if boxed && shown >= 80 && shown < 80 + robots.aventura.TRUNK { robots.aventura.trunk_slot(trunk, shown - 80) } else { shown }
+    let inside = boxed && at >= robots.aventura.TRUNK_FROM && at < robots.aventura.TRUNK_END && shown >= 80 && shown < 80 + robots.aventura.TRUNK
+    let full = (at < robots.aventura.PLACES || inside) && robots.aventura.slot_kind(g, at) != robots.aventura.KINDS
     let mine = full && at < robots.aventura.SACK
     let gear = mine && robots.aventura.slot_kind(g, at) >= robots.aventura.GEAR
     let part = !chest && at >= WEAR && at < WEAR + robots.catalogo.WEARS
@@ -850,7 +860,11 @@ fn bag(g: [f32], chosen: u32, near: bool, chest: bool) -> str {
         "${SACK}<h2>Inventario</h2><span class='room'>${taken(g)} de ${robots.aventura.open_slots(g)} lugares</span><i class='tag' id='t0'>Bolsillos</i><i class='tag' id='t1'>Mochila</i><i class='rule'></i>${cells(g, "g0", 0, robots.aventura.POCKETS, at)}${cells(g, "g1", robots.aventura.POCKETS, robots.aventura.SACK, at)}<button id='act' class='do${if able { " go" } else { "" }}'${if able { "" } else { " disabled" }}>${act}</button><button id='split' class='do'${if full && robots.aventura.slot_count(g, at) > 1.0 { "" } else { " disabled" }}>Dividir</button><button id='drop' class='do'${if mine { "" } else { " disabled" }} aria-label='Soltar en el piso' title='Soltar en el piso'>${DOWN}</button><p class='note'>${note(g, at, chest)}</p>"
     }
     let life = count(g[1].ceil())
-    let right = if chest {
+    let right = if boxed {
+        let out = "<div class='cells' id='c0'>"
+        for q in 0..robots.aventura.TRUNK { out.push(cell_of(g, 80 + q, robots.aventura.trunk_slot(trunk, q), shown)) }
+        "<h2 class='kept'>Baúl</h2>${out}</div><p class='note far'>Arrastrá, o tocá dos veces un montón para pasarlo entero. Si movés el baúl, va con todo.</p><button id='store' class='do'${if taken(g) > 0 { "" } else { " disabled" }}>Guardar todo</button>"
+    } else if chest {
         "<h2 class='kept'>Cofre</h2>${cells(g, "c0", robots.aventura.SACK, robots.aventura.PLACES, at)}<p class='note far'>Arrastrá, o tocá dos veces un montón para pasarlo entero. Lo que está acá no se pierde si caés.</p><button id='store' class='do'${if taken(g) > 0 { "" } else { " disabled" }}>Guardar todo</button><button id='side' class='do'>Mecánico</button>"
     } else {
         let box = near && g[17] > 0.5
@@ -879,7 +893,7 @@ fn fall(g: [f32]) -> str {
     "<section role='alertdialog' tabindex='-1' aria-label='Te tumbaron'><header><h2>Te tumbaron</h2></header><p>${what} Lo que tenías puesto no se pierde.</p><button id='rise' class='main wide'>Volver al campamento</button></section>"
 }
 
-pub fn show(g: [f32], near: [f32], mut seen: [f32], panel: u32, chosen: u32, camp_near: bool, chest: bool, beside: u64) needs { robots.navegador.Page } {
+pub fn show(g: [f32], near: [f32], mut seen: [f32], panel: u32, chosen: u32, camp_near: bool, chest: bool, beside: u64, table: [u32; 12]) needs { robots.navegador.Page } {
     // La vida se redondea para arriba: con 0 a la vista ya caíste
     let life = std.f32.max(g[1], 0.0).ceil()
     let top = robots.aventura.top_life(g)
@@ -937,7 +951,7 @@ pub fn show(g: [f32], near: [f32], mut seen: [f32], panel: u32, chosen: u32, cam
     }
     let any = (many || g[26] > 0.0) && !seeking
     let box = g[26] == robots.aventura.AT_BOX
-    if fresh(mut seen, 3, if !any { 0.0 } else if g[26] == robots.aventura.AT_TOWER { 400000.0 + g[27] } else if box { 300000.0 + g[27] } else if g[26] == robots.aventura.AT_BED { 600000.0 + g[27] } else if g[26] == robots.aventura.AT_EXIT { 700000.0 + g[27] } else if g[26] == robots.aventura.AT_DOOR { 500000.0 + g[27] } else if many && g[26] != robots.aventura.AT_DOG { 100000.0 + near[0] * 300.0 + (if near[0] > 1.0 { 0.0 } else { near[1] }) } else { g[26] * 300.0 + what + beside.to_f32() * 5000.0 }) {
+    if fresh(mut seen, 3, if !any { 0.0 } else if g[26] == robots.aventura.AT_TOWER { 400000.0 + g[27] } else if box { 300000.0 + g[27] } else if g[26] == robots.aventura.AT_BED { 600000.0 + g[27] } else if g[26] == robots.aventura.AT_EXIT { 700000.0 + g[27] } else if g[26] == robots.aventura.AT_WARE { 800000.0 + g[27] } else if g[26] == robots.aventura.AT_NODE && !many { 900000.0 + robots.aventura.node_kind(g, g[27].to_u64()) } else if g[26] == robots.aventura.AT_DOOR { 500000.0 + g[27] } else if many && g[26] != robots.aventura.AT_DOG { 100000.0 + near[0] * 300.0 + (if near[0] > 1.0 { 0.0 } else { near[1] }) } else { g[26] * 300.0 + what + beside.to_f32() * 5000.0 }) {
         if any { robots.navegador.Page.html("use", "${use_text(g, near, many, beside)}<kbd class='keys'>Espacio</kbd>") }
         robots.navegador.Page.class("use", if any { "" } else { "off" })
     }
@@ -993,6 +1007,10 @@ pub fn show(g: [f32], near: [f32], mut seen: [f32], panel: u32, chosen: u32, cam
     for i in 200..224 { sum[0] = (sum[0] * 31.0 + g[i] * 7.0 + 1.0) % 99991.0 }
     for i in 608..611 { sum[0] = (sum[0] * 31.0 + g[i] * 7.0 + 1.0) % 99991.0 }
     for i in robots.aventura.OWNED..robots.aventura.GAINS { if i < robots.aventura.BOOSTS || i >= robots.aventura.BAGS { sum[1] = (sum[1] * 31.0 + g[i] * 7.0 + 1.0) % 99991.0 } }
+    // Lo de los baúles y los percheros, y lo que hay en la mesada
+    for i in 2912..3280 { sum[1] = (sum[1] * 31.0 + g[i] * 7.0 + 1.0) % 99991.0 }
+    for i in robots.aventura.RACKS..robots.aventura.NODES { sum[1] = (sum[1] * 31.0 + g[i] * 7.0 + 1.0) % 99991.0 }
+    for i in 0..12 { sum[0] = (sum[0] * 31.0 + table[i].to_f32() * 7.0 + 1.0) % 99991.0 }
     for i in 0..2 { if fresh(mut seen, 12 + i, sum[i]) { news = true } }
     // Los lugares y las mejoras
     let war: f32 = 0.0
@@ -1001,13 +1019,17 @@ pub fn show(g: [f32], near: [f32], mut seen: [f32], panel: u32, chosen: u32, cam
     if fresh(mut seen, 24, chosen.to_f32()) { news = true }
     if fresh(mut seen, 25, (if camp_near { 1.0f32 } else { 0.0 }) + (if chest { 2.0f32 } else { 0.0 })) { news = true }
     if fresh(mut seen, 31, life) { news = true }
-    if fresh(mut seen, 54, if panel == 9 { lab_sum(g) } else { 0.0 }) { news = true }
+    if fresh(mut seen, 54, if panel == 9 { lab_sum(g) } else if panel == 12 { works_sum(g, table[10].to_u64()) } else { 0.0 }) { news = true }
     if fresh(mut seen, 47, if robots.aventura.can_sleep(g) { 1.0 } else { 0.0 }) { news = true }
-    if !news { return }
+    if !news {
+        if panel == 12 { works_bars(g, table[10].to_u64()) }
+        return
+    }
     // Primero se muestra: lo que está escondido no puede recibir el foco
     if other {
         robots.navegador.Page.class("panel", if panel == 2 { "pack" } else { "" })
         robots.navegador.Page.class("app", if panel == 2 { "game pack" } else { "${base} busy" })
     }
-    robots.navegador.Page.html("panel", if panel == 1 { camp(g, chosen) } else if panel == 2 { bag(g, chosen, camp_near, chest && camp_near && g[17] > 0.5) } else if panel == 3 { home_text(g) } else if panel == 5 { trips(g) } else if panel == 6 { intro() } else if panel == 7 { chapter_card(g) } else if panel == 8 { ending(g) } else if panel == 10 { atlas(g) } else if panel == 9 { arena(g, std.num.min(chosen.to_u64(), TABS - 1)) } else { fall(g) })
+    robots.navegador.Page.html("panel", if panel == 1 { camp(g, chosen) } else if panel == 2 { bag(g, chosen, camp_near, table[11] == 1u32 || (chest && camp_near && g[17] > 0.5), if table[11] == 1u32 { table[10].to_u64() } else { robots.aventura.MAX_TRUNKS }) } else if panel == 3 { home_text(g) } else if panel == 5 { trips(g) } else if panel == 6 { intro() } else if panel == 7 { chapter_card(g) } else if panel == 8 { ending(g) } else if panel == 10 { atlas(g) } else if panel == 11 { craft_panel(g, table, chosen.to_u64()) } else if panel == 12 { works(g, table[10].to_u64()) } else if panel == 13 { salvage_panel(g, chosen.to_u64()) } else if panel == 9 { arena(g, std.num.min(chosen.to_u64(), TABS - 1)) } else { fall(g) })
+    if panel == 12 { works_bars(g, table[10].to_u64()) }
 }

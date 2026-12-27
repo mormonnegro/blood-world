@@ -123,6 +123,7 @@ fn missing(w: World) -> u64 {
     }
     if home() { for k in 0..robots.catalogo.SHOPS { if robots.aventura.shop(w.g, k) && w.gear[robots.modelos.of_shop(k)] == 0 { return robots.modelos.of_shop(k) } } }
     if bed_missing(w) != ALL_SET { return bed_missing(w) }
+    if ware_missing(w) != ALL_SET { return ware_missing(w) }
     let here = robots.catalogo.place(whereabouts())
     for k in [0u64, here.a, here.b, 2, 3, 4] { if w.gear[robots.modelos.of_kind(k)] == 0 { return robots.modelos.of_kind(k) } }
     for k in [8u64, 9, 10, 11] { if w.gear[k] == 0 { return k } }
@@ -162,6 +163,10 @@ fn lay_thing(mut w: World, i: u64, q: f32) needs { robots.navegador.Gl } {
         sz = w.g[b + 1]
     } else if from >= robots.aventura.FROM_DOG && from < robots.aventura.FROM_GIFT {
         let b = robots.aventura.DOGS + (from - robots.aventura.FROM_DOG).to_u64() * robots.aventura.DOG
+        sx = w.g[b]
+        sz = w.g[b + 1]
+    } else if from >= robots.aventura.FROM_NODE {
+        let b = robots.aventura.NODES + (from - robots.aventura.FROM_NODE).to_u64() * robots.aventura.NODE
         sx = w.g[b]
         sz = w.g[b + 1]
     } else if from >= robots.aventura.FROM_BED && robots.aventura.bed_is(w.g, (from - robots.aventura.FROM_BED).to_u64()) {
@@ -227,6 +232,7 @@ fn open_quest(mut w: World, free: bool) needs { robots.navegador.Gl, robots.nave
     w.hour_goal = w.hour
     w.g = g
     stow(mut w)
+    scatter(mut w)
     // El mastín ya está armado (build_bodies); los otros dos, solo si acá puede haber
     if robots.aventura.varied(g) { for k in [robots.catalogo.HOUND, robots.catalogo.MULE] { breed_body(mut w, k) } }
     if w.lite == 1 { for k in 0..3 { if k == robots.catalogo.MASTIFF || robots.aventura.varied(g) { breed_shade(mut w, k) } } }
@@ -395,6 +401,10 @@ fn strike(mut w: World) {
         w.s[3] = (w.g[at] - w.s[0]).atan2(w.g[at + 1] - w.s[2])
         w.has_goal = 0
     }
+    if w.cracking > 0 && w.first == 0 {
+        let c = node_spot(w, w.cracking.to_u64() - 1)
+        w.s[3] = (c.x - w.s[0]).atan2(c.z - w.s[2])
+    }
     let g = w.g
     robots.aventura.hit(mut g, w.s, w.s[3])
     w.g = g
@@ -496,6 +506,16 @@ fn use_it(mut w: World) needs { robots.navegador.Page } {
         work_bed(mut w, bed_near(w))
         return
     }
+    if w.g[26] == robots.aventura.AT_WARE {
+        use_ware(mut w, ware_near(w))
+        return
+    }
+    if w.g[26] == robots.aventura.AT_NODE {
+        // Igual que un árbol: con un toque sigue hasta que se rompe
+        w.cracking = w.g[27].to_u32() + 1
+        w.has_goal = 0
+        return
+    }
     if w.g[26] == robots.aventura.AT_EXIT {
         pass_exit(mut w, exit_near(w))
         return
@@ -579,6 +599,8 @@ fn whereis(w: World, kind: u32, id: u64) -> Spot {
         return Spot { hit: true, x: c[0], z: c[1] }
     }
     if kind == BEDWAY { return if home() && id < robots.aventura.MAX_BEDS && robots.aventura.bed_is(g, id) { Spot { hit: true, x: robots.aventura.bed_x(g, id), z: robots.aventura.bed_z(g, id) } } else { Spot { hit: false, x: 0.0, z: 0.0 } } }
+    if kind == WARE { return ware_spot(w, id) }
+    if kind == NODEWAY { return node_spot(w, id) }
     if kind == WAYOUT { return Spot { hit: id < w.exits_n.to_u64(), x: exit_x(w, id), z: exit_z(w, id) } }
     if kind == PACK { return Spot { hit: robots.aventura.bag_here(g), x: g[20], z: g[21] } }
     if kind == TREE { return Spot { hit: robots.aventura.standing(g, id), x: w.trees[id * 3], z: w.trees[id * 3 + 1] } }
@@ -605,7 +627,7 @@ fn canvas(w: World) -> Spot {
     out
 }
 fn many_of(w: World, kind: u32) -> u64 {
-    if kind == WAYOUT { w.exits_n.to_u64() } else if kind == BEDWAY { robots.aventura.MAX_BEDS } else if kind == DOORWAY { if home() { robots.refugio.doors(w.fort) } else { 0 } } else if kind == LOOSE { w.g[40].to_u64() } else if kind == WOOD { robots.aventura.MAX_LOGS } else if kind == DOWNED || kind == FOE { w.g[41].to_u64() } else if kind == PACK { 1 } else if kind == CASE { w.g[robots.aventura.BOX_N].to_u64() } else if kind == MAST { w.g[robots.aventura.TOWER_N].to_u64() } else { CANVAS + 1 }
+    if kind == WARE { w.ware_n.to_u64() } else if kind == NODEWAY { w.g[robots.aventura.NODE_N].to_u64() } else if kind == WAYOUT { w.exits_n.to_u64() } else if kind == BEDWAY { robots.aventura.MAX_BEDS } else if kind == DOORWAY { if home() { robots.refugio.doors(w.fort) } else { 0 } } else if kind == LOOSE { w.g[40].to_u64() } else if kind == WOOD { robots.aventura.MAX_LOGS } else if kind == DOWNED || kind == FOE { w.g[41].to_u64() } else if kind == PACK { 1 } else if kind == CASE { w.g[robots.aventura.BOX_N].to_u64() } else if kind == MAST { w.g[robots.aventura.TOWER_N].to_u64() } else { CANVAS + 1 }
 }
 // Qué hay bajo el mouse. ease agranda el blanco, para los dedos. Las cosas chicas ganan: un árbol adelante no las tapa
 fn aimed(w: World, ease: f32) -> Aim {
@@ -617,9 +639,9 @@ fn aimed(w: World, ease: f32) -> Aim {
     let far: f32 = if w.first == 1 { robots.aventura.AROUND } else { 45.0 }
     let best: f32 = 1.0
     let out = none
-    for kind in [LOOSE, WOOD, DOWNED, PACK, FOE, CASE, MAST, DOORWAY, TENT, BEDWAY, WAYOUT] {
-        let r: f32 = if kind == WAYOUT { 1.9 } else if kind == LOOSE { 0.75 } else if kind == WOOD { 0.65 } else if kind == PACK || kind == CASE { 0.9 } else if kind == TENT || kind == MAST { 1.3 } else { 1.1 }
-        let up: f32 = if kind == WAYOUT { 2.2 } else if kind == DOORWAY { 1.1 } else if kind == FOE || kind == TENT { 0.8 } else if kind == CASE { 0.45 } else if kind == MAST { 1.2 } else { 0.25 }
+    for kind in [LOOSE, WOOD, DOWNED, PACK, FOE, CASE, MAST, DOORWAY, TENT, BEDWAY, WAYOUT, WARE, NODEWAY] {
+        let r: f32 = if kind == WAYOUT { 1.9 } else if kind == LOOSE { 0.75 } else if kind == WOOD { 0.65 } else if kind == PACK || kind == CASE { 0.9 } else if kind == WARE { 0.8 } else if kind == NODEWAY { 0.7 } else if kind == TENT || kind == MAST { 1.3 } else { 1.1 }
+        let up: f32 = if kind == WAYOUT { 2.2 } else if kind == DOORWAY { 1.1 } else if kind == FOE || kind == TENT { 0.8 } else if kind == CASE { 0.45 } else if kind == WARE { 0.6 } else if kind == NODEWAY { 0.35 } else if kind == MAST { 1.2 } else { 0.25 }
         for i in 0..many_of(w, kind) {
             let at = whereis(w, kind, i)
             if !at.hit || gap(w, at.x, at.z) > far { continue }
@@ -665,7 +687,7 @@ fn point(mut w: World, dt: f32) needs { robots.navegador.Page } {
     w.hot = now.kind
     w.hot_id = off(now.id)
     w.heat = low(1.0, w.heat + dt * 9.0)
-    let k: u32 = if now.kind == 0 { 0 } else if now.kind < TREE { 1 } else if now.kind == TREE { 2 } else if now.kind == FOE { 3 } else if now.kind == BEDWAY && robots.aventura.bed_need(w.g, now.id) == robots.aventura.REST_IT { 0 } else { 4 }
+    let k: u32 = if now.kind == 0 { 0 } else if now.kind < TREE { 1 } else if now.kind == TREE { 2 } else if now.kind == FOE { 3 } else if now.kind == NODEWAY { if robots.aventura.node_kind(w.g, now.id) == robots.aventura.REEDS { 4 } else { 2 } } else if now.kind == BEDWAY && robots.aventura.bed_need(w.g, now.id) == robots.aventura.REST_IT { 0 } else { 4 }
     if k != w.cursor {
         w.cursor = k
         robots.navegador.Page.cursor(k)
@@ -679,7 +701,7 @@ fn name_it(mut w: World) needs { robots.navegador.Page } {
     let thing = robots.aventura.THINGS + std.num.min(id, robots.aventura.MAX_THINGS - 1) * robots.aventura.THING
     let kind = if w.hot == WOOD { 1u64 } else { w.g[thing + 2].to_u64() }
     let fits = robots.aventura.fits(w.g, kind) >= 1.0
-    let more = if w.hot == BEDWAY { bed_news(w, id) } else if w.hot == DOORWAY { if robots.refugio.is_open(w.fort[robots.refugio.door(w.fort, id)]) { 1.0 } else { 0.0 } } else if w.hot == FOE { w.g[dog + 6].ceil() } else if w.hot == LOOSE { w.g[thing + 3] * 1000.0 + w.g[thing + 2] * 2.0 + (if fits { 1.0f32 } else { 0.0 }) } else if fits { 1.0 } else { 0.0 }
+    let more = if w.hot == WARE { ware_task(w, id) * 100.0 + ware_news(w, id) } else if w.hot == BEDWAY { bed_news(w, id) } else if w.hot == DOORWAY { if robots.refugio.is_open(w.fort[robots.refugio.door(w.fort, id)]) { 1.0 } else { 0.0 } } else if w.hot == FOE { w.g[dog + 6].ceil() } else if w.hot == LOOSE { w.g[thing + 3] * 1000.0 + w.g[thing + 2] * 2.0 + (if fits { 1.0f32 } else { 0.0 }) } else if fits { 1.0 } else { 0.0 }
     let now = [w.hot.to_f32() * 1000.0 + w.hot_id.to_f32(), more]
     if w.named[0] == now[0] && w.named[1] == now[1] { return }
     w.named = now
@@ -694,6 +716,8 @@ fn name_it(mut w: World) needs { robots.navegador.Page } {
     else if w.hot == CASE { robots.tablero.what("", "${["Caja", "Barril", "Baúl", "Cajas"][w.g[robots.aventura.BOXES + id * robots.aventura.BOX + 5].to_u64()]} sin revisar", "Puede haber cualquier cosa. O nada.") }
     else if w.hot == DOORWAY { robots.tablero.what("", "Puerta", if robots.refugio.is_open(w.fort[robots.refugio.door(w.fort, id)]) { "Clic para cerrarla." } else { "Clic para abrirla." }) }
     else if w.hot == BEDWAY { name_bed(w, id) }
+    else if w.hot == WARE { robots.tablero.what_ware(w.g, ware_kind(w, id), ware_key(w.ware[id])) }
+    else if w.hot == NODEWAY { robots.tablero.what_node(robots.aventura.node_kind(w.g, id)) }
     else if w.hot == WAYOUT { robots.tablero.what_exit(exit_to(w, id)) }
     else if w.hot == TENT && (id == 0 || id == CANVAS) { if home() { robots.tablero.what("", "Campamento", "Acá construís, fabricás y salís a otros lugares.") } else { robots.tablero.what("", "Fogata", "Desde acá volvés a la base.") } }
     else if w.hot == TENT { robots.tablero.what_shop(id - 1) }
@@ -718,6 +742,7 @@ fn order(mut w: World, ease: f32) -> bool {
     w.hold = 0.0
     w.heat = 1.0
     w.chopping = 0
+    w.cracking = 0
     w.tries = 0
     if !chart(mut w) {
         job_done(mut w)
@@ -742,13 +767,17 @@ fn chart(mut w: World) -> bool {
 }
 // Desde qué distancia puede hacer lo que fue a hacer
 fn near_enough(w: World, kind: u32, id: u64) -> f32 {
-    if kind == TREE { w.trees[id * 3 + 2] + 0.95 } else if kind == FOE { robots.aventura.girth(w.g, id) + if !bows(w) { high(1.6, robots.aventura.weapon(w.g).reach - 0.4) } else if target(w) == id { robots.aventura.weapon(w.g).reach } else { 1.6 } } else if kind == TENT { if id == 0 { 2.2 } else { 3.0 } } else if kind == WOOD { 0.95 } else if kind == CASE || kind == MAST || kind == WAYOUT { 1.7 } else { 1.5 }
+    if kind == WARE { 1.35 } else if kind == NODEWAY { node_reach(w, id) } else if kind == TREE { w.trees[id * 3 + 2] + 0.95 } else if kind == FOE { robots.aventura.girth(w.g, id) + if !bows(w) { high(1.6, robots.aventura.weapon(w.g).reach - 0.4) } else if target(w) == id { robots.aventura.weapon(w.g).reach } else { 1.6 } } else if kind == TENT { if id == 0 { 2.2 } else { 3.0 } } else if kind == WOOD { 0.95 } else if kind == CASE || kind == MAST || kind == WAYOUT { 1.7 } else { 1.5 }
 }
 // En primera persona el clic levanta lo que tiene adelante; si no hay nada, golpea
 fn poke(mut w: World) needs { robots.navegador.Page } {
     let q = aimed(w, 1.0)
     if q.kind == WAYOUT && gap(w, exit_x(w, q.id), exit_z(w, q.id)) < 3.5 {
         pass_exit(mut w, q.id)
+        return
+    }
+    if q.kind == WARE && gap(w, ware_spot(w, q.id).x, ware_spot(w, q.id).z) < 2.2 {
+        use_ware(mut w, q.id)
         return
     }
     if q.kind == BEDWAY && robots.aventura.bed_need(w.g, q.id) != robots.aventura.REST_IT && gap(w, whereis(w, BEDWAY, q.id).x, whereis(w, BEDWAY, q.id).z) < 2.2 {
@@ -828,6 +857,18 @@ fn job_on(mut w: World, dt: f32) needs { robots.navegador.Page } {
         if there {
             job_done(mut w)
             work_bed(mut w, id)
+            return
+        }
+    } else if kind == WARE {
+        if there {
+            job_done(mut w)
+            use_ware(mut w, id)
+            return
+        }
+    } else if kind == NODEWAY {
+        if there {
+            job_done(mut w)
+            w.cracking = off(id) + 1
             return
         }
     } else if kind == WAYOUT {
@@ -1099,6 +1140,7 @@ fn quest_puffs(mut w: World) needs { robots.navegador.Gl } {
     smoke(w, mut d)
     own_puffs(w, mut d)
     bed_puffs(w, mut d)
+    ware_puffs(w, mut d)
     if d.len() == 0 { return }
     if w.puff_buf == 0 {
         w.puff_layout = robots.navegador.Gl.layout()
@@ -1127,6 +1169,7 @@ fn quest_tick(mut w: World, dt: f32) needs { robots.navegador.Gl, robots.navegad
     point(mut w, dt)
     job_on(mut w, dt)
     chop_on(mut w)
+    crack_on(mut w)
     let n = w.solid_n.to_u64()
     let g = w.g
     let s = w.s
@@ -1154,9 +1197,12 @@ fn quest_tick(mut w: World, dt: f32) needs { robots.navegador.Gl, robots.navegad
     w.g = g
     w.s = s
     offer_bed(mut w)
+    offer_ware(mut w)
     offer_exit(mut w)
     g = w.g
     beds_tick(mut w, dt)
+    wares_tick(mut w, dt)
+    nodes_tick(mut w)
     picker_tick(mut w)
     w.hour_goal = robots.aventura.hour(g)
     // Cayó un árbol o se levantó leña: se guarda ya
@@ -1194,7 +1240,12 @@ fn quest_tick(mut w: World, dt: f32) needs { robots.navegador.Gl, robots.navegad
         lay_thing(mut w, i, if fresh { g[at + 6] / robots.aventura.HOP } else { 1.0 })
     }
     let seen = w.seen
-    robots.tablero.show(w.g, robots.aventura.around(w.g, w.s), mut seen, w.panel, w.chosen, by_camp(w) && home(), w.chest == 1, if home() { robots.aventura.beside(w.g, w.s) } else { 0 })
+    let table = [0u32; 12]
+    for i in 0..9 { table[i] = w.grid[i] }
+    if w.panel == CRAFT && at_bench(w) { table[9] = 1u32 }
+    table[10] = w.unit
+    table[11] = if w.panel == BAG && w.chest == 2 { 1u32 } else { 0u32 }
+    robots.tablero.show(w.g, robots.aventura.around(w.g, w.s), mut seen, w.panel, w.chosen, by_camp(w) && home(), w.chest == 1, if home() { robots.aventura.beside(w.g, w.s) } else { 0 }, table)
     w.seen = seen
 }
 // De vuelta en el campamento: el capítulo que empieza, o el final. Cada uno se cuenta una vez
@@ -1360,7 +1411,7 @@ fn exhibit_from(mut w: World, hash: [u8]) {
     w.show_at[1] = param(hash, "alto", 0.45)
     w.show_at[5] = param(hash, "medio", size * 0.46)
     // Las máquinas vienen en piezas sueltas: el alto lo dice quien saca la foto
-    if w.show_id.to_u64() > robots.cuerpos.FIRST {
+    if w.show_id.to_u64() > robots.cuerpos.FIRST && w.show_id.to_u64() < robots.verduras.FIRST {
         w.show_at[3] = param(hash, "cy", 0.6)
         w.show_at[2] = 0.0
         w.show_at[4] = 0.0
@@ -1377,7 +1428,7 @@ fn exhibit(mut w: World, prog: u64) needs { robots.navegador.Gl } {
     if w.spots[STAND] == 0 { w.spots[STAND] = robots.navegador.Gl.buffer() }
     let parts = Vec.new<robots.malla.Xf>()
     for i in 0..16 { parts.push(robots.malla.ident()) }
-    if w.show_id.to_u64() > robots.cuerpos.FIRST {
+    if w.show_id.to_u64() > robots.cuerpos.FIRST && w.show_id.to_u64() < robots.verduras.FIRST {
         parts = Vec.new<robots.malla.Xf>()
         robots.maquinas.pose(mut parts, w.show_id.to_u64() - robots.cuerpos.FIRST, 0.0, w.show_at[6], if w.show_at[6] > 0.0 { 1.0 } else { 0.0 }, robots.maquinas.REST, 0.0, 9.0, 1.0)
     }

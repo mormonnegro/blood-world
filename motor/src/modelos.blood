@@ -2,16 +2,18 @@
 // 0-17 aparejos.blood (los de siempre) · 100 + equipo del catálogo · 220 + clase · 260 + taller · 270 + forma de caja · 274 repetidora y 275 radio · 280 + lugar: la máquina propia de ese lugar (cuerpos_a.blood)
 namespace robots.modelos
 
-pub const COUNT: u64 = 336 // desde 304, lo de la huerta (ver verduras.blood)
+pub const COUNT: u64 = 376 // desde 304, lo de la huerta (ver verduras.blood); desde 336, los muebles y sus materiales (ver muebles.blood)
 pub fn of_item(id: u64) -> u64 { match id { 0 => 13, 1 => 14, 3 => 15, 4 => 16, 75 => 8, 102 => 17, _ => 100 + id } }
-pub fn of_kind(k: u64) -> u64 { if k < 4 { k } else if k == 4 { robots.aparejos.BERRIES } else { 220 + k } }
+pub fn of_kind(k: u64) -> u64 { if k >= 36 { return robots.muebles.FIRST + k - 36 }
+    if k < 4 { k } else if k == 4 { robots.aparejos.BERRIES } else { 220 + k } }
 pub fn of_shop(w: u64) -> u64 { if w < 3 { 5 + w } else { 260 + w } }
 // Choque de cada taller: cuánto se separan sus dos círculos del centro (0, uno solo) y qué radio tienen
 pub fn bulk(w: u64) -> [f32; 2] { if w == 0 { [0.5f32, 0.55] } else if w == 1 { [0.35f32, 0.45] } else if w == 2 { [0.0f32, 0.95] } else { robots.talleres.bulk(w) } }
 pub fn build(mut m: robots.malla.Mesh, k: u64) {
     if k < 100 { return robots.aparejos.build(mut m, k) }
+    if k >= robots.muebles.FIRST { return robots.muebles.build(mut m, k - robots.muebles.FIRST) }
     if k >= robots.verduras.FIRST { return robots.verduras.build(mut m, k) }
-    if k >= 220 + robots.catalogo.GREENS && k < 220 + robots.catalogo.KINDS { return robots.verduras.loose(mut m, k - 220 - robots.catalogo.GREENS) }
+    if k >= 220 + robots.catalogo.GREENS && k < 256 { return robots.verduras.loose(mut m, k - 220 - robots.catalogo.GREENS) }
     if k >= robots.cuerpos.FIRST { return robots.cuerpos.build(mut m, k - robots.cuerpos.FIRST) }
     m.fine = false
     m.part = 0.0

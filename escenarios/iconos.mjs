@@ -9,7 +9,13 @@ const LOOK = { casco: [0.55, 0.12, 0], pecho: [0.45, 0.1, 0], guantes: [0.5, 0.3
 for (const [i, file] of table("set_words")) PIECE.forEach((p, k) => { if (i || k === 2) list.push([`${file}-${p}`, 100 + i * 5 + k, ...LOOK[p]]); });
 for (const [id, file] of table("weapon_words")) if (id !== 75) list.push([file, 100 + id, 0.45, 0.45, 0]);
 for (const [id, file] of table("tool_words")) if (id > 110) list.push([file, 100 + id, ...LOOK[PIECE[[1, 3, 4][id - 111]]]]); else if (id !== 102) list.push([file, 100 + id, id > 102 && id < 105 ? 3.75 : 0.6, id > 102 && id < 105 ? 0.12 : 0.5, 0]);
-for (const [k, file] of table("kind")) if (k > 4) list.push([file, 220 + k, 0.6, 0.55, 0]);
+// Desde el 36 son los de muebles.blood: 336 + (k - 36). Los muebles (42 en adelante) se sacan del modelo en tamaño real, que muestra mejor la veta
+const NEW = ["tablas", "clavos", "fibra", "soga", "arcilla", "ladrillos", "sierra", "horno", "mesa-trabajo", "baul", "cama", "fogata", "farol-pared", "perchero", "desarme"];
+const NEW_LOOK = { clavos: [0.6, 0.8, 0], arcilla: [0.6, 0.5, 0], soga: [0.6, 0.7, 0], sierra: [0.25, 0.4, 0], horno: [0.45, 0.3, 0], cama: [0.75, 0.5, 0], fogata: [0.5, 0.5, 0], "farol-pared": [3.85, 0.15, 0], perchero: [0.45, 0.15, 0], desarme: [0.5, 0.55, 0], "mesa-trabajo": [0.5, 0.5, 0] };
+const kinds = table("kind"), rest = kinds.at(-1); // el renglón "_" es el único número que falta en la lista: el núcleo
+rest[0] = [...Array(99).keys()].find((k) => !kinds.some((x) => x !== rest && x[0] === k));
+NEW.forEach((file, i) => { if (!kinds.some((x) => x[0] === 36 + i)) kinds.push([36 + i, file]); }); // provisorio, hasta que estén en el catálogo
+for (const [k, file] of kinds) if (k > 35) list.push([file, k < 42 ? 300 + k : 318 + k, ...(NEW_LOOK[file] ?? [0.6, 0.5, 0])]); else if (k > 4) list.push([file, 220 + k, 0.6, 0.55, 0]);
 ["forja", "telar", "cocina", "laboratorio"].forEach((file, i) => list.push([file, 263 + i, 0.55, 0.35, 0]));
 mkdirSync(OUT, { recursive: true });
 const want = only.length ? list.filter((x) => only.includes(x[0])) : list; let bad = 0;

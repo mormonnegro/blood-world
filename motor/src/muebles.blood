@@ -1,0 +1,679 @@
+// Los muebles del refugio, sus materiales y lo que se junta del mapa. Todo viejo y sencillo: madera, hierro, piedra y barro.
+// Origen en el piso, en el centro de un cuadro de 2 x 2; frente hacia +z y ancho a lo largo de x. Números de modelo: ver modelos.blood
+// Los materiales sueltos y lo que se junta están en sueltos.blood
+namespace robots.muebles
+
+pub const FIRST: u64 = 336
+pub const SAW: u32 = 7
+pub const KILN: u32 = 8
+pub const BENCH: u32 = 9
+pub const TRUNK: u32 = 10
+pub const COT: u32 = 11
+pub const FIRE: u32 = 12
+pub const LANTERN: u32 = 13
+pub const RACK: u32 = 14
+pub const STRIP: u32 = 15
+const DARK: f32 = 1.0
+const ORANGE: f32 = 2.0
+const LAMP: f32 = 3.0
+const RUBBER: f32 = 4.0
+const STEEL: f32 = 5.0
+const HELMET: f32 = 92.0
+const TIN: f32 = 12.0
+const RED: f32 = 22.0
+const BEAM: f32 = 28.0
+const SLATE: f32 = 32.0
+const BRIGHT: f32 = 49.0
+const IRON: f32 = 50.0
+const EMBER: f32 = 52.0
+const WARM: f32 = 55.0
+const WOOL: f32 = 57.0
+const BOARD2: f32 = 58.0
+const LINEN: f32 = 60.0
+const STONE: f32 = 75.0
+const COAL: f32 = 78.0
+const BLANKET: f32 = 85.0
+const BOARD: f32 = 86.0
+const PALE: f32 = 88.0
+const COAT: f32 = 94.0 // pizarra sin brillo: la campera y la hoja de la sierra
+const SHEET: f32 = 95.0
+const CLAY: f32 = 100.0
+const ROPE: f32 = 105.0
+const SAWDUST: f32 = 108.0
+
+// 0-5 materiales, 6-14 muebles achicados, 16-23 lo que se junta, 24-32 muebles en tamaño real, 33-38 paredes de ladrillo y de metal, 39 horno prendido
+pub fn build(mut m: robots.malla.Mesh, k: u64) {
+    m.fine = false
+    m.part = 0.0
+    m.xf = robots.malla.ident()
+    if k >= 6 && k < 15 {
+        furniture(mut m, SAW + (k - 6).to_u32(), false)
+        shrink(mut m, 0.55)
+    } else if k >= 24 && k < 33 { furniture(mut m, SAW + (k - 24).to_u32(), false) } else if k >= 33 && k < 39 {
+        let i = (k - 33).to_u32()
+        robots.paredes.build(mut m, robots.refugio.WALL + i % 3, 1 + i / 3, false)
+    } else if k == 39 { furniture(mut m, KILN, true) } else { robots.sueltos.build(mut m, k) }
+    m.xf = robots.malla.ident()
+}
+pub fn furniture(mut m: robots.malla.Mesh, kind: u32, working: bool) {
+    m.fine = false
+    m.part = 0.0
+    m.xf = robots.malla.ident()
+    if kind == SAW { saw(mut m) } else if kind == KILN { kiln(mut m, working) } else if kind == BENCH { bench(mut m) } else if kind == TRUNK { trunk(mut m) } else if kind == COT { cot(mut m) } else if kind == FIRE { fire(mut m, working) } else if kind == LANTERN { lantern(mut m) } else if kind == RACK { rack(mut m) } else { strip(mut m) }
+    m.xf = robots.malla.ident()
+    m.smooth(0.62)
+}
+// Lo achica hasta que su lado mayor mida size, y lo apoya en el piso, centrado
+fn shrink(mut m: robots.malla.Mesh, size: f32) {
+    let lo = [99.0f32, 99.0, 99.0]
+    let hi = [-99.0f32, -99.0, -99.0]
+    let n = m.data.len() / 8
+    for i in 0..n {
+        for k in 0..3 {
+            lo[k] = std.f32.min(lo[k], m.data[i * 8 + k])
+            hi[k] = std.f32.max(hi[k], m.data[i * 8 + k])
+        }
+    }
+    let big = size / std.f32.max(hi[0] - lo[0], std.f32.max(hi[1] - lo[1], hi[2] - lo[2]))
+    for i in 0..n {
+        for k in 0..3 {
+            let from = if k == 1 { lo[k] } else { (lo[k] + hi[k]) * 0.5 }
+            m.data[i * 8 + k] = (m.data[i * 8 + k] - from) * big
+        }
+    }
+}
+
+// ---------- Formas ----------
+pub fn p(x: f32, y: f32, z: f32) -> robots.malla.V { robots.malla.v(x, y, z) }
+pub fn s(t: f32, x: f32, y: f32, w: f32, h: f32, c: f32) -> robots.malla.St { robots.malla.st(t, x, y, w, h, c) }
+pub fn dice(i: u64, salt: f32) -> f32 { robots.talleres.dice(i, salt) }
+pub fn plank(mut m: robots.malla.Mesh, x: f32, y: f32, z: f32, w: f32, h: f32, d: f32, b: f32) { robots.talleres.plank(mut m, x, y, z, w, h, d, b) }
+pub fn rod(mut m: robots.malla.Mesh, a: robots.malla.V, b: robots.malla.V, r: f32, n: u64) { robots.talleres.rod(mut m, a, b, r, r, n) }
+// Se para en un punto: primero rueda (z), después cabecea (x) y al final gira (y)
+pub fn put(mut m: robots.malla.Mesh, x: f32, y: f32, z: f32, turn: f32, nod: f32, roll: f32) { robots.materiales.put(mut m, x, y, z, turn, nod, roll) }
+pub fn home(mut m: robots.malla.Mesh) { m.xf = robots.malla.ident() }
+pub fn tone(q: f32) -> f32 { if q < 0.3 { WARM } else if q < 0.75 { BOARD } else { BOARD2 } }
+// Tirante de un punto a otro: w de ancho y h de alto
+pub fn beam(mut m: robots.malla.Mesh, a: robots.malla.V, b: robots.malla.V, w: f32, h: f32, c: f32) {
+    let old = m.xf
+    let d = robots.malla.sub(b, a)
+    let z = robots.malla.unit(d)
+    let x = robots.malla.unit(robots.malla.cross(if z.y > 0.9 || z.y < -0.9 { p(0.0, 0.0, 1.0) } else { p(0.0, 1.0, 0.0) }, z))
+    m.xf = robots.malla.compose(old, robots.malla.Xf { x: x, y: robots.malla.cross(z, x), z: z, o: a })
+    m.loft([s(0.0, 0.0, 0.0, w / 2.0, h / 2.0, c), s((d.x * d.x + d.y * d.y + d.z * d.z).sqrt(), 0.0, 0.0, w / 2.0, h / 2.0, c)])
+    m.xf = old
+}
+// Disco con dientes en el plano xy: la hoja de la sierra y los engranajes
+pub fn toothed(mut m: robots.malla.Mesh, c: robots.malla.V, r0: f32, r1: f32, n: u64, thick: f32) {
+    let step = std.f32.TAU / n.to_f32()
+    for k in 0..n {
+        let a = step * k.to_f32()
+        for z in [-0.5f32, 0.5] {
+            let mid = p(c.x, c.y, c.z + z * thick)
+            let q = ray(mid, a, r0)
+            let t = ray(mid, a + step * 0.4, r1)
+            let e = ray(mid, a + step, r0)
+            if z > 0.0 {
+                m.tri(mid, q, e)
+                m.tri(q, t, e)
+                let back = p(0.0, 0.0, -thick)
+                m.quad(robots.malla.add(q, back), robots.malla.add(t, back), t, q)
+                m.quad(robots.malla.add(t, back), robots.malla.add(e, back), e, t)
+            } else {
+                m.tri(mid, e, q)
+                m.tri(q, e, t)
+            }
+        }
+    }
+}
+fn ray(c: robots.malla.V, a: f32, r: f32) -> robots.malla.V { p(c.x + a.cos() * r, c.y + a.sin() * r, c.z) }
+// Piedra calzada: cuatro esquinas en sentido antihorario vistas de afuera, que sale por out y se angosta un poco
+fn block(mut m: robots.malla.Mesh, q: [robots.malla.V; 4], out: robots.malla.V, inset: f32) {
+    let c = robots.malla.mul(robots.malla.add(robots.malla.add(q[0], q[1]), robots.malla.add(q[2], q[3])), 0.25)
+    let top = [c, c, c, c]
+    for i in 0..4 { top[i] = robots.malla.add(robots.malla.add(robots.malla.mul(q[i], 1.0 - inset), robots.malla.mul(c, inset)), out) }
+    for i in 0..4 { m.quad(q[i], q[(i + 1) % 4], top[(i + 1) % 4], top[i]) }
+    m.quad(top[0], top[1], top[2], top[3])
+}
+// Cuatro patas de tirante
+fn legs(mut m: robots.malla.Mesh, x: f32, z: f32, h: f32, w: f32) { for a in [-x, x] { for b in [-z, z] { plank(mut m, a, h / 2.0, b, w, h, w, 0.01) } } }
+
+// ---------- Sierra ----------
+fn saw(mut m: robots.malla.Mesh) {
+    m.mat = BEAM
+    legs(mut m, 0.66, 0.3, 0.78, 0.085)
+    for z in [-0.3f32, 0.3] { plank(mut m, 0.0, 0.72, z, 1.24, 0.1, 0.045, 0.008) }
+    for x in [-0.66f32, 0.66] { plank(mut m, x, 0.2, 0.0, 0.05, 0.07, 0.54, 0.008) }
+    // La tapa, con la ranura de la hoja
+    m.mat = BOARD
+    plank(mut m, 0.0, 0.802, -0.255, 1.5, 0.045, 0.25, 0.007)
+    m.mat = BOARD2
+    plank(mut m, 0.0, 0.8, -0.035, 1.49, 0.045, 0.175, 0.007)
+    m.mat = BOARD
+    plank(mut m, 0.0, 0.802, 0.232, 1.5, 0.045, 0.295, 0.007)
+    m.mat = WARM
+    for z in [-0.12f32, 0.1] { plank(mut m, 0.0, 0.25, z, 1.3, 0.03, 0.19, 0.006) }
+    m.mat = COAT
+    toothed(mut m, p(0.12, 0.735, 0.07), 0.255, 0.29, 18, 0.008)
+    m.mat = IRON
+    m.cyl(2, p(0.12, 0.735, 0.082), 0.05, 0.045, 0.02, 8)
+    rod(mut m, p(0.12, 0.72, 0.12), p(0.12, 0.72, -0.24), 0.016, 6)
+    for z in [-0.17f32, 0.13] { plank(mut m, 0.12, 0.72, z, 0.09, 0.12, 0.03, 0.01) }
+    // El tablón a medio cortar: entero de un lado y ya en dos tiras del otro
+    m.mat = PALE
+    plank(mut m, -0.4, 0.845, 0.08, 0.66, 0.038, 0.34, 0.006)
+    plank(mut m, 0.2, 0.845, -0.018, 0.54, 0.038, 0.143, 0.006)
+    plank(mut m, 0.2, 0.845, 0.166, 0.54, 0.038, 0.168, 0.006)
+    // Guía de hierro
+    m.mat = SHEET
+    plank(mut m, 0.0, 0.852, -0.125, 1.2, 0.052, 0.018, 0.004)
+    plank(mut m, 0.0, 0.829, -0.16, 1.2, 0.01, 0.07, 0.003)
+    m.mat = IRON
+    for x in [-0.5f32, 0.5] { m.cyl(1, p(x, 0.848, -0.165), 0.02, 0.018, 0.028, 6) }
+    // Motor, correa y poleas
+    m.mat = TIN
+    m.cyl(2, p(-0.36, 0.4, -0.06), 0.115, 0.115, 0.24, 12)
+    plank(mut m, -0.36, 0.285, -0.06, 0.22, 0.04, 0.18, 0.008)
+    m.mat = IRON
+    rod(mut m, p(-0.36, 0.4, -0.18), p(-0.36, 0.4, -0.25), 0.018, 6)
+    m.cyl(2, p(-0.36, 0.4, -0.225), 0.05, 0.05, 0.035, 10)
+    m.cyl(2, p(0.12, 0.72, -0.225), 0.065, 0.065, 0.035, 10)
+    m.mat = RUBBER
+    beam(mut m, p(-0.392, 0.442, -0.225), p(0.08, 0.777, -0.225), 0.024, 0.01, 0.0)
+    beam(mut m, p(-0.33, 0.357, -0.225), p(0.158, 0.664, -0.225), 0.024, 0.01, 0.0)
+    // Llave de corte en la pata y aserrín
+    m.mat = SHEET
+    plank(mut m, 0.66, 0.58, 0.36, 0.08, 0.13, 0.04, 0.008)
+    m.mat = RED
+    m.cyl(2, p(0.66, 0.6, 0.385), 0.02, 0.018, 0.02, 6)
+    m.mat = SAWDUST
+    robots.talleres.swell(mut m, [s(-0.01, 0.14, 0.06, 0.27, 0.2, 0.0), s(0.035, 0.13, 0.06, 0.19, 0.14, 0.0), s(0.09, 0.12, 0.07, 0.05, 0.04, 0.0)], 9)
+    // Recortes en el estante
+    for i in 0..3 {
+        m.mat = if i == 1 { BOARD } else { PALE }
+        put(mut m, 0.36 + 0.03 * i.to_f32(), 0.282 + 0.034 * i.to_f32(), -0.02, 0.16 * (i.to_f32() - 1.0), 0.0, 0.0)
+        plank(mut m, 0.0, 0.0, 0.0, 0.38 - 0.06 * i.to_f32(), 0.03, 0.1, 0.005)
+    }
+    home(mut m)
+}
+
+// ---------- Horno ----------
+// Radio de la cúpula de barro según la altura
+fn dome(y: f32) -> f32 {
+    let k = std.f32.clamp((y - 0.5) / 0.76, 0.0, 1.0)
+    0.555 * (1.0 - k * k).sqrt()
+}
+fn kiln_at(a: f32, r: f32, y: f32) -> robots.malla.V { p(a.sin() * r, y, a.cos() * r * 0.94 - 0.04) }
+fn kiln(mut m: robots.malla.Mesh, working: bool) {
+    // Tres hiladas de piedra; adelante queda el hueco de la boca
+    let ys = [0.0f32, 0.17, 0.33, 0.48]
+    let n: u64 = 11
+    for i in 0..3 {
+        for k in 0..n {
+            let a = (k.to_f32() + 0.5 * (i % 2).to_f32() + 0.3 * dice(k + i * 7, 6.0)) / n.to_f32() * std.f32.TAU
+            let j = if k + 1 == n { 0u64 } else { k + 1 }
+            let b = (j.to_f32() + 0.5 * (i % 2).to_f32() + 0.3 * dice(j + i * 7, 6.0)) / n.to_f32() * std.f32.TAU
+            if b < a { b = b + std.f32.TAU }
+            if a > std.f32.PI {
+                a = a - std.f32.TAU
+                b = b - std.f32.TAU
+            }
+            let gap: f32 = 0.42
+            if i > 0 {
+                if a < gap && b > gap && a > -gap { a = gap }
+                if a < -gap && b > -gap { b = -gap }
+                if a >= -gap && b <= gap { continue }
+            }
+            let g = (a + b) * 0.5
+            let out = 0.035 + 0.03 * dice(i * 17 + k, 2.0)
+            m.mat = if dice(i * 13 + k, 4.0) > 0.7 { BOARD2 } else { STONE }
+            let r0 = 0.585 - 0.012 * i.to_f32()
+            block(mut m, [kiln_at(a, r0, ys[i]), kiln_at(b, r0, ys[i]), kiln_at(b, r0 - 0.012, ys[i + 1]), kiln_at(a, r0 - 0.012, ys[i + 1])], p(g.sin() * out, 0.0, g.cos() * out), 0.12)
+        }
+    }
+    // Cúpula de barro alisada a mano
+    m.mat = CLAY
+    let up = [0.46f32, 0.64, 0.73, 0.88, 1.02, 1.13, 1.21]
+    for j in 0..6 {
+        for k in 0..24 {
+            let a = (k.to_f32() - 12.5) / 24.0 * std.f32.TAU
+            let b = a + std.f32.TAU / 24.0
+            if j < 2 && a > -0.4 && b < 0.4 { continue }
+            m.quad(kiln_at(a, dome(up[j]), up[j]), kiln_at(b, dome(up[j]), up[j]), kiln_at(b, dome(up[j + 1]), up[j + 1]), kiln_at(a, dome(up[j + 1]), up[j + 1]))
+        }
+    }
+    // Boca: el arco de piedra y la bóveda tiznada
+    let mouth = p(0.0, 0.48, 0.4)
+    m.mat = STONE
+    for i in 0..7 {
+        let a = i.to_f32() / 7.0 * std.f32.PI
+        let b = (i + 1).to_f32() / 7.0 * std.f32.PI
+        let e: f32 = if i == 3 { 0.36 } else { 0.33 }
+        let q = [ray(mouth, a, 0.2), ray(mouth, a, e), ray(mouth, b, e), ray(mouth, b, 0.2)]
+        block(mut m, q, p(0.0, 0.0, 0.19 + 0.02 * dice(i, 1.7)), 0.1)
+    }
+    for x in [-0.33f32, 0.2] {
+        for y in [0.16f32, 0.32] { block(mut m, [p(x, y, 0.4), p(x + 0.13, y, 0.4), p(x + 0.13, y + 0.16, 0.4), p(x, y + 0.16, 0.4)], p(0.0, 0.0, 0.19 + y * 0.03), 0.1) }
+    }
+    m.mat = COAL
+    robots.talleres.vault(mut m, p(0.0, 0.48, 0.0), 0.16, 0.205, -0.02, 0.45, 8)
+    m.mat = STONE
+    plank(mut m, 0.0, 0.13, 0.55, 0.62, 0.075, 0.2, 0.018)
+    if working {
+        robots.talleres.embers(mut m, p(0.0, 0.225, 0.34), 0.165, 0.18, 13, 0.062)
+        for i in 0..2 {
+            m.mat = COAL
+            rod(mut m, p(-0.12 + 0.2 * i.to_f32(), 0.29, 0.46), p(0.06 - 0.09 * i.to_f32(), 0.36, 0.14), 0.034, 6)
+        }
+    } else {
+        m.mat = BOARD2
+        robots.talleres.swell(mut m, [s(0.155, 0.0, 0.3, 0.18, 0.2, 0.1), s(0.2, 0.0, 0.28, 0.12, 0.14, 0.1), s(0.215, 0.0, 0.27, 0.03, 0.03, 0.1)], 10)
+        m.mat = COAL
+        for i in 0..3 { rod(mut m, p(-0.11 + 0.1 * i.to_f32(), 0.215, 0.46), p(0.05 - 0.04 * i.to_f32(), 0.225, 0.2), 0.03, 6) }
+    }
+    // Chimenea corta
+    m.mat = CLAY
+    robots.talleres.lathe(mut m, p(0.0, 0.0, -0.12), [p(0.2, 1.0, 0.0), p(0.15, 1.2, 0.0), p(0.13, 1.46, 0.0)], 14)
+    m.mat = STONE
+    robots.talleres.lathe(mut m, p(0.0, 0.0, -0.12), [p(0.12, 1.45, 0.0), p(0.165, 1.46, 0.0), p(0.17, 1.57, 0.0), p(0.15, 1.6, 0.0), p(0.105, 1.6, 0.0), p(0.1, 1.5, 0.0)], 14)
+    m.mat = COAL
+    m.cyl(1, p(0.0, 1.5, -0.12), 0.112, 0.112, 0.02, 8)
+}
+
+// ---------- Banco de trabajo ----------
+fn bench(mut m: robots.malla.Mesh) {
+    m.mat = BEAM
+    legs(mut m, 0.68, 0.29, 0.8, 0.1)
+    for z in [-0.3f32, 0.3] { plank(mut m, 0.0, 0.745, z, 1.28, 0.11, 0.05, 0.008) }
+    for x in [-0.68f32, 0.68] { plank(mut m, x, 0.2, 0.0, 0.055, 0.08, 0.5, 0.008) }
+    for i in 0..4 {
+        m.mat = [BOARD, WARM, BOARD, BOARD2][i]
+        plank(mut m, 0.01 * dice(i, 4.0), 0.83 + 0.003 * dice(i, 2.0), -0.285 + 0.19 * i.to_f32(), 1.6 - 0.03 * dice(i, 8.0), 0.06, 0.184, 0.009)
+    }
+    m.mat = BOARD2
+    for z in [-0.14f32, 0.1] { plank(mut m, 0.0, 0.255, z, 1.4, 0.03, 0.22, 0.006) }
+    m.mat = WARM
+    beam(mut m, p(-0.6, 0.28, -0.32), p(0.6, 0.7, -0.32), 0.03, 0.09, 0.006)
+    // Morsa: mordaza fija, mordaza que corre, tornillo y manija. Tiene agarrado un listón
+    m.mat = TIN
+    plank(mut m, 0.52, 0.885, 0.2, 0.17, 0.05, 0.2, 0.01)
+    plank(mut m, 0.52, 0.955, 0.2, 0.18, 0.1, 0.06, 0.012)
+    plank(mut m, 0.52, 0.94, 0.33, 0.18, 0.13, 0.05, 0.012)
+    m.mat = STEEL
+    rod(mut m, p(0.52, 0.91, 0.22), p(0.52, 0.91, 0.46), 0.02, 8)
+    rod(mut m, p(0.43, 0.95, 0.445), p(0.61, 0.87, 0.445), 0.009, 5)
+    m.mat = PALE
+    put(mut m, 0.52, 1.0, 0.268, 0.0, 0.0, 0.06)
+    plank(mut m, 0.0, 0.0, 0.0, 0.3, 0.1, 0.055, 0.006)
+    // Martillo
+    m.mat = WARM
+    put(mut m, -0.04, 0.885, 0.2, 0.5, 0.0, 0.0)
+    beam(mut m, p(-0.17, 0.0, 0.0), p(0.15, 0.0, 0.0), 0.035, 0.026, 0.008)
+    m.mat = IRON
+    beam(mut m, p(0.15, 0.008, -0.075), p(0.15, 0.008, 0.045), 0.042, 0.042, 0.009)
+    beam(mut m, p(0.15, 0.008, 0.045), p(0.15, 0.0, 0.1), 0.036, 0.014, 0.003)
+    // Serrucho acostado
+    put(mut m, -0.34, 0.872, -0.03, 0.28, -std.f32.HALF_PI, 0.0)
+    m.mat = BRIGHT
+    let q = Vec.new<[f32; 2]>()
+    q.push([-0.3f32, 0.035])
+    for i in 0..12 {
+        let x = -0.3 + i.to_f32() * 0.0433
+        q.push([x, -0.045 - i.to_f32() * 0.0034])
+        q.push([x + 0.03, -0.064 - i.to_f32() * 0.0034])
+    }
+    q.push([0.22f32, -0.09])
+    q.push([0.22f32, 0.06])
+    robots.materiales.plate(mut m, q, 0.0, 0.006, 0.0)
+    m.mat = WARM
+    robots.talleres.hose(mut m, [p(0.19, 0.065, 0.008), p(0.29, 0.075, 0.008), p(0.34, 0.03, 0.008), p(0.31, -0.07, 0.008), p(0.2, -0.085, 0.008)], 0.02, 0.02, 6, true)
+    home(mut m)
+    // Lata con clavos y formones en el fondo
+    m.mat = SHEET
+    robots.talleres.lathe(mut m, p(0.22, 0.862, -0.2), [p(0.055, 0.0, 0.0), p(0.055, 0.1, 0.0), p(0.048, 0.1, 0.0), p(0.048, 0.03, 0.0), p(0.0, 0.03, 0.0)], 10)
+    m.mat = STEEL
+    for i in 0..6 {
+        let a = i.to_f32() * 1.05
+        beam(mut m, p(0.22 + 0.01 * a.sin(), 0.89, -0.2 + 0.01 * a.cos()), p(0.22 + 0.055 * a.sin(), 1.0 + 0.02 * dice(i, 3.0), -0.2 + 0.055 * a.cos()), 0.008, 0.008, 0.0)
+    }
+    // En el estante: maderas y un cajón de herramientas
+    for i in 0..3 {
+        m.mat = if i == 1 { BOARD } else { PALE }
+        put(mut m, -0.33, 0.287 + 0.036 * i.to_f32(), 0.0, 0.05 * (i.to_f32() - 1.0), 0.0, 0.0)
+        plank(mut m, 0.0, 0.0, 0.0, 0.62 - 0.08 * i.to_f32(), 0.032, 0.15, 0.005)
+    }
+    home(mut m)
+    m.mat = TIN
+    plank(mut m, 0.35, 0.34, 0.02, 0.42, 0.14, 0.2, 0.012)
+    m.mat = IRON
+    robots.talleres.hose(mut m, [p(0.24, 0.41, 0.02), p(0.26, 0.47, 0.02), p(0.44, 0.47, 0.02), p(0.46, 0.41, 0.02)], 0.01, 0.01, 5, false)
+}
+
+// ---------- Baúl ----------
+fn trunk(mut m: robots.malla.Mesh) {
+    m.mat = DARK
+    m.cube(0.0, 0.25, 0.0, 0.9, 0.38, 0.5)
+    for i in 0..3 {
+        let y = 0.125 + 0.148 * i.to_f32()
+        for z in [-0.268f32, 0.268] {
+            m.mat = tone(dice(i + (if z > 0.0 { 3u64 } else { 0 }), 5.0))
+            plank(mut m, 0.0, y, z, 0.94, 0.142, 0.034, 0.007)
+        }
+        for x in [-0.462f32, 0.462] {
+            m.mat = tone(dice(i + (if x > 0.0 { 9u64 } else { 6 }), 5.0))
+            plank(mut m, x, y, 0.0, 0.034, 0.142, 0.5, 0.007)
+        }
+    }
+    m.mat = BEAM
+    plank(mut m, 0.0, 0.03, 0.0, 0.98, 0.06, 0.6, 0.01)
+    // Tapa apenas curva, de cinco tablas; las puntas van cerradas
+    let zs = [-0.3f32, -0.2, -0.07, 0.07, 0.2, 0.3]
+    let ys = [0.545f32, 0.6, 0.625, 0.625, 0.6, 0.545]
+    for i in 0..5 {
+        let a = ((ys[i + 1] - ys[i]) / (zs[i + 1] - zs[i])).atan()
+        let dy = ys[i + 1] - ys[i]
+        let dz = zs[i + 1] - zs[i]
+        m.mat = tone(dice(i, 9.0))
+        put(mut m, 0.0, (ys[i] + ys[i + 1]) / 2.0, (zs[i] + zs[i + 1]) / 2.0, 0.0, -a, 0.0)
+        plank(mut m, 0.0, 0.0, 0.0, 0.99, 0.032, (dy * dy + dz * dz).sqrt() + 0.006, 0.006)
+    }
+    home(mut m)
+    m.mat = WARM
+    for x in [-0.475f32, 0.475] {
+        let t = p(x, 0.52, 0.0)
+        for i in 0..5 {
+            let a = p(x, ys[i], zs[i])
+            let b = p(x, ys[i + 1], zs[i + 1])
+            if x > 0.0 { m.tri(t, b, a) } else { m.tri(t, a, b) }
+        }
+    }
+    m.mat = BEAM
+    for z in [-0.288f32, 0.288] { plank(mut m, 0.0, 0.525, z, 0.99, 0.07, 0.03, 0.007) }
+    for x in [-0.48f32, 0.48] { plank(mut m, x, 0.525, 0.0, 0.03, 0.07, 0.56, 0.007) }
+    // Herrajes: dos flejes que dan toda la vuelta, esquineros, cierre y manijas
+    m.mat = IRON
+    for x in [-0.31f32, 0.31] {
+        for z in [-0.291f32, 0.291] { plank(mut m, x, 0.27, z, 0.055, 0.42, 0.014, 0.003) }
+        for z in [-0.309f32, 0.309] { plank(mut m, x, 0.525, z, 0.055, 0.075, 0.014, 0.003) }
+        for i in 0..5 { beam(mut m, p(x, ys[i] + 0.019, zs[i]), p(x, ys[i + 1] + 0.019, zs[i + 1]), 0.055, 0.012, 0.002) }
+    }
+    for x in [-0.475f32, 0.475] { for z in [-0.28f32, 0.28] { plank(mut m, x, 0.1, z, 0.05, 0.1, 0.05, 0.006) } }
+    m.mat = SHEET
+    plank(mut m, 0.0, 0.43, 0.292, 0.13, 0.13, 0.016, 0.004)
+    plank(mut m, 0.0, 0.5, 0.313, 0.06, 0.13, 0.016, 0.004)
+    m.mat = STEEL
+    plank(mut m, 0.0, 0.415, 0.318, 0.075, 0.065, 0.035, 0.008)
+    robots.talleres.hose(mut m, [p(-0.022, 0.44, 0.318), p(-0.02, 0.48, 0.322), p(0.02, 0.48, 0.322), p(0.022, 0.44, 0.318)], 0.007, 0.007, 4, false)
+    m.mat = IRON
+    for x in [-1.0f32, 1.0] { robots.talleres.hose(mut m, [p(0.48 * x, 0.36, -0.1), p(0.51 * x, 0.32, -0.08), p(0.51 * x, 0.32, 0.08), p(0.48 * x, 0.36, 0.1)], 0.012, 0.012, 5, false) }
+}
+
+// ---------- Catre ----------
+fn cot(mut m: robots.malla.Mesh) {
+    m.mat = BEAM
+    for x in [-0.46f32, 0.46] {
+        plank(mut m, x, 0.42, -0.91, 0.08, 0.84, 0.08, 0.01)
+        plank(mut m, x, 0.26, 0.91, 0.08, 0.52, 0.08, 0.01)
+        plank(mut m, x, 0.3, 0.0, 0.05, 0.12, 1.76, 0.009)
+    }
+    for z in [-0.91f32, 0.91] { plank(mut m, 0.0, 0.3, z, 0.85, 0.11, 0.045, 0.008) }
+    for i in 0..3 {
+        m.mat = [BOARD, WARM, BOARD2][i]
+        plank(mut m, 0.0, 0.47 + 0.13 * i.to_f32(), -0.91, 0.87, 0.122, 0.032, 0.007)
+    }
+    m.mat = BOARD
+    plank(mut m, 0.0, 0.43, 0.91, 0.87, 0.12, 0.032, 0.007)
+    // La soga que tensa el elástico, enlazada en los largueros
+    m.mat = ROPE
+    for i in 0..7 {
+        let z = -0.72 + 0.24 * i.to_f32()
+        for x in [-0.46f32, 0.46] { plank(mut m, x, 0.3, z, 0.066, 0.136, 0.024, 0.006) }
+        plank(mut m, 0.0, 0.345, z, 0.87, 0.02, 0.024, 0.004)
+    }
+    // Colchón, almohada y manta
+    m.mat = WOOL
+    m.loft([s(-0.87, 0.0, 0.42, 0.39, 0.045, 0.03), s(-0.83, 0.0, 0.42, 0.425, 0.07, 0.04), s(0.83, 0.0, 0.42, 0.425, 0.07, 0.04), s(0.87, 0.0, 0.42, 0.39, 0.045, 0.03)])
+    m.mat = LINEN
+    for j in 0..2 {
+        // Dos mitades: arriba y abajo
+        for i in 0..8 { for k in 0..4 { m.quad(pillow(i, k + (if j == 0 { 1u64 } else { 0 }), j), pillow(i + 1, k + (if j == 0 { 1u64 } else { 0 }), j), pillow(i + 1, k + (if j == 0 { 0u64 } else { 1 }), j), pillow(i, k + (if j == 0 { 0u64 } else { 1 }), j)) } }
+    }
+    for i in 0..14 {
+        for k in 0..7 {
+            m.mat = if k == 0 { WOOL } else { BLANKET }
+            m.quad(cover(i, k + 1), cover(i + 1, k + 1), cover(i + 1, k), cover(i, k))
+        }
+    }
+    // El doblez tiene grueso
+    m.mat = WOOL
+    for i in 0..14 {
+        let a = cover(i, 0)
+        let b = cover(i + 1, 0)
+        m.quad(a, b, p(b.x * 0.985, b.y - 0.03, b.z + 0.01), p(a.x * 0.985, a.y - 0.03, a.z + 0.01))
+    }
+}
+fn pillow(i: u64, k: u64, j: u64) -> robots.malla.V {
+    let u = i.to_f32() / 4.0 - 1.0
+    let v = k.to_f32() / 2.0 - 1.0
+    let fat = ((1.0 - u * u * u * u) * (1.0 - v * v)).sqrt() * 0.07
+    p(u * 0.31 * (1.0 - 0.06 * v * v), 0.535 + (if j == 0 { fat } else { -fat * 0.7 }) - 0.02 * u * u, -0.63 + v * 0.17 * (1.0 - 0.08 * u * u) + 0.02 * u)
+}
+// La manta: i a lo ancho (cae por los costados), k a lo largo
+fn cover(i: u64, k: u64) -> robots.malla.V {
+    let u = i.to_f32() / 7.0 - 1.0
+    let w = std.f32.max(u, -u)
+    let z = if k == 0 { -0.36f32 } else if k == 1 { -0.2 } else { -0.2 + 0.178 * (k - 1).to_f32() }
+    let q = (z * 9.0 + u * 5.0).sin() * 0.011 + (z * 4.0 - u * 11.0).sin() * 0.008
+    let thick: f32 = if k < 2 { 0.522 } else { 0.508 }
+    let side = if u < 0.0 { -1.0f32 } else { 1.0 }
+    if w < 0.7 { return p(u / 0.7 * 0.41, thick + q + 0.012 * (1.0 - w), z) }
+    let t = (w - 0.7) / 0.3
+    p(side * (0.43 + 0.022 * t + q * t * 1.4), thick - 0.012 - t * (0.16 + 0.03 * (z * 3.0 + side).sin()), z)
+}
+
+// ---------- Fogata ----------
+fn fire(mut m: robots.malla.Mesh, working: bool) {
+    m.mat = COAL
+    robots.talleres.swell(mut m, [s(-0.02, 0.0, 0.0, 0.42, 0.42, 0.0), s(0.03, 0.0, 0.0, 0.36, 0.36, 0.0), s(0.055, 0.0, 0.0, 0.12, 0.12, 0.0)], 12)
+    for i in 0..10 {
+        let a = i.to_f32() * 0.6283 + 0.16 * dice(i, 3.0)
+        let r = 0.44 + 0.03 * dice(i, 5.0)
+        put(mut m, a.sin() * r, 0.055, a.cos() * r, a + 0.4 * dice(i, 6.0), 0.1 * dice(i, 2.0), 0.0)
+        robots.materiales.rock(mut m, p(0.0, 0.0, 0.0), p(0.13 + 0.03 * dice(i, 7.0), 0.1 + 0.035 * dice(i, 8.0), 0.1 + 0.02 * dice(i, 9.0)), i.to_f32() + 2.0, 7, 4, 0.3, p(0.0, 0.0, 0.0), if i % 4 == 1 { BOARD2 } else { STONE }, STONE)
+    }
+    home(mut m)
+    if working { robots.talleres.embers(mut m, p(0.0, 0.05, 0.0), 0.24, 0.24, 14, 0.055) } else {
+        m.mat = BOARD2
+        robots.talleres.swell(mut m, [s(0.03, 0.02, 0.0, 0.27, 0.25, 0.0), s(0.075, 0.0, 0.02, 0.14, 0.13, 0.0), s(0.085, 0.0, 0.02, 0.03, 0.03, 0.0)], 10)
+    }
+    // Leños apoyados unos en otros, con la punta de adentro quemada
+    for i in 0..5 {
+        let a = i.to_f32() * 1.2566 + 0.35 + 0.3 * dice(i, 4.0)
+        let foot = p(a.sin() * 0.33, 0.085, a.cos() * 0.33)
+        let tip = p(-a.sin() * 0.05 + 0.03 * a.cos(), 0.33 + 0.06 * dice(i, 5.0), -a.cos() * 0.05 - 0.03 * a.sin())
+        let mid = robots.malla.add(foot, robots.malla.mul(robots.malla.sub(tip, foot), 0.52))
+        m.mat = if i % 2 == 0 { BEAM } else { WARM }
+        robots.talleres.rod(mut m, foot, mid, 0.05, 0.044, 7)
+        m.mat = PALE
+        robots.talleres.rod(mut m, robots.malla.add(foot, robots.malla.mul(robots.malla.sub(tip, foot), -0.012)), foot, 0.038, 0.04, 7)
+        m.mat = if working && i % 2 == 0 { EMBER } else { COAL }
+        robots.talleres.rod(mut m, mid, tip, 0.043, 0.026, 6)
+    }
+}
+
+// ---------- Farol de pared ----------
+// La pared está en z = 0; de este lado sus tablas llegan hasta z = -0.06
+fn lantern(mut m: robots.malla.Mesh) {
+    m.mat = IRON
+    plank(mut m, 0.0, 1.66, -0.07, 0.07, 0.34, 0.016, 0.004)
+    beam(mut m, p(0.0, 1.78, -0.07), p(0.0, 1.78, -0.31), 0.024, 0.024, 0.005)
+    robots.talleres.hose(mut m, [p(0.0, 1.55, -0.075), p(0.0, 1.62, -0.13), p(0.0, 1.7, -0.17), p(0.0, 1.775, -0.18)], 0.011, 0.011, 5, false)
+    m.mat = STEEL
+    for y in [1.53f32, 1.8] { m.cyl(2, p(0.0, y, -0.083), 0.016, 0.014, 0.016, 6) }
+    let c = p(0.0, 0.0, -0.265)
+    m.mat = IRON
+    robots.talleres.hose(mut m, [p(0.0, 1.79, c.z), p(0.022, 1.762, c.z), p(0.0, 1.738, c.z), p(-0.022, 1.762, c.z)], 0.006, 0.006, 4, true)
+    // Tanque, quemador, tubo de vidrio, sombrerete y asa
+    m.mat = SHEET
+    robots.talleres.lathe(mut m, c, [p(0.0, 1.35, 0.0), p(0.082, 1.35, 0.0), p(0.09, 1.36, 0.0), p(0.09, 1.41, 0.0), p(0.05, 1.435, 0.0), p(0.05, 1.455, 0.0), p(0.0, 1.455, 0.0)], 14)
+    robots.talleres.lathe(mut m, c, [p(0.0, 1.6, 0.0), p(0.06, 1.6, 0.0), p(0.075, 1.612, 0.0), p(0.045, 1.645, 0.0), p(0.045, 1.67, 0.0), p(0.03, 1.685, 0.0), p(0.0, 1.69, 0.0)], 14)
+    m.mat = LAMP
+    robots.talleres.lathe(mut m, c, [p(0.036, 1.455, 0.0), p(0.056, 1.49, 0.0), p(0.056, 1.55, 0.0), p(0.036, 1.6, 0.0)], 12)
+    m.mat = IRON
+    for x in [-1.0f32, 1.0] { robots.talleres.hose(mut m, [p(0.082 * x, 1.4, c.z), p(0.086 * x, 1.5, c.z), p(0.078 * x, 1.62, c.z), p(0.04 * x, 1.66, c.z)], 0.008, 0.008, 5, false) }
+    for z in [-1.0f32, 1.0] { rod(mut m, p(0.0, 1.43, c.z + 0.06 * z), p(0.0, 1.61, c.z + 0.064 * z), 0.004, 4) }
+    robots.talleres.hose(mut m, [p(-0.078, 1.62, c.z), p(-0.06, 1.7, c.z), p(0.0, 1.742, c.z), p(0.06, 1.7, c.z), p(0.078, 1.62, c.z)], 0.005, 0.005, 4, false)
+    m.mat = STEEL
+    m.cyl(0, p(0.095, 1.445, c.z), 0.014, 0.014, 0.02, 6)
+}
+
+// ---------- Perchero ----------
+fn rack(mut m: robots.malla.Mesh) {
+    m.mat = BEAM
+    for x in [-0.49f32, 0.49] {
+        plank(mut m, x, 0.89, -0.08, 0.07, 1.7, 0.07, 0.01)
+        plank(mut m, x, 0.035, 0.0, 0.08, 0.07, 0.5, 0.012)
+        beam(mut m, p(x, 0.05, 0.17), p(x, 0.32, -0.06), 0.05, 0.04, 0.008)
+    }
+    m.mat = BOARD
+    plank(mut m, 0.0, 1.62, -0.03, 1.1, 0.15, 0.035, 0.008)
+    m.mat = WARM
+    plank(mut m, 0.0, 1.735, -0.05, 1.1, 0.03, 0.2, 0.007)
+    m.mat = BOARD2
+    plank(mut m, 0.0, 0.27, -0.06, 0.95, 0.09, 0.03, 0.007)
+    // Ganchos
+    m.mat = IRON
+    for x in [-0.4f32, -0.17, 0.07, 0.32] {
+        m.cube(x, 1.62, -0.01, 0.035, 0.09, 0.012)
+        robots.talleres.hose(mut m, [p(x, 1.6, -0.01), p(x, 1.575, 0.06), p(x, 1.6, 0.1), p(x, 1.645, 0.105)], 0.009, 0.007, 5, false)
+    }
+    coat(mut m)
+    // Casco, colgado de la correa
+    let c = p(0.32, 1.3, 0.09)
+    m.mat = HELMET
+    put(mut m, c.x, c.y, c.z, 0.0, 0.5, 0.0)
+    robots.talleres.lathe(mut m, p(0.0, 0.0, 0.0), [p(0.118, 0.0, 0.0), p(0.15, -0.012, 0.0), p(0.152, 0.004, 0.0), p(0.134, 0.03, 0.0), p(0.127, 0.09, 0.0), p(0.092, 0.145, 0.0), p(0.0, 0.168, 0.0)], 14)
+    m.mat = DARK
+    robots.talleres.lathe(mut m, p(0.0, 0.0, 0.0), [p(0.0, 0.05, 0.0), p(0.118, 0.0, 0.0)], 10)
+    home(mut m)
+    m.mat = WARM
+    robots.talleres.hose(mut m, [p(0.21, 1.31, 0.09), p(0.25, 1.48, 0.1), p(0.32, 1.592, 0.075), p(0.39, 1.48, 0.1), p(0.43, 1.31, 0.09)], 0.009, 0.009, 4, false)
+    // Unas botas abajo
+    for i in 0..2 {
+        put(mut m, 0.2 + 0.17 * i.to_f32(), 0.0, 0.06, 0.12 - 0.3 * i.to_f32(), 0.0, 0.0)
+        m.mat = RUBBER
+        robots.talleres.swell(mut m, [s(0.0, 0.0, 0.03, 0.05, 0.142, 0.4), s(0.032, 0.0, 0.03, 0.052, 0.144, 0.4)], 8)
+        m.mat = WARM
+        robots.talleres.swell(mut m, [s(0.03, 0.0, 0.03, 0.047, 0.135, 0.4), s(0.075, 0.0, 0.025, 0.047, 0.127, 0.4), s(0.115, 0.0, -0.015, 0.046, 0.09, 0.3), s(0.15, 0.0, -0.045, 0.046, 0.062, 0.3), s(0.27, 0.0, -0.05, 0.054, 0.064, 0.2), s(0.255, 0.0, -0.05, 0.045, 0.052, 0.2)], 8)
+    }
+    home(mut m)
+}
+// La campera colgada del cuello, con los brazos caídos
+fn coat(mut m: robots.malla.Mesh) {
+    let x: f32 = -0.17
+    let z: f32 = 0.08
+    m.mat = COAT
+    robots.talleres.swell(mut m, [s(0.86, x, z, 0.19, 0.075, 0.35), s(0.87, x, z, 0.215, 0.095, 0.35), s(1.1, x, z, 0.2, 0.09, 0.3), s(1.32, x, z, 0.205, 0.098, 0.25), s(1.46, x, z - 0.01, 0.17, 0.08, 0.2), s(1.53, x, z - 0.02, 0.075, 0.055, 0.1)], 16)
+    for q in [-1.0f32, 1.0] {
+        robots.talleres.hose(mut m, [p(x + 0.13 * q, 1.45, z), p(x + 0.215 * q, 1.36, z), p(x + 0.25 * q, 1.14, z + 0.015), p(x + 0.243 * q, 0.93, z + 0.045)], 0.07, 0.05, 8, false)
+        m.mat = BEAM
+        robots.talleres.hose(mut m, [p(x + 0.243 * q, 0.945, z + 0.043), p(x + 0.241 * q, 0.895, z + 0.05)], 0.054, 0.054, 8, false)
+        m.mat = COAT
+        plank(mut m, x + 0.1 * q, 1.0, z + 0.088, 0.12, 0.11, 0.022, 0.006)
+        plank(mut m, x + 0.1 * q, 1.06, z + 0.094, 0.13, 0.035, 0.02, 0.005)
+    }
+    // Cuello levantado, cierre y botones
+    m.mat = BEAM
+    robots.talleres.lathe(mut m, p(x, 1.49, z - 0.015), [p(0.1, 0.0, 0.0), p(0.082, 0.075, 0.0), p(0.066, 0.075, 0.0), p(0.06, 0.02, 0.0)], 12)
+    m.mat = DARK
+    beam(mut m, p(x, 0.88, z + 0.094), p(x, 1.32, z + 0.098), 0.022, 0.012, 0.003)
+    beam(mut m, p(x, 1.32, z + 0.098), p(x, 1.48, z + 0.066), 0.022, 0.012, 0.003)
+}
+
+// ---------- Mesa de desarme ----------
+fn strip(mut m: robots.malla.Mesh) {
+    m.mat = IRON
+    for x in [-0.72f32, 0.72] { for z in [-0.32f32, 0.32] { m.cube(x, 0.35, z, 0.055, 0.7, 0.055) } }
+    for z in [-0.32f32, 0.32] {
+        m.cube(0.0, 0.67, z, 1.4, 0.07, 0.03)
+        m.cube(0.0, 0.16, z, 1.4, 0.05, 0.03)
+    }
+    for x in [-0.72f32, 0.72] { m.cube(x, 0.16, 0.0, 0.03, 0.05, 0.6) }
+    for i in 0..3 {
+        m.mat = [BOARD, BOARD2, WARM][i]
+        plank(mut m, 0.0, 0.727, -0.262 + 0.262 * i.to_f32(), 1.6, 0.045, 0.255, 0.007)
+    }
+    m.mat = SHEET
+    plank(mut m, -0.2, 0.754, 0.02, 1.02, 0.012, 0.62, 0.004)
+    m.mat = BOARD2
+    for z in [-0.16f32, 0.12] { m.cube(0.0, 0.195, z, 1.42, 0.025, 0.26) }
+    // Prensa: base, columna, cabezal, vástago y palanca
+    m.mat = TIN
+    plank(mut m, -0.5, 0.785, -0.07, 0.24, 0.05, 0.38, 0.012)
+    plank(mut m, -0.5, 0.96, -0.2, 0.12, 0.34, 0.11, 0.015)
+    plank(mut m, -0.5, 1.09, -0.07, 0.12, 0.11, 0.3, 0.018)
+    m.mat = STEEL
+    plank(mut m, -0.5, 1.03, 0.04, 0.045, 0.3, 0.045, 0.005)
+    m.cyl(1, p(-0.5, 0.825, 0.04), 0.06, 0.055, 0.03, 10)
+    m.mat = IRON
+    m.cyl(0, p(-0.42, 1.09, -0.02), 0.035, 0.035, 0.06, 8)
+    rod(mut m, p(-0.4, 1.0, -0.13), p(-0.4, 1.24, 0.17), 0.012, 6)
+    m.mat = RED
+    m.ball(p(-0.4, 1.245, 0.175), 0.028, 6)
+    // Lo que se está desarmando: la pata de un robot, con la tapa sacada y los cables afuera
+    put(mut m, 0.02, 0.762, -0.06, 0.3, 0.0, 0.0)
+    m.mat = ORANGE
+    m.cube(-0.09, 0.012, 0.0, 0.26, 0.02, 0.15)
+    for z in [-0.07f32, 0.07] { m.cube(-0.09, 0.05, z, 0.26, 0.08, 0.014) }
+    m.cube(-0.215, 0.05, 0.0, 0.014, 0.08, 0.14)
+    m.mat = IRON
+    m.cyl(0, p(-0.12, 0.055, 0.0), 0.04, 0.04, 0.13, 8)
+    m.cyl(2, p(0.06, 0.05, 0.0), 0.055, 0.055, 0.1, 10)
+    m.mat = STEEL
+    beam(mut m, p(0.06, 0.05, 0.0), p(0.33, 0.03, 0.05), 0.045, 0.04, 0.01)
+    m.mat = RUBBER
+    m.ball(p(0.345, 0.035, 0.053), 0.036, 6)
+    for i in 0..3 {
+        m.mat = [RED, 61.0, SAWDUST][i]
+        let q = i.to_f32() * 0.05 - 0.17
+        robots.talleres.hose(mut m, [p(q, 0.08, 0.03), p(q + 0.02, 0.13, 0.08), p(q + 0.05, 0.07, 0.13), p(q + 0.09, 0.008, 0.19)], 0.008, 0.008, 3, false)
+    }
+    put(mut m, 0.05, 0.768, 0.2, -0.25, 0.0, 0.0)
+    m.mat = ORANGE
+    plank(mut m, 0.0, 0.0, 0.0, 0.24, 0.016, 0.14, 0.004)
+    home(mut m)
+    // Piezas sueltas: engranajes, resorte, tuercas y una llave
+    m.mat = IRON
+    put(mut m, -0.24, 0.774, 0.24, 0.0, -std.f32.HALF_PI, 0.0)
+    toothed(mut m, p(0.0, 0.0, 0.0), 0.058, 0.074, 10, 0.026)
+    home(mut m)
+    m.mat = STEEL
+    let q = Vec.new<robots.malla.V>()
+    for i in 0..13 {
+        let a = i.to_f32() * 1.2566
+        q.push(p(0.24 + 0.011 * i.to_f32(), 0.777 + 0.026 * a.sin(), 0.28 + 0.026 * a.cos()))
+    }
+    robots.talleres.hose(mut m, q, 0.006, 0.006, 3, false)
+    for i in 0..5 { robots.talleres.lathe(mut m, p(0.5 + 0.1 * dice(i, 3.0), 0.75, -0.28 + 0.1 * i.to_f32()), [p(0.02, 0.0, 0.0), p(0.02, 0.022, 0.0), p(0.0, 0.022, 0.0)], 6) }
+    m.mat = BRIGHT
+    put(mut m, 0.62, 0.757, 0.1, 0.45, 0.0, 0.0)
+    beam(mut m, p(0.0, 0.0, -0.13), p(0.0, 0.0, 0.1), 0.026, 0.012, 0.003)
+    for x in [-0.022f32, 0.022] { beam(mut m, p(x * 0.8, 0.0, 0.09), p(x * 1.1, 0.0, 0.155), 0.02, 0.014, 0.003) }
+    plank(mut m, 0.0, 0.0, -0.14, 0.05, 0.014, 0.05, 0.004)
+    // Caja de chatarra en el estante
+    home(mut m)
+    m.mat = DARK
+    m.cube(0.3, 0.31, 0.07, 0.56, 0.12, 0.34)
+    for i in 0..2 {
+        let y = 0.262 + 0.115 * i.to_f32()
+        m.mat = if i == 0 { WARM } else { PALE }
+        for z in [-0.115f32, 0.255] { m.cube(0.3, y, z, 0.62, 0.105, 0.024) }
+        for x in [0.0f32, 0.6] { m.cube(x, y, 0.07, 0.024, 0.105, 0.35) }
+    }
+    for i in 0..5 {
+        m.mat = [TIN, IRON, WARM, SHEET][i % 4]
+        put(mut m, 0.09 + 0.1 * i.to_f32(), 0.4 + 0.03 * dice(i, 4.0), 0.07 + 0.2 * (dice(i, 6.0) - 0.5), dice(i, 7.0) * 3.0, dice(i, 8.0) - 0.5, dice(i, 9.0) - 0.5)
+        if i % 3 == 0 { toothed(mut m, p(0.0, 0.0, 0.0), 0.06, 0.08, 7, 0.03) } else { plank(mut m, 0.0, 0.0, 0.0, 0.2, 0.05, 0.07, 0.006) }
+    }
+    home(mut m)
+}

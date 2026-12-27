@@ -56,6 +56,7 @@ fn bare(g: [f32]) -> bool {
 fn lab_things(g: [f32]) -> str {
     let out = "<h3>Materiales y provisiones</h3><p>Cada toque suma 5 a la mochila. Van ${count(taken(g).to_f32())} de ${robots.aventura.open_slots(g)} lugares.</p><div class='tiles'>"
     for k in 0..robots.aventura.KINDS {
+        if k == robots.catalogo.FURNITURE { out.push("</div><h3>Muebles</h3><p>Cada toque suma uno. Se ponen desde Construir, en la base.</p><div class='tiles'>") }
         let q = robots.catalogo.kind(k)
         let n = robots.aventura.has(g, k)
         out.push(card("give${k}", pic(q.file, ""), q.title, if n > 0.0 { "Tenés ${count(n)}" } else { "" }, false, ""))
@@ -98,6 +99,8 @@ fn lab_world(g: [f32]) -> str {
     out.push("</div><h3>Cuando te pegan</h3><div class='picks'>${opt("safe0", "Perdés vida", !robots.aventura.safe(g))}${opt("safe1", "No te hacen nada", robots.aventura.safe(g))}</div>")
     out.push("<h3>Vos</h3><div class='picks'>${opt("heal", "Vida y tiros al máximo", false)}</div>")
     out.push("<h3>Huerta</h3><p>Los canteros se ponen en la base, desde Construir. Las verduras para plantar están en Materiales.</p><div class='picks'>${opt("ripen", "Hacer crecer todo", false)}</div>")
+    out.push("<h3>Construir</h3><div class='picks'>${opt("free0", "Gasta materiales", !robots.aventura.free_build(g))}${opt("free1", "Sin gastar", robots.aventura.free_build(g))}</div>")
+    out.push("<h3>Sierra y horno</h3><p>Hace pasar diez minutos para las máquinas que estén trabajando.</p><div class='picks'>${opt("hurry", "Terminar ya", false)}</div>")
     out
 }
 // Los avisos de acá
