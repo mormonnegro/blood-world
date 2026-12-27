@@ -435,7 +435,7 @@ fn lights(mut w: World) needs { robots.navegador.Gl } {
 }
 fn own_power(w: World, f: u64, night: f32) -> f32 {
     let k = w.fires[f * 4 + 3]
-    if k < 1.5 { 10.0 + 26.0 * night } else if k < 9.0 { 5.0 + 23.0 * night } else if (k - 10.0).to_u64() < w.ware_n.to_u64() && busy_ware(w, (k - 10.0).to_u64()) { 5.0 + 14.0 * night } else { 0.0 }
+    if k < 1.5 { 10.0 + 26.0 * night } else if k < 9.0 { 2.0 + 8.0 * night } else if (k - 10.0).to_u64() < w.ware_n.to_u64() && busy_ware(w, (k - 10.0).to_u64()) { 5.0 + 14.0 * night } else { 0.0 }
 }
 fn wares_tick(mut w: World, dt: f32) needs { robots.navegador.Page } {
     // Con la máquina abierta el resto del mundo espera, pero ella sigue
