@@ -155,3 +155,22 @@ test "el refugio: el más grande entra en lo que se guarda" {
     let who = [robots.refugio.left(20), robots.refugio.back(20)]
     assert robots.refugio.check(q, [], who, robots.refugio.piece(robots.refugio.FLOOR, 20, 20, 0u32)) == robots.refugio.FULL
 }
+test "el refugio: una pared suelta se puede señalar desde cualquier distancia, también con la cámara sobre un pozo" {
+    let c = clearing([])
+    for turn in 0u32..4u32 {
+        let p = robots.refugio.piece(robots.refugio.WALL, c[0], c[1], turn)
+        let m = robots.refugio.middle(p)
+        let base = robots.mundo.ground(m[0], m[1])
+        for far in [4.0f32, 9.0, 14.0, 20.0, 30.0, 45.0] {
+            for up in [0.2f32, 1.1, 2.2, 2.7] {
+                // De arriba y en diagonal, como mira la cámara
+                let d = [-0.35f32, -0.75, -0.5612]
+                let e = [m[0] - d[0] * far, base + up - d[1] * far, m[1] - d[2] * far]
+                let t = robots.refugio.struck(p, e, d, 0.0, 2.45, 0.0)
+                if up < 2.5 { assert t > far - 0.6 && t < far + 0.1 }
+                // Pasando lejos no le pega
+                assert robots.refugio.struck(p, [e[0] + 3.0, e[1], e[2] + 3.0], d, 0.0, 2.45, 0.25) == robots.refugio.MISSED
+            }
+        }
+    }
+}

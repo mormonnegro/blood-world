@@ -88,31 +88,32 @@ fn touch_at(w: World, up: f32) -> Spot {
     }
     Spot { hit: false, x: 0.0, z: 0.0 }
 }
-// Qué pieza se ve bajo el mouse, o SIZE
+// Qué pieza se ve bajo el mouse, o SIZE. Si no le pega justo a ninguna, vale la que pasa cerca
 fn touched(w: World) -> u64 {
+    let i = struck_by(w, 0.0)
+    if i < robots.refugio.SIZE { i } else { struck_by(w, 0.25) }
+}
+fn struck_by(w: World, fat: f32) -> u64 {
     let line = ray(w)
-    let t: f32 = 0.5
+    let e = [line.eye.x, line.eye.y, line.eye.z]
+    let d = [line.dir.x, line.dir.y, line.dir.z]
     let tops = roofs_on(w)
-    while t < 70.0 {
-        let q = robots.malla.add(line.eye, robots.malla.mul(line.dir, t))
-        let up = q.y - robots.mundo.ground(q.x, q.z)
-        if up > 2.7 {
-            t = t + high(0.08, (up - 2.7) * 0.8)
-            continue
+    let best = robots.refugio.MISSED
+    let out = robots.refugio.SIZE
+    for i in 1..(robots.refugio.count(w.fort) + 1) {
+        let p = w.fort[i]
+        let k = robots.refugio.kind(p)
+        if k == robots.refugio.ROOF && !tops { continue }
+        let lo: f32 = if k == robots.refugio.ROOF { robots.maderas.TALL } else { 0.0 }
+        // Lo que se ve cortado se elige por lo que queda
+        let hi = if !robots.refugio.upright(k) { lo + (if k == robots.refugio.ROOF { 0.24 } else { 0.08 }) } else if w.opened == 1 && faces_us(w.fort, p) { robots.maderas.STUB } else { robots.maderas.TALL + 0.15 }
+        let t = robots.refugio.struck(p, e, d, lo, hi, fat)
+        if t < best {
+            best = t
+            out = i
         }
-        let cx = robots.refugio.col_of(q.x)
-        let cz = robots.refugio.row_of(q.z)
-        if tops && up > robots.maderas.TALL && robots.refugio.roofed(w.fort, cx, cz) { return robots.refugio.at(w.fort, robots.refugio.piece(robots.refugio.ROOF, cx, cz, 0u32)) }
-        if up < robots.maderas.TALL {
-            for i in 1..(robots.refugio.count(w.fort) + 1) {
-                let p = w.fort[i]
-                if robots.refugio.upright(robots.refugio.kind(p)) && robots.refugio.away(p, q.x, q.z) < 0.1 && (w.opened == 0 || up < robots.maderas.STUB || !faces_us(w.fort, p)) { return i }
-            }
-        }
-        if up < 0.03 { return if robots.refugio.floored(w.fort, cx, cz) { robots.refugio.at(w.fort, robots.refugio.piece(robots.refugio.FLOOR, cx, cz, 0u32)) } else { robots.refugio.SIZE } }
-        t = t + 0.07
     }
-    robots.refugio.SIZE
+    out
 }
 // La línea más cercana al punto, con las tablas encimadas para afuera
 fn line_at(w: World, kind: u32, x: f32, z: f32) -> u32 {
@@ -168,6 +169,7 @@ fn tool(mut w: World, k: u32) needs { robots.navegador.Page } {
     w.plan_why = robots.refugio.NOWHERE
     w.laying = 0
     w.laid_from = 0
+    w.told = 99
     robots.tablero.kit(k)
 }
 // Lo que se ve marcado, hecho. Falso si no se pudo

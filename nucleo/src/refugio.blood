@@ -142,6 +142,44 @@ pub fn away(p: u32, x: f32, z: f32) -> f32 {
     (dx * dx + dz * dz).sqrt()
 }
 
+// A qué distancia la mirada (desde e, hacia d) toca la pieza, entre lo y hi de altura sobre su base; o MISSED. fat: margen alrededor.
+// La cuenta es directa, sin ir tanteando el terreno: con la cámara arriba de un pozo o de una roca da lo mismo
+pub const MISSED: f32 = 9999.0
+pub fn struck(p: u32, e: [f32; 3], d: [f32; 3], lo: f32, hi: f32, fat: f32) -> f32 {
+    let c = middle(p)
+    let thin = upright(kind(p))
+    let hx = (if thin && along_z(p) { THICK } else { 1.0 }) + fat
+    let hz = (if thin && !along_z(p) { THICK } else { 1.0 }) + fat
+    let from: f32 = 0.3
+    let to: f32 = 200.0
+    for k in 0..2 {
+        let at = if k == 0 { e[0] - c[0] } else { e[2] - c[1] }
+        let go = if k == 0 { d[0] } else { d[2] }
+        let half = if k == 0 { hx } else { hz }
+        if abs(go) < 0.00001 {
+            if abs(at) > half { return MISSED }
+            continue
+        }
+        let a = (-half - at) / go
+        let b = (half - at) / go
+        from = high(from, low(a, b))
+        to = low(to, high(a, b))
+    }
+    if from > to { return MISSED }
+    // Cuánto pasa por arriba de la base al entrar y al salir
+    let h = corners(col(p), row(p))
+    let ends = [0.0f32; 2]
+    for k in 0..2 {
+        let t = if k == 0 { from } else { to }
+        ends[k] = e[1] + d[1] * t - level(h, (e[0] + d[0] * t - left(col(p))) / SIDE, (e[2] + d[2] * t - back(row(p))) / SIDE)
+    }
+    let over = hi + fat
+    let under = lo - fat
+    if (ends[0] > over && ends[1] > over) || (ends[0] < under && ends[1] < under) { return MISSED }
+    let edge = if ends[0] > over { over } else if ends[0] < under { under } else { return from }
+    from + (to - from) * (ends[0] - edge) / (ends[0] - ends[1])
+}
+
 // ---- Poner y sacar ----
 // solid: con qué se choca en el mapa. who: dónde está cada uno, de a dos números; el primero es el mecánico
 pub fn check(r: [u32], solid: [f32], who: [f32], p: u32) -> u32 {

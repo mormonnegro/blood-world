@@ -412,6 +412,13 @@ if (!half || half === "refugio") {
   const was = all(); tap("arena"); v.press("go3"); v = await visit("selva", false, 1); v.frame(); tap("make"); assert.equal(v.fort(1000), 0, "se puede construir en la selva"); v = await visit("valle", false, 1); v.frame(); assert.deepEqual(all(), was, "el refugio cambió");
   // Sacar todo, de a una
   v.go(X, Z); key("KeyC"); key("KeyX"); for (let i = 0; i < 16 && many(); i++) { const n = many(); click(aim(() => true)); assert(many() < n, "no sacó nada"); } assert.equal(many(), 0); key("Escape");
+  // Una pared suelta cerca del barranco, con la cámara de lejos y de cerca: se señala entera y se saca
+  for (const far of [9, 12, 17, 22, 30]) {
+    v.go(31, 45.6); key("KeyC"); key("Digit2"); click(aim((p, why) => why === 0 && p.x === 46 && p.z === 58 && !(p.turn & 1))); assert.equal(many(), 1);
+    key("KeyX"); v.tell(4, 0, -5000, 0); v.tell(4, 0, Math.log(far / 9) * 1000, 0); for (let i = 0; i < 90; i++) v.frame();
+    let n = 0; aim(() => { n++; return false; }); assert(n > (far > 20 ? 4 : 10), `a ${far} m casi no se puede señalar la pared: ${n}`); click(aim(() => true)); assert.equal(many(), 0, `a ${far} m no la sacó`); key("Escape");
+  }
+  v.tell(4, 0, -5000, 0); v.tell(4, 0, Math.log(19 / 9) * 1000, 0); for (let i = 0; i < 90; i++) v.frame();
   // Donde había un árbol: parado no deja; talado, sí, y vuelve cuando se saca el piso
   const tree = v.trees.find((q) => Math.hypot(q[0] - 34, q[1] - 43) < 3), on = (p) => p.x === Math.floor((tree[0] + 64) / 2) && p.z === Math.floor((tree[1] + 70) / 2); assert(tree, "no hay árbol cerca de donde se prueba");
   v.go(tree[0], tree[1] + tree[2] + 0.75); key("KeyC"); const there = aim((p, why) => on(p) && why === 2); assert(there, "dejó construir sobre un árbol en pie"); key("Escape");
