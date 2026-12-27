@@ -56,6 +56,7 @@ fn quest_button(mut w: World, d: [u8]) needs { robots.navegador.Page } {
     if is(d, "shoot") { fire(mut w) }
     if is(d, "use") { use_it(mut w) }
     if is(d, "bag") { panel(mut w, if w.panel == BAG { NONE } else { BAG }) }
+    if is(d, "mini") { panel(mut w, if w.panel == CHART { NONE } else { CHART }) }
     if is(d, "begin") { robots.tablero.wake() }
     if is(d, "close") || is(d, "begin") { panel(mut w, NONE) }
     if is(d, "alone") || is(d, "solo") {
@@ -240,6 +241,7 @@ fn arena_button(mut w: World, d: [u8]) -> bool needs { robots.navegador.Page } {
 fn quest_key(mut w: World, d: [u8]) needs { robots.navegador.Page } {
     if obra_key(mut w, d) || seed_key(mut w, d) { return }
     if is(d, "KeyP") && robots.aventura.sand(w.g) { quest_button(mut w, std.bytes.of_str("arena")) }
+    if is(d, "KeyM") && (w.panel == NONE || w.panel == CHART) { quest_button(mut w, std.bytes.of_str("mini")) }
     if is(d, "KeyJ") { strike(mut w) }
     if is(d, "KeyK") { fire(mut w) }
     if is(d, "KeyH") { quest_button(mut w, std.bytes.of_str("eat")) }

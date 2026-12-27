@@ -41,6 +41,7 @@ let e, world;
 const programs = [], things = [null], keep = (x) => things.push(x) - 1, at = (i) => things[i >>> 0];
 const drop = (i) => { const x = things[i]; things[i] = null; delete bytes[i]; return x; };
 // Cuánto ocupa en la placa cada textura, malla y destino que pide el juego
+const pictures = []; // las capas del mapa
 const bytes = {}, texel = (f) => ({ [gl.RGBA32F]: 16, [gl.RGBA16F]: 8, [gl.R8]: 1, [gl.RG8]: 2, [gl.R16F]: 2 })[f] ?? 4;
 const f32 = (p, n) => new Float32Array(e.memory.buffer, p >>> 0, n), u32 = (p, n) => new Uint32Array(e.memory.buffer, p >>> 0, n), u8 = (p, n) => new Uint8Array(e.memory.buffer, p >>> 0, n);
 const text = (p, n) => new TextDecoder().decode(u8(p, n));
@@ -111,6 +112,25 @@ const env = {
   page_text: (id, n, p, m) => (document.getElementById(text(id, n)).textContent = text(p, m)),
   page_class: (id, n, p, m) => (document.getElementById(text(id, n)).className = text(p, m)),
   page_value: (id, n, x) => (document.getElementById(text(id, n)).value = x),
+  page_picture(k, w, h, p, n) {
+    const c = (pictures[k] ??= document.createElement("canvas")); c.width = w; c.height = h;
+    c.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(u8(p, n)), w, h), 0, 0);
+  },
+  page_chart(id, n, x, y, turn, across, p, m) {
+    const c = document.getElementById(text(id, n)), wide = c?.clientWidth; if (!wide) return;
+    const r = Math.min(devicePixelRatio || 1, 2), s = Math.round(wide * r), k = s / across, d = c.getContext("2d"), q = f32(p, m);
+    if (c.width !== s) c.width = c.height = s;
+    d.setTransform(1, 0, 0, 1, 0, 0); d.fillStyle = "#171a15"; d.fillRect(0, 0, s, s);
+    d.translate(s / 2, s / 2); d.rotate(turn); d.scale(k, k); d.translate(-x, -y);
+    for (const one of pictures) if (one) d.drawImage(one, 0, 0);
+    d.lineJoin = "round"; d.lineWidth = 2; d.strokeStyle = "#12140f";
+    for (let i = 0; i < m; i += 6) {
+      const h = q[i + 3] / 2;
+      d.setTransform(r, 0, 0, r, (s / 2) * (1 + q[i]), (s / 2) * (1 + q[i + 1])); d.rotate(q[i + 2]); d.beginPath();
+      if (q[i + 5] === 0) d.arc(0, 0, h, 0, 7); else if (q[i + 5] === 2) d.rect(-h, -h, h * 2, h * 2); else { d.moveTo(0, -h); d.lineTo(h * 0.75, h * 0.8); d.lineTo(0, h * 0.4); d.lineTo(-h * 0.75, h * 0.8); d.closePath(); }
+      d.fillStyle = "#" + q[i + 4].toString(16).padStart(6, "0"); d.stroke(); d.fill();
+    }
+  },
   // En un panel el foco se queda: se sigue con el teclado
   page_blur: () => { const b = document.activeElement; if (!b?.closest("#panel")) b?.blur(); },
   page_lock(on) { if (!on) return document.exitPointerLock?.(); if (!document.pointerLockElement) { try { canvas.requestPointerLock?.()?.catch?.(() => {}); } catch {} } },

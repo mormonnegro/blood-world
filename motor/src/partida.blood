@@ -277,6 +277,10 @@ pub struct World {
     tray: f32,
     dug: [f32; 4], // el último trabajo en la huerta: dónde (x, z), segundos que le quedan al gesto y qué fue
     sown: [f32; 120], // de cada cantero, lo que se está dibujando: cuadro, planta y etapa, y tamaño
+    chart_box: [f32; 3], // el mapa (ver carta.blood): el centro y medio ancho de lo caminable; si hay que repintar lo construido
+    chart_new: u32,
+    chart_on: u32, // el grande ya tiene los nombres puestos
+    chart_t: f32,
     lift: f32, // cuánto levanta el piso de tablas al mecánico
     razed: [f32; 3500], // el tamaño de las matas que quedaron abajo de un piso
 }
@@ -318,7 +322,7 @@ fn wire(w: World, k: u64) needs { robots.navegador.Gl } {
         robots.navegador.Gl.set_int(q, "uHush", 7)
     }
 }
-fn build_ground(mut w: World) needs { robots.navegador.Gl } {
+fn build_ground(mut w: World, play: bool) needs { robots.navegador.Gl, robots.navegador.Page } {
     let hs = Vec.with_capacity<f32>(NX * NZ)
     let wet = Vec.with_capacity<f32>(NX * NZ)
     for j in 0..NZ {
@@ -398,6 +402,7 @@ fn build_ground(mut w: World) needs { robots.navegador.Gl } {
     attrs(b, 2, 3, 9, 6, 0)
     robots.navegador.Gl.upload_index(robots.navegador.INDEX, robots.navegador.Gl.buffer(), few, robots.navegador.STATIC)
     w.depth = image_f(off(NX), off(NZ), wet)
+    if play { chart_ground(mut w, d) }
 }
 fn image_f(x: u32, y: u32, d: [f32]) -> u32 needs { robots.navegador.Gl } {
     // Los floats viajan como bytes
@@ -831,7 +836,7 @@ fn step(mut w: World, k: u64, hash: [u8]) needs { robots.navegador.Gl, robots.na
     } else if k < n + BUILDS {
         match k - n {
             0 => build_textures(mut w),
-            1 => build_ground(mut w),
+            1 => build_ground(mut w, param(hash, "juego", 0.0) > 0.5),
             2 => build_items(mut w),
             3 => build_grass(mut w),
             _ => build_bodies(mut w),
@@ -2066,6 +2071,7 @@ fn tick(mut w: World, now: f64, cw: f32, ch: f32, dpr: f32, seen: u32) needs { r
     }
     setup(mut w, dt)
     render(mut w, dt)
+    chart_tick(mut w)
     // La foto se saca con el juego recién dibujado, y se va cuando ya volvió a estar abajo
     let still: u32 = if w.quest == 1 && w.panel == BAG { 1 } else { 0 }
     if still != w.still {

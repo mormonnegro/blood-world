@@ -157,7 +157,7 @@ pub fn what_thing(k: u64, many: f32, fits: bool) needs { robots.navegador.Page }
 }
 pub fn what_shop(k: u64) needs { robots.navegador.Page } { what(work_file(robots.catalogo.SHOP_WORK + k), work_title(robots.catalogo.SHOP_WORK + k), work_about(robots.catalogo.SHOP_WORK + k)) }
 pub fn open(home: bool) needs { robots.navegador.Page } {
-    robots.navegador.Page.html("game", "<style>${CSS}${CSS_BAG}${CSS_BIG}${CSS_REST}${CSS_GUIDE}${CSS_WAR}${CSS_LAB}${CSS_KIT}${CSS_SEEDS}</style>${BODY}${LAB}${KIT}${SEEDS}")
+    robots.navegador.Page.html("game", "<style>${CSS}${CSS_BAG}${CSS_BIG}${CSS_REST}${CSS_GUIDE}${CSS_WAR}${CSS_LAB}${CSS_KIT}${CSS_SEEDS}${CSS_MAP}</style>${BODY}${LAB}${KIT}${SEEDS}${MAP}")
     robots.navegador.Page.class("app", if home { "game home" } else { "game" })
 }
 // ¿Cambió? Y lo anota
@@ -1009,5 +1009,5 @@ pub fn show(g: [f32], near: [f32], mut seen: [f32], panel: u32, chosen: u32, cam
         robots.navegador.Page.class("panel", if panel == 2 { "pack" } else { "" })
         robots.navegador.Page.class("app", if panel == 2 { "game pack" } else { "${base} busy" })
     }
-    robots.navegador.Page.html("panel", if panel == 1 { camp(g, chosen) } else if panel == 2 { bag(g, chosen, camp_near, chest && camp_near && g[17] > 0.5) } else if panel == 3 { home_text(g) } else if panel == 5 { trips(g) } else if panel == 6 { intro() } else if panel == 7 { chapter_card(g) } else if panel == 8 { ending(g) } else if panel == 9 { arena(g, std.num.min(chosen.to_u64(), TABS - 1)) } else { fall(g) })
+    robots.navegador.Page.html("panel", if panel == 1 { camp(g, chosen) } else if panel == 2 { bag(g, chosen, camp_near, chest && camp_near && g[17] > 0.5) } else if panel == 3 { home_text(g) } else if panel == 5 { trips(g) } else if panel == 6 { intro() } else if panel == 7 { chapter_card(g) } else if panel == 8 { ending(g) } else if panel == 10 { atlas(g) } else if panel == 9 { arena(g, std.num.min(chosen.to_u64(), TABS - 1)) } else { fall(g) })
 }

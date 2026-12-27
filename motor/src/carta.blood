@@ -1,0 +1,156 @@
+// El mapa de la esquina y el grande: el suelo se pinta una vez al cargar, lo que se construye cada vez que cambia, y encima van las marcas.
+// Los dos están girados como la cámara: lo que en la pantalla está arriba, en el mapa también
+namespace robots.partida
+
+const CHART: u32 = 10 // el panel del mapa grande
+const FINE: f32 = 2.0 // puntos por metro del dibujo
+const AROUND: f32 = 36.0 // metros del centro al borde en el de la esquina
+const AMBER: f32 = 15248189.0
+const TEAL: f32 = 7328968.0
+const WHITE: f32 = 16774112.0
+const RED: f32 = 15424067.0
+
+fn at_x(i: u64) -> f32 { -64.0 + i.to_f32() / FINE }
+fn at_z(j: u64) -> f32 { -68.0 + j.to_f32() / FINE }
+fn shade_of(x: f32) -> u8 { std.f32.clamp(x, 0.0, 255.0).to_u8() }
+// El suelo: d son los vértices del terreno (ver build_ground), uno cada medio metro
+fn chart_ground(mut w: World, d: [f32]) needs { robots.navegador.Page } {
+    let land = robots.lugares.tint(whereabouts())
+    let path = [low(land[0] * 0.55 + 105.0, 235.0), low(land[1] * 0.55 + 88.0, 225.0), low(land[2] * 0.55 + 62.0, 215.0)]
+    let sea = robots.lugares.water(whereabouts())
+    let out = Vec.with_capacity<u8>(NX * NZ * 4)
+    // Lo que ocupa la parte por donde se camina, vista con el giro de la cámara
+    let edge = [999.0f32, -999.0, 999.0, -999.0]
+    // Se pregunta por dónde se puede caminar una vez por metro
+    let open = Vec.with_capacity<bool>(NX * NZ / 4 + NX + NZ)
+    let half = (NX + 1) / 2
+    for j in 0..((NZ + 1) / 2) {
+        for i in 0..half {
+            let x = at_x(i * 2)
+            let z = at_z(j * 2)
+            let ok = robots.mundo.walkable(x, z, 0.3)
+            open.push(ok)
+            if ok {
+                let u = x * YAW.cos() - z * YAW.sin()
+                let v = x * YAW.sin() + z * YAW.cos()
+                edge = [low(edge[0], u), high(edge[1], u), low(edge[2], v), high(edge[3], v)]
+            }
+        }
+    }
+    for j in 0..NZ {
+        for i in 0..NX {
+            let k = (j * NX + i) * 9
+            let wet = d[k + 1] < robots.mundo.WATER
+            let on = open[j / 2 * half + i / 2]
+            let worn = std.f32.clamp(d[k + 6], 0.0, 1.0)
+            // La luz viene de arriba a la izquierda, como en el juego
+            let light = std.f32.clamp(1.0 - (d[k + 3] + d[k + 5]) * 0.55, 0.6, 1.4) * (if on { 1.0 } else { 0.5 })
+            for q in 0..3 { out.push(shade_of(if wet && !on { sea[q] } else { (land[q] + (path[q] - land[q]) * worn) * light })) }
+            out.push(255u8)
+        }
+    }
+    let wide = high(edge[1] - edge[0], edge[3] - edge[2]) / 2.0 + 7.0
+    let u = (edge[0] + edge[1]) / 2.0
+    let v = (edge[2] + edge[3]) / 2.0
+    w.chart_box = [u * YAW.cos() + v * YAW.sin(), v * YAW.cos() - u * YAW.sin(), wide]
+    robots.navegador.Page.picture(0, off(NX), off(NZ), out)
+}
+// Un rectángulo del dibujo, en metros
+fn stamp(mut out: Vec<u8>, x: f32, z: f32, a: f32, b: f32, round: bool, c: [u8; 3], solid: u8) {
+    let i0 = std.f32.clamp((x - a + 64.0) * FINE + 0.5, 0.0, NX.to_f32()).to_u64()
+    let i1 = std.f32.clamp((x + a + 64.0) * FINE + 0.5, 0.0, NX.to_f32()).to_u64()
+    let j0 = std.f32.clamp((z - b + 68.0) * FINE + 0.5, 0.0, NZ.to_f32()).to_u64()
+    let j1 = std.f32.clamp((z + b + 68.0) * FINE + 0.5, 0.0, NZ.to_f32()).to_u64()
+    for j in j0..j1 {
+        for i in i0..i1 {
+            let dx = (at_x(i) + 0.25 - x) / a
+            let dz = (at_z(j) + 0.25 - z) / b
+            if round && dx * dx + dz * dz > 1.0 { continue }
+            let k = (j * NX + i) * 4
+            for q in 0..3 { out[k + q] = c[q] }
+            out[k + 3] = solid
+        }
+    }
+}
+// Lo que está parado encima: ruinas, árboles y el refugio
+fn chart_things(w: World) needs { robots.navegador.Page } {
+    let out = Vec.with_capacity<u8>(NX * NZ * 4)
+    for _i in 0..(NX * NZ * 4) { out.push(0u8) }
+    for i in 0..(w.solid_n.to_u64() / 3) {
+        let r = w.solid[i * 3 + 2]
+        if r > 0.0 && !robots.refugio.mine(r) { stamp(mut out, w.solid[i * 3], w.solid[i * 3 + 1], high(r, 0.5), high(r, 0.5), true, [214u8, 206, 186], if r < 0.9 { 105u8 } else { 150 }) }
+    }
+    for j in 0..w.trees_n.to_u64() { stamp(mut out, w.trees[j * 3], w.trees[j * 3 + 1], 1.5, 1.5, true, [45u8, 66, 36], 235u8) }
+    if home() {
+        for pass in 0..2 {
+            for i in 1..(robots.refugio.count(w.fort) + 1) {
+                let q = w.fort[i]
+                let k = robots.refugio.kind(q)
+                let c = robots.refugio.middle(q)
+                if robots.refugio.upright(k) != (pass == 1) { continue }
+                if pass == 0 { stamp(mut out, c[0], c[1], 1.0, 1.0, false, if k == robots.refugio.BED { [96u8, 70, 44] } else { [168u8, 124, 78] }, 255u8) } else {
+                    let long = robots.refugio.along_z(q)
+                    stamp(mut out, c[0], c[1], if long { 0.5 } else { 1.0 }, if long { 1.0 } else { 0.5 }, false, if k == robots.refugio.DOOR { [240u8, 205, 130] } else { [70u8, 42, 22] }, 255u8)
+                }
+            }
+        }
+    }
+    robots.navegador.Page.picture(1, off(NX), off(NZ), out)
+}
+struct Sight { x: f32, z: f32, turn: f32, half: f32 }
+// Una marca: dónde (-1 a 1 del centro al borde), giro, tamaño, color y forma (0 redonda, 1 flecha, 2 cuadrada).
+// Con pin, lo que queda afuera se marca en el borde, para saber hacia dónde está
+fn dot(mut o: Vec<f32>, c: Sight, x: f32, z: f32, turn: f32, size: f32, color: f32, shape: f32, pin: bool) {
+    let dx = x - c.x
+    let dz = z - c.z
+    let u = (dx * c.turn.cos() - dz * c.turn.sin()) / c.half
+    let v = (dx * c.turn.sin() + dz * c.turn.cos()) / c.half
+    let far = high(high(u, -u), high(v, -v))
+    if far > 0.9 {
+        if !pin { return }
+        u = u / far * 0.9
+        v = v / far * 0.9
+    }
+    for q in [u, v, turn, size, color, shape] { o.push(q) }
+}
+fn chart_marks(w: World, c: Sight, large: bool) -> Vec<f32> {
+    let o = Vec.new<f32>()
+    let k: f32 = if w.css_w < 700.0 || w.css_h < 480.0 { 0.85 } else if large { 1.3 } else { 1.0 }
+    // En el chico, de las salidas que quedan afuera solo se marca la más cercana
+    let first: u64 = NO_EXIT
+    for i in 0..w.exits_n.to_u64() { if first == NO_EXIT || gap(w, exit_x(w, i), exit_z(w, i)) < gap(w, exit_x(w, first), exit_z(w, first)) { first = i } }
+    for i in 0..w.exits_n.to_u64() { dot(mut o, c, exit_x(w, i), exit_z(w, i), 0.0, 8.0 * k, AMBER, 2.0, large || i == first) }
+    dot(mut o, c, w.camp[0], w.camp[1], 0.0, 9.0 * k, TEAL, 0.0, true)
+    if robots.aventura.bag_here(w.g) { dot(mut o, c, w.g[20], w.g[21], 0.0, 9.0 * k, WHITE, 2.0, true) }
+    // Solo los perros que ya te notaron
+    for i in 0..w.g[41].to_u64() {
+        let at = robots.aventura.DOGS + i * robots.aventura.DOG
+        let what = w.g[at + 5]
+        if what == robots.aventura.PATROL || what == robots.aventura.DEAD || what == robots.aventura.ASLEEP || robots.aventura.is_own(w.g, i) { continue }
+        dot(mut o, c, w.g[at], w.g[at + 1], 0.0, 8.0 * k, RED, 0.0, false)
+    }
+    let head = if w.first == 1 { w.front[0].atan2(w.front[2]) } else { w.s[3] }
+    dot(mut o, c, w.s[0], w.s[2], std.f32.PI - head + c.turn, 15.0 * k, WHITE, 1.0, true)
+    o
+}
+fn chart_tick(mut w: World) needs { robots.navegador.Page } {
+    if w.quest == 0 || w.show > 0 { return }
+    if w.chart_new == 1 {
+        w.chart_new = 0
+        chart_things(w)
+    }
+    if w.panel != CHART { w.chart_on = 0 }
+    if (w.panel != NONE && w.panel != CHART) || (w.t >= w.chart_t && w.t - w.chart_t < 0.03) { return }
+    w.chart_t = w.t
+    let large = w.panel == CHART
+    let c = if large { Sight { x: w.chart_box[0], z: w.chart_box[1], turn: YAW, half: w.chart_box[2] } } else {
+        Sight { x: w.s[0], z: w.s[2], turn: if w.first == 1 { (-w.front[0]).atan2(-w.front[2]) } else { YAW }, half: AROUND }
+    }
+    if large && w.chart_on == 0 {
+        w.chart_on = 1
+        let at = Vec.new<f32>()
+        for i in 0..w.exits_n.to_u64() { dot(mut at, c, exit_x(w, i), exit_z(w, i), 0.0, exit_to(w, i).to_f32(), 0.0, 0.0, true) }
+        robots.tablero.exit_names(at)
+    }
+    robots.navegador.Page.chart(if large { "plan" } else { "map" }, (c.x + 64.0) * FINE, (c.z + 68.0) * FINE, c.turn, c.half * 2.0 * FINE, chart_marks(w, c, large))
+}

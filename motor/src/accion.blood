@@ -238,6 +238,7 @@ fn open_quest(mut w: World, free: bool) needs { robots.navegador.Gl, robots.nave
         fence(mut w)
         w.fort_new = 1
     }
+    w.chart_new = 1
     for i in 0..w.seen.len() { w.seen[i] = 0.0 }
     w.panel = if g[5] == robots.aventura.DOWN { FELL } else if home() && w.show == 0 && robots.aventura.mission(g) == robots.aventura.LOOT && g[robots.aventura.SEARCHED] == 0.0 { INTRO } else { NONE }
     robots.tablero.open(home())

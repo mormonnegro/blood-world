@@ -1,0 +1,26 @@
+// El mapa de la esquina y el panel del mapa grande. Lo que se ve adentro lo dibuja carta.blood
+namespace robots.tablero
+
+const CSS_MAP: str = "#mini { position: fixed; top: 76px; right: 18px; z-index: 1; width: 184px; height: 184px; min-height: 0; padding: 0; background: #171a15; border-radius: 2px; box-shadow: 0 2px 14px #0007; } #mini::after { content: ''; position: absolute; inset: 0; border-radius: 2px; box-shadow: inset 0 0 0 1px #ffffff3d; pointer-events: none; } #mini:hover::after { box-shadow: inset 0 0 0 2px #6fd0c8; }
+#mini canvas, #plan { position: static; inset: auto; width: 100%; height: 100%; border-radius: 2px; pointer-events: none; } #mini kbd { position: absolute; right: 6px; bottom: 6px; padding: 4px 6px; background: #181b17d9; color: #d9d3c3; }
+#app.busy #mini, #app.pack #mini { visibility: hidden; } #app.sand #sheet.open { z-index: 3; } #app.game:not(.sand) #mini { top: auto; bottom: 84px; }
+#panel > section.atlas { width: fit-content; max-width: none; padding: 12px 16px 14px; background: #2a2d28; } .atlas .sea { position: relative; margin-top: 10px; width: min(760px, 100vw - 64px, 100dvh - 180px); aspect-ratio: 1; } .atlas .sea b { position: absolute; translate: 12px -50%; padding: 1px 6px 2px; background: #181b17d9; font-size: 15px; line-height: 1.2; font-weight: 600; white-space: nowrap; pointer-events: none; } .atlas .sea b.left { translate: calc(-100% - 12px) -50%; }
+.atlas .key { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 20px; margin: 10px 0 0; } .atlas .key span { display: flex; align-items: center; gap: 7px; font-size: 16px; } .atlas .key i { width: 11px; height: 11px; background: #e8a93d; } .atlas .key .o { border-radius: 50%; } .atlas .key .me { height: 13px; background: #fff3e0; clip-path: polygon(50% 0, 100% 100%, 50% 75%, 0 100%); }
+@media (pointer: coarse) { #app.game #mini, #app.game:not(.sand) #mini { top: calc(var(--t) + 52px); bottom: auto; right: var(--r); width: 96px; height: 96px; } #app.game.home.sand #mini { top: calc(var(--t) + 104px); } #app:has(#kit:not(.off)) #mini { display: none; } #panel > section.atlas { padding: 8px 10px 10px; } .atlas .sea { width: min(100vw - var(--l) - var(--r) - 20px, 100dvh - var(--t) - var(--b) - 124px); } .atlas .sea b { font-size: 12px; padding: 0 3px 1px; line-height: 1.1; translate: 7px -50%; } .atlas .sea b.left { translate: calc(-100% - 7px) -50%; } .atlas .key span { font-size: 14px; } }
+@media (pointer: coarse) and (max-height: 480px) { #app.game.sand #mini, #app.game.home.sand #mini { top: var(--t); right: auto; left: calc(var(--l) + 204px); } #app.game:not(.sand) #mini { display: none; } #panel > section.atlas { display: grid; grid-template-columns: auto auto; gap: 0 16px; } .atlas .sea { grid-row: 1 / 3; margin: 0; width: calc(100dvh - var(--t) - var(--b) - 20px); } #panel .atlas header { flex-direction: column; align-items: flex-start; } .atlas .key { flex-direction: column; justify-content: flex-start; } }"
+const MAP: str = "<button id='mini' aria-label='Abrir el mapa'><canvas id='map'></canvas><kbd class='keys'>M</kbd></button>"
+
+const SHORT: [str; 21] = ["Valle", "Acrópolis", "Desierto", "Selva", "Jardín", "Nieve", "Volcán", "Pantano", "Caverna", "Puerto", "Centro", "Castillo", "Feria", "Oeste", "Arrecife", "Hongos", "Salar", "Estación", "Colosos", "Fiordo", "Andes"]
+fn atlas(g: [f32]) -> str {
+    "<section role='dialog' tabindex='-1' aria-label='Mapa' class='atlas'><header><h2>Mapa</h2><button id='close'>Cerrar</button></header><div class='sea'><canvas id='plan'></canvas><div id='names'></div></div>
+<p class='key'><span><i class='me'></i>Vos</span><span><i class='o' style='background:#6fd0c8'></i>${if robots.partida.home() { "Campamento" } else { "Donde empezaste" }}</span><span><i></i>Salidas</span><span><i class='o' style='background:#eb5a43'></i>Perros que te vieron</span>${if robots.aventura.bag_here(g) { "<span><i style='background:#fff3e0'></i>Tu mochila</span>" } else { "" }}</p></section>"
+}
+// Los nombres de las salidas. De a seis números, como las marcas: lugar de -1 a 1, y en el cuarto a dónde lleva
+pub fn exit_names(at: [f32]) needs { robots.navegador.Page } {
+    let out = ""
+    for i in 0..(at.len() / 6) {
+        // Al costado del punto: para el lado del centro, y abajo, donde el mapa se angosta, para afuera. Así no se pisan
+        out.push("<b${if (at[i * 6] > 0.0) != (at[i * 6 + 1] > 0.35) { " class='left'" } else { "" }} style='left:calc(${count(at[i * 6] * 500.0 + 500.0)}% / 10);top:calc(${count(at[i * 6 + 1] * 500.0 + 500.0)}% / 10)'>${SHORT[at[i * 6 + 3].to_u64()]}</b>")
+    }
+    robots.navegador.Page.html("names", out)
+}

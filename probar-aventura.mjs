@@ -22,12 +22,13 @@ let partida = "", refugio = "", saves = 0, longest = 0;
 
 async function visit(map, first, mouse = 0, from = "") {
   module[map] ??= await WebAssembly.compile(readFileSync(new URL(map === "centro" ? "./web/robots.wasm" : `./web/mapas/${map}.wasm`, import.meta.url)));
-  let e, page, went = null;
+  let e, page, went = null; const layers = [], maps = {};
   const read = (p, n) => new TextDecoder().decode(new Uint8Array(e.memory.buffer, p, n).slice());
   const own = {
     page_save: (p, n) => { partida = read(p, n); saves++; longest = Math.max(longest, partida.length); },
     page_shelter: (p, n) => { refugio = read(p, n); assert(refugio.length < 1300, "el refugio no entra"); },
-    page_go: (p, n) => { went = read(p, n); }, page_fine_pointer: () => mouse, page_html: (i, n, q, m) => { if (read(i, n) === "what") page.what = read(q, m); if (read(i, n) === "seeds") page.seeds = read(q, m); }, page_class: (i, n, q, m) => { if (read(i, n) === "what") page.named = read(q, m) !== "off"; if (read(i, n) === "seeds") page.picking = read(q, m) !== "off"; }, page_cursor: (k) => { page.cursor = k; }, gl_buffer: () => 1, gl_layout: () => 1,
+    page_picture: (k, w, h, p, n) => { layers[k] = [w, h, n]; }, page_chart: (i, n, x, y, turn, across, p, m) => { const q = [...new Float32Array(e.memory.buffer, p, m)]; maps[read(i, n)] = { x, y, across, marks: Array.from({ length: m / 6 }, (_, k) => q.slice(k * 6, k * 6 + 6)) }; },
+    page_go: (p, n) => { went = read(p, n); }, page_fine_pointer: () => mouse, page_html: (i, n, q, m) => { if (read(i, n) === "what") page.what = read(q, m); if (read(i, n) === "seeds") page.seeds = read(q, m); if (read(i, n) === "names") page.names = read(q, m); }, page_class: (i, n, q, m) => { if (read(i, n) === "what") page.named = read(q, m) !== "off"; if (read(i, n) === "seeds") page.picking = read(q, m) !== "off"; }, page_cursor: (k) => { page.cursor = k; }, gl_buffer: () => 1, gl_layout: () => 1,
     page_noise: (k, loud, side, rate) => { assert(loud > 0 && loud < 1.5 && Math.abs(side) <= 1 && rate > 0.5 && rate < 2.2, "sonido raro: " + [k, loud, side, rate]); noises[k] = (noises[k] ?? 0) + 1; },
     page_bed: (k, loud, side) => { assert(loud >= 0 && loud < 1.2 && Math.abs(side) <= 1, "fondo raro: " + [k, loud, side]); if (loud > 0.1) noises[k] = (noises[k] ?? 0) + 1; },
   };
@@ -41,7 +42,7 @@ async function visit(map, first, mouse = 0, from = "") {
   e.world_start(w, 1, text, put(`juego=1&liviano=1${free}${from}${first ? "&primera=1" : ""}`));
   let now = 1000;
   page = {
-    g: (i) => e.world_quest(w, 1, i), s: (i) => e.world_peek(w, 1, i), went: () => went,
+    layers, maps, g: (i) => e.world_quest(w, 1, i), s: (i) => e.world_peek(w, 1, i), went: () => went,
     tell: (kind, x, y, n, s = "") => e.world_event(w, 1, kind, x, y, n, text, put(s)),
     press: (id) => page.tell(8, 0, 0, 0, id), fort: (i) => e.world_fort(w, 1, i), go: (x, z) => { e.world_go(w, 1, text, put(`juego=1&x=${x}&z=${z}&zoom=17`)); for (let i = 0; i < 90; i++) page.frame(); },
     frame: () => { e.world_frame(w, 1, now, 390, 800, 2, 1); now += 1000 / 60; if (page.g(1000) === 7 || page.g(1000) === 8) { cards.push(page.g(1000)); page.press("close"); } },
@@ -368,11 +369,17 @@ if (!half || half === "sandbox") {
   assert.deepEqual(cards.filter((k) => k !== 9), [], "contó algo de la campaña");
   // De cualquier mapa a cualquier otro, sin pasar por la base, y con lo elegido
   let at = "valle"; for (const [i, to] of [[3, "selva"], [9, "puerto"], [0, "valle"]]) { v.press("go" + i); assert.equal(v.went(), `?mapa=${to}&juego=1`, "no salió de " + at); v = await visit(to); at = to; v.frame(); assert.equal(v.g(41), 0, "había enemigos"); assert.equal(v.g(2205), 5); }
+  // El mapa de la esquina: vos en el centro, el campamento cerca, y los dos dibujos del tamaño del lugar. El grande dice las veinte salidas
+  { v = await visit("valle"); v.frame(); v.frame(); for (const k of [0, 1]) assert.deepEqual(v.layers[k], [384, 392, 384 * 392 * 4]);
+    let m = v.maps.map, me = m.marks.at(-1); assert.equal(me[5], 1); assert(Math.hypot(me[0], me[1]) < 0.001 && Math.abs(m.x - (v.s(0) + 64) * 2) < 0.01 && Math.abs(m.y - (v.s(2) + 68) * 2) < 0.01, "el mapa no está centrado en vos"); assert.equal(m.marks.filter((q) => q[5] === 2).length, 1);
+    for (const q of m.marks) assert(Math.abs(q[0]) <= 0.901 && Math.abs(q[1]) <= 0.901, "una marca se sale del mapa");
+    v.tell(5, 0, 0, 0, "KeyM"); for (let i = 0; i < 4; i++) v.frame(); assert.equal(v.g(1000), 10, "la M no abre el mapa"); assert.equal(v.names.split("<b").length - 1, 20); assert.equal(v.maps.plan.marks.filter((q) => q[5] === 2).length, 20);
+    v.tell(5, 0, 0, 0, "KeyM"); v.frame(); assert.equal(v.g(1000), 0, "la M no cierra el mapa"); v.press("mini"); v.frame(); assert.equal(v.g(1000), 10); v.press("close"); v.frame(); assert.equal(v.g(1000), 0); }
   // Los arcos: a cada lugar se sale caminando desde el valle, y se vuelve por uno que está cerca de donde se llega
   const IDS = ["valle", "acropolis", "desierto", "selva", "jardin", "nieve", "volcan", "pantano", "caverna", "puerto", "centro", "castillo", "feria", "oeste", "arrecife", "hongos", "salar", "estacion", "colosos", "fiordo", "andes"], gone = new Set();
   const arches = () => Array.from({ length: v.s(100) }, (_, i) => [0, 1, 2, 3].map((k) => v.s(101 + i * 4 + k))), home = arches(); assert.equal(home.length, 20); assert.equal(new Set(home.map((a) => a[3])).size, 20, "hay dos arcos al mismo lugar");
   for (const [x, z, , to] of home) { v = await visit("valle"); v.go(x, z); assert.deepEqual([v.g(26), v.g(27)], [10, to], "en el arco no ofrece salir a " + IDS[to]); v.press("use"); assert.equal(v.went(), `?mapa=${IDS[to]}&juego=1&desde=0`); gone.add(to); }
-  for (const [, , , to] of home) { v = await visit(IDS[to], false, 0, "&desde=0"); v.frame(); const [a, ...rest] = arches(); assert(a && !rest.length && a[3] === 0, IDS[to] + ": no tiene por dónde volver"); assert(Math.hypot(v.s(0) - a[0], v.s(2) - a[1]) < 4.5, IDS[to] + ": no aparece al lado del arco"); if (to % 4) continue;
+  for (const [, , , to] of home) { v = await visit(IDS[to], false, 0, "&desde=0"); v.frame(); for (const k of [0, 1]) assert.deepEqual(v.layers[k], [256, 264, 256 * 264 * 4], IDS[to] + ": el mapa no se dibujó"); const [a, ...rest] = arches(); assert(a && !rest.length && a[3] === 0, IDS[to] + ": no tiene por dónde volver"); assert(Math.hypot(v.s(0) - a[0], v.s(2) - a[1]) < 4.5, IDS[to] + ": no aparece al lado del arco"); if (to % 4) continue;
     // Lo que haya tirado al lado se junta antes
     v.go(a[0], a[1]); for (let i = 0; i < 6 && v.g(26) !== 10; i++) { v.press("use"); for (let k = 0; k < 130; k++) v.frame(); } assert.equal(v.g(26), 10, IDS[to] + ": no ofrece volver " + v.g(26)); v.press("use"); assert.equal(v.went(), `?mapa=valle&juego=1&desde=${to}`); v = await visit("valle", false, 0, "&desde=" + to); v.frame(); const b = home.find((q) => q[3] === to); assert(Math.hypot(v.s(0) - b[0], v.s(2) - b[1]) < 4.5, "no volvió al arco de " + IDS[to]); }
   // Con el mouse: dice a dónde va, y un clic desde lejos lleva hasta ahí

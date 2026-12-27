@@ -385,6 +385,7 @@ fn fort_tick(mut w: World, dt: f32) needs { robots.navegador.Gl, robots.navegado
     doors_tick(mut w, dt)
     if w.fort_new == 1 {
         w.fort_new = 0
+        w.chart_new = 1
         raise_fort(mut w)
         sync_beds(mut w)
     }

@@ -28,3 +28,32 @@ pub fn place(i: u64) -> Place {
         _ => Place { id: "andes", title: "Las terrazas del cóndor", about: "Andenes sobre las nubes y un sol de oro que nadie apagó." },
     }
 }
+// En el mapa: el color del suelo de cada lugar, y el del agua (o lo que haya en su lugar)
+pub fn tint(i: u64) -> [f32; 3] {
+    [
+        [112.0f32, 126.0, 76.0], // valle
+        [146.0, 134.0, 112.0], // acropolis
+        [164.0, 126.0, 82.0], // desierto
+        [92.0, 112.0, 56.0], // selva
+        [128.0, 118.0, 78.0], // jardin
+        [172.0, 178.0, 192.0], // nieve
+        [104.0, 80.0, 70.0], // volcan
+        [98.0, 108.0, 74.0], // pantano
+        [104.0, 94.0, 106.0], // caverna
+        [122.0, 110.0, 100.0], // puerto
+        [124.0, 118.0, 106.0], // centro
+        [138.0, 116.0, 82.0], // castillo
+        [118.0, 102.0, 106.0], // feria
+        [160.0, 110.0, 76.0], // oeste
+        [142.0, 124.0, 112.0], // arrecife
+        [88.0, 108.0, 112.0], // hongos
+        [158.0, 172.0, 186.0], // salar
+        [124.0, 114.0, 92.0], // estacion
+        [126.0, 112.0, 104.0], // colosos
+        [104.0, 114.0, 108.0], // fiordo
+        [130.0, 122.0, 82.0], // andes
+    ][i].clone()
+}
+pub fn water(i: u64) -> [f32; 3] {
+    match i { 6 => [196.0f32, 84.0, 32.0], 7 => [58.0f32, 78.0, 58.0], 8 => [24.0f32, 24.0, 32.0], 20 => [150.0f32, 160.0, 166.0], _ => [44.0f32, 84.0, 100.0] }
+}
