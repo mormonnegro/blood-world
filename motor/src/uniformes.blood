@@ -47,8 +47,8 @@ fn has(id: u64) -> bool { id < robots.catalogo.WEAPONS && id >= robots.catalogo.
 fn of(id: u64, k: u64) -> f32 { if has(id) { fabric(id / robots.catalogo.PIECES)[k] } else { 0.0 } }
 // Tela de la campera, el pantalón, las botas y los guantes según lo que lleva puesto
 pub fn cloth(on: [u64; 5]) -> [f32; 4] { [of(on[1], 0), of(on[3], 2), of(on[4], 3), of(on[2], 1)] }
-// Qué se saca de abajo: la capucha, el manto con el arnés, las rodilleras y la máscara con antiparras
-pub fn bare(on: [u64; 5]) -> [f32; 4] { [if has(on[0]) { 1.0f32 } else { 0.0 }, if has(on[1]) { 1.0 } else { 0.0 }, if has(on[3]) { 1.0 } else { 0.0 }, if has(on[0]) && closed(on[0] / robots.catalogo.PIECES) { 1.0 } else { 0.0 }] }
+// Qué se saca de abajo: el pelo que no entra en el casco, las correas de la mochila, y la nariz si algo le tapa la cara
+pub fn bare(on: [u64; 5]) -> [f32; 4] { [if on[0] < robots.catalogo.WEAPONS { 1.0f32 } else { 0.0 }, if has(on[1]) { 1.0 } else { 0.0 }, if has(on[3]) { 1.0 } else { 0.0 }, if has(on[0]) && closed(on[0] / robots.catalogo.PIECES) { 1.0 } else { 0.0 }] }
 // Los que tapan la cara entera o traen su propia máscara
 fn closed(set: u64) -> bool { set == 5 || set == 10 || set == 11 || set == 12 || set == 14 }
 // Una prenda sola, para su ícono: 2 casco (nada del cuerpo), 3 campera, 4 guantes, 5 pantalón, 6 botas

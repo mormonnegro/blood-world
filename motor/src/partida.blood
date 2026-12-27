@@ -50,13 +50,6 @@ pub struct World {
     pose: [u32; 16],
     hero: u32,
     hero_n: u32,
-    cloth: u32,
-    cloth_buf: u32,
-    cloth_n: u32,
-    now: [f32; 1116],
-    old: [f32; 1116],
-    cloth_on: u32,
-    owed: f32,
     busy: f32,
     bank: f32,
     yaw: f32,
@@ -171,7 +164,6 @@ pub struct World {
     chosen: u32, // qué mira del inventario: un lugar (0-31), o 40 y pico, lo que lleva puesto
     chest: u32, // al lado de la mochila se ve el cofre en vez del mecánico
     still: u32, // el juego de atrás quedó como una foto y se dibuja solo al mecánico
-    posed: u32, // el mecánico está posando para el inventario
     lens: f32,
     laid: [f32; 192], // dónde se dibujó cada cosa suelta
     camp: [f32; 2], // la fogata del campamento, o el lugar de llegada
@@ -606,7 +598,7 @@ fn paint(m: robots.malla.Mesh, base: f32, all: bool, mut out: Vec<f32>, blur: bo
         i = i + 8
     }
 }
-// El mecánico y su ropa: una malla con índices y dos huesos por vértice
+// El mecánico: una malla con índices y dos huesos por vértice
 fn skinned(b: u32) needs { robots.navegador.Gl } {
     attrs(b, 0, 3, 15, 0, 0)
     attrs(b, 1, 3, 15, 3, 0)
@@ -627,16 +619,6 @@ fn build_hero(mut w: World) needs { robots.navegador.Gl } {
     skinned(buffer(b.v))
     robots.navegador.Gl.upload_index(robots.navegador.INDEX, robots.navegador.Gl.buffer(), b.idx, robots.navegador.STATIC)
     w.hero_n = off(b.idx.len())
-    w.cloth = robots.navegador.Gl.layout()
-    robots.navegador.Gl.bind_layout(w.cloth)
-    w.cloth_buf = robots.navegador.Gl.buffer()
-    skinned(w.cloth_buf)
-    let idx = robots.tela.indices()
-    robots.navegador.Gl.upload_index(robots.navegador.INDEX, robots.navegador.Gl.buffer(), idx, robots.navegador.STATIC)
-    w.cloth_n = off(idx.len())
-    let still = Vec.new<robots.malla.Xf>()
-    for k in 0..16 { still.push(robots.malla.ident()) }
-    upload_pose(w.pose[6], robots.malla.ident(), still)
 }
 fn dress(mut w: World, dt: f32) needs { robots.navegador.Gl } {
     let turn = std.f32.rem_euclid(w.s[3] - w.yaw + std.f32.PI, std.f32.TAU) - std.f32.PI
@@ -647,21 +629,14 @@ fn dress(mut w: World, dt: f32) needs { robots.navegador.Gl } {
     let bones = Vec.new<robots.malla.Xf>()
     let alone = portrait(w)
     if alone && w.show == 1 && w.show_at[6] > 0.0 { robots.heroe.pose(mut bones, 1.0, w.show_at[6], 1.0, w.show_at[7], 0.0, 0.0) } else if alone { robots.heroe.pose(mut bones, w.t, 0.0, 0.0, 0.0, 0.0, 0.0) } else { robots.heroe.pose(mut bones, w.t, w.s[5], w.s[6], w.s[7], w.busy, w.bank) }
-    // Al cambiar de pose la tela arranca de nuevo
-    if alone != (w.posed == 1) {
-        w.posed = if alone { 1 } else { 0 }
-        w.cloth_on = 0
-    }
     if w.quest == 1 && !alone {
         robots.golpes.act(mut bones, in_hand(w), blow(w), w.armed, w.t)
         if w.g[5] == robots.aventura.DOWN { robots.heroe.fall(mut bones, low(w.fell / 0.8, 1.0)) }
     }
     let root = robots.malla.moved(robots.malla.rot_y(if alone { studio(w) - 0.3 } else { w.s[3] }), w.s[0], w.s[1] + w.lift, w.s[2])
     let fit = Vec.new<robots.malla.Xf>()
-    let world = Vec.new<robots.malla.Xf>()
     for i in 0..robots.heroe.BONES {
         fit.push(robots.malla.compose(bones[i], robots.heroe.inverse(robots.heroe.bind(i))))
-        world.push(robots.malla.compose(root, bones[i]))
     }
     upload_pose(w.pose[0], root, fit)
     if w.quest == 1 || w.show > 0 {
@@ -671,23 +646,6 @@ fn dress(mut w: World, dt: f32) needs { robots.navegador.Gl } {
         upload_pose(w.spots[BAR], root, bar)
         if w.quest == 1 { grip(mut w, robots.malla.compose(root, bones[8])) }
     }
-    let now = w.now
-    let old = w.old
-    if w.cloth_on == 0 {
-        robots.tela.reset(mut now, mut old, world)
-        w.cloth_on = 1
-    }
-    // La tela avanza siempre a pasos iguales
-    w.owed = low(w.owed + dt, 0.04)
-    while w.owed >= 0.00833 {
-        robots.tela.step(mut now, mut old, world, 0.00833, w.t, w.s[1])
-        w.owed = w.owed - 0.00833
-    }
-    w.now = now
-    w.old = old
-    let d = Vec.with_capacity<f32>(5580)
-    robots.tela.skin(now, mut d)
-    robots.navegador.Gl.upload(robots.navegador.ARRAY, w.cloth_buf, d, robots.navegador.DYNAMIC)
 }
 fn upload_pose(b: u32, root: robots.malla.Xf, parts: Vec<robots.malla.Xf>) needs { robots.navegador.Gl } {
     let all = Vec.new<robots.malla.Xf>()
@@ -787,7 +745,6 @@ pub fn world_go(mut ws: [World], hash: [u8]) needs { robots.navegador.Gl, robots
 fn visit(mut w: World, hash: [u8]) needs { robots.navegador.Gl, robots.navegador.Page } {
     place(mut w, hash)
     w.scout = 0
-    w.cloth_on = 0
     enter(mut w, param(hash, "primera", 0.0) > 0.5)
     w.look = param(hash, "mira", w.look)
     w.nod = param(hash, "alto", w.nod)
@@ -1689,14 +1646,6 @@ fn bodies(mut w: World, pass: u64) needs { robots.navegador.Gl } {
         w.tris = w.tris + w.hero_n / 3
         w.draws = w.draws + 1
         if dressed { uniform(mut w, prog, [0.0f32; 4], [0.0f32; 4]) }
-        let chest = robots.aventura.worn(w.g, 1)
-        if (w.quest == 0 && w.show == 0) || !robots.catalogo.hides_cloth(chest) {
-            robots.navegador.Gl.block(1, w.pose[6])
-            robots.navegador.Gl.bind_layout(w.cloth)
-            robots.navegador.Gl.draw_index(robots.navegador.TRIANGLES, w.cloth_n)
-            w.tris = w.tris + w.cloth_n / 3
-            w.draws = w.draws + 1
-        }
         if w.quest == 1 || w.show > 0 { worn(mut w) }
     } else if w.quest == 1 { sleeve(mut w, if w.glowing == 1 { 4 } else { 24 }) }
     if portrait(w) { return }
@@ -2020,7 +1969,7 @@ fn tick(mut w: World, now: f64, cw: f32, ch: f32, dpr: f32, seen: u32) needs { r
         // Si la página abre por la mitad, la cámara ya arranca ahí
         if w.ready == 0 { w.film.shot = w.film.goal }
         // Si saltó en el tiempo, la ropa se acomoda de nuevo en vez de estirarse
-        if robots.portada.tick(mut w.film, dt, w.solid[0..n]) { w.cloth_on = 0 }
+        let _cut = robots.portada.tick(mut w.film, dt, w.solid[0..n])
         for i in 0..17 { w.s[i] = w.film.show[i] }
         w.hour_goal = shot(w).hour
         if w.ready == 0 { w.hour = w.hour_goal }

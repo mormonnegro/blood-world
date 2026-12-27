@@ -286,7 +286,6 @@ pub fn gives(id: u64, s: u64) -> f32 {
     (if t.stat == s { t.much } else { 0.0 }) + (if t.too == s { t.also } else { 0.0 })
 }
 // Con uniforme no hay tela suelta (faldón y bufanda): solo queda con lo improvisado
-pub fn hides_cloth(id: u64) -> bool { id < WEAPONS && id >= PIECES && id % PIECES == 1 }
 
 // ---------- Talleres ----------
 pub const SHOPS: u64 = 7
