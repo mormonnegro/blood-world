@@ -26,6 +26,7 @@ pub const SAY_WATERED: f32 = 46.0 // 30: cuántos canteros
 pub const SAY_PICKED: f32 = 47.0 // 30: qué*100 + cuánto
 pub const SAY_NO_SEED: f32 = 48.0
 pub const SAY_RIPENED: f32 = 49.0 // 30: cuántos
+pub const SAY_SOWED: f32 = 50.0 // plantaste varios juntos. 30: la clase*100 + cuántos
 
 // ---- Qué se planta ----
 pub fn crop_kind(c: u64) -> u64 { if c == CROPS { FOOD } else { robots.catalogo.GREENS + c - 1 } }
@@ -40,15 +41,6 @@ pub fn crop_gives(c: u64) -> f32 { [0.0f32, 3.0, 4.0, 4.0, 3.0, 2.0, 4.0][c] }
 pub fn seed_for(g: [f32], want: u64) -> u64 {
     if crop_of(want) > 0 && has(g, want) >= 1.0 { return want }
     for c in 1..(CROPS + 1) { if has(g, crop_kind(c)) >= 1.0 { return crop_kind(c) } }
-    KINDS
-}
-// La que sigue entre las que tiene
-pub fn next_seed(g: [f32], now: u64) -> u64 {
-    let from = crop_of(seed_for(g, now))
-    for i in 1..(CROPS + 1) {
-        let k = crop_kind((from + i - 1) % CROPS + 1)
-        if has(g, k) >= 1.0 { return k }
-    }
     KINDS
 }
 
@@ -151,6 +143,40 @@ pub fn tend(mut g: [f32], s: [f32], solid: [f32], i: u64, want: u64) -> f32 {
         say(mut g, SAY_PICKED, k.to_f32() * 100.0 + n)
     }
     need
+}
+// Los canteros vacíos pegados a ese, uno al lado del otro, contándolo: qué lugares son, y cuántos hay al final
+pub fn empties(g: [f32], i: u64) -> [u64; 41] {
+    let o = [0u64; 41]
+    if i >= MAX_BEDS || bed_need(g, i) != TO_PLANT { return o }
+    o[0] = i
+    let n: u64 = 1
+    let at: u64 = 0
+    while at < n {
+        for q in 0..MAX_BEDS {
+            if bed_need(g, q) != TO_PLANT || hyp(bed_x(g, q) - bed_x(g, o[at]), bed_z(g, q) - bed_z(g, o[at])) > 2.1 { continue }
+            let known = false
+            for k in 0..n { if o[k] == q { known = true } }
+            if !known {
+                o[n] = q
+                n = n + 1
+            }
+        }
+        at = at + 1
+    }
+    o[MAX_BEDS] = n
+    o
+}
+// Planta justo lo que se eligió, en ese cantero o en todos los vacíos pegados. En el arenero, lo que falta aparece. Devuelve cuántos plantó
+pub fn sow(mut g: [f32], s: [f32], solid: [f32], i: u64, k: u64, all: bool) -> f32 {
+    if g[5] != PLAY || crop_of(k) == 0 { return 0.0 }
+    let list = empties(g, i)
+    let n: f32 = 0.0
+    for q in 0..(if all { list[MAX_BEDS] } else { std.num.min(list[MAX_BEDS], 1u64) }) {
+        if has(g, k) < 1.0 && !give(mut g, k) { break }
+        if tend(mut g, s, solid, list[q], k) == TO_PLANT { n = n + 1.0 }
+    }
+    if n > 1.0 { say(mut g, SAY_SOWED, k.to_f32() * 100.0 + n) } else if n == 0.0 && !sand(g) && list[MAX_BEDS] > 0 { say(mut g, SAY_NO_SEED, 0.0) }
+    n
 }
 // Con la hoz sale el doble; con suerte, una más
 fn reap(mut g: [f32], s: [f32], solid: [f32], i: u64) -> f32 {

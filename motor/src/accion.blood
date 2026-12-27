@@ -540,7 +540,7 @@ const MAST: u32 = 9
 const CANVAS: u64 = robots.catalogo.SHOPS + 1
 struct Aim { kind: u32, id: u64 }
 fn gap(w: World, x: f32, z: f32) -> f32 { ((x - w.s[0]) * (x - w.s[0]) + (z - w.s[2]) * (z - w.s[2])).sqrt() }
-fn lit(w: World, kind: u32, id: u64) -> bool { (w.hot == kind && w.hot_id.to_u64() == id) || (w.job == kind && w.job_id.to_u64() == id) }
+fn lit(w: World, kind: u32, id: u64) -> bool { (w.hot == kind && w.hot_id.to_u64() == id) || (w.job == kind && w.job_id.to_u64() == id) || (kind == BEDWAY && w.picking == off(id) + 1) }
 // Dónde está, si todavía sirve
 fn whereis(w: World, kind: u32, id: u64) -> Spot {
     let g = w.g
@@ -1137,6 +1137,7 @@ fn quest_tick(mut w: World, dt: f32) needs { robots.navegador.Gl, robots.navegad
     offer_bed(mut w)
     g = w.g
     beds_tick(mut w, dt)
+    picker_tick(mut w)
     w.hour_goal = robots.aventura.hour(g)
     // Cayó un árbol o se levantó leña: se guarda ya
     if g[9] > wood || felled(g) != had || g[robots.aventura.SEARCHED] != opened || robots.aventura.state(g, whereabouts()) * 100.0 + g[robots.aventura.TOWER_BITS] != stood { keep(mut w) }

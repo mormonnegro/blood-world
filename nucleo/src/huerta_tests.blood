@@ -27,7 +27,8 @@ fn stand(g: [f32]) -> [f32; 11] {
 fn wait(mut g: [f32], s: [f32], secs: f32) {
     let q = [0.0f32; 11]
     for i in 0..11 { q[i] = s[i] }
-    for _i in 0..(secs * 60.0).to_u64() { robots.aventura.step(mut g, mut q, robots.noche.obstacles(), [], false, false) }
+    let solid = robots.noche.obstacles()
+    for _i in 0..(secs * 60.0).to_u64() { robots.aventura.step(mut g, mut q, solid, [], false, false) }
 }
 fn on_floor(g: [f32], k: u64) -> f32 {
     let n: f32 = 0.0
@@ -94,9 +95,9 @@ test "la huerta: elegir semilla, comer y dormir" {
     let g = farm(1)
     let s = stand(g)
     let solid = robots.noche.obstacles()
-    assert robots.aventura.seed_for(g, CARROT) == robots.aventura.KINDS && robots.aventura.next_seed(g, CARROT) == robots.aventura.KINDS
+    assert robots.aventura.seed_for(g, CARROT) == robots.aventura.KINDS
     for k in [CARROT, CARROT + 3] { let _g = robots.aventura.give(mut g, k) }
-    assert robots.aventura.next_seed(g, CARROT) == CARROT + 3 && robots.aventura.next_seed(g, CARROT + 3) == CARROT && robots.aventura.seed_for(g, CARROT + 1) == CARROT
+    assert robots.aventura.seed_for(g, CARROT + 1) == CARROT
     g[1] = 40.0
     assert robots.aventura.use_supply(mut g, s, CARROT + 3) && g[1] == 65.0 && g[28] == robots.aventura.SAY_ATE && robots.aventura.has(g, CARROT + 3) == 4.0
     // Sin bayas, la tecla de comer usa lo que haya
@@ -154,4 +155,29 @@ test "la huerta: cuántos canteros entran, y no van con un piso" {
     assert robots.refugio.check(q, [], who, plot(10, 7)) == robots.refugio.FULL
     assert robots.refugio.check(q, [], who, robots.refugio.piece(robots.refugio.FLOOR, 10, 6, 0u32)) == robots.refugio.TAKEN
     assert robots.refugio.bedded(q, 10, 6) && !robots.refugio.floored(q, 10, 6) && !robots.refugio.covered(q, 10, 6)
+}
+test "la huerta: se planta lo elegido, en uno o en todos los vacíos pegados" {
+    let g = farm(6)
+    let s = stand(g)
+    let solid = robots.noche.obstacles()
+    let CORN = CARROT + 3
+    assert robots.aventura.give(mut g, CARROT)
+    // En el arenero, lo que no tiene aparece; nunca planta otra cosa
+    assert robots.aventura.sow(mut g, s, solid, 2, CORN, false) == 1.0 && robots.aventura.bed_crop(g, 2) == 4 && robots.aventura.has(g, CORN) == 4.0 && robots.aventura.has(g, CARROT) == 5.0 && g[28] == robots.aventura.SAY_PLANTED
+    // El que ya está plantado corta la fila
+    assert robots.aventura.empties(g, 0)[40] == 2 && robots.aventura.empties(g, 4)[40] == 3 && robots.aventura.empties(g, 2)[40] == 0
+    assert robots.aventura.sow(mut g, s, solid, 4, CARROT, true) == 3.0 && g[28] == robots.aventura.SAY_SOWED && g[30] == CARROT.to_f32() * 100.0 + 3.0 && robots.aventura.has(g, CARROT) == 2.0
+    for i in 3..6 { assert robots.aventura.bed_crop(g, i) == 1 }
+    assert robots.aventura.bed_crop(g, 0) == 0 && robots.aventura.sow(mut g, s, solid, 4, CARROT, true) == 0.0 && robots.aventura.sow(mut g, s, solid, 0, 0, true) == 0.0
+    // Una sola fila de cuarenta, con la mochila corta de semillas
+    let big = farm(40)
+    assert robots.aventura.sow(mut big, s, solid, 0, CORN, true) == 40.0 && robots.aventura.has(big, CORN) == 0.0
+    // Fuera del arenero no se regala nada
+    let h = farm(3)
+    assert robots.aventura.give(mut h, CORN)
+    h[200 + 3] = 2.0
+    robots.aventura.settle(mut h)
+    h[robots.aventura.ROAM] = 0.0
+    assert robots.aventura.sow(mut h, s, solid, 0, CARROT, false) == 0.0 && h[28] == robots.aventura.SAY_NO_SEED && robots.aventura.has(h, CORN) == 2.0
+    assert robots.aventura.sow(mut h, s, solid, 0, CORN, true) == 2.0 && robots.aventura.has(h, CORN) == 0.0
 }

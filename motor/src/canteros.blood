@@ -29,7 +29,7 @@ fn bed_near(w: World) -> u64 {
 // Qué hay para hacer ahí, en un número: lo lee el tablero
 fn bed_task(w: World, i: u64) -> f32 {
     let need = robots.aventura.bed_need(w.g, i)
-    let k = if need == robots.aventura.TO_PLANT { robots.aventura.seed_for(w.g, w.seed.to_u64()) } else if need == robots.aventura.REST_IT { 0 } else { robots.aventura.crop_kind(robots.aventura.bed_crop(w.g, i)) }
+    let k = if need == robots.aventura.TO_PLANT || need == robots.aventura.REST_IT { 0 } else { robots.aventura.crop_kind(robots.aventura.bed_crop(w.g, i)) }
     need * 100.0 + k.to_f32()
 }
 // Ofrece trabajarlo cuando no hay otra cosa a mano, o apenas un árbol o el campamento
@@ -45,6 +45,10 @@ fn offer_bed(mut w: World) {
 }
 fn work_bed(mut w: World, i: u64) needs { robots.navegador.Page } {
     if i >= robots.aventura.MAX_BEDS || !robots.aventura.bed_is(w.g, i) { return }
+    if robots.aventura.bed_need(w.g, i) == robots.aventura.TO_PLANT {
+        open_picker(mut w, i)
+        return
+    }
     let g = w.g
     let n = w.solid_n.to_u64()
     let did = robots.aventura.tend(mut g, w.s, w.solid[0..n], i, w.seed.to_u64())
@@ -80,16 +84,73 @@ fn sync_beds(mut w: World) needs { robots.navegador.Page } {
     w.g = g
     keep(mut w)
 }
-fn pick_seed(mut w: World, k: u64) needs { robots.navegador.Page } {
-    if robots.aventura.crop_of(k) == 0 || robots.aventura.has(w.g, k) < 1.0 { return }
-    w.seed = off(k)
-    robots.navegador.Page.noise(TAKE, 0.25, 0.0, 1.2)
+// ---------- Elegir qué se planta ----------
+fn open_picker(mut w: World, i: u64) {
+    w.picking = off(i) + 1
+    w.has_goal = 0
+    w.held = 0
+    w.chopping = 0
+    let x = robots.aventura.bed_x(w.g, i)
+    let z = robots.aventura.bed_z(w.g, i)
+    if w.first == 0 && gap(w, x, z) > 0.3 { w.s[3] = (x - w.s[0]).atan2(z - w.s[2]) }
+    // Queda marcada la última que plantó; la primera vez, algo que tenga
+    if w.seed == 0 {
+        let k = robots.aventura.seed_for(w.g, 0)
+        w.seed = off(if k < robots.catalogo.KINDS { k } else { robots.catalogo.GREENS })
+    }
 }
-// Verdadero si la tecla era para cambiar de semilla
+fn plant(mut w: World, k: u64) needs { robots.navegador.Page } {
+    if w.picking == 0 || robots.aventura.crop_of(k) == 0 { return }
+    let i = w.picking.to_u64() - 1
+    let g = w.g
+    let n = w.solid_n.to_u64()
+    let many = robots.aventura.sow(mut g, w.s, w.solid[0..n], i, k, w.whole == 1)
+    w.g = g
+    if many < 1.0 {
+        robots.navegador.Page.noise(NO, 0.4, 0.0, 1.0)
+        return
+    }
+    w.seed = off(k)
+    w.picking = 0
+    w.dug = [robots.aventura.bed_x(g, i), robots.aventura.bed_z(g, i), DUG, robots.aventura.TO_PLANT]
+    robots.navegador.Page.noise(GRASS, 0.6, 0.0, 0.8 * vary(w))
+    robots.navegador.Page.noise(STONE, 0.4, 0.0, vary(w))
+    keep(mut w)
+}
+// Se cierra solo si se aleja, abre otra cosa o ese cantero ya no está vacío
+fn picker_tick(mut w: World) needs { robots.navegador.Page } {
+    let i = if w.picking > 0 { w.picking.to_u64() - 1 } else { 0 }
+    if w.picking > 0 && (!home() || !play(w) || w.panel != NONE || w.making > 0 || robots.aventura.bed_need(w.g, i) != robots.aventura.TO_PLANT || gap(w, robots.aventura.bed_x(w.g, i), robots.aventura.bed_z(w.g, i)) > 2.4) { w.picking = 0 }
+    let now: f32 = 0.0
+    let many: u64 = 0
+    if w.picking > 0 {
+        many = robots.aventura.empties(w.g, i)[robots.aventura.MAX_BEDS]
+        now = 1.0 + many.to_f32() * 2.0 + w.whole.to_f32()
+        for c in 1..(robots.aventura.CROPS + 1) { now = (now * 31.0 + robots.aventura.has(w.g, robots.aventura.crop_kind(c)) * 7.0 + 1.0) % 9973.0 }
+        now = now * 100.0 + w.seed.to_f32() + 1.0
+    }
+    if now == w.tray { return }
+    w.tray = now
+    if w.picking == 0 { robots.navegador.Page.class("seeds", "off") } else { robots.tablero.seed_tray(w.g, w.seed.to_u64(), many, w.whole == 1) }
+}
+fn seed_button(mut w: World, d: [u8]) -> bool needs { robots.navegador.Page } {
+    let k = after(d, "seed")
+    if k < robots.catalogo.KINDS { plant(mut w, k) } else if is(d, "seedno") { w.picking = 0 } else if is(d, "seedall") { w.whole = 1 - w.whole } else { return false }
+    true
+}
+// Con el selector abierto, los números eligen. Verdadero si la tecla era para esto
 fn seed_key(mut w: World, d: [u8]) -> bool needs { robots.navegador.Page } {
-    if !is(d, "KeyR") || w.panel != NONE || w.g[26] != robots.aventura.AT_BED || w.g[27] >= robots.aventura.TO_WATER * 100.0 { return false }
-    let k = robots.aventura.next_seed(w.g, w.seed.to_u64())
-    pick_seed(mut w, k)
+    if w.picking == 0 || w.panel != NONE { return false }
+    for i in 0..robots.aventura.CROPS {
+        if is(d, ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6"][i]) {
+            plant(mut w, robots.aventura.crop_kind(i + 1))
+            return true
+        }
+    }
+    if is(d, "KeyE") || is(d, "Space") {
+        let k = w.seed.to_u64()
+        plant(mut w, k)
+    } else if is(d, "KeyR") { w.whole = 1 - w.whole } else if is(d, "Escape") { w.picking = 0 } else { return false }
     true
 }
 fn name_bed(w: World, i: u64) needs { robots.navegador.Page } { robots.tablero.what_bed(w.g, i) }

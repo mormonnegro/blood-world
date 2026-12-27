@@ -409,7 +409,7 @@ fn say_text(g: [f32], code: f32, x: f32) -> str {
     else if code == robots.aventura.SAY_DUSK { if x > 0.5 { "Se hace de noche. Quedate cerca de la fogata: ahí los perros no entran" } else { "Se hace de noche. Los perros son más rápidos; con el faro apagado te ven menos" } }
     else if code == robots.aventura.SAY_DAWN { "Amaneció. Día ${count(g[robots.aventura.DAY]) + 1}${if g[robots.aventura.BROUGHT] > 0.0 { ". De los lugares liberados llegaron ${count(g[robots.aventura.BROUGHT])} materiales al cofre" } else { "" }}" }
     else if code == robots.aventura.SAY_OFF { "Guardaste ${the(id)} en la mochila" }
-    else if code >= robots.aventura.SAY_PLANTED && code <= robots.aventura.SAY_RIPENED { bed_say(code, x) }
+    else if code >= robots.aventura.SAY_PLANTED && code <= robots.aventura.SAY_SOWED { bed_say(code, x) }
     else if code >= robots.aventura.SAY_CALLED { lab_text(g, code, x) }
     else if code >= robots.aventura.SAY_GUARDED && code <= robots.aventura.SAY_LOCKED { war_text(g, code, id) }
     else if code == robots.aventura.SAY_GIFT { "Premio: ${some(id / 100, count(x) % 100)}. Está en el piso, al lado tuyo" }
@@ -925,7 +925,6 @@ pub fn show(g: [f32], near: [f32], mut seen: [f32], panel: u32, chosen: u32, cam
         if any { robots.navegador.Page.html("use", "${use_text(g, near, many, beside)}<kbd class='keys'>Espacio</kbd>") }
         robots.navegador.Page.class("use", if any { "" } else { "off" })
     }
-    seed_bar(g, mut seen)
     // Avisos: el reloj que sube quiere decir que es uno nuevo, aunque diga lo mismo
     let left = if g[28] > 0.0 { std.f32.max(g[29], 0.0) } else { 0.0 }
     let gem = left > 0.0 && (g[28] == robots.aventura.SAY_FOUND || g[28] == robots.aventura.SAY_FREED)

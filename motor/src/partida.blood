@@ -254,7 +254,10 @@ pub struct World {
     charted: u32, // ya buscó por dónde ir hasta el clic
     earth: u32, // los vértices del suelo, y qué cuadros están hundidos debajo de un piso
     sunk: [u8; 4352],
-    seed: u32, // qué eligió plantar (ver canteros.blood)
+    seed: u32, // lo último que plantó (ver canteros.blood)
+    picking: u32, // para qué cantero está eligiendo, más uno; si llena todos los vacíos pegados; y qué muestra el selector
+    whole: u32,
+    tray: f32,
     dug: [f32; 4], // el último trabajo en la huerta: dónde (x, z), segundos que le quedan al gesto y qué fue
     sown: [f32; 120], // de cada cantero, lo que se está dibujando: cuadro, planta y etapa, y tamaño
     lift: f32, // cuánto levanta el piso de tablas al mecánico

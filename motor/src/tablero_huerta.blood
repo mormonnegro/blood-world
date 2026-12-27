@@ -1,10 +1,13 @@
-// Lo que se dice de la huerta, y la fila para elegir qué se planta. Qué hace cada cosa, en canteros.blood
+// Lo que se dice de la huerta, y el selector para elegir qué se planta. Qué hace cada cosa, en canteros.blood
 namespace robots.tablero
 
-const CSS_SEEDS: str = "#seeds { position: fixed; left: 50%; bottom: 152px; transform: translateX(-50%); display: flex; gap: 4px; } #seeds.off, #app.busy #seeds, #app.pack #seeds, #app:has(#kit:not(.off)) #seeds { display: none; } #seeds button { position: relative; width: 56px; height: 56px; min-height: 0; padding: 0; background: #181b17eb; box-shadow: inset 0 0 0 1px var(--line); border-radius: 2px; } #seeds button:hover { background: #2b3029; } #seeds button.on { background: #235552; box-shadow: inset 0 0 0 2px var(--teal); } #seeds img { width: 42px; height: 42px; margin: auto; display: block; } #seeds b { position: absolute; right: 5px; bottom: 3px; font-size: 15px; line-height: 1; text-shadow: 0 1px 2px #000; } #seeds > kbd { align-self: center; }
-@media (max-width: 620px) { #seeds { bottom: 218px; } }
-@media (pointer: coarse) { #seeds { left: auto; right: var(--r); bottom: calc(var(--b) + 222px); transform: none; } #seeds button { width: 48px; height: 48px; } #seeds img { width: 36px; height: 36px; } #app:has(#seeds:not(.off)) #quick { display: none; } }
-@media (pointer: coarse) and (max-height: 480px) { #seeds { right: calc(var(--r) + 172px); bottom: var(--b); } }"
+const CSS_SEEDS: str = "#seeds { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 2; display: grid; gap: 10px; padding: 12px; background: #181b17f2; box-shadow: inset 0 0 0 1px var(--line); border-radius: 2px; } #seeds.off, #app.busy #seeds, #app.pack #seeds { display: none; } #app:has(#seeds:not(.off)) :is(#deck, #use, #goal, #what) { display: none; }
+#seeds .top { display: flex; align-items: center; gap: 12px; } #seeds h2 { margin: 0 auto 0 2px; font-size: 21px; line-height: 1.1; } #seeds .top button { display: flex; align-items: center; gap: 9px; min-height: 40px; padding: 0 12px; background: #ffffff12; font-size: 16px; } #seeds .top button:hover { background: #ffffff24; } #seeds .top button i { width: 18px; height: 18px; box-shadow: inset 0 0 0 2px var(--soft); border-radius: 2px; } #seeds .top button.on i { background: var(--teal); box-shadow: inset 0 0 0 2px #181b17, 0 0 0 2px var(--teal); }
+#seeds .row { display: grid; grid-template-columns: repeat(6, 112px); gap: 5px; } #seeds .row button { position: relative; display: grid; justify-items: center; align-content: center; gap: 2px; min-height: 0; height: 136px; padding: 6px 4px; background: #2b302b; box-shadow: inset 0 0 0 1px var(--line); border-radius: 2px; line-height: 1.15; } #seeds .row button:hover { background: #3a4039; } #seeds .row button.on { background: #235552; box-shadow: inset 0 0 0 2px var(--teal); } #seeds .row button:disabled { opacity: .45; }
+#seeds .row img { width: 54px; height: 54px; } #seeds .row b { font-size: 17px; font-weight: 600; } #seeds .row span { font-size: 15px; } #seeds .word { font-style: normal; } #seeds .row small { font-size: 14px; color: #c3c4bb; } #seeds .row kbd { position: absolute; left: 7px; top: 6px; padding: 0; background: none; color: var(--soft); font-size: 13px; }
+@media (max-width: 760px) { #seeds .row { grid-template-columns: repeat(3, 112px); } }
+@media (pointer: coarse) { #seeds { bottom: calc(var(--b) + 132px); padding: 9px; gap: 7px; } #app:has(#seeds:not(.off)) #bar { display: none; } #seeds h2 { font-size: 18px; } #seeds .top { gap: 6px; } #seeds .top button { min-height: 44px; padding: 0 10px; font-size: 15px; } #seeds .row { grid-template-columns: repeat(3, min(114px, calc((100vw - var(--l) - var(--r) - 28px) / 3))); } #seeds .row button { height: 86px; padding: 3px 2px; gap: 0; } #seeds .row img { width: 34px; height: 34px; } #seeds .row b { font-size: 15px; } #seeds .row span { position: absolute; right: 7px; top: 5px; font-size: 14px; } #seeds .row small { font-size: 13px; } #seeds .word { display: none; } }
+@media (pointer: coarse) and (max-height: 480px) { #seeds { left: auto; right: var(--r); bottom: var(--b); transform: none; } }"
 const SEEDS: str = "<div id='seeds' class='off' role='group' aria-label='Qué plantar'></div>"
 
 fn masculine(k: u64) -> bool { k == 33 || k == 34 }
@@ -14,7 +17,7 @@ fn ate(k: u64) -> str { if k == 4 { "Comiste bayas" } else { "Comiste ${if mascu
 fn bed_text(task: f32) -> str {
     let k = (task % 100.0).to_u64()
     let need = (task / 100.0).floor()
-    if need == robots.aventura.TO_WATER { "Regar" } else if need == robots.aventura.TO_PICK { "Cosechar ${small(robots.catalogo.kind(k).title)}" } else if k < robots.aventura.KINDS { "Plantar ${sown(k)}" } else { "Plantar" }
+    if need == robots.aventura.TO_WATER { "Regar" } else if need == robots.aventura.TO_PICK { "Cosechar ${small(robots.catalogo.kind(k).title)}" } else { "Plantar" }
 }
 fn clock(s: f32) -> str {
     let n = count(s.ceil())
@@ -23,7 +26,7 @@ fn clock(s: f32) -> str {
 pub fn what_bed(g: [f32], i: u64) needs { robots.navegador.Page } {
     let need = robots.aventura.bed_need(g, i)
     if need == robots.aventura.TO_PLANT {
-        what("", "Cantero vacío", "Plantá cualquier verdura, o bayas: de una salen varias.")
+        what("", "Cantero vacío", "Clic para elegir qué plantar.")
         return
     }
     let q = robots.catalogo.kind(robots.aventura.crop_kind(robots.aventura.bed_crop(g, i)))
@@ -35,29 +38,21 @@ fn bed_say(code: f32, x: f32) -> str {
     if code == robots.aventura.SAY_PLANTED { "Plantaste ${sown(id)}. Con agua crece más rápido" }
     else if code == robots.aventura.SAY_WATERED { if x > 1.5 { "Regaste ${id} canteros" } else { "Regaste el cantero" } }
     else if code == robots.aventura.SAY_PICKED { "Cosechaste ${some(id / 100, count(x) % 100)}. ${if count(x) % 100 == 1 { "Está" } else { "Están" }} en el piso" }
+    else if code == robots.aventura.SAY_SOWED { "Plantaste ${sown(id / 100)} en ${count(x) % 100} canteros. Con agua crece más rápido" }
     else if code == robots.aventura.SAY_NO_SEED { "No tenés qué plantar. Sirve cualquier verdura, o bayas" }
     else if x > 0.5 { "Creció todo" } else { "No hay nada creciendo" }
 }
-// Con una sola clase no hay nada que elegir
-fn seed_bar(g: [f32], mut seen: [f32]) needs { robots.navegador.Page } {
-    let now = (g[27] % 100.0).to_u64()
-    let kinds: u32 = 0
-    let sum: f32 = 0.0
+// El selector: las seis siempre a la vista, tenga o no. many: cuántos canteros vacíos hay pegados, contando este
+pub fn seed_tray(g: [f32], now: u64, many: u64, all: bool) needs { robots.navegador.Page } {
+    let free = robots.aventura.sand(g)
+    let row = ""
     for c in 1..(robots.aventura.CROPS + 1) {
-        let n = robots.aventura.has(g, robots.aventura.crop_kind(c))
-        if n >= 1.0 { kinds = kinds + 1 }
-        sum = (sum * 31.0 + n * 7.0 + 1.0) % 9973.0
+        let k = robots.aventura.crop_kind(c)
+        let n = count(robots.aventura.has(g, k))
+        let name = ["", "Zanahoria", "Papa", "Tomate", "Maíz", "Calabaza", "Bayas"][c]
+        row.push("<button data-ya id='seed${k}' class='${if k == now { "on" } else { "" }}'${if n == 0 && !free { " disabled" } else { "" }}>${icon(k)}<b>${name}</b><span>${if n > 0 { "<i class='word'>Tenés </i>${n}" } else if free { "<i class='word'>Te da </i>+5" } else { "<i class='word'>Tenés </i>0" }}</span><small>${clock(robots.aventura.crop_time(c))}, cura ${count(robots.catalogo.meal(k))}</small><kbd class='keys'>${c}</kbd></button>")
     }
-    let on = g[26] == robots.aventura.AT_BED && g[27] < robots.aventura.TO_WATER * 100.0 && kinds > 1 && g[robots.aventura.SEEK] < 0.5
-    if !fresh(mut seen, 60, if on { sum * 100.0 + now.to_f32() } else { -5.0 }) { return }
-    if on {
-        let out = ""
-        for c in 1..(robots.aventura.CROPS + 1) {
-            let k = robots.aventura.crop_kind(c)
-            let n = count(robots.aventura.has(g, k))
-            if n > 0 { out.push("<button data-ya id='seed${k}' class='${if k == now { "on" } else { "" }}' aria-pressed='${k == now}' aria-label='Plantar ${sown(k)}, tenés ${n}' title='${robots.catalogo.kind(k).title}'>${icon(k)}<b>${n}</b></button>") }
-        }
-        robots.navegador.Page.html("seeds", "${out}<kbd class='keys'>R</kbd>")
-    }
-    robots.navegador.Page.class("seeds", if on { "" } else { "off" })
+    let more = if many > 1 { "<button data-ya id='seedall' class='${if all { "on" } else { "" }}' role='switch' aria-checked='${all}'><i></i>Llenar los ${many} vacíos<kbd class='keys'>R</kbd></button>" } else { "" }
+    robots.navegador.Page.html("seeds", "<div class='top'><h2>¿Qué plantás?</h2>${more}<button data-ya id='seedno'>Cerrar</button></div><div class='row'>${row}</div>")
+    robots.navegador.Page.class("seeds", "")
 }
