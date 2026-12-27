@@ -2,6 +2,12 @@
 namespace robots.mundo
 
 pub const WATER: f32 = -1.6
+// Cuánto mide el terreno, en metros: arranca siempre en -64, -68
+pub const SPAN_X: u64 = 128
+pub const SPAN_Z: u64 = 132
+// Los pasos a otros lugares que tiene puestos el mapa: x, z, giro y a dónde. Sin ninguno, el motor arma uno para volver al valle
+pub const EXITS: u64 = 0
+pub fn exit(_i: u64) -> [f32; 4] { [0.0, 0.0, 0.0, 0.0] }
 pub const CAMP: f32 = 34.0
 pub const FIRST: u64 = 56 // desde qué tipo son edificios (se cortan cuando tapan al mecánico). No tocar.
 // Dónde quedó el robot derribado

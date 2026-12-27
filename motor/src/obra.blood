@@ -140,7 +140,7 @@ fn plan(mut w: World) {
         if i < robots.refugio.SIZE { p = w.fort[i] }
     } else if w.making > 0 {
         let at = touch_at(w, if w.making == robots.refugio.ROOF { robots.maderas.TALL } else { 0.0 })
-        if at.hit && at.x > -62.0 && at.x < 62.0 && at.z > -66.0 && at.z < 62.0 {
+        if at.hit && at.x > -62.0 && at.x < robots.mundo.SPAN_X.to_f32() - 66.0 && at.z > -66.0 && at.z < robots.mundo.SPAN_Z.to_f32() - 70.0 {
             if !robots.refugio.upright(w.making) { p = robots.refugio.piece(w.making, robots.refugio.col_of(at.x), robots.refugio.row_of(at.z), 0u32) } else if w.laid_from > 0 {
                 // Arrastrando, la pared sigue derecho
                 let z_way = robots.refugio.along_z(w.laid_from)
@@ -514,11 +514,11 @@ fn hang(mut w: World, k: u64, p: u32) needs { robots.navegador.Gl } {
 }
 // Sin pasto ni matas debajo de los pisos y los canteros
 fn clear_ground(mut w: World) needs { robots.navegador.Gl } {
-    let on = [0u8; 4352]
-    for i in 1..(robots.refugio.count(w.fort) + 1) { if robots.refugio.kind(w.fort[i]) == robots.refugio.FLOOR || robots.refugio.kind(w.fort[i]) == robots.refugio.BED { on[robots.refugio.col(w.fort[i]).to_u64() + robots.refugio.row(w.fort[i]).to_u64() * 64] = 1u8 } }
+    let on = [0u8; 9600]
+    for i in 1..(robots.refugio.count(w.fort) + 1) { if robots.refugio.kind(w.fort[i]) == robots.refugio.FLOOR || robots.refugio.kind(w.fort[i]) == robots.refugio.BED { on[robots.refugio.col(w.fort[i]).to_u64() + robots.refugio.row(w.fort[i]).to_u64() * 96] = 1u8 } }
     sink(mut w, on)
     // Al pasto tapado se le da vuelta el tamaño: crece para abajo y no se ve
-    let n = (w.chunk[495] + w.chunk[496]).to_u64() * 6
+    let n = w.grass_n.to_u64() * 6
     if n > 0 {
         let d = Vec.with_capacity<f32>(n)
         for _k in 0..n { d.push(0.0f32) }
@@ -549,9 +549,9 @@ fn clear_ground(mut w: World) needs { robots.navegador.Gl } {
 // El suelo tiene lomitas que asomarían entre las tablas: debajo de cada piso se aplana
 fn sink(mut w: World, on: [u8]) needs { robots.navegador.Gl } {
     let was = w.sunk
-    for cz in 1i32..66i32 {
-        for cx in 1i32..64i32 {
-            let c = cx.to_u64() + cz.to_u64() * 64
+    for cz in 1i32..99i32 {
+        for cx in 1i32..96i32 {
+            let c = cx.to_u64() + cz.to_u64() * 96
             if was[c] == on[c] { continue }
             for k in 0..25 {
                 let x = robots.refugio.left(cx) + (k % 5).to_f32() * 0.5
@@ -562,7 +562,7 @@ fn sink(mut w: World, on: [u8]) needs { robots.navegador.Gl } {
                     for b in 0i32..2i32 {
                         let qx = robots.refugio.col_of(x - 0.1 + 0.2 * a.to_f32())
                         let qz = robots.refugio.row_of(z - 0.1 + 0.2 * b.to_f32())
-                        if on[qx.to_u64() + qz.to_u64() * 64] == 1u8 { y = low(y, robots.refugio.level(robots.refugio.corners(qx, qz), (x - robots.refugio.left(qx)) / 2.0, (z - robots.refugio.back(qz)) / 2.0) - 0.05) }
+                        if on[qx.to_u64() + qz.to_u64() * 96] == 1u8 { y = low(y, robots.refugio.level(robots.refugio.corners(qx, qz), (x - robots.refugio.left(qx)) / 2.0, (z - robots.refugio.back(qz)) / 2.0) - 0.05) }
                     }
                 }
                 let at = ((x + 64.0) * 2.0).round().to_u64() + ((z + 68.0) * 2.0).round().to_u64() * NX
@@ -570,7 +570,7 @@ fn sink(mut w: World, on: [u8]) needs { robots.navegador.Gl } {
             }
         }
     }
-    for i in 0..4352 { w.sunk[i] = on[i] }
+    for i in 0..9600 { w.sunk[i] = on[i] }
 }
 // Las matas y las flores son anchas: tampoco pueden asomar desde al lado. Lo que frena y las losas quedan
 fn crowded(w: World, i: u64) -> bool {
@@ -593,7 +593,7 @@ fn is_tree(w: World, i: u64) -> bool {
 fn floor_on(on: [u8], x: f32, z: f32) -> bool {
     let cx = robots.refugio.col_of(x)
     let cz = robots.refugio.row_of(z)
-    cx >= 0 && cx < 64 && cz >= 0 && cz < 68 && on[cx.to_u64() + cz.to_u64() * 64] == 1u8
+    cx >= 0 && cx < 96 && cz >= 0 && cz < 100 && on[cx.to_u64() + cz.to_u64() * 96] == 1u8
 }
 // ---------- Dibujo ----------
 fn draw_heap(mut w: World, k: u64) needs { robots.navegador.Gl } {

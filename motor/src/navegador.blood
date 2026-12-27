@@ -40,6 +40,8 @@ pub extern service Gl {
     fn offset(a: f32, b: f32) = "gl_offset"
     fn draw(mode: u32, first: u32, count: u32, times: u32) = "gl_draw"
     fn draw_index(mode: u32, count: u32) = "gl_draw_index"
+    // Un pedazo de la lista, desde ese índice
+    fn draw_piece(mode: u32, first: u32, count: u32) = "gl_draw_piece"
 }
 pub extern service Page {
     fn canvas(w: u32, h: u32) = "page_canvas"

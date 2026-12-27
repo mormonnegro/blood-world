@@ -1,0 +1,89 @@
+// El arco de madera que marca el paso a otro lugar: dos postes, un travesaño y un tablón con el nombre pintado de los dos lados.
+// Ocupa de -2.5 a 2.5 en x; el frente mira a +z
+namespace robots.carteles
+
+const BEAM: f32 = 28.0
+const BOARD: f32 = 58.0
+const DARK: f32 = 86.0
+const PAINT: f32 = 71.0
+pub const HALF: f32 = 2.3 // dónde están los postes
+const TOP: f32 = 3.2
+
+// Las letras, de 5 por 7: un número por renglón, de arriba a abajo
+fn rows(c: u8) -> [u32; 7] {
+    match c {
+        65u8 => [14u32, 17, 17, 31, 17, 17, 17],
+        66u8 => [30u32, 17, 17, 30, 17, 17, 30],
+        67u8 => [14u32, 17, 16, 16, 16, 17, 14],
+        68u8 => [30u32, 17, 17, 17, 17, 17, 30],
+        69u8 => [31u32, 16, 16, 30, 16, 16, 31],
+        70u8 => [31u32, 16, 16, 30, 16, 16, 16],
+        71u8 => [14u32, 17, 16, 23, 17, 17, 14],
+        72u8 => [17u32, 17, 17, 31, 17, 17, 17],
+        73u8 => [14u32, 4, 4, 4, 4, 4, 14],
+        74u8 => [7u32, 2, 2, 2, 2, 18, 12],
+        75u8 => [17u32, 18, 20, 24, 20, 18, 17],
+        76u8 => [16u32, 16, 16, 16, 16, 16, 31],
+        77u8 => [17u32, 27, 21, 21, 17, 17, 17],
+        78u8 => [17u32, 25, 21, 19, 17, 17, 17],
+        79u8 => [14u32, 17, 17, 17, 17, 17, 14],
+        80u8 => [30u32, 17, 17, 30, 16, 16, 16],
+        81u8 => [14u32, 17, 17, 17, 21, 18, 13],
+        82u8 => [30u32, 17, 17, 30, 20, 18, 17],
+        83u8 => [15u32, 16, 16, 14, 1, 1, 30],
+        84u8 => [31u32, 4, 4, 4, 4, 4, 4],
+        85u8 => [17u32, 17, 17, 17, 17, 17, 14],
+        86u8 => [17u32, 17, 17, 17, 17, 10, 4],
+        88u8 => [17u32, 17, 10, 4, 10, 17, 17],
+        89u8 => [17u32, 17, 10, 4, 4, 4, 4],
+        90u8 => [31u32, 1, 2, 4, 8, 16, 31],
+        _ => [0u32, 0, 0, 0, 0, 0, 0],
+    }
+}
+// Qué letra lleva tilde, contando desde 1; 0 ninguna
+fn accent(name: str) -> u64 { match name { "acropolis" => 4, "jardin" => 5, "volcan" => 5, "estacion" => 7, _ => 0 } }
+fn dab(mut m: robots.malla.Mesh, x0: f32, x1: f32, y0: f32, y1: f32, z: f32, back: bool) {
+    let s: f32 = if back { -1.0 } else { 1.0 }
+    m.quad(robots.malla.v(x0 * s, y0, z * s), robots.malla.v(x1 * s, y0, z * s), robots.malla.v(x1 * s, y1, z * s), robots.malla.v(x0 * s, y1, z * s))
+}
+pub fn build(mut m: robots.malla.Mesh, name: str) {
+    m.mat = BEAM
+    for s in [-1.0f32, 1.0] {
+        robots.talleres.plank(mut m, s * HALF, TOP / 2.0 - 0.15, 0.0, 0.2, TOP + 0.3, 0.2, 0.02)
+        // El puntal de cada poste
+        let old = m.xf
+        m.xf = robots.malla.compose(old, robots.malla.moved(robots.malla.rot_z(s * 0.75), s * (HALF - 0.3), 2.0, 0.0))
+        robots.talleres.plank(mut m, 0.0, 0.0, 0.0, 0.1, 0.86, 0.1, 0.012)
+        m.xf = old
+    }
+    robots.talleres.plank(mut m, 0.0, TOP + 0.08, 0.0, 5.3, 0.2, 0.24, 0.02)
+    m.mat = DARK
+    robots.talleres.plank(mut m, 0.0, 2.88, 0.0, 4.42, 0.4, 0.07, 0.01)
+    m.mat = BOARD
+    robots.talleres.plank(mut m, 0.0, 2.47, 0.0, 4.42, 0.4, 0.075, 0.01)
+    m.mat = PAINT
+    let n = name.len()
+    let px = std.f32.min(0.092, 4.15 / (n * 6).to_f32())
+    let left = -(n * 6 - 1).to_f32() * px / 2.0
+    let top = 2.66 + px * 3.5
+    for back in [false, true] {
+        for i in 0..n {
+            let q = rows(name.byte(i) - 32u8)
+            let x = left + (i * 6).to_f32() * px
+            for j in 0..7 {
+                let y = top - (j + 1).to_f32() * px
+                // Los puntos seguidos van en un solo trazo
+                let from: u64 = 9
+                for k in 0..6 {
+                    let on = k < 5 && (q[j] >> (4 - k).to_u32()) & 1u32 == 1u32
+                    if on && from == 9 { from = k }
+                    if !on && from < 9 {
+                        dab(mut m, x + from.to_f32() * px, x + k.to_f32() * px, y, y + px * 1.02, 0.046, back)
+                        from = 9
+                    }
+                }
+            }
+            if accent(name) == i + 1 { dab(mut m, x + 2.2 * px, x + 3.8 * px, top + 0.35 * px, top + 1.15 * px, 0.046, back) }
+        }
+    }
+}

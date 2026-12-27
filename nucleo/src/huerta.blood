@@ -45,10 +45,13 @@ pub fn seed_for(g: [f32], want: u64) -> u64 {
 }
 
 // ---- Un cantero ----
-fn cell_of(p: u32) -> f32 { (robots.refugio.col(p) + robots.refugio.row(p) * 64).to_f32() + 1.0 }
+// Un número por cuadro. Las columnas de la 64 en adelante van después de todas las otras: así los canteros guardados siguen donde estaban
+const EAST: i32 = 6400
+fn square(cx: i32, cz: i32) -> f32 { (cx % 64 + cz * 64 + cx / 64 * EAST).to_f32() + 1.0 }
+fn cell_of(p: u32) -> f32 { square(robots.refugio.col(p), robots.refugio.row(p)) }
 pub fn bed_is(g: [f32], i: u64) -> bool { g[BEDS + i * BED] > 0.5 }
-pub fn bed_col(g: [f32], i: u64) -> i32 { (g[BEDS + i * BED] - 1.0).to_i32() % 64 }
-pub fn bed_row(g: [f32], i: u64) -> i32 { (g[BEDS + i * BED] - 1.0).to_i32() / 64 }
+pub fn bed_col(g: [f32], i: u64) -> i32 { (g[BEDS + i * BED] - 1.0).to_i32() % EAST % 64 + (g[BEDS + i * BED] - 1.0).to_i32() / EAST * 64 }
+pub fn bed_row(g: [f32], i: u64) -> i32 { (g[BEDS + i * BED] - 1.0).to_i32() % EAST / 64 }
 pub fn bed_x(g: [f32], i: u64) -> f32 { robots.refugio.left(bed_col(g, i)) + 1.0 }
 pub fn bed_z(g: [f32], i: u64) -> f32 { robots.refugio.back(bed_row(g, i)) + 1.0 }
 pub fn bed_crop(g: [f32], i: u64) -> u64 { g[BEDS + i * BED + 1].to_u64() }
@@ -58,7 +61,7 @@ pub fn bed_wet(g: [f32], i: u64) -> bool { g[BEDS + i * BED + 3] > 0.0 }
 pub fn bed_stage(g: [f32], i: u64) -> u64 { std.num.min((bed_grown(g, i) * (STAGES - 1).to_f32()).to_u64(), STAGES - 1) }
 // El cantero de ese cuadro, o MAX_BEDS
 pub fn bed_at(g: [f32], x: f32, z: f32) -> u64 {
-    let c = (robots.refugio.col_of(x) + robots.refugio.row_of(z) * 64).to_f32() + 1.0
+    let c = square(robots.refugio.col_of(x), robots.refugio.row_of(z))
     for i in 0..MAX_BEDS { if bed_is(g, i) && g[BEDS + i * BED] == c { return i } }
     MAX_BEDS
 }

@@ -311,12 +311,12 @@ void main() {
   outColor = vec4(mist(lit(Mat(col, glow, k.x, k.y, false), vP, rock ? bump(n, vP, h) : n), vP), seen);
 }"
 const BLUR_F: str = "in vec3 vP, vN, vO; flat in int vM; void main() { outColor = vec4(hex(0x1b1e20) * (uSky + uSunCol * .2) / PI, .2); }"
-const WATER_V: str = "out vec3 vP; void main() { int k = gl_VertexID; vP = vec3(k == 1 || k == 2 || k == 4 ? 150. : -150., WATER, k > 1 && k != 3 ? 150. : -150.); if (k == 3) vP.xz = vec2(-150.); gl_Position = VP * vec4(vP, 1.); }"
+const WATER_V: str = "out vec3 vP; void main() { int k = gl_VertexID; vec2 s = vec2(SPAN) + 22.; vP = vec3(k == 1 || k == 2 || k == 4 ? s.x : -150., WATER, k > 1 && k != 3 ? s.y : -150.); if (k == 3) vP.xz = vec2(-150.); gl_Position = VP * vec4(vP, 1.); }"
 const WATER_F: str = "in vec3 vP; uniform sampler2D uDepth;
 "
 const WATER_END: str = "
 void main() {
-  vec2 uv = (vP.xz - vec2(-64., -68.)) / .5 / vec2(256., 264.); float d = texture(uDepth, uv).r; if (uv.x > 1. || uv.x < 0. || uv.y < 0. || uv.y > 1.) { if (FIRST) discard; d = 5.; }
+  vec2 uv = (vP.xz - vec2(-64., -68.)) / vec2(SPAN); float d = texture(uDepth, uv).r; if (uv.x > 1. || uv.x < 0. || uv.y < 0. || uv.y > 1.) { if (FIRST) discard; d = 5.; }
   vec2 p = vP.xz; float t = uTime;
   vec2 a = texture(uNoise, p * .035 + t * vec2(.006, .003)).rg, b = texture(uNoise, p * .11 + t * vec2(-.011, .009)).rg, c = texture(uNoise, p * .31 + t * vec2(.02, -.016)).rg;
   vec3 n = normalize(vec3((a.x + b.x + c.x - 1.5) * .42, 1., (a.y + b.y + c.y - 1.5) * .42)), v = normalize(uCam - vP), h = normalize(v + uSun);
@@ -434,7 +434,7 @@ pub fn vertex(k: u64) -> str {
         0 | 14 | 22 => GROUND_V, 1 | 2 | 15 | 16 | 18 | 19 | 23 => PROP_V, 3 => "${GRASS_V}${robots.lugar.GRASS}${GRASS_END}", 4 | 5 | 17 | 20 | 24 | 27 => BODY_V, 6 | 25 => WATER_V, 7 => FLAME_V, 8 => SHAFT_V,
         9 => "${MOTE_V}${robots.lugar.MOTE_MOVE}${MOTE_END}", 10 => BEAM_V, 26 => SKY_V, 28 => MARK_V, 29 => CONE_V, 30 => PUFF_V, _ => FULL_V,
     }
-    "${HEAD}${robots.lugar.PALETTE}#define VP ${vp}\n#define WATER float(${robots.mundo.WATER})\n${body}"
+    "${HEAD}${robots.lugar.PALETTE}#define VP ${vp}\n#define WATER float(${robots.mundo.WATER})\n#define SPAN ${robots.mundo.SPAN_X}., ${robots.mundo.SPAN_Z}.\n${body}"
 }
 // lite: menos muestras por sombra y sin sombra de contacto, para teléfonos
 pub fn fragment(k: u64, lite: bool) -> str {
@@ -445,5 +445,5 @@ pub fn fragment(k: u64, lite: bool) -> str {
     }
     let light = if k < 11 || k >= 26 { LIGHT } else { "" }
     let taps = if lite { "4" } else { "7" }
-    "${HEAD}#define TAPS ${taps}\n${robots.lugar.PALETTE}${light}${body}"
+    "${HEAD}#define TAPS ${taps}\n#define SPAN ${robots.mundo.SPAN_X}., ${robots.mundo.SPAN_Z}.\n${robots.lugar.PALETTE}${light}${body}"
 }

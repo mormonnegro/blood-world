@@ -1,0 +1,144 @@
+// Los pasos a otros lugares: dónde está cada arco, cuál tiene a mano, y pasar.
+// El valle dice los suyos en su mundo.blood; en los demás lugares hay uno solo, cerca de donde se llega, que vuelve al valle
+namespace robots.partida
+
+const WAYOUT: u32 = 12 // lo que se señala con el mouse (ver Aim)
+const MAX_EXITS: u64 = 20
+const NO_EXIT: u64 = 99
+
+fn exit_x(w: World, i: u64) -> f32 { w.exits[i * 4] }
+fn exit_z(w: World, i: u64) -> f32 { w.exits[i * 4 + 1] }
+fn exit_to(w: World, i: u64) -> u64 { w.exits[i * 4 + 3].to_u64() }
+fn open_exits(mut w: World) needs { robots.navegador.Gl } {
+    if w.exits_n > 0 { return }
+    for i in 0..std.num.min(robots.mundo.EXITS, MAX_EXITS) {
+        let q = robots.mundo.exit(i)
+        for k in 0..4 { w.exits[i * 4 + k] = q[k] }
+        w.exits_n = w.exits_n + 1
+    }
+    if w.exits_n == 0 && !home() { way_back(mut w) }
+    for i in 0..w.exits_n.to_u64() {
+        let x = exit_x(w, i)
+        let z = exit_z(w, i)
+        let a = w.exits[i * 4 + 2]
+        for s in [-robots.carteles.HALF, robots.carteles.HALF] { wall_in(mut w, x + a.cos() * s, z - a.sin() * s, 0.16) }
+        let m = robots.malla.Mesh.new()
+        robots.carteles.build(mut m, robots.catalogo.place(exit_to(w, i)).id)
+        let d = Vec.new<f32>()
+        paint(m, 0.0, false, mut d, false)
+        w.arch_n[i] = off(d.len() / 8)
+        w.arch[i] = mesh_layout(d)
+        w.arch_pose[i] = robots.navegador.Gl.buffer()
+        let parts = Vec.new<robots.malla.Xf>()
+        for _k in 0..16 { parts.push(robots.malla.ident()) }
+        // Se apoya en el poste que esté más abajo
+        let y = low(robots.mundo.ground(x + a.cos() * robots.carteles.HALF, z - a.sin() * robots.carteles.HALF), robots.mundo.ground(x - a.cos() * robots.carteles.HALF, z + a.sin() * robots.carteles.HALF))
+        upload_pose(w.arch_pose[i], robots.malla.moved(robots.malla.rot_y(a), x, y, z), parts)
+    }
+}
+// Busca un lugar llano y despejado cerca de donde se llega, mirando a la cámara. Si no hay, más lejos y con menos pretensiones
+fn way_back(mut w: World) {
+    let c = robots.mundo.spot(0)
+    let n = w.solid_n.to_u64()
+    let steps = Vec.new<u32>()
+    let order = Vec.new<u32>()
+    for loose in [false, true] {
+        if loose { robots.aventura.flood(w.solid[0..n], c[0], c[1], mut steps, mut order) }
+        let best: f32 = 99.0
+        for r in 0..(if loose { 16u64 } else { 7 }) {
+            for k in 0..32 {
+                let far = 5.0 + r.to_f32()
+                let g = k.to_f32() / 32.0 * std.f32.TAU
+                let x = c[0] + g.sin() * far
+                let z = c[1] + g.cos() * far
+                // Que no se arme en medio de los talleres ni tape la fogata: mejor atrás o al costado
+                let score = rough_at(w, x, z, loose) * 3.0 + far * 0.06 + (if (x - c[0]) * YAW.sin() + (z - c[1]) * YAW.cos() > 1.0 { 0.5 } else { 0.0 })
+                if score >= best || gap_to(w.camp, x, z) < 3.6 { continue }
+                if if loose { steps[robots.aventura.cell(x, z)] == robots.aventura.NEVER } else { !robots.aventura.straight(w.solid[0..n], c[0], c[1], x, z) } { continue }
+                best = score
+                for q in 0..4 { w.exits[q] = [x, z, YAW, 0.0][q] }
+                w.exits_n = 1
+            }
+        }
+        if w.exits_n == 1 { return }
+    }
+}
+// Cuánto sube o baja el piso donde iría el arco; 99 si no entra
+fn rough_at(w: World, x: f32, z: f32, loose: bool) -> f32 {
+    let n = w.solid_n.to_u64()
+    let y = robots.mundo.ground(x, z)
+    let most: f32 = 0.0
+    for a in -2i32..3i32 {
+        for b in (if loose { 0i32 } else { -1i32 })..(if loose { 2i32 } else { 3i32 }) {
+            let u = a.to_f32() * 1.1
+            let v = b.to_f32() * 0.9
+            let qx = x + YAW.cos() * u + YAW.sin() * v
+            let qz = z - YAW.sin() * u + YAW.cos() * v
+            let up = robots.mundo.ground(qx, qz) - y
+            most = high(most, high(up, -up))
+            if most > (if loose { 0.9 } else { 0.45 }) || !robots.juego.free(w.solid[0..n], qx, qz, robots.mundo.ground(qx, qz), 1.0) { return 99.0 }
+        }
+    }
+    most
+}
+fn gap_to(c: [f32; 2], x: f32, z: f32) -> f32 { ((x - c[0]) * (x - c[0]) + (z - c[1]) * (z - c[1])).sqrt() }
+// Volvió por un arco: aparece al lado del que lleva a donde estaba
+fn come_from(mut w: World, place: u64) {
+    if w.quest == 0 { return }
+    for i in 0..w.exits_n.to_u64() {
+        if exit_to(w, i) != place { continue }
+        let a = w.exits[i * 4 + 2]
+        let c = robots.mundo.spot(0)
+        // Del lado de adentro
+        let s: f32 = if a.sin() * (c[0] - exit_x(w, i)) + a.cos() * (c[1] - exit_z(w, i)) > 0.0 { 1.0 } else { -1.0 }
+        let n = w.solid_n.to_u64()
+        for far in [2.6f32, 3.2, 2.0, 4.0, 1.2] {
+            let x = exit_x(w, i) + a.sin() * s * far
+            let z = exit_z(w, i) + a.cos() * s * far
+            if !robots.juego.free(w.solid[0..n], x, z, robots.mundo.ground(x, z), 1.0) { continue }
+            w.s[0] = x
+            w.s[1] = robots.mundo.ground(x, z)
+            w.s[2] = z
+            w.s[3] = (a.sin() * s).atan2(a.cos() * s)
+            w.s[8] = x + 1.2
+            w.s[9] = w.s[1] + 2.4
+            w.s[10] = z + 1.0
+            for k in 0..3 {
+                w.focus[k] = w.s[k]
+                w.aim[k] = w.s[k]
+            }
+            return
+        }
+    }
+}
+fn exit_near(w: World) -> u64 {
+    for i in 0..w.exits_n.to_u64() { if gap(w, exit_x(w, i), exit_z(w, i)) < 2.1 { return i } }
+    NO_EXIT
+}
+fn offer_exit(mut w: World) {
+    if w.g[26] == robots.aventura.AT_EXIT { w.g[26] = robots.aventura.AT_NOTHING }
+    if !play(w) || (w.g[26] != robots.aventura.AT_NOTHING && w.g[26] != robots.aventura.AT_TREE && w.g[26] != robots.aventura.AT_CAMP) { return }
+    let i = exit_near(w)
+    if i == NO_EXIT || robots.aventura.around(w.g, w.s)[2] > 0.0 { return }
+    w.g[26] = robots.aventura.AT_EXIT
+    w.g[27] = exit_to(w, i).to_f32()
+}
+fn pass_exit(mut w: World, i: u64) needs { robots.navegador.Page } {
+    if i >= w.exits_n.to_u64() { return }
+    w.by_arch = 1
+    depart(mut w, exit_to(w, i))
+    w.by_arch = 0
+}
+fn exit_bodies(mut w: World, m: [f32; 16]) needs { robots.navegador.Gl } {
+    for i in 0..w.exits_n.to_u64() {
+        let x = exit_x(w, i)
+        let z = exit_z(w, i)
+        if !robots.camara.sees(m, x, robots.mundo.ground(x, z) + 1.6, z, 3.0) { continue }
+        shine(mut w, WAYOUT, i)
+        robots.navegador.Gl.block(1, w.arch_pose[i])
+        robots.navegador.Gl.bind_layout(w.arch[i])
+        let n = w.arch_n[i]
+        draw(mut w, robots.navegador.TRIANGLES, 0, n, 1)
+        dim(mut w)
+    }
+}

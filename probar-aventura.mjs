@@ -20,13 +20,13 @@ const module = {}, chart = {}, woods = {}, steps = new Set(), noises = {}, cards
 let free = ""; // "&libre=1" abre el sandbox en vez de la campaña
 let partida = "", refugio = "", saves = 0, longest = 0;
 
-async function visit(map, first, mouse = 0) {
+async function visit(map, first, mouse = 0, from = "") {
   module[map] ??= await WebAssembly.compile(readFileSync(new URL(map === "centro" ? "./web/robots.wasm" : `./web/mapas/${map}.wasm`, import.meta.url)));
   let e, page, went = null;
   const read = (p, n) => new TextDecoder().decode(new Uint8Array(e.memory.buffer, p, n).slice());
   const own = {
     page_save: (p, n) => { partida = read(p, n); saves++; longest = Math.max(longest, partida.length); },
-    page_shelter: (p, n) => { refugio = read(p, n); assert(refugio.length < 1000, "el refugio no entra"); },
+    page_shelter: (p, n) => { refugio = read(p, n); assert(refugio.length < 1300, "el refugio no entra"); },
     page_go: (p, n) => { went = read(p, n); }, page_fine_pointer: () => mouse, page_html: (i, n, q, m) => { if (read(i, n) === "what") page.what = read(q, m); if (read(i, n) === "seeds") page.seeds = read(q, m); }, page_class: (i, n, q, m) => { if (read(i, n) === "what") page.named = read(q, m) !== "off"; if (read(i, n) === "seeds") page.picking = read(q, m) !== "off"; }, page_cursor: (k) => { page.cursor = k; }, gl_buffer: () => 1, gl_layout: () => 1,
     page_noise: (k, loud, side, rate) => { assert(loud > 0 && loud < 1.5 && Math.abs(side) <= 1 && rate > 0.5 && rate < 2.2, "sonido raro: " + [k, loud, side, rate]); noises[k] = (noises[k] ?? 0) + 1; },
     page_bed: (k, loud, side) => { assert(loud >= 0 && loud < 1.2 && Math.abs(side) <= 1, "fondo raro: " + [k, loud, side]); if (loud > 0.1) noises[k] = (noises[k] ?? 0) + 1; },
@@ -37,8 +37,8 @@ async function visit(map, first, mouse = 0) {
   const text = e.blood_alloc(4096, 16) >>> 0;
   const put = (s) => { const b = new TextEncoder().encode(s); new Uint8Array(e.memory.buffer, text, 4096).set(b); return b.length; };
   if (partida) assert(e.world_load(w, 1, text, put(partida)) === 1, "no entendió su propia partida: " + partida);
-  if (refugio) assert(e.world_shelter(w, 1, text, put(refugio)) === (refugio.length - 1) / 4, "no entendió su propio refugio: " + refugio);
-  e.world_start(w, 1, text, put(`juego=1&liviano=1${free}${first ? "&primera=1" : ""}`));
+  if (refugio) assert(e.world_shelter(w, 1, text, put(refugio)) === (map === "valle" ? (refugio.length - 1) / (refugio[0] === "2" ? 5 : 4) : e.world_fort(w, 1, 0)), "no entendió su propio refugio: " + refugio);
+  e.world_start(w, 1, text, put(`juego=1&liviano=1${free}${from}${first ? "&primera=1" : ""}`));
   let now = 1000;
   page = {
     g: (i) => e.world_quest(w, 1, i), s: (i) => e.world_peek(w, 1, i), went: () => went,
@@ -368,7 +368,16 @@ if (!half || half === "sandbox") {
   assert.deepEqual(cards.filter((k) => k !== 9), [], "contó algo de la campaña");
   // De cualquier mapa a cualquier otro, sin pasar por la base, y con lo elegido
   let at = "valle"; for (const [i, to] of [[3, "selva"], [9, "puerto"], [0, "valle"]]) { v.press("go" + i); assert.equal(v.went(), `?mapa=${to}&juego=1`, "no salió de " + at); v = await visit(to); at = to; v.frame(); assert.equal(v.g(41), 0, "había enemigos"); assert.equal(v.g(2205), 5); }
-  tap("calm0"); v = await visit("selva"); v.frame(); assert(v.g(41) > 4, "no volvieron los enemigos"); assert.equal(v.g(2206), 0, "hay guardián sin pedirlo");
+  // Los arcos: a cada lugar se sale caminando desde el valle, y se vuelve por uno que está cerca de donde se llega
+  const IDS = ["valle", "acropolis", "desierto", "selva", "jardin", "nieve", "volcan", "pantano", "caverna", "puerto", "centro", "castillo", "feria", "oeste", "arrecife", "hongos", "salar", "estacion", "colosos", "fiordo", "andes"], gone = new Set();
+  const arches = () => Array.from({ length: v.s(100) }, (_, i) => [0, 1, 2, 3].map((k) => v.s(101 + i * 4 + k))), home = arches(); assert.equal(home.length, 20); assert.equal(new Set(home.map((a) => a[3])).size, 20, "hay dos arcos al mismo lugar");
+  for (const [x, z, , to] of home) { v = await visit("valle"); v.go(x, z); assert.deepEqual([v.g(26), v.g(27)], [10, to], "en el arco no ofrece salir a " + IDS[to]); v.press("use"); assert.equal(v.went(), `?mapa=${IDS[to]}&juego=1&desde=0`); gone.add(to); }
+  for (const [, , , to] of home) { v = await visit(IDS[to], false, 0, "&desde=0"); v.frame(); const [a, ...rest] = arches(); assert(a && !rest.length && a[3] === 0, IDS[to] + ": no tiene por dónde volver"); assert(Math.hypot(v.s(0) - a[0], v.s(2) - a[1]) < 4.5, IDS[to] + ": no aparece al lado del arco"); if (to % 4) continue;
+    // Lo que haya tirado al lado se junta antes
+    v.go(a[0], a[1]); for (let i = 0; i < 6 && v.g(26) !== 10; i++) { v.press("use"); for (let k = 0; k < 130; k++) v.frame(); } assert.equal(v.g(26), 10, IDS[to] + ": no ofrece volver " + v.g(26)); v.press("use"); assert.equal(v.went(), `?mapa=valle&juego=1&desde=${to}`); v = await visit("valle", false, 0, "&desde=" + to); v.frame(); const b = home.find((q) => q[3] === to); assert(Math.hypot(v.s(0) - b[0], v.s(2) - b[1]) < 4.5, "no volvió al arco de " + IDS[to]); }
+  // Con el mouse: dice a dónde va, y un clic desde lejos lleva hasta ahí
+  { v = await visit("valle", false, 1); const [x, z] = home.find((q) => q[3] === 10); v.go(x - Math.sin(YAW) * 6, z - Math.cos(YAW) * 6); let hit = null; for (let y = 100; y < 700 && !hit; y += 10) for (let i = 10; i < 385 && !hit; i += 10) { v.tell(2, i, y, 0); v.frame(); if (v.named && /ciudad/.test(v.what)) hit = [i, y]; } assert(hit, "no se puede señalar el arco"); v.tell(1, hit[0], hit[1], 0); v.tell(3, hit[0], hit[1], 0); for (let i = 0; i < 300 && !v.went(); i++) v.frame(); assert.equal(v.went(), "?mapa=centro&juego=1&desde=0", "el clic no lo llevó"); }
+  v = await visit("selva"); tap("calm0"); v = await visit("selva"); v.frame(); assert(v.g(41) > 4, "no volvieron los enemigos"); assert.equal(v.g(2206), 0, "hay guardián sin pedirlo");
   // Si lo tumban, se levanta ahí mismo
   tap("safe0"); tap("arena"); tap("strip"); tap("clear"); for (let i = 0; i < 6; i++) tap("call0"); tap("close"); for (let i = 0; i < 6000 && !v.g(5); i++) v.frame(); assert(v.g(5), "no lo tumbaron"); for (let i = 0; i < 120; i++) v.frame(); assert.equal(v.g(1000), 4); tap("rise"); assert.equal(v.g(5), 0); assert.equal(v.went(), null); assert.equal(v.g(1000), 0);
   free = "";
@@ -434,6 +443,12 @@ if (!half || half === "refugio") {
     let n = 0; aim(() => { n++; return false; }); assert(n > (far > 20 ? 4 : 10), `a ${far} m casi no se puede señalar la pared: ${n}`); click(aim(() => true)); assert.equal(many(), 0, `a ${far} m no la sacó`); key("Escape");
   }
   v.tell(4, 0, -5000, 0); v.tell(4, 0, Math.log(19 / 9) * 1000, 0); for (let i = 0; i < 90; i++) v.frame();
+  // En la parte nueva del mapa también se construye y se planta, y sigue ahí al volver
+  { const wide = (p) => (p >> 4 & 63) | (p >> 24) << 6, cols = () => Array.from({ length: many() }, (_, i) => wide(v.fort(i + 1))), px = 86, pz = 62; v.go(px, pz); const bc = Math.floor((px + 64) / 2);
+    key("KeyC"); key("Digit6"); click(aim((p, why) => why === 0 && wide(v.fort(1001)) === bc)); key("Digit1"); click(aim((p, why) => why === 0 && wide(v.fort(1001)) === bc + 1)); key("Escape"); assert.deepEqual(cols(), [bc, bc + 1]); assert.equal(refugio[0], "2");
+    const at = v.g(232); assert(at > 6400, "el cantero no quedó en su cuadro"); const cz2 = ((at - 1) % 6400) / 64 | 0; v.go(bc * 2 - 63, cz2 * 2 - 69); assert.equal(v.g(26), 9, "no ofrece plantar ahí"); tap("use"); tap("seed31"); assert.equal(v.g(233), 1);
+    const kept = [cols(), v.g(232)]; tap("arena"); v.press("go3"); v = await visit("selva", false, 1); v.frame(); v = await visit("valle", false, 1); v.frame(); assert.deepEqual([cols(), v.g(232)], kept, "lo construido al este no volvió"); assert.equal(v.g(233), 1, "lo plantado al este no volvió");
+    v.go(px, pz); key("KeyC"); key("KeyX"); for (let i = 0; i < 6 && many(); i++) click(aim(() => true)); assert.equal(many(), 0); key("Escape"); assert.equal(v.g(232), 0); }
   // Donde había un árbol: parado no deja; talado, sí, y vuelve cuando se saca el piso
   const tree = v.trees.find((q) => Math.hypot(q[0] - 34, q[1] - 43) < 3), on = (p) => p.x === Math.floor((tree[0] + 64) / 2) && p.z === Math.floor((tree[1] + 70) / 2); assert(tree, "no hay árbol cerca de donde se prueba");
   v.go(tree[0], tree[1] + tree[2] + 0.75); key("KeyC"); const there = aim((p, why) => on(p) && why === 2); assert(there, "dejó construir sobre un árbol en pie"); key("Escape");

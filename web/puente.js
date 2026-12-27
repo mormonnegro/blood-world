@@ -105,6 +105,7 @@ const env = {
   gl_offset: (a, b) => gl.polygonOffset(a, b),
   gl_draw: (mode, first, count, times) => gl.drawArraysInstanced(mode, first, count, times),
   gl_draw_index: (mode, count) => gl.drawElements(mode, count, gl.UNSIGNED_INT, 0),
+  gl_draw_piece: (mode, first, count) => gl.drawElements(mode, count, gl.UNSIGNED_INT, first * 4),
   page_canvas(w, h) { canvas.width = w; canvas.height = h; },
   page_html: (id, n, p, m) => refill(document.getElementById(text(id, n)), text(p, m)),
   page_text: (id, n, p, m) => (document.getElementById(text(id, n)).textContent = text(p, m)),
@@ -145,7 +146,7 @@ const env = {
   page_shelter: (p, n) => { if (!gone) save(KEY + "Refugio", text(p, n)); },
   page_save: (p, n) => { if (!gone) { save(KEY, text(p, n)); save(KEY + "Mapa", place); } },
   // Solo a otro mapa de este mismo juego. Deja de dibujar: la página ya se está yendo
-  page_go: (p, n) => { const u = text(p, n); if (!gone && /^\?mapa=[a-z]+(&juego=1)?$/.test(u)) { gone = rest = true; location.assign(u + extra); } },
+  page_go: (p, n) => { const u = text(p, n); if (!gone && /^\?mapa=[a-z]+(&juego=1(&desde=\d+)?)?$/.test(u)) { gone = rest = true; location.assign(u + extra); } },
   page_video_memory: () => (Object.values(bytes).reduce((a, b) => a + b, 0) + canvas.width * canvas.height * 4) / 1048576,
 };
 
@@ -255,7 +256,7 @@ others.postMessage(1);
   // La partida va antes del primer paso: el lugar se arma según lo que ya juntaste
   if (game && e.world_load && saved(KEY)) e.world_load(world, 1, words, put(saved(KEY)));
   if (game && e.world_shelter && saved(KEY + "Refugio")) e.world_shelter(world, 1, words, put(saved(KEY + "Refugio")));
-  const length = put(mode + (document.body.dataset.inicio ?? "") + (saved("graficos") ? `liviano=${saved("graficos")}&` : "") + location.hash.slice(1)), steps = e.world_steps(), later = gl.getExtension("KHR_parallel_shader_compile");
+  const length = put(mode + (document.body.dataset.inicio ?? "") + (saved("graficos") ? `liviano=${saved("graficos")}&` : "") + (game && /^\d+$/.test(asked.get("desde") ?? "") ? `desde=${asked.get("desde")}&` : "") + location.hash.slice(1)), steps = e.world_steps(), later = gl.getExtension("KHR_parallel_shader_compile");
   const linked = (p) => !later || gl.getProgramParameter(p, later.COMPLETION_STATUS_KHR);
   for (let k = 0; k < steps; k++) {
     // Al final van la conexión de cada programa y la apertura; antes, los pedidos a la placa y el armado del lugar
@@ -266,6 +267,8 @@ others.postMessage(1);
     await breathe();
   }
   advance(0.97, "Abriendo la puerta"); breath = 0; await breathe();
+  // Si recarga la página, empieza en el campamento
+  if (asked.get("desde")) history.replaceState(null, "", self + location.hash);
 }
 { const p = document.querySelector("#play"); if (p && saved("libre")) { p.textContent = "Seguir en el sandbox"; const m = saved("libreMapa"); if (names[m]) p.search = `?mapa=${m}&juego=1`; } }
 canvas.oncontextmenu = (v) => v.preventDefault();

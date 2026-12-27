@@ -88,6 +88,6 @@ pub fn spot(i: u32, axis: u32) -> f32 {
     let q = robots.mundo.spot(i.to_u64())
     q[axis.to_u64()]
 }
-// 0 altura del agua, 1-2 robot derribado
+// 0 altura del agua, 1-2 robot derribado, 3-4 cuánto mide
 @export("level")
-pub fn level(i: u32) -> f32 { match i { 0 => robots.mundo.WATER, 1 => robots.mundo.WRECK_X, _ => robots.mundo.WRECK_Z } }
+pub fn level(i: u32) -> f32 { match i { 0 => robots.mundo.WATER, 1 => robots.mundo.WRECK_X, 3 => robots.mundo.SPAN_X.to_f32(), 4 => robots.mundo.SPAN_Z.to_f32(), _ => robots.mundo.WRECK_Z } }

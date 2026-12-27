@@ -144,6 +144,23 @@ test "el refugio: sin pared se cae el techo, y se guarda igual" {
     assert gone == 12 && robots.refugio.count(r) == 4
     assert robots.refugio.take(mut r, 9) == 0
 }
+test "el refugio: las piezas de la parte ancha del mapa se leen igual que las otras" {
+    for q in [[1i32, 1i32], [63, 66], [64, 40], [95, 98]] {
+        for t in 0u32..4u32 {
+            let p = robots.refugio.piece(robots.refugio.DOOR, q[0], q[1], t)
+            assert robots.refugio.col(p) == q[0] && robots.refugio.row(p) == q[1] && robots.refugio.turn(p) == t && robots.refugio.kind(p) == robots.refugio.DOOR && !robots.refugio.is_open(p)
+            // Las de siempre se anotan como siempre
+            assert (p >> 24u32 == 0u32) == (q[0] < 64)
+        }
+    }
+    let r = [0u32; 241]
+    r[0] = 1u32
+    r[1] = robots.refugio.piece(robots.refugio.FLOOR, 90, 40, 0u32)
+    assert robots.refugio.write(r).len() == 6
+    // En un mapa angosto esa pieza no existe
+    let q = [0u32; 241]
+    assert !robots.refugio.read(mut q, std.bytes.of_str(robots.refugio.write(r)))
+}
 test "el refugio: el más grande entra en lo que se guarda" {
     let r = [0u32; 241]
     r[0] = 240u32

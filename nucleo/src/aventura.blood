@@ -68,7 +68,7 @@ pub const FROM_GIFT: f32 = 40.0 // el premio de una misión
 pub const CUTS: u64 = 432
 pub const CUT: u64 = 4
 pub const MAX_CUTS: u64 = 20
-pub const MAX_TREES: u64 = 400
+pub const MAX_TREES: u64 = 700
 pub const FELLED: f32 = -1.0
 pub const STUMP: f32 = 120.0 // segundos que queda el tocón solo
 pub const GROW: f32 = 180.0 // y a los cuántos está entero otra vez
@@ -106,6 +106,7 @@ pub const AT_DOG: f32 = 2.0 // tumbado y sin revisar
 pub const AT_BAG: f32 = 3.0 // tu mochila perdida
 pub const AT_CAMP: f32 = 4.0 // en la base: abre el campamento. Afuera: volver a la base
 pub const AT_DOOR: f32 = 8.0 // una puerta del refugio (lo anota el motor). 27: 1 si está abierta
+pub const AT_EXIT: f32 = 10.0 // un paso a otro lugar (lo anota el motor). 27: a cuál
 pub const AT_TREE: f32 = 5.0 // 27: cuál. Se tala a golpes
 
 // Avisos. 30 lleva el dato: cuánto, o qué construcción
@@ -678,11 +679,11 @@ pub fn fresh(mut g: [f32]) {
 }
 
 // ---- Por dónde se puede caminar: una grilla de medio metro, llenada desde un punto hacia afuera ----
-pub const WIDE: u64 = 256
-pub const TALL: u64 = 264
+pub const WIDE: u64 = robots.mundo.SPAN_X * 2
+pub const TALL: u64 = robots.mundo.SPAN_Z * 2
 pub const NEVER: u32 = 4294967295
 const SHUT: u32 = 4294967294
-pub fn cell(x: f32, z: f32) -> u64 { std.f32.clamp((x + 64.0) * 2.0, 1.0, 254.0).to_u64() + std.f32.clamp((z + 70.0) * 2.0, 1.0, 262.0).to_u64() * WIDE }
+pub fn cell(x: f32, z: f32) -> u64 { std.f32.clamp((x + 64.0) * 2.0, 1.0, WIDE.to_f32() - 2.0).to_u64() + std.f32.clamp((z + 70.0) * 2.0, 1.0, TALL.to_f32() - 2.0).to_u64() * WIDE }
 pub fn cell_x(c: u64) -> f32 { (c % WIDE).to_f32() * 0.5 - 63.75 }
 pub fn cell_z(c: u64) -> f32 { (c / WIDE).to_f32() * 0.5 - 69.75 }
 fn steep(x: f32, z: f32) -> bool {
@@ -1149,7 +1150,7 @@ fn run(mut g: [f32], solid: [f32], d: u64, x: f32, z: f32, want: f32, agile: f32
     0.0
 }
 // ¿Puede ir derecho?
-fn straight(solid: [f32], ax: f32, az: f32, bx: f32, bz: f32) -> bool {
+pub fn straight(solid: [f32], ax: f32, az: f32, bx: f32, bz: f32) -> bool {
     let n = (hyp(bx - ax, bz - az) / 0.45).to_u64() + 1
     let y = robots.mundo.ground(ax, az)
     for i in 1..(n + 1) {
@@ -2221,7 +2222,7 @@ pub fn write(now: [f32]) -> str {
     for i in things_in(g[0])..g[40].to_u64() {
         let at = THINGS + i * THING
         if g[at + 4] > 0.5 || last >= MOST { continue }
-        o[last] = (std.f32.clamp(g[at] + 64.0, 0.0, 128.0) * 10.0 + 0.5).to_i64() * 2000 + (std.f32.clamp(g[at + 1] + 70.0, 0.0, 140.0) * 10.0 + 0.5).to_i64()
+        o[last] = (std.f32.clamp(g[at] + 64.0, 0.0, 199.0) * 10.0 + 0.5).to_i64() * 2000 + (std.f32.clamp(g[at + 1] + 70.0, 0.0, 199.0) * 10.0 + 0.5).to_i64()
         o[last + 1] = (g[at + 2].to_i64() * 2 + (if g[at + 7] == FROM_YOU { 1 } else { 0 })) * 1000 + low(g[at + 3], 999.0).to_i64()
         last = last + 2
         o[S_FLOOR] = o[S_FLOOR] + 1
@@ -2386,7 +2387,7 @@ pub fn read(mut g: [f32], d: [u8]) -> bool {
     for k in 0..6 { if !within(o, S_BOOSTS + k, S_BOOSTS + k + 1, 0, lasts[k]) { return false } }
     if !within(o, 36, 38, -1500, 1500) || !within(o, 38, 39, 0, 40) || !within(o, 39, 43, 0, 1048575) || !within(o, S_LOST, S_SLOTS, 0, 120) { return false }
     for i in S_CUTS..S_LOGS { if o[i] != 0 && (o[i] < 200 || o[i] / 200 > MAX_TREES.to_i64() || o[i] % 200 >= GROW.to_i64()) { return false } }
-    for i in S_LOGS..S_LOST { if o[i] < 0 || o[i] / 2000 > 1280 || o[i] % 2000 > 1400 { return false } }
+    for i in S_LOGS..S_LOST { if o[i] < 0 || o[i] / 2000 > 1999 { return false } }
     if !within(o, S_MISSION, S_BOXES, 0, END.to_i64()) || !within(o, S_BOXES, S_BOXES + 1, 0, 4095) || !within(o, S_BOXES + 1, S_CLOCK, 0, 99999) || !within(o, S_CLOCK, S_CLOCK + 1, 0, 999) || !within(o, S_CLOCK + 1, S_FLOOR, 0, 99999) { return false }
     let tops = [9i64, 6, 7, 1200, 5, 2, 1000]
     for i in 0..7 { if !within(o, S_CAMPAIGN + i, S_CAMPAIGN + i + 1, 0, tops[i]) { return false } }
@@ -2397,7 +2398,7 @@ pub fn read(mut g: [f32], d: [u8]) -> bool {
         let q = o[PARTS + i * 2]
         let v = o[PARTS + i * 2 + 1]
         let what = v / 2000
-        if q < 0 || q / 2000 > 1280 || q % 2000 > 1400 || v < 0 || v % 1000 == 0 { return false }
+        if q < 0 || q / 2000 > 1999 || v < 0 || v % 1000 == 0 { return false }
         if what >= KINDS.to_i64() && (what < GEAR.to_i64() || what >= (GEAR + robots.catalogo.ITEMS).to_i64() || v % 1000 != 1) { return false }
     }
     // Lo que no puede pasar jugando
@@ -2455,7 +2456,7 @@ pub fn read(mut g: [f32], d: [u8]) -> bool {
         // Equipo: uno solo, que tenga y que no lleve puesto ni esté en otro lugar
         if q / 100 > GEAR.to_i64() {
             let id = (q / 100).to_u64() - 1 - GEAR
-            if id >= robots.catalogo.ITEMS || q % 100 != 1 || !usable(h, i) || !owns(h, id) || wears(h, id) || robots.catalogo.wear_of(id) == robots.catalogo.WEAPON || bagged(h, id) < PLACES { return false }
+            if id >= robots.catalogo.ITEMS || q % 100 != 1 || !usable(h, i) || !owns(h, id) || wears(h, id) || bagged(h, id) < PLACES { return false }
             set_slot(mut h, i, GEAR + id, 1.0)
             continue
         }
@@ -2481,7 +2482,7 @@ pub fn read(mut g: [f32], d: [u8]) -> bool {
     for i in 0..t[S_GROWN].to_u64() {
         let q = t[S_GROWN + 1 + i * 2]
         let v = t[S_GROWN + 2 + i * 2]
-        if q < 10 || q / 10 > 4288 || q % 10 > CROPS.to_i64() || v < 0 || v / 1000 > 1000 || v % 1000 > WET.to_i64() || (q % 10 == 0 && v > 999) { return false }
+        if q < 10 || q / 10 > 12800 || q % 10 > CROPS.to_i64() || v < 0 || v / 1000 > 1000 || v % 1000 > WET.to_i64() || (q % 10 == 0 && v > 999) { return false }
         for k in 0..i { if h[BEDS + k * BED] == (q / 10).to_f32() { return false } }
         h[BEDS + i * BED] = (q / 10).to_f32()
         h[BEDS + i * BED + 1] = (q % 10).to_f32()

@@ -259,6 +259,21 @@ fn place_title(i: u64) -> str {
     id
 }
 
+// "al valle de los templos", "a las tumbas de arena"
+fn toward(i: u64) -> str {
+    let t = place_title(i)
+    let n = t.len()
+    if t.starts_with("El ") { return "al ${t[3..n]}" }
+    for q in ["La ", "Los ", "Las "] { if t.starts_with(q) { return "a l${t[1..n]}" } }
+    "a ${t}"
+}
+fn place_about(i: u64) -> str {
+    let id = robots.catalogo.place(i).id
+    for q in 0..robots.lugares.COUNT { if robots.lugares.place(q).id == id { return robots.lugares.place(q).about } }
+    ""
+}
+pub fn what_exit(i: u64) needs { robots.navegador.Page } { what("", place_title(i), "${place_about(i)} Clic para ir.") }
+
 // ---------- Dibujos ----------
 // Los dibujos son fotos de los modelos del juego (web/iconos)
 fn pic(name: str, class: str) -> str { "<img class='${class}' src='iconos/${name}.webp' alt='' draggable='false' decoding='sync'>" }
@@ -354,6 +369,7 @@ fn use_text(g: [f32], near: [f32], many: bool, beside: u64) -> str {
     let at = g[26]
     if at == robots.aventura.AT_DOOR { return if g[27] > 0.5 { "Cerrar la puerta" } else { "Abrir la puerta" } }
     if at == robots.aventura.AT_BED { return bed_text(g[27]) }
+    if at == robots.aventura.AT_EXIT { return "Ir ${toward(g[27].to_u64())}" }
     if at == robots.aventura.AT_TOWER { return if goal_here(g) == robots.catalogo.HOLD { "Prender la radio" } else { "Apagar la repetidora" } }
     if at == robots.aventura.AT_BOX { return "Revisar ${["la caja", "el barril", "el baúl", "las cajas"][g[robots.aventura.BOXES + g[27].to_u64() * robots.aventura.BOX + 5].to_u64()]}" }
     if at == robots.aventura.AT_DOG { return if foe_known(g, g[27].to_u64()) { "Revisar ${own_the(g, g[27].to_u64())}" } else { "Revisar el perro" } }
@@ -921,7 +937,7 @@ pub fn show(g: [f32], near: [f32], mut seen: [f32], panel: u32, chosen: u32, cam
     }
     let any = (many || g[26] > 0.0) && !seeking
     let box = g[26] == robots.aventura.AT_BOX
-    if fresh(mut seen, 3, if !any { 0.0 } else if g[26] == robots.aventura.AT_TOWER { 400000.0 + g[27] } else if box { 300000.0 + g[27] } else if g[26] == robots.aventura.AT_BED { 600000.0 + g[27] } else if g[26] == robots.aventura.AT_DOOR { 500000.0 + g[27] } else if many && g[26] != robots.aventura.AT_DOG { 100000.0 + near[0] * 300.0 + (if near[0] > 1.0 { 0.0 } else { near[1] }) } else { g[26] * 300.0 + what + beside.to_f32() * 5000.0 }) {
+    if fresh(mut seen, 3, if !any { 0.0 } else if g[26] == robots.aventura.AT_TOWER { 400000.0 + g[27] } else if box { 300000.0 + g[27] } else if g[26] == robots.aventura.AT_BED { 600000.0 + g[27] } else if g[26] == robots.aventura.AT_EXIT { 700000.0 + g[27] } else if g[26] == robots.aventura.AT_DOOR { 500000.0 + g[27] } else if many && g[26] != robots.aventura.AT_DOG { 100000.0 + near[0] * 300.0 + (if near[0] > 1.0 { 0.0 } else { near[1] }) } else { g[26] * 300.0 + what + beside.to_f32() * 5000.0 }) {
         if any { robots.navegador.Page.html("use", "${use_text(g, near, many, beside)}<kbd class='keys'>Espacio</kbd>") }
         robots.navegador.Page.class("use", if any { "" } else { "off" })
     }
