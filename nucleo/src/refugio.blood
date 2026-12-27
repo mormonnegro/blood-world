@@ -2,7 +2,7 @@
 // Se guarda aparte de la partida. r[0] es cuántas piezas hay; desde r[1], una por número:
 // clase (4 bits), columna (6), fila (7), giro (2), abierta (1) y vida (4).
 // Piso y techo ocupan un cuadro. Pared, ventana y puerta van sobre una línea: giro par, la línea norte del cuadro (a lo largo de x);
-// impar, la línea oeste (a lo largo de z). Con giro de 2 en adelante están dadas vuelta: la chapa mira para el otro lado
+// impar, la línea oeste (a lo largo de z). Con giro de 2 en adelante están dadas vuelta: el lado de afuera mira para el otro lado
 namespace robots.refugio
 
 pub const FLOOR: u32 = 1

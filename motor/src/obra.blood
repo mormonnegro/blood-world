@@ -114,7 +114,7 @@ fn touched(w: World) -> u64 {
     }
     robots.refugio.SIZE
 }
-// La línea más cercana al punto, con la chapa para afuera
+// La línea más cercana al punto, con las tablas encimadas para afuera
 fn line_at(w: World, kind: u32, x: f32, z: f32) -> u32 {
     let cx = robots.refugio.col_of(x)
     let cz = robots.refugio.row_of(z)
@@ -369,7 +369,7 @@ fn shape(kind: u32, short: bool) -> Vec<f32> {
     paint(m, 0.0, false, mut d, false)
     d
 }
-// Para dónde mira la chapa de una pieza parada
+// Para dónde mira el lado de afuera de una pieza parada
 fn facing(p: u32) -> f32 { if !robots.refugio.upright(robots.refugio.kind(p)) { 0.0 } else { [std.f32.PI, -std.f32.HALF_PI, 0.0, std.f32.HALF_PI][robots.refugio.turn(p).to_u64()] } }
 // Copia una pieza en su lugar del mundo, siguiendo la altura de las esquinas. swell: un poco más gorda. shift: corrida a lo largo
 fn add_piece(mut o: Vec<f32>, d: Vec<f32>, p: u32, swell: f32, shift: f32) {
