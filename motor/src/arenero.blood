@@ -1,0 +1,114 @@
+// El panel del arenero: ponerse cualquier cosa, sacar materiales, hacer aparecer enemigos, ir a cualquier mapa y cambiar el mundo.
+// Qué hace cada botón, en mandos.blood; las reglas, en nucleo/src/arenero.blood
+namespace robots.tablero
+
+pub const TABS: u64 = 5
+pub const MAPS: u64 = 3
+const CSS_LAB: str = "#arena { display: none; } #app.sand #arena { position: fixed; top: 18px; right: 76px; z-index: 2; display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 16px; background: #235552; box-shadow: inset 0 0 0 1.5px var(--teal); color: #d9f3ef; border-radius: 2px; font-weight: 600; font-size: 17px; } #app.sand #arena:hover { background: #2c6966; } #app.busy #arena, #app.pack #arena { visibility: hidden; }
+#app.sand #goal, #app.sand #alone { display: none; }
+#panel > section.lab { grid-template-rows: auto auto minmax(0, 1fr); max-width: 1060px; background: #2a2d28; } #panel .lab header { background: #1d201c; }
+.lab nav { display: flex; gap: 2px; padding: 0 12px; background: #1d201c; overflow-x: auto; scrollbar-width: none; } #panel .lab nav button { flex: 1 0 auto; justify-content: center; min-height: 48px; padding: 0 14px; background: none; box-shadow: none; font-size: 18px; color: #c3c4bb; } #panel .lab nav button:hover { background: #ffffff14; } #panel .lab nav button.on { background: #2a2d28; box-shadow: inset 0 4px 0 var(--accent); color: #fff; font-weight: 600; }
+.lab .all { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #71746b #0000; padding: 18px 20px 26px; } #panel .lab .all h3 { font-size: 20px; margin: 24px 0 0; } #panel .lab .all > h3:first-child { margin-top: 0; } #panel .lab .all h3 + p { margin-top: 3px; font-size: 16px; }
+#panel .lab .tile { background: #383c35; } #panel .lab .tile:hover { background: #454a41; } #panel .lab .tile.on { background: #2c5a57; } .lab .tile.wide img { width: 100%; height: 72px; object-fit: cover; } .lab .tile img.robot { width: 100%; height: 100px; object-fit: cover; margin: 0 0 6px; }
+.lab .picks { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 10px; } #panel .lab .picks button { min-height: 46px; padding: 0 18px; background: #383c35; color: #eceae2; } #panel .lab .picks button:hover { background: #454a41; } #panel .lab .picks button.on { background: #2c5a57; box-shadow: inset 0 0 0 2px #6fd0c8; color: #fff; }
+@media (pointer: coarse) { #app.sand #arena { top: var(--t); right: calc(var(--r) + 56px); min-height: 44px; padding: 0 13px; font-size: 16px; } #app.sand.busy #say { top: auto; bottom: 14px; } #app.sand:has(#boss.on):not(.busy) #say { top: calc(var(--t) + 176px); } }
+@media (pointer: coarse) and (max-height: 480px) { #app.sand:has(#boss.on):not(.busy) #say { top: calc(var(--t) + 54px); } #app.sand #boss { width: min(230px, calc(100vw - 480px)); } }
+@media (max-width: 720px) { #panel .lab nav { padding: 0; } #panel .lab nav button { padding: 0 11px; font-size: 16px; } .lab .all { padding: 14px 12px 20px; } .lab .tile img.robot { height: 84px; } }"
+const LAB: str = "<button id='arena'>Sandbox<kbd class='keys'>P</kbd></button>"
+
+fn opt(id: str, title: str, on: bool) -> str { "<button id='${id}'${if on { " class='on'" } else { "" }}${if on { " aria-current='true'" } else { "" }}>${title}</button>" }
+fn card(id: str, art: str, title: str, small: str, on: bool, class: str) -> str { "<button class='tile${class}${if on { " on" } else { "" }}' id='${id}'${if on { " aria-current='true'" } else { "" }}>${art}<b>${title}</b>${if small.len() > 0 { "<small>${small}</small>" } else { "" }}</button>" }
+fn photo(i: u64) -> str { "<img src='mapas/${robots.catalogo.place(i).id}.jpg' alt='' loading='lazy' decoding='async'>" }
+fn robot(name: str) -> str { pic("robot-${name}", "robot") }
+
+pub fn arena(g: [f32], tab: u64) -> str {
+    let tabs = ""
+    for i in 0..TABS { tabs.push("<button id='atab${i}' class='${if i == tab { "on" } else { "" }}' aria-pressed='${i == tab}'>${["Equipo", "Materiales", "Enemigos", "Mapas", "Mundo"][i]}</button>") }
+    let body = match tab { 0 => lab_gear(g), 1 => lab_things(g), 2 => lab_foes(g), 3 => lab_maps(g), _ => lab_world(g) }
+    "<section role='dialog' tabindex='-1' aria-label='Sandbox' class='big lab'><header><h2>Sandbox</h2><button id='close'>Cerrar</button></header><nav>${tabs}</nav><div class='${if tab == MAPS { "trips" } else { "all" }}' id='arena${tab}' data-queda>${body}</div></section>"
+}
+fn lab_gear(g: [f32]) -> str {
+    let out = "<h3>Conjuntos</h3><p>Te pone las cinco piezas. Para mezclar piezas sueltas, usá el inventario.</p><div class='tiles'>"
+    let full = robots.aventura.full_set(g)
+    for i in 0..robots.catalogo.SETS { out.push(card("set${i}", pic(robots.catalogo.file(i * 5 + 1), ""), "Equipo ${robots.catalogo.set_words(i).title}", "", full == i, "")) }
+    out.push(card("strip", "", "Sin equipo", "", bare(g), ""))
+    out.push("</div><h3>Nivel de todo el equipo</h3><div class='picks'>")
+    for i in 0..(robots.catalogo.TOP_LEVEL + 1) { out.push(opt("lvl${i}", if i == 0 { "Sin mejoras" } else { "+${i}" }, robots.aventura.level(g, 0) == i.to_f32())) }
+    out.push("</div>")
+    let names = ["Armas", "Herramientas", "Mochilas", "Módulos del dron"]
+    let from = [robots.catalogo.WEAPONS, robots.catalogo.TOOLS, robots.catalogo.PACKS, robots.catalogo.MODULES, robots.catalogo.ITEMS]
+    for k in 0..4 {
+        out.push("<h3>${names[k]}</h3><div class='tiles'>")
+        for id in from[k]..from[k + 1] {
+            let on = robots.aventura.wears(g, id)
+            // Lo puesto se saca con otro toque, menos el arma
+            let act = if on && k > 0 { "off${robots.catalogo.wear_of(id)}" } else { "put${id}" }
+            out.push(card(act, pic(robots.catalogo.file(id), ""), robots.catalogo.title(id), if k == 0 { "${num(robots.catalogo.weapon(id).harm)} de daño" } else { "" }, on, ""))
+        }
+        out.push("</div>")
+    }
+    out
+}
+fn bare(g: [f32]) -> bool {
+    for p in 0..5 { if g[robots.aventura.WORN + p] > 0.5 { return false } }
+    true
+}
+fn lab_things(g: [f32]) -> str {
+    let out = "<h3>Materiales y provisiones</h3><p>Cada toque suma 5 a la mochila. Van ${count(taken(g).to_f32())} de ${robots.aventura.open_slots(g)} lugares.</p><div class='tiles'>"
+    for k in 0..robots.aventura.KINDS {
+        let q = robots.catalogo.kind(k)
+        let n = robots.aventura.has(g, k)
+        out.push(card("give${k}", pic(q.file, ""), q.title, if n > 0.0 { "Tenés ${count(n)}" } else { "" }, false, ""))
+    }
+    out.push("</div><div class='picks'>${opt("empty", "Vaciar la mochila", false)}</div>")
+    out
+}
+fn lab_foes(g: [f32]) -> str {
+    let n = robots.aventura.alive(g)
+    let out = "<h3>Hacer aparecer</h3><p>Aparecen adelante tuyo. Hay ${n} de ${robots.aventura.MAX_DOGS} en el mapa. El juego sigue cuando cerrás esta ventana.</p><div class='tiles'>"
+    out.push(card("call0", robot("mastin"), "Mastín", "El más común", false, ""))
+    out.push(card("call1", robot("galgo"), "Galgo", "Rápido y flojo", false, ""))
+    out.push(card("call2", robot("mula"), "Mula", "Lenta y dura", false, ""))
+    for i in 0..robots.catalogo.PLACES {
+        if !robots.catalogo.has_own(i) { continue }
+        let q = robots.catalogo.own(i)
+        out.push(card("call${robots.aventura.CALL_OWN + i}", robot(small(q.title)), q.title, match q.way { 1 => "Tira gas", 2 => "Embiste", 3 => "Dispara de lejos", _ => "Se cubre con el escudo" }, false, ""))
+    }
+    out.push("</div><h3>Todos</h3><div class='picks'>${opt("clear", "Sacar a todos", false)}${opt("crowd", "Llenar el mapa", false)}</div>")
+    out.push("<h3>Al llegar a un mapa</h3><div class='picks'>${opt("calm0", "Con enemigos", !robots.aventura.calm(g))}${opt("calm1", "Vacío", robots.aventura.calm(g))}</div>")
+    out.push("<h3>Guardianes</h3><p>Uno a la vez: si pedís otro, cambia al que está.</p><div class='tiles'>")
+    for i in 1..robots.catalogo.PLACES { out.push(card("call${robots.aventura.CALL_BOSS + i}", photo(i), robots.catalogo.guardian(i), match robots.catalogo.task(i).breed { 0 => "Galgo gigante", 1 => "Mastín gigante", _ => "Mula gigante" }, g[robots.aventura.BOSS] > 0.5 && robots.aventura.boss_kin(g) == i, " wide")) }
+    out.push("</div>")
+    out
+}
+fn lab_maps(g: [f32]) -> str {
+    let out = ""
+    for i in 0..robots.catalogo.PLACES {
+        let q = robots.catalogo.place(i)
+        let on = g[robots.aventura.WHERE] == i.to_f32()
+        out.push("<button id='go${i}'${if on { " disabled" } else { "" }}><img class='photo' src='mapas/${q.id}.jpg' alt='' loading='lazy' decoding='async'>${if on { "<span class='free'>Estás acá</span>" } else { "" }}<b>${place_title(i)}</b></button>")
+    }
+    out
+}
+fn lab_world(g: [f32]) -> str {
+    let c = g[robots.aventura.CLOCK]
+    let now: u64 = if c < 0.2 || c >= robots.aventura.DAWN { 0 } else if c < 0.5 { 1 } else if c < robots.aventura.NIGHT { 2 } else { 3 }
+    let out = "<h3>Hora</h3><div class='picks'>"
+    for i in 0..4 { out.push(opt("time${i}", ["Mañana", "Mediodía", "Atardecer", "Noche"][i], now == i)) }
+    out.push("</div><h3>Cuando te pegan</h3><div class='picks'>${opt("safe0", "Perdés vida", !robots.aventura.safe(g))}${opt("safe1", "No te hacen nada", robots.aventura.safe(g))}</div>")
+    out.push("<h3>Vos</h3><div class='picks'>${opt("heal", "Vida y tiros al máximo", false)}</div>")
+    out
+}
+// Los avisos de acá
+fn lab_text(g: [f32], code: f32, x: f32) -> str {
+    let id = x.to_u64()
+    if code == robots.aventura.SAY_CLEARED { return "No queda ningún enemigo" }
+    if code == robots.aventura.SAY_GAVE { return "A la mochila: ${some(id / 100, count(x) % 100)}" }
+    if code == robots.aventura.SAY_NO_ROOM { return if x > 0.5 { "Ya hay ${robots.aventura.MAX_DOGS} enemigos: sacá alguno antes" } else { "Acá no hay lugar: movete a un lugar más abierto" } }
+    if id >= robots.aventura.CALL_BOSS { return "Apareció ${robots.catalogo.guardian(id - robots.aventura.CALL_BOSS)}" }
+    if id >= robots.aventura.CALL_OWN { let q = robots.catalogo.own(id - robots.aventura.CALL_OWN)
+        return "Apareció ${if q.she { "una" } else { "un" }} ${small(q.title)}" }
+    "Apareció ${["un mastín", "un galgo", "una mula"][std.num.min(id, 2u64)]}"
+}
+// Todo lo que cambia lo que dice el panel y no está en la suma de los otros
+fn lab_sum(g: [f32]) -> f32 { robots.aventura.alive(g).to_f32() + g[robots.aventura.BOSS] * 10.0 + robots.aventura.boss_kin(g).to_f32() * 100.0 + (g[robots.aventura.CLOCK] * 20.0).floor() * 3000.0 }

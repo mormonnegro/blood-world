@@ -30,6 +30,12 @@ fn quest_button(mut w: World, d: [u8]) needs { robots.navegador.Page } {
     if w.quest == 0 { return }
     if is(d, "rise") && w.g[5] == robots.aventura.DOWN {
         let g = w.g
+        if robots.aventura.stand_up(mut g) {
+            w.g = g
+            panel(mut w, NONE)
+            keep(mut w)
+            return
+        }
         robots.aventura.rise(mut g)
         w.g = g
         keep(mut w)
@@ -59,6 +65,7 @@ fn quest_button(mut w: World, d: [u8]) needs { robots.navegador.Page } {
         keep(mut w)
         return
     }
+    if robots.aventura.sand(w.g) && arena_button(mut w, d) { return }
     // Salir y volver, solo desde la fogata
     let trip = after(d, "go")
     if home() && trip > 0 && trip < robots.catalogo.PLACES && by_camp(w) {
@@ -156,7 +163,56 @@ fn quest_button(mut w: World, d: [u8]) needs { robots.navegador.Page } {
     if made >= robots.catalogo.SHOP_WORK && made < robots.catalogo.WORK_END { w.raising = off(made - robots.catalogo.SHOP_WORK) + 1 }
     if done { keep(mut w) }
 }
+// Lo del arenero. Falso si ese botón no es de acá
+fn arena_button(mut w: World, d: [u8]) -> bool needs { robots.navegador.Page } {
+    if is(d, "arena") || is(d, "trip") {
+        let open = w.panel == ARENA
+        if is(d, "trip") { w.tab = off(robots.tablero.MAPS) }
+        panel(mut w, if open { NONE } else { ARENA })
+        w.chosen = w.tab
+        return true
+    }
+    let tab = after(d, "atab")
+    if tab < robots.tablero.TABS {
+        w.tab = off(tab)
+        w.chosen = w.tab
+        return true
+    }
+    let trip = after(d, "go")
+    if trip < robots.catalogo.PLACES {
+        depart(mut w, trip)
+        return true
+    }
+    let g = w.g
+    let n = w.solid_n.to_u64()
+    let set = after(d, "set")
+    let level = after(d, "lvl")
+    let gift = after(d, "give")
+    let foe = after(d, "call")
+    let time = after(d, "time")
+    if set < NOPE { let _on = robots.aventura.dress(mut g, set) }
+    else if is(d, "strip") { let _off = robots.aventura.undress(mut g) }
+    else if level < NOPE { let _to = robots.aventura.hone(mut g, level) }
+    else if gift < NOPE { let _got = robots.aventura.give(mut g, gift) }
+    else if is(d, "empty") { let _out = robots.aventura.empty_bag(mut g) }
+    else if foe < NOPE { let _came = robots.aventura.call(mut g, w.s, w.solid[0..n], foe) }
+    else if is(d, "clear") { let _gone = robots.aventura.clear_out(mut g) }
+    else if is(d, "crowd") { let _full = robots.aventura.crowd(mut g, w.s) }
+    else if is(d, "calm0") || is(d, "calm1") { robots.aventura.set_calm(mut g, is(d, "calm1")) }
+    else if is(d, "safe0") || is(d, "safe1") { robots.aventura.set_safe(mut g, is(d, "safe1")) }
+    else if is(d, "heal") { let _well = robots.aventura.heal(mut g) }
+    else if time < NOPE { let _set = robots.aventura.set_time(mut g, time) }
+    else { return false }
+    w.g = g
+    if time < NOPE {
+        w.hour = robots.aventura.hour(g)
+        w.hour_goal = w.hour
+    }
+    keep(mut w)
+    true
+}
 fn quest_key(mut w: World, d: [u8]) needs { robots.navegador.Page } {
+    if is(d, "KeyP") && robots.aventura.sand(w.g) { quest_button(mut w, std.bytes.of_str("arena")) }
     if is(d, "KeyJ") { strike(mut w) }
     if is(d, "KeyK") { fire(mut w) }
     if is(d, "KeyH") { quest_button(mut w, std.bytes.of_str("eat")) }

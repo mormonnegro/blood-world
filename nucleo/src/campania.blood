@@ -1,7 +1,7 @@
 // La campaña: liberar los lugares de a uno. En cada uno hay algo que hacer, y recién entonces el guardián da la cara.
 // Empieza cuando terminan las primeras misiones. Los datos de cada lugar están en capitulos.blood
 // g: 2176 cómo está cada lugar (WILD, AWAKE o FREED) · 2200 alerta: 0 la primera vuelta · 2201 último capítulo presentado, más uno · 2202 repetidoras ya apagadas acá, un bit cada una (o la radio prendida)
-// 2203 segundos que aguantó con la radio · 2204 cuántos aparatos hay · 2205 1 si abrió todos los lugares sin campaña · 2206 cuál perro es el guardián, más uno · 2207 el final: 1 por contar, 2 contado
+// 2203 segundos que aguantó con la radio · 2204 cuántos aparatos hay · 2205 1 si abrió todos los lugares sin campaña; de 2 en adelante, arenero (ver arenero.blood) · 2206 cuál perro es el guardián, más uno · 2207 el final: 1 por contar, 2 contado
 // 2208 segundos hasta que el guardián pueda usar su ataque · 2209-2210 hacia dónde embiste · 2211 cuántas veces llamó a los otros · 2212 cuánta vida le queda, de mil (0, entera) · 2213 si ya despertó
 // 2214 cuántos materiales llegaron al amanecer · 2215 segundos hasta el próximo refuerzo · 2216 si la embestida ya pegó
 // 2240 nivel de cada cosa del equipo · 2352 aparatos, TOWER floats cada uno: x, z, giro, si ya está, segundos desde entonces · 2384 raza de cada perro · 2392 lo de las máquinas propias (ver propias.blood) · 2400 caminos de los perros (ver jornada.blood)
@@ -60,7 +60,7 @@ pub const SAY_BETTER: f32 = 34.0 // 30: qué mejoraste
 pub const SAY_LOCKED: f32 = 35.0 // ese lugar todavía no se abre
 
 // ---- Cómo va ----
-pub fn campaign(g: [f32]) -> bool { mission(g) >= END }
+pub fn campaign(g: [f32]) -> bool { mission(g) >= END && !sand(g) }
 pub fn state(g: [f32], place: u64) -> f32 { g[STATE + place] }
 pub fn freed_in(g: [f32], chapter: u64) -> u64 {
     let n: u64 = 0
@@ -99,7 +99,7 @@ pub fn raise_alert(mut g: [f32]) -> bool {
     true
 }
 // Abre todos los lugares, o vuelve a la campaña
-pub fn roam(mut g: [f32]) { g[ROAM] = if g[ROAM] > 0.5 { 0.0 } else { 1.0 } }
+pub fn roam(mut g: [f32]) { if !sand(g) { g[ROAM] = if g[ROAM] > 0.5 { 0.0 } else { 1.0 } } }
 
 // ---- Qué falta acá ----
 fn here(g: [f32]) -> u64 { g[WHERE].to_u64() }
@@ -122,27 +122,27 @@ pub fn radio_on(g: [f32]) -> bool { on_duty(g) && robots.catalogo.task(here(g)).
 pub fn breed(g: [f32], i: u64) -> u64 { [1u64, 0, 2, 3][g[BREED + i].to_u64()] }
 fn set_breed(mut g: [f32], i: u64, dice: f32) { g[BREED + i] = [1.0f32, 0.0, 2.0, 3.0][breed_for(g, i, dice)] }
 fn breed_for(g: [f32], i: u64, dice: f32) -> u64 {
-    if !on_duty(g) { return robots.catalogo.MASTIFF }
+    if !varied(g) { return robots.catalogo.MASTIFF }
     if is_boss(g, i) { return robots.catalogo.task(here(g)).breed }
     // Uno de cada tres es la máquina del lugar
     if i % 3 == 1 && robots.catalogo.has_own(here(g)) { return robots.catalogo.LOCAL }
     let q = [[0.12f32, 0.0], [0.32f32, 0.0], [0.34f32, 0.22], [0.34f32, 0.36]][hard(g)]
     if dice < q[0] { robots.catalogo.HOUND } else if dice < q[0] + q[1] { robots.catalogo.MULE } else { robots.catalogo.MASTIFF }
 }
-fn sturdy(g: [f32], i: u64) -> f32 { if is_own(g, i) { robots.catalogo.own(here(g)).life } else { [0.6f32, 1.0, 2.4][breed(g, i)] } }
-fn fangs(g: [f32], i: u64) -> f32 { if is_boss(g, i) { 1.25 } else if is_own(g, i) { robots.catalogo.own(here(g)).bite } else { [0.75f32, 1.0, 1.5][breed(g, i)] } }
-fn chase_pace(g: [f32], i: u64) -> f32 { (if is_own(g, i) { robots.catalogo.own(here(g)).pace } else { [6.2f32, 5.2, 4.1][breed(g, i)] }) + (if dark(g) { 0.4f32 } else { 0.0 }) }
+fn sturdy(g: [f32], i: u64) -> f32 { if is_own(g, i) { robots.catalogo.own(kin(g, i)).life } else { [0.6f32, 1.0, 2.4][breed(g, i)] } }
+fn fangs(g: [f32], i: u64) -> f32 { if is_boss(g, i) { 1.25 } else if is_own(g, i) { robots.catalogo.own(kin(g, i)).bite } else { [0.75f32, 1.0, 1.5][breed(g, i)] } }
+fn chase_pace(g: [f32], i: u64) -> f32 { (if is_own(g, i) { robots.catalogo.own(kin(g, i)).pace } else { [6.2f32, 5.2, 4.1][breed(g, i)] }) + (if dark(g) { 0.4f32 } else { 0.0 }) }
 // Cuánto más cerca está de lo que parece: a los grandes se les pega antes
-pub fn girth(g: [f32], i: u64) -> f32 { if is_boss(g, i) { 0.9 } else if breed(g, i) == robots.catalogo.MULE || (is_own(g, i) && way(g) == robots.catalogo.RAM) { 0.35 } else { 0.0 } }
+pub fn girth(g: [f32], i: u64) -> f32 { if is_boss(g, i) { 0.9 } else if breed(g, i) == robots.catalogo.MULE || (is_own(g, i) && way(g, i) == robots.catalogo.RAM) { 0.35 } else { 0.0 } }
 // Por cuánto se agranda el modelo
 pub fn size(g: [f32], i: u64) -> f32 {
-    if is_boss(g, i) { return if here(g) == robots.catalogo.FACTORY { 2.0 } else { [1.75f32, 1.65, 1.55][breed(g, i)] } }
-    if is_own(g, i) { return robots.catalogo.own(here(g)).size }
+    if is_boss(g, i) { return if kin(g, i) == robots.catalogo.FACTORY { 2.0 } else { [1.75f32, 1.65, 1.55][breed(g, i)] } }
+    if is_own(g, i) { return robots.catalogo.own(kin(g, i)).size }
     [0.95f32, 1.0, 1.12][breed(g, i)]
 }
 fn alert_life(g: [f32]) -> f32 { 1.0 + 0.45 * g[ALERT] }
 fn tougher(g: [f32]) -> f32 { if on_duty(g) { [1.0f32, 1.15, 1.5, 1.8][hard(g)] * alert_life(g) } else { 1.0 } }
-pub fn boss_life(g: [f32]) -> f32 { robots.catalogo.guardian_life(here(g)) * alert_life(g) }
+pub fn boss_life(g: [f32]) -> f32 { robots.catalogo.guardian_life(boss_kin(g)) * alert_life(g) }
 // Los dientes de los más bravos pasan parte de la armadura
 pub fn pierce(g: [f32]) -> f32 { if on_duty(g) { [0.0f32, 0.0, 8.0, 14.0][hard(g)] + 5.0 * g[ALERT] } else { 0.0 } }
 
@@ -151,7 +151,7 @@ pub fn pierce(g: [f32]) -> f32 { if on_duty(g) { [0.0f32, 0.0, 8.0, 14.0][hard(g
 fn settle_in(mut g: [f32], same: bool) {
     if !same { for i in [TOWER_BITS, HELD, BOSS_LEFT] { g[i] = 0.0 } }
     for i in [BOSS, BOSS_T, WOKE, WAVE, STRUCK, TOWER_N, BROUGHT, EXPLAINED] { g[i] = 0.0 }
-    for i in 0..MAX_DOGS { for k in [COVERED, SHOT_FAR, COOL] { g[k + i] = 0.0 } }
+    for i in 0..MAX_DOGS { for k in [COVERED, SHOT_FAR, COOL, KIN] { g[k + i] = 0.0 } }
     g[HOWLS] = if g[BOSS_LEFT] == 0.0 || g[BOSS_LEFT] > 650.0 { 0.0 } else if g[BOSS_LEFT] > 300.0 { 1.0 } else { 2.0 }
     // El guardián es el último de los perros
     if on_duty(g) && state(g, here(g)) != FREED { g[BOSS] = dogs_in(g).to_f32() }
@@ -332,7 +332,7 @@ fn deliver(mut g: [f32]) {
 
 // ---- El guardián ----
 // Embisten el mastín y el galgo; la mula pisa. El Primero hace las dos cosas
-fn rushes(g: [f32], i: u64) -> bool { breed(g, i) != robots.catalogo.MULE || here(g) == robots.catalogo.FACTORY }
+fn rushes(g: [f32], i: u64) -> bool { breed(g, i) != robots.catalogo.MULE || kin(g, i) == robots.catalogo.FACTORY }
 fn stomps(g: [f32], i: u64) -> bool { breed(g, i) == robots.catalogo.MULE }
 // Cuánto avisa antes de morder: más que los otros, que es más grande
 fn boss_warn(g: [f32], i: u64) -> f32 { if breed(g, i) == robots.catalogo.HOUND { 0.62 } else { 0.75 } }

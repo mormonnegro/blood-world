@@ -17,6 +17,7 @@ const KINDS = 31, OWNED = 720, WORN = 848, WHERE = 858, BOOSTS = 868, SLOTS = 97
 const inBag = (k) => k < 4 ? 8 + k : k === 4 ? 608 : 880 + k, inChest = (k) => k < 4 ? 12 + k : k === 4 ? 609 : 912 + k, every = [...Array(KINDS).keys()];
 const have = (p, k) => p.g(inBag(k)) + p.g(inChest(k)), done = (p, id) => id >= 303 ? p.g(860 + id - 300) : id >= 300 ? p.g(id - 284) : id >= 200 ? have(p, id - 200) : p.g(OWNED + id);
 const module = {}, chart = {}, woods = {}, steps = new Set(), noises = {}, cards = []; // cards: los capítulos (7) y el final (8) que se fueron mostrando
+let free = ""; // "&libre=1" abre el sandbox en vez de la campaña
 let partida = "", saves = 0, longest = 0;
 
 async function visit(map, first, mouse = 0) {
@@ -35,13 +36,13 @@ async function visit(map, first, mouse = 0) {
   const text = e.blood_alloc(4096, 16) >>> 0;
   const put = (s) => { const b = new TextEncoder().encode(s); new Uint8Array(e.memory.buffer, text, 4096).set(b); return b.length; };
   if (partida) assert(e.world_load(w, 1, text, put(partida)) === 1, "no entendió su propia partida: " + partida);
-  e.world_start(w, 1, text, put(`juego=1&liviano=1${first ? "&primera=1" : ""}`));
+  e.world_start(w, 1, text, put(`juego=1&liviano=1${free}${first ? "&primera=1" : ""}`));
   let now = 1000;
   page = {
     g: (i) => e.world_quest(w, 1, i), s: (i) => e.world_peek(w, 1, i), went: () => went,
     tell: (kind, x, y, n, s = "") => e.world_event(w, 1, kind, x, y, n, text, put(s)),
     press: (id) => page.tell(8, 0, 0, 0, id),
-    frame: () => { e.world_frame(w, 1, now, 390, 800, 2, 1); now += 1000 / 60; if (page.g(1000) >= 7) { cards.push(page.g(1000)); page.press("close"); } },
+    frame: () => { e.world_frame(w, 1, now, 390, 800, 2, 1); now += 1000 / 60; if (page.g(1000) === 7 || page.g(1000) === 8) { cards.push(page.g(1000)); page.press("close"); } },
   };
   page.tell(14, HOME[0], HOME[1], 0); page.frame();
   // La bienvenida, solo al empezar de cero. El que prueba el mouse va sin misiones
@@ -345,5 +346,26 @@ if (!some.length) {
   // Con la fábrica apagada, el final; y una vuelta más
   const end = ready({ 6: 2, 18: 2, 3: 2, 9: 2, 17: 2, 1: 2, 4: 2, 10: 2, 11: 2, 2: 2, 5: 2, 7: 2, 8: 2 }).split(","); end[192] = 5; end[196] = 1; partida = end.join(); cards.length = 0; v = await visit("valle"); for (let i = 0; i < 400; i++) v.frame(); assert.deepEqual(cards, [8], "no contó el final"); v.press("alarm"); v.frame(); assert.equal(v.g(2200), 1); assert.equal(v.g(STATE + 6), 0); v.press("go6"); assert.equal(v.went(), null); v.press("roam"); v.press("go6"); assert.equal(v.went(), "?mapa=volcan&juego=1");
 }
+}
+// El sandbox: con todo desde el primer cuadro, sin misiones ni carteles, y cada botón del panel hace lo suyo
+if (!half || half === "sandbox") {
+  free = "&libre=1"; partida = ""; cards.length = 0;
+  let v = await visit("valle"); const alive = () => dogs(v).filter((q) => q.what !== DEAD).length, tap = (id) => { v.press(id); v.frame(); };
+  assert.equal(v.g(1000), 0, "arrancó con un cartel abierto"); for (let id = 0; id < 111; id++) assert(v.g(OWNED + id), "falta el equipo " + id); for (let k = 0; k < KINDS; k++) assert(v.g(inChest(k)) > 0 || k === 0, "falta en el cofre " + k);
+  tap("arena"); assert.equal(v.g(1000), 9, "no abrió el panel"); for (let i = 0; i < 5; i++) tap("atab" + i); tap("arena"); assert.equal(v.g(1000), 0); v.tell(5, 0, 0, 0, "KeyP"); v.frame(); assert.equal(v.g(1000), 9);
+  for (let i = 0; i < 15; i++) { tap("set" + i); for (let p = 0; p < 5; p++) assert.equal(v.g(WORN + p), i * 5 + p + 1); } tap("strip"); assert.equal(v.g(WORN), 0); tap("set6");
+  for (let id = 75; id < 111; id++) { tap("put" + id); assert([5, 6, 7, 8].some((p) => v.g(WORN + p) === id + 1), "no se puso " + id); }
+  tap("lvl5"); assert.equal(v.g(2240), 5); tap("lvl0"); assert.equal(v.g(2240), 0);
+  for (let k = 0; k < KINDS; k++) { tap("empty"); tap("give" + k); assert(v.g(inBag(k)) >= 5, "no dio " + k); }
+  tap("safe1"); const foes = [0, 1, 2, 103, 109, 113, 117, ...Array.from({ length: 20 }, (_, i) => 201 + i)];
+  for (const f of foes) { tap("clear"); assert.equal(alive(), 0); v.press("call" + f); assert.equal(alive(), 1, "no apareció " + f); tap("close"); for (let i = 0; i < 90; i++) v.frame(); assert.equal(v.g(5), 0); tap("arena"); }
+  tap("clear"); tap("crowd"); assert.equal(alive(), 2); tap("calm1"); tap("time3"); assert(v.s(22) > 0.7, "no se hizo de noche");
+  assert.deepEqual(cards.filter((k) => k !== 9), [], "contó algo de la campaña");
+  // De cualquier mapa a cualquier otro, sin pasar por la base, y con lo elegido
+  let at = "valle"; for (const [i, to] of [[3, "selva"], [9, "puerto"], [0, "valle"]]) { v.press("go" + i); assert.equal(v.went(), `?mapa=${to}&juego=1`, "no salió de " + at); v = await visit(to); at = to; v.frame(); assert.equal(v.g(41), 0, "había enemigos"); assert.equal(v.g(2205), 5); }
+  tap("calm0"); v = await visit("selva"); v.frame(); assert(v.g(41) > 4, "no volvieron los enemigos"); assert.equal(v.g(2206), 0, "hay guardián sin pedirlo");
+  // Si lo tumban, se levanta ahí mismo
+  tap("safe0"); tap("arena"); tap("strip"); tap("clear"); for (let i = 0; i < 6; i++) tap("call0"); tap("close"); for (let i = 0; i < 6000 && !v.g(5); i++) v.frame(); assert(v.g(5), "no lo tumbaron"); for (let i = 0; i < 120; i++) v.frame(); assert.equal(v.g(1000), 4); tap("rise"); assert.equal(v.g(5), 0); assert.equal(v.went(), null); assert.equal(v.g(1000), 0);
+  free = "";
 }
 console.log("la aventura: bien", half || "entera");

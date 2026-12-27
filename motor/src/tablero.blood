@@ -157,7 +157,7 @@ pub fn what_thing(k: u64, many: f32, fits: bool) needs { robots.navegador.Page }
 }
 pub fn what_shop(k: u64) needs { robots.navegador.Page } { what(work_file(robots.catalogo.SHOP_WORK + k), work_title(robots.catalogo.SHOP_WORK + k), work_about(robots.catalogo.SHOP_WORK + k)) }
 pub fn open(home: bool) needs { robots.navegador.Page } {
-    robots.navegador.Page.html("game", "<style>${CSS}${CSS_BAG}${CSS_BIG}${CSS_REST}${CSS_GUIDE}${CSS_WAR}</style>${BODY}")
+    robots.navegador.Page.html("game", "<style>${CSS}${CSS_BAG}${CSS_BIG}${CSS_REST}${CSS_GUIDE}${CSS_WAR}${CSS_LAB}</style>${BODY}${LAB}")
     robots.navegador.Page.class("app", if home { "game home" } else { "game" })
 }
 // ¿Cambió? Y lo anota
@@ -353,7 +353,7 @@ fn use_text(g: [f32], near: [f32], many: bool, beside: u64) -> str {
     let at = g[26]
     if at == robots.aventura.AT_TOWER { return if goal_here(g) == robots.catalogo.HOLD { "Prender la radio" } else { "Apagar la repetidora" } }
     if at == robots.aventura.AT_BOX { return "Revisar ${["la caja", "el barril", "el baúl", "las cajas"][g[robots.aventura.BOXES + g[27].to_u64() * robots.aventura.BOX + 5].to_u64()]}" }
-    if at == robots.aventura.AT_DOG { return if foe_known(g, g[27].to_u64()) { "Revisar ${own_the(g)}" } else { "Revisar el perro" } }
+    if at == robots.aventura.AT_DOG { return if foe_known(g, g[27].to_u64()) { "Revisar ${own_the(g, g[27].to_u64())}" } else { "Revisar el perro" } }
     if many { return if near[0] > 1.0 { "Juntar todo, ${count(near[0])} cosas" } else if near[1] == robots.aventura.A_DOG { "Revisar el perro" } else if near[1] == robots.aventura.A_BAG { "Recuperar tu mochila" } else { "Juntar ${small_thing(near[1])}" } }
     if at == robots.aventura.AT_THING { "Juntar ${small_thing(g[robots.aventura.THINGS + g[27].to_u64() * robots.aventura.THING + 2])}" }
     else if at == robots.aventura.AT_BAG { "Recuperar tu mochila" }
@@ -383,9 +383,9 @@ fn say_text(g: [f32], code: f32, x: f32) -> str {
     else if code == robots.aventura.SAY_BUILT { if is_kind(id) { "Hiciste ${some(id - robots.catalogo.KIND_WORK, count(robots.catalogo.batch(id)))}" } else { ready(id) } }
     else if code == robots.aventura.SAY_SHORT { if robots.aventura.has_shop(g, id) { "No te alcanza para ${the(id)}" } else { "Primero construí ${the(robots.catalogo.SHOP_WORK + robots.catalogo.made_at(id))}" } }
     else if code == robots.aventura.SAY_BAG { "Recuperaste tu mochila" }
-    else if code == robots.aventura.SAY_SEEN { if foe_known(g, id) { seen_by(g) } else { "Te vio un perro" } }
+    else if code == robots.aventura.SAY_SEEN { if foe_known(g, id) { seen_by(g, id) } else { "Te vio un perro" } }
     else if code == robots.aventura.SAY_EMPTY { "El dron está recargando los tiros" }
-    else if code == robots.aventura.SAY_DOG { if foe_known(g, id) { felled_own(g) } else { "Tumbaste un perro. Revisalo" } }
+    else if code == robots.aventura.SAY_DOG { if foe_known(g, id) { felled_own(g, id) } else { "Tumbaste un perro. Revisalo" } }
     else if code == robots.aventura.SAY_COVERED { "El escudo lo tapa. Buscale la espalda" }
     else if code == robots.aventura.SAY_ATE { "Comiste bayas" }
     else if code == robots.aventura.SAY_FINE { "Tenés la vida llena" }
@@ -404,6 +404,7 @@ fn say_text(g: [f32], code: f32, x: f32) -> str {
     else if code == robots.aventura.SAY_BARE { "No había nada" }
     else if code == robots.aventura.SAY_DUSK { if x > 0.5 { "Se hace de noche. Quedate cerca de la fogata: ahí los perros no entran" } else { "Se hace de noche. Los perros son más rápidos; con el faro apagado te ven menos" } }
     else if code == robots.aventura.SAY_DAWN { "Amaneció. Día ${count(g[robots.aventura.DAY]) + 1}${if g[robots.aventura.BROUGHT] > 0.0 { ". De los lugares liberados llegaron ${count(g[robots.aventura.BROUGHT])} materiales al cofre" } else { "" }}" }
+    else if code >= robots.aventura.SAY_CALLED { lab_text(g, code, x) }
     else if code >= robots.aventura.SAY_GUARDED && code <= robots.aventura.SAY_LOCKED { war_text(g, code, id) }
     else if code == robots.aventura.SAY_GIFT { "Premio: ${some(id / 100, count(x) % 100)}. Está en el piso, al lado tuyo" }
     else { "Guardaste todo en el cofre" }
@@ -558,7 +559,7 @@ fn bill(g: [f32], q: [u32; 8]) -> str {
 // Lo que gana si se lo mejora una vez más. Vacío si no se puede más
 fn improving(g: [f32], id: u64) -> str {
     let to = robots.aventura.next_level(g, id)
-    if to == 0 || !robots.aventura.campaign(g) { return "" }
+    if to == 0 || !(robots.aventura.campaign(g) || robots.aventura.sand(g)) { return "" }
     let was = robots.aventura.level(g, id)
     let out = ""
     if id >= robots.catalogo.WEAPONS && id < robots.catalogo.TOOLS {
@@ -834,6 +835,7 @@ fn home_text(g: [f32]) -> str {
     "<section role='dialog' tabindex='-1' aria-label='Volver a la base'><header><h2>¿Volver a la base?</h2></header>${what}<button id='back' class='main wide'>Volver a la base</button><button id='close' class='wide'>Seguir acá</button></section>"
 }
 fn fall(g: [f32]) -> str {
+    if robots.aventura.sand(g) { return "<section role='alertdialog' tabindex='-1' aria-label='Te tumbaron'><header><h2>Te tumbaron</h2></header><p>En el sandbox no perdés nada.</p><button id='rise' class='main wide'>Levantarme acá</button></section>" }
     let what = if g[19] > 0.0 { "Tu mochila quedó en ${small(place_title(g[robots.aventura.LOST_WHERE].to_u64()))}. Podés ir a buscarla." } else { "No llevabas nada en la mochila." }
     "<section role='alertdialog' tabindex='-1' aria-label='Te tumbaron'><header><h2>Te tumbaron</h2></header><p>${what} Lo que tenías puesto no se pierde.</p><button id='rise' class='main wide'>Volver al campamento</button></section>"
 }
@@ -934,7 +936,7 @@ pub fn show(g: [f32], near: [f32], mut seen: [f32], panel: u32, chosen: u32, cam
     seen[8] = g[38]
     mission_card(g, mut seen)
     boss_bar(g, mut seen)
-    let base = "${if g[0] == robots.aventura.BASE { "game home" } else { "game" }}${if robots.aventura.guided(g) { " guided" } else { "" }}"
+    let base = "${if g[0] == robots.aventura.BASE { "game home" } else { "game" }}${if robots.aventura.sand(g) { " sand" } else { "" }}${if robots.aventura.guided(g) { " guided" } else { "" }}"
     if fresh(mut seen, 43, if robots.aventura.guided(g) { 1.0 } else { 0.0 }) && panel == 0 { robots.navegador.Page.class("app", base) }
     // Paneles: se rearman si cambia algo de lo que cuentan
     let other = fresh(mut seen, 11, panel.to_f32())
@@ -959,6 +961,7 @@ pub fn show(g: [f32], near: [f32], mut seen: [f32], panel: u32, chosen: u32, cam
     if fresh(mut seen, 24, chosen.to_f32()) { news = true }
     if fresh(mut seen, 25, (if camp_near { 1.0f32 } else { 0.0 }) + (if chest { 2.0f32 } else { 0.0 })) { news = true }
     if fresh(mut seen, 31, life) { news = true }
+    if fresh(mut seen, 54, if panel == 9 { lab_sum(g) } else { 0.0 }) { news = true }
     if fresh(mut seen, 47, if robots.aventura.can_sleep(g) { 1.0 } else { 0.0 }) { news = true }
     if !news { return }
     // Primero se muestra: lo que está escondido no puede recibir el foco
@@ -966,5 +969,5 @@ pub fn show(g: [f32], near: [f32], mut seen: [f32], panel: u32, chosen: u32, cam
         robots.navegador.Page.class("panel", if panel == 2 { "pack" } else { "" })
         robots.navegador.Page.class("app", if panel == 2 { "game pack" } else { "${base} busy" })
     }
-    robots.navegador.Page.html("panel", if panel == 1 { camp(g, chosen) } else if panel == 2 { bag(g, chosen, camp_near, chest && camp_near && g[17] > 0.5) } else if panel == 3 { home_text(g) } else if panel == 5 { trips(g) } else if panel == 6 { intro() } else if panel == 7 { chapter_card(g) } else if panel == 8 { ending(g) } else { fall(g) })
+    robots.navegador.Page.html("panel", if panel == 1 { camp(g, chosen) } else if panel == 2 { bag(g, chosen, camp_near, chest && camp_near && g[17] > 0.5) } else if panel == 3 { home_text(g) } else if panel == 5 { trips(g) } else if panel == 6 { intro() } else if panel == 7 { chapter_card(g) } else if panel == 8 { ending(g) } else if panel == 9 { arena(g, std.num.min(chosen.to_u64(), TABS - 1)) } else { fall(g) })
 }

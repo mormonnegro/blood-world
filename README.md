@@ -4,7 +4,7 @@ Un juego 3D de supervivencia que corre en el navegador. Se llama igual que el le
 
 **Jugar: https://blood.mormon.garden** (al entrar toca un lugar al azar; con `?mapa=selva` se abre uno en particular)
 
-**La campaña: https://aventura.mormon.garden** (se publica aparte, con `./publicar/publicar.sh aventura`)
+**El sandbox: https://aventura.mormon.garden** (se publica aparte, con `./publicar/publicar.sh aventura`)
 
 | | | |
 |---|---|---|
@@ -16,7 +16,11 @@ Un juego 3D de supervivencia que corre en el navegador. Se llama igual que el le
 | ![](web/mapas/hongos.jpg) El bosque de los hongos gigantes | ![](web/mapas/salar.jpg) El salar de las antenas | ![](web/mapas/estacion.jpg) La estación terminal |
 | ![](web/mapas/colosos.jpg) El campo de los gigantes caídos | ![](web/mapas/fiordo.jpg) La aldea del fiordo | ![](web/mapas/andes.jpg) Las terrazas del cóndor |
 
-Se puede pasear por los 21 lugares o empezar **la aventura** (primera versión): el valle es tu base y desde ahí se sale a los otros lugares, cada uno con sus perros y sus materiales. Se talan árboles, que dejan la leña en el piso y vuelven a crecer, se juntan chatarra, cables y baterías en una mochila chica, y se revisan los baúles, barriles y armarios de cada lugar, que a veces traen equipo; se esquivan o se pelean los perros robot con la barreta y con el dron, y se vuelve a construir un banco de trabajo, un cofre y una estación para el dron, y a fabricar lo que se lleva puesto: 14 uniformes militares y de servicio (cazador, policía, bombero, soldado, químico, comando...) de cinco prendas cada uno, 18 armas, herramientas, mochilas y módulos para el dron. Las mejores armas piden materiales de los lugares más difíciles. Pasan los días: de noche los perros van a buscarte al campamento, pero a la luz de la fogata no entran, y se puede dormir hasta que amanezca. Todo suena (se apaga desde el menú). Las bayas curan. Si caés, la mochila queda tirada donde fue. La partida se guarda sola en el navegador.
+Se puede pasear por los 21 lugares o abrir **el sandbox**: todo el equipo, los talleres construidos y los 21 mapas abiertos, sin misiones. El botón Sandbox (tecla P) abre un panel para ponerse cualquier conjunto o arma, elegir el nivel del equipo, sacar materiales, hacer aparecer cualquier enemigo o guardián en cualquier mapa, viajar, cambiar la hora y no recibir daño. Es donde se prueban las dinámicas antes de armar la campaña de nuevo. Las reglas están en `nucleo/src/arenero.blood` y el panel en `motor/src/arenero.blood`.
+
+**Las misiones y la campaña están apagadas, pero siguen en el código**: se abren agregando `&campania=1` a la dirección (`juego.html?mapa=valle&juego=1&campania=1`), con su propia partida guardada. Lo que sigue cuenta cómo son.
+
+En la campaña, el valle es tu base y desde ahí se sale a los otros lugares, cada uno con sus perros y sus materiales. Se talan árboles, que dejan la leña en el piso y vuelven a crecer, se juntan chatarra, cables y baterías en una mochila chica, y se revisan los baúles, barriles y armarios de cada lugar, que a veces traen equipo; se esquivan o se pelean los perros robot con la barreta y con el dron, y se vuelve a construir un banco de trabajo, un cofre y una estación para el dron, y a fabricar lo que se lleva puesto: 14 uniformes militares y de servicio (cazador, policía, bombero, soldado, químico, comando...) de cinco prendas cada uno, 18 armas, herramientas, mochilas y módulos para el dron. Las mejores armas piden materiales de los lugares más difíciles. Pasan los días: de noche los perros van a buscarte al campamento, pero a la luz de la fogata no entran, y se puede dormir hasta que amanezca. Todo suena (se apaga desde el menú). Las bayas curan. Si caés, la mochila queda tirada donde fue. La partida se guarda sola en el navegador.
 
 Al empezar de cero, 11 misiones cortas enseñan a jugar: caminar, juntar, talar, construir el cofre y el banco, pelear, salir a otro lugar y volver. Un cartel dice qué hacer, las flechas del piso marcan por dónde ir y algunas dan un premio. Se pueden saltear al principio o desde el menú. Las reglas están en `nucleo/src/misiones.blood` y los textos en `motor/src/guia.blood`.
 
@@ -41,7 +45,7 @@ Con Python 3 alcanza, porque los mapas ya vienen compilados:
 cd web && python3 -m http.server 8123
 ```
 
-Y abrir http://localhost:8123/juego.html. En Mac también sirve el doble clic en `jugar.command`. Con `jugar-todo.command` la aventura arranca con todo desbloqueado, sin tocar la partida de siempre.
+Y abrir http://localhost:8123/juego.html. En Mac también sirve el doble clic en `jugar.command`. Con `jugar-todo.command` la campaña arranca con todo desbloqueado, sin tocar la partida de siempre.
 
 ## Compilarlo
 

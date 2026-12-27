@@ -1,5 +1,5 @@
 #!/bin/sh
-# Doble clic para jugar la aventura con todo desbloqueado. Usa otra dirección, así que tu partida de siempre no se toca.
+# Doble clic para jugar la campaña con todo desbloqueado. Usa otra dirección, así que tu partida de siempre no se toca.
 # Cada vez que se abre arranca de nuevo con todo lleno. Cerrá esta ventana para apagar el juego.
 cd "$(dirname "$0")/web" || exit 1
 port=8130
@@ -19,7 +19,7 @@ for i, k in enumerate(bag): p[118 + i] = (k + 1) * 100 + 5
 p[182] = 12                                                # la guía, terminada
 p[192], p[195] = 5, 1                                      # los capítulos ya contados y todos los lugares abiertos (modo libre)
 for k in range(31): p[142 + k] = (k + 1) * 100 + 99        # cofre: 99 de cada cosa
-page = ("<!doctype html><meta charset=utf-8><script>localStorage.partida=\"%s\";localStorage.partidaMapa=\"valle\";location.replace(\"/juego.html?juego=1\")</script>" % ",".join(map(str, p))).encode()
+page = ("<!doctype html><meta charset=utf-8><script>localStorage.partida=\"%s\";localStorage.partidaMapa=\"valle\";location.replace(\"/juego.html?juego=1&campania=1\")</script>" % ",".join(map(str, p))).encode()
 class H(h.SimpleHTTPRequestHandler):
     def end_headers(self): self.send_header("Cache-Control", "no-cache"); super().end_headers()
     def do_GET(self):

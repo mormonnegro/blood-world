@@ -50,6 +50,7 @@ fn turn(mut g: [f32], s: [f32]) {
 }
 // Con la noche llegan otros a donde estaban los que tumbaste. Nunca aparecen a la vista
 fn return_dogs(mut g: [f32], s: [f32]) {
+    if calm(g) { return }
     for i in 0..g[41].to_u64() {
         let d = DOGS + i * DOG
         if g[d + 5] == DEAD && hyp(g[d] - s[0], g[d + 1] - s[2]) >= 18.0 { let _came = rebirth(mut g, s, i, 28.0) }
@@ -70,6 +71,7 @@ fn rebirth(mut g: [f32], s: [f32], i: u64, gap: f32) -> bool {
     if who == 99 { return false }
     let d = DOGS + i * DOG
     let q = robots.mundo.spot(who)
+    if sand(g) { vacate(mut g, i) }
     for k in 0..DOG { g[d + k] = 0.0 }
     g[TREKS + i * TREK] = 0.0
     set_breed(mut g, i, robots.mundo.hash(g[42].to_u64() + i, 19))

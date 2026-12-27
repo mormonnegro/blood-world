@@ -18,9 +18,11 @@ prueba nucleo blood test nucleo --release & p1=$!
 ls -d escenarios/*/ | xargs -n 1 basename | grep -v plantilla | xargs -P 4 -I % sh -c './escenarios/armar.sh % && node escenarios/probar.mjs % > "${TMPDIR:-/tmp}/armado/%.txt" && echo "%: todo bien" || { echo "%: FALLA"; cat "${TMPDIR:-/tmp}/armado/%.txt"; exit 1; }'
 prueba aventura-juego node probar-aventura.mjs juego & p3=$!
 prueba aventura-mouse node probar-aventura.mjs mouse & p4=$!
+prueba aventura-sandbox node probar-aventura.mjs sandbox & p5=$!
 prueba aventura-campania node probar-aventura.mjs campania
 wait $p3
 wait $p4
+wait $p5
 prueba sonido node probar-sonido.mjs
 wait $p1
 wait $p2

@@ -74,7 +74,7 @@ test "el tirador le da al que se queda quieto y le erra al que se corre" {
         let shots: u64 = 0
         for _i in 0..500 {
             let was = g[d + 5]
-            let late = moves && was == robots.aventura.AIM && g[d + 11] > robots.aventura.own_aim(g) * 0.7
+            let late = moves && was == robots.aventura.AIM && g[d + 11] > robots.aventura.own_aim(g, own_in(g)) * 0.7
             let side = if shots % 2 == 0 { 1.0f32 } else { -1.0f32 }
             let ux = if late { g[d + 2].cos() * side } else { 0.0 }
             let uz = if late { -g[d + 2].sin() * side } else { 0.0 }

@@ -97,6 +97,7 @@ fn news(mut seen: [f32], text: str, turn: bool) -> bool {
 }
 pub const ASKED: u64 = 53
 fn mission_card(g: [f32], mut seen: [f32]) needs { robots.navegador.Page } {
+    if robots.aventura.sand(g) { return }
     let k = robots.aventura.mission(g)
     if k >= robots.aventura.END {
         let p = here(g)
@@ -190,11 +191,11 @@ fn freed_card(g: [f32], x: u64) -> str {
 }
 // Cómo se nombra a la máquina propia del lugar
 fn foe_known(g: [f32], i: u64) -> bool { i < robots.aventura.MAX_DOGS && robots.aventura.is_own(g, i) }
-fn own_the(g: [f32]) -> str { let q = robots.catalogo.own(here(g))
+fn own_the(g: [f32], i: u64) -> str { let q = robots.catalogo.own(robots.aventura.kin(g, i))
     "${if q.she { "la" } else { "el" }} ${small(q.title)}" }
-fn seen_by(g: [f32]) -> str { let q = robots.catalogo.own(here(g))
+fn seen_by(g: [f32], i: u64) -> str { let q = robots.catalogo.own(robots.aventura.kin(g, i))
     "Te vio ${if q.she { "una" } else { "un" }} ${small(q.title)}${if g[robots.aventura.EXPLAINED] < 1.5 { ". ${q.tip}" } else { "" }}" }
-fn felled_own(g: [f32]) -> str { let q = robots.catalogo.own(here(g))
+fn felled_own(g: [f32], i: u64) -> str { let q = robots.catalogo.own(robots.aventura.kin(g, i))
     "Tumbaste ${if q.she { "una" } else { "un" }} ${small(q.title)}. ${if q.she { "Revisala" } else { "Revisalo" }}" }
 // Lo que se ve al pasar el mouse por un perro
 pub fn what_dog(g: [f32], i: u64, life: f32) needs { robots.navegador.Page } {
@@ -205,8 +206,8 @@ pub fn what_dog(g: [f32], i: u64, life: f32) needs { robots.navegador.Page } {
         return
     }
     let breed = robots.aventura.breed(g, i)
-    let name = if boss { robots.catalogo.guardian(here(g)) } else if foe_known(g, i) { robots.catalogo.own(here(g)).title } else if robots.aventura.lame(g, i) { "Perro averiado" } else if breed == robots.catalogo.HOUND { "Galgo robot" } else if breed == robots.catalogo.MULE { "Mula robot" } else if robots.aventura.on_duty(g) { "Mastín robot" } else { "Perro robot" }
-    let about = if boss { "" } else if foe_known(g, i) { "${robots.catalogo.own(here(g)).tip}. " } else if breed == robots.catalogo.HOUND { "Corre mucho, aguanta poco. " } else if breed == robots.catalogo.MULE { "Lenta, y muerde fuerte. " } else { "" }
+    let name = if boss { robots.catalogo.guardian(robots.aventura.kin(g, i)) } else if foe_known(g, i) { robots.catalogo.own(robots.aventura.kin(g, i)).title } else if robots.aventura.lame(g, i) { "Perro averiado" } else if breed == robots.catalogo.HOUND { "Galgo robot" } else if breed == robots.catalogo.MULE { "Mula robot" } else if robots.aventura.varied(g) { "Mastín robot" } else { "Perro robot" }
+    let about = if boss { "" } else if foe_known(g, i) { "${robots.catalogo.own(robots.aventura.kin(g, i)).tip}. " } else if breed == robots.catalogo.HOUND { "Corre mucho, aguanta poco. " } else if breed == robots.catalogo.MULE { "Lenta, y muerde fuerte. " } else { "" }
     what("", name, "${about}Vida: ${count(high(life, 0.0))} de ${count(if boss { robots.aventura.boss_life(g) } else { robots.aventura.life_of(g, i) })}")
 }
 pub fn what_mast(g: [f32]) needs { robots.navegador.Page } {
@@ -232,10 +233,10 @@ fn ending(g: [f32]) -> str {
 }
 // La vida del guardián, arriba y en el medio
 fn boss_bar(g: [f32], mut seen: [f32]) needs { robots.navegador.Page } {
-    let on = robots.aventura.on_duty(g) && g[robots.aventura.BOSS] > 0.5 && g[robots.aventura.WOKE] > 0.5 && robots.aventura.state(g, here(g)) == robots.aventura.AWAKE
+    let on = (robots.aventura.sand(g) && g[robots.aventura.BOSS] > 0.5 && g[robots.aventura.DOGS + (std.num.max(g[robots.aventura.BOSS].to_u64(), 1u64) - 1) * robots.aventura.DOG + 5] != robots.aventura.DEAD) || (robots.aventura.on_duty(g) && g[robots.aventura.BOSS] > 0.5 && g[robots.aventura.WOKE] > 0.5 && robots.aventura.state(g, here(g)) == robots.aventura.AWAKE)
     let left = if on { std.f32.clamp(g[robots.aventura.DOGS + (g[robots.aventura.BOSS].to_u64() - 1) * robots.aventura.DOG + 6] / robots.aventura.boss_life(g), 0.0, 1.0) } else { 0.0 }
-    if fresh(mut seen, 22, if on { 1.0 } else { 0.0 }) {
-        if on { robots.navegador.Page.html("boss", "<b>${robots.catalogo.guardian(here(g))}</b><i id='bleed'></i>") }
+    if fresh(mut seen, 22, if on { 1.0 + robots.aventura.boss_kin(g).to_f32() } else { 0.0 }) {
+        if on { robots.navegador.Page.html("boss", "<b>${robots.catalogo.guardian(robots.aventura.boss_kin(g))}</b><i id='bleed'></i>") }
         robots.navegador.Page.class("boss", if on { "on" } else { "off" })
         seen[23] = 0.0
     }

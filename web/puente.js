@@ -140,9 +140,9 @@ const env = {
   },
   page_calm: () => +matchMedia("(prefers-reduced-motion: reduce)").matches,
   page_memory: () => e.memory.buffer.byteLength / 1048576,
-  page_save: (p, n) => { if (!gone) { save("partida", text(p, n)); save("partidaMapa", place); } },
+  page_save: (p, n) => { if (!gone) { save(KEY, text(p, n)); save(KEY + "Mapa", place); } },
   // Solo a otro mapa de este mismo juego. Deja de dibujar: la página ya se está yendo
-  page_go: (p, n) => { const u = text(p, n); if (!gone && /^\?mapa=[a-z]+(&juego=1)?$/.test(u)) { gone = rest = true; location.assign(u); } },
+  page_go: (p, n) => { const u = text(p, n); if (!gone && /^\?mapa=[a-z]+(&juego=1)?$/.test(u)) { gone = rest = true; location.assign(u + extra); } },
   page_video_memory: () => (Object.values(bytes).reduce((a, b) => a + b, 0) + canvas.width * canvas.height * 4) / 1048576,
 };
 
@@ -209,9 +209,11 @@ const lucky = () => {
   return all[Math.floor(Math.random() * all.length)];
 };
 // Cada escenario es su propio programa: juego.html?mapa=valle abre mapas/valle.wasm
-const asked = new URLSearchParams(location.search), game = asked.get("juego") === "1" && !document.body.dataset.inicio, mode = game ? "juego=1&" : "";
+const asked = new URLSearchParams(location.search), game = asked.get("juego") === "1" && !document.body.dataset.inicio,
+  // La aventura se abre como sandbox. La campaña está guardada: se entra agregando &campania=1, y cada una tiene su partida
+  war = game && asked.get("campania") === "1", extra = war ? "&campania=1" : "", KEY = war ? "partida" : "libre", mode = !game ? "" : war ? "juego=1&" : "juego=1&libre=1&";
 let gone = false; // ya se va a otra página: no se guarda más
-const place = asked.get("mapa") || (game ? "valle" : lucky()), self = "?mapa=" + place + (game ? "&juego=1" : ""), file = /^[a-z]+$/.test(place) && place !== "centro" ? `./mapas/${place}.wasm` : "./robots.wasm";
+const place = asked.get("mapa") || (game ? "valle" : lucky()), self = "?mapa=" + place + (game ? "&juego=1" + extra : ""), file = /^[a-z]+$/.test(place) && place !== "centro" ? `./mapas/${place}.wasm` : "./robots.wasm";
 if (cover && names[place]) {
   document.querySelector("#titulo").textContent = names[place];
   const photo = document.querySelector("#foto"); photo.onload = () => photo.classList.add("lista"); photo.src = `./mapas/${place}.jpg`;
@@ -248,7 +250,7 @@ others.postMessage(1);
 
 {
   // La partida va antes del primer paso: el lugar se arma según lo que ya juntaste
-  if (game && e.world_load && saved("partida")) e.world_load(world, 1, words, put(saved("partida")));
+  if (game && e.world_load && saved(KEY)) e.world_load(world, 1, words, put(saved(KEY)));
   const length = put(mode + (document.body.dataset.inicio ?? "") + (saved("graficos") ? `liviano=${saved("graficos")}&` : "") + location.hash.slice(1)), steps = e.world_steps(), later = gl.getExtension("KHR_parallel_shader_compile");
   const linked = (p) => !later || gl.getProgramParameter(p, later.COMPLETION_STATUS_KHR);
   for (let k = 0; k < steps; k++) {
@@ -261,7 +263,7 @@ others.postMessage(1);
   }
   advance(0.97, "Abriendo la puerta"); breath = 0; await breathe();
 }
-{ const p = document.querySelector("#play"); if (p && saved("partida")) { p.textContent = "Seguir la aventura"; const m = saved("partidaMapa"); if (names[m]) p.search = `?mapa=${m}&juego=1`; } }
+{ const p = document.querySelector("#play"); if (p && saved("libre")) { p.textContent = "Seguir en el sandbox"; const m = saved("libreMapa"); if (names[m]) p.search = `?mapa=${m}&juego=1`; } }
 canvas.oncontextmenu = (v) => v.preventDefault();
 const locked = () => document.pointerLockElement === canvas;
 // El cartel que dice qué hay bajo el mouse lo sigue, sin salirse de la pantalla. Sobre un botón no se muestra
@@ -366,7 +368,7 @@ addEventListener("pointerup", letGo); addEventListener("pointercancel", letGo);
 // Empezar de nuevo pide dos toques
 const again = (b) => {
   if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = "¿Borrar la partida? Tocá otra vez"; setTimeout(() => { delete b.dataset.sure; b.textContent = "Empezar de nuevo"; }, 4000); return; }
-  gone = rest = true; try { delete localStorage.partida; delete localStorage.partidaMapa; } catch {} location.assign("?mapa=valle&juego=1");
+  gone = rest = true; try { delete localStorage[KEY]; delete localStorage[KEY + "Mapa"]; } catch {} location.assign("?mapa=valle&juego=1" + extra);
 };
 addEventListener("click", (v) => { const b = v.target.closest?.("button");
   // Tocar fuera de la ventana del inventario la cierra, salvo que recién haya soltado algo ahí

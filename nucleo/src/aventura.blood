@@ -10,7 +10,7 @@
 // 40 cuántas cosas hay · 41 cuántos perros · 42 pasos dados · 43-44 cosas ya juntadas en este mapa, un bit cada una (24 por número) · 45 perros tumbados en este mapa, un bit cada uno (y desde el bit 8, los ya revisados)
 // 46 ruido que hacés, en metros · 47 hacia dónde va el golpe (giro) · 48-55 cuánto falta para que cada perro se pueda volver a aturdir
 // 56-63 cuánto hace que el dron entretiene a cada perro; si se aburre pasa del tope (bored) y lo ignora hasta que vuelve a bajar
-// 64: perros, DOG floats cada uno · 192-431 libre · 432: árboles golpeados o talados, CUT floats cada uno · 512: leños en el piso, LOG floats cada uno
+// 64: perros, DOG floats cada uno · 192-199 de qué lugar es cada máquina (ver arenero.blood) · 200-431 libre · 432: árboles golpeados o talados, CUT floats cada uno · 512: leños en el piso, LOG floats cada uno
 // 608 bayas en la mochila · 609 en el cofre · 610 en la mochila perdida
 // 624: lo que suma todo lo puesto, por mejora del catálogo; 636 el juego completo más uno; 640-648 lo que llevaba puesto cuando se sumó (ver tune)
 // 720: equipo que tiene · 848-856 lo puesto · 858 en qué lugar está · 859 en cuál quedó la mochila perdida · 863-866 talleres del 3 al 6 · 868-875 efectos · 876 quién tiró
@@ -767,7 +767,7 @@ pub fn detects(g: [f32], s: [f32], i: u64) -> bool {
 }
 // Qué tan bravo es este lugar, de 1 a 4: cuántos perros hay, cuánto aguantan, cuánto muerden y de cada cien, cuántos traen un núcleo
 fn hard(g: [f32]) -> u64 { if g[0] == BASE { 0 } else { std.num.min(robots.catalogo.place(g[WHERE].to_u64()).hard, 4u32).to_u64() - 1 } }
-fn dogs_in(g: [f32]) -> u64 { if g[0] == BASE { 2 } else if g[0] == OUT { [6u64, 7, 8, 8][hard(g)] - (if campaign(g) && state(g, here(g)) == FREED { 3u64 } else { 0 }) } else { 0 } }
+fn dogs_in(g: [f32]) -> u64 { if calm(g) { 0 } else if g[0] == BASE { 2 } else if g[0] == OUT { [6u64, 7, 8, 8][hard(g)] - (if campaign(g) && state(g, here(g)) == FREED { 3u64 } else { 0 }) } else { 0 } }
 pub fn dog_life(g: [f32]) -> f32 { [100.0f32, 135.0, 180.0, 240.0][hard(g)] }
 fn jaw(g: [f32]) -> f32 { [24.0f32, 31.0, 40.0, 54.0][hard(g)] }
 fn cores(g: [f32]) -> f32 { [0.0f32, 0.0, 15.0, 35.0][hard(g)] }
@@ -984,14 +984,14 @@ fn clear(solid: [f32], ax: f32, ay: f32, az: f32, bx: f32, by: f32, bz: f32) -> 
     true
 }
 fn hurt(mut g: [f32], s: [f32], much: f32) {
-    if g[5] != PLAY { return }
+    if g[5] != PLAY || safe(g) { return }
     g[1] = g[1] - much * (1.0 - high(0.0, armor(g) - pierce(g)) / 100.0)
     g[2] = 0.0
     g[38] = 1.0
     if g[1] > 0.0 { return }
     g[1] = 0.0
     g[5] = DOWN
-    if load(g) > 0.0 {
+    if load(g) > 0.0 && !sand(g) {
         g[19] = g[0]
         g[LOST_WHERE] = g[WHERE]
         g[20] = s[0]
@@ -1705,7 +1705,7 @@ fn frisk(mut g: [f32], s: [f32], solid: [f32], i: u64) {
     g[GAINS + 2] = by + (if lucky(g, 700 + i) { 1.0f32 } else { 0.0 })
     g[GAINS] = 2.0 * by
     // La máquina del lugar trae además algo de ahí
-    let extra = robots.catalogo.place(here(g)).a
+    let extra = robots.catalogo.place(kin(g, i)).a
     if is_own(g, i) { g[GAINS + extra] = g[GAINS + extra] + 2.0 * by }
     for k in [robots.catalogo.CORE, 3u64, 2, 0] { toss(mut g, s, solid, k, g[GAINS + k], from) }
     if is_own(g, i) && extra != robots.catalogo.CORE && extra != 3 && extra != 2 && extra != 0 { toss(mut g, s, solid, extra, g[GAINS + extra], from) }
@@ -2267,7 +2267,7 @@ pub fn read(mut g: [f32], d: [u8]) -> bool {
     for i in S_CUTS..S_LOGS { if o[i] != 0 && (o[i] < 200 || o[i] / 200 > MAX_TREES.to_i64() || o[i] % 200 >= GROW.to_i64()) { return false } }
     for i in S_LOGS..S_LOST { if o[i] < 0 || o[i] / 2000 > 1280 || o[i] % 2000 > 1400 { return false } }
     if !within(o, S_MISSION, S_BOXES, 0, END.to_i64()) || !within(o, S_BOXES, S_BOXES + 1, 0, 4095) || !within(o, S_BOXES + 1, S_CLOCK, 0, 99999) || !within(o, S_CLOCK, S_CLOCK + 1, 0, 999) || !within(o, S_CLOCK + 1, S_FLOOR, 0, 99999) { return false }
-    let tops = [9i64, 6, 7, 1200, 1, 2, 1000]
+    let tops = [9i64, 6, 7, 1200, 5, 2, 1000]
     for i in 0..7 { if !within(o, S_CAMPAIGN + i, S_CAMPAIGN + i + 1, 0, tops[i]) { return false } }
     if !within(o, S_STATE, S_CAMPAIGN, 0, 1048575) || !within(o, S_LEVELS, PARTS, 0, 262143) { return false }
     let fallen = o[S_FLOOR].to_u64()

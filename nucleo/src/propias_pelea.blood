@@ -18,11 +18,11 @@ pub const GUN_REACH: f32 = 15.0
 pub const GUN_COOL: f32 = 2.1
 
 pub fn is_own(g: [f32], i: u64) -> bool { breed(g, i) == robots.catalogo.LOCAL }
-fn way(g: [f32]) -> u64 { robots.catalogo.own(here(g)).way }
+fn way(g: [f32], i: u64) -> u64 { robots.catalogo.own(kin(g, i)).way }
 // Cuánto apunta antes de embestir o tirar
-pub fn own_aim(g: [f32]) -> f32 { if way(g) == robots.catalogo.GUN { 1.15 } else { 0.8 } }
+pub fn own_aim(g: [f32], i: u64) -> f32 { if way(g, i) == robots.catalogo.GUN { 1.15 } else { 0.8 } }
 // Metros por vuelta de rueda o por paso doble
-fn stride(g: [f32], i: u64) -> f32 { (if is_own(g, i) { robots.maquinas.travel(here(g)) } else { robots.perros.travel(breed(g, i).to_u32(), 3) }) * robots.noche.SCALE * size(g, i) }
+fn stride(g: [f32], i: u64) -> f32 { (if is_own(g, i) { robots.maquinas.travel(kin(g, i)) } else { robots.perros.travel(breed(g, i).to_u32(), 3) }) * robots.noche.SCALE * size(g, i) }
 fn busy(what: f32) -> bool { what == AIM || what == RUSH || what == SPRAYING }
 // La marcha, según lo que avanzó. En negativo, para atrás
 fn paced(mut g: [f32], i: u64, moved: f32) {
@@ -85,7 +85,7 @@ pub fn aimed(g: [f32], solid: [f32], i: u64) -> f32 {
 // Un paso de lo suyo. true si con esto ya está: no hace lo de cualquier perro
 fn own_step(mut g: [f32], s: [f32], solid: [f32], i: u64) -> bool {
     let d = DOGS + i * DOG
-    let how = way(g)
+    let how = way(g, i)
     let now = g[d + 5]
     g[COOL + i] = high(0.0, g[COOL + i] - DT)
     let px = s[0] - g[d]
@@ -102,8 +102,8 @@ fn own_step(mut g: [f32], s: [f32], solid: [f32], i: u64) -> bool {
         g[d + 3] = 0.0
         paced(mut g, i, 0.0)
         // Te sigue hasta último momento, y ahí ya no
-        if g[d + 11] < own_aim(g) * 0.72 { face(mut g, d, to, if how == robots.catalogo.GUN { 0.07 } else { 0.1 }) }
-        if g[d + 11] < own_aim(g) { return true }
+        if g[d + 11] < own_aim(g, i) * 0.72 { face(mut g, d, to, if how == robots.catalogo.GUN { 0.07 } else { 0.1 }) }
+        if g[d + 11] < own_aim(g, i) { return true }
         if how == robots.catalogo.GUN {
             fire(mut g, s, solid, i)
             own_done(mut g, i, GUN_COOL)
@@ -184,7 +184,7 @@ fn own_step(mut g: [f32], s: [f32], solid: [f32], i: u64) -> bool {
             return true
         }
         // Guarda distancia caminando para atrás
-        let q = robots.catalogo.own(here(g)).pace * DT
+        let q = robots.catalogo.own(kin(g, i)).pace * DT
         let ok = away < 6.0 && glide(mut g, solid, d, -px / high(away, 0.1), -pz / high(away, 0.1), q)
         paced(mut g, i, if ok { -q } else { 0.0 })
         return true

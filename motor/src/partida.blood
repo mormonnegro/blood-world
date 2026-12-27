@@ -167,6 +167,7 @@ pub struct World {
     ping_z: f32,
     close: f32, // lo más cerca que estuvo de donde va, y cuándo
     close_t: f32,
+    tab: u32, // en qué pestaña quedó el panel del arenero
     chosen: u32, // qué mira del inventario: un lugar (0-31), o 40 y pico, lo que lleva puesto
     chest: u32, // al lado de la mochila se ve el cofre en vez del mecánico
     still: u32, // el juego de atrás quedó como una foto y se dibuja solo al mecánico
@@ -816,7 +817,7 @@ fn open_up(mut w: World, hash: [u8]) needs { robots.navegador.Gl, robots.navegad
     robots.interfaz.show(w.lite == 1)
     robots.interfaz.labels(false, true)
     robots.navegador.Page.value("hour", w.hour)
-    if param(hash, "juego", 0.0) > 0.5 { open_quest(mut w) }
+    if param(hash, "juego", 0.0) > 0.5 { open_quest(mut w, param(hash, "libre", 0.0) > 0.5) }
     if param(hash, "primera", 0.0) > 0.5 {
         enter(mut w, true)
         w.look = param(hash, "mira", w.look)

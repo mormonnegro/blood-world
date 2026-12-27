@@ -71,7 +71,7 @@ fn own_noise(w: World, i: u64, was: f32) needs { robots.navegador.Page } {
     let at = robots.aventura.DOGS + i * robots.aventura.DOG
     let now = g[at + 5]
     let k = g[at + 11]
-    let how = robots.catalogo.own(whereabouts()).way
+    let how = robots.catalogo.own(robots.aventura.kin(g, i)).way
     let any = vary(w)
     if now == robots.aventura.AIM && was < 100.0 { noise(w, if how == robots.catalogo.GUN { LID } else { BARK }, g[at], g[at + 1], 0.9, if how == robots.catalogo.GUN { 1.5 } else { 0.7 }) }
     if was >= 100.0 && was < 200.0 && now == robots.aventura.CHASE && how == robots.catalogo.GUN && since_shot(g, i) < 0.2 {
