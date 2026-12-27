@@ -259,19 +259,59 @@ fn door_near(w: World) -> u64 {
     who
 }
 fn use_door(mut w: World, k: u64) needs { robots.navegador.Page } {
+    if robots.refugio.door(w.fort, k) != robots.refugio.SIZE && !turn_door(mut w, k, 0.6) { robots.navegador.Page.noise(NO, 0.4, 0.0, 1.0) }
+}
+const STAYS: f32 = 2.0 // cuánto queda abierta con el mecánico al lado
+fn turn_door(mut w: World, k: u64, loud: f32) -> bool needs { robots.navegador.Page } {
     let i = robots.refugio.door(w.fort, k)
-    if i == robots.refugio.SIZE { return }
     let r = w.fort
-    let ok = robots.refugio.swing(mut r, i, everyone(w))
+    if !robots.refugio.swing(mut r, i, everyone(w)) { return false }
     w.fort = r
-    if !ok {
-        robots.navegador.Page.noise(NO, 0.4, 0.0, 1.0)
-        return
-    }
     fence(mut w)
+    w.stays[k] = STAYS
     let c = robots.refugio.middle(r[i])
-    noise(w, LID, c[0], c[1], 0.6, if robots.refugio.is_open(r[i]) { 0.8 } else { 0.65 })
-    robots.navegador.Page.shelter(robots.refugio.write(r))
+    // Se abre para el otro lado de donde está él, así no lo atraviesa
+    let a = facing(r[i])
+    if robots.refugio.is_open(r[i]) { w.outward[k] = if (w.s[0] - c[0]) * a.sin() + (w.s[2] - c[1]) * a.cos() < 0.0 { 1 } else { 0 } }
+    noise(w, LID, c[0], c[1], loud, if robots.refugio.is_open(r[i]) { 0.8 } else { 0.65 })
+    true
+}
+// Se abren cuando el mecánico va hacia ellas y se cierran atrás de él. Con alguien en el umbral, esperan
+fn doors_tick(mut w: World, dt: f32) needs { robots.navegador.Page } {
+    let a = if w.first == 1 { w.path } else { w.s[3] }
+    for k in 0..robots.refugio.doors(w.fort) {
+        let p = w.fort[robots.refugio.door(w.fort, k)]
+        let coming = w.s[4] > 0.5 && robots.refugio.heading(p, w.s[0], w.s[2], a.sin(), a.cos())
+        if !robots.refugio.is_open(p) {
+            // Si fue a abrirla con un clic, la abre al llegar
+            if coming && !(w.job == DOORWAY && w.job_id.to_u64() == k) { let _open = turn_door(mut w, k, 0.35) }
+            continue
+        }
+        w.stays[k] = if coming { STAYS } else if robots.refugio.away(p, w.s[0], w.s[2]) > 1.7 { low(w.stays[k], 0.2) - dt } else { w.stays[k] - dt }
+        if w.stays[k] <= 0.0 { let _shut = turn_door(mut w, k, 0.35) }
+    }
+}
+// Con qué choca el mecánico cuando busca camino: las puertas no cuentan
+fn passable(w: World) -> Vec<f32> {
+    let o = Vec.new<f32>()
+    for i in 0..(w.solid_n.to_u64() / 3) { if !home() || !robots.refugio.mine(w.solid[i * 3 + 2]) { for q in 0..3 { o.push(w.solid[i * 3 + q]) } } }
+    if home() { robots.refugio.solids(robots.refugio.all_open(w.fort), mut o) }
+    o
+}
+// Un clic en el piso con una pared en el medio: busca por dónde entrar o salir
+fn around(mut w: World) {
+    w.charted = 1
+    w.way_at = 0
+    w.way_n = 0
+    if !home() || !robots.refugio.parted(w.fort, w.s[0], w.s[2], w.ping_x, w.ping_z) { return }
+    // Pegado a una pared, llegaría por el lado equivocado: se separa medio metro, sin salir del cuadro
+    let x = robots.refugio.left(robots.refugio.col_of(w.ping_x))
+    let z = robots.refugio.back(robots.refugio.row_of(w.ping_z))
+    w.ping_x = std.f32.clamp(w.ping_x, x + 0.5, x + 1.5)
+    w.ping_z = std.f32.clamp(w.ping_z, z + 0.5, z + 1.5)
+    let way = w.way
+    w.way_n = off(robots.aventura.route(passable(w), w.s, w.ping_x, w.ping_z, 0.6, mut way))
+    w.way = way
 }
 
 // ---------- Cada cuadro ----------
@@ -339,6 +379,7 @@ fn fort_tick(mut w: World, dt: f32) needs { robots.navegador.Gl, robots.navegado
             robots.tablero.kit_say(told, w.fine == 1)
         }
     } else { w.told = 99 }
+    doors_tick(mut w, dt)
     if w.fort_new == 1 {
         w.fort_new = 0
         raise_fort(mut w)
@@ -462,8 +503,8 @@ fn hang(mut w: World, k: u64, p: u32) needs { robots.navegador.Gl } {
     let q = w.swung[k]
     let parts = Vec.new<robots.malla.Xf>()
     for i in 0..16 { parts.push(robots.malla.ident()) }
-    // Se abre para adentro
-    upload_pose(w.hinge[k], robots.malla.moved(robots.malla.rot_y(a + 1.72 * q * q * (3.0 - 2.0 * q)), x, y, z), parts)
+    let way: f32 = if w.outward[k] == 1 { -1.72 } else { 1.72 }
+    upload_pose(w.hinge[k], robots.malla.moved(robots.malla.rot_y(a + way * q * q * (3.0 - 2.0 * q)), x, y, z), parts)
 }
 // Sin pasto ni matas debajo de los pisos
 fn clear_ground(mut w: World) needs { robots.navegador.Gl } {

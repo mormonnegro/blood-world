@@ -715,9 +715,8 @@ fn chart(mut w: World) -> bool {
     w.way_at = 0
     w.way_n = 0
     if gap(w, at.x, at.z) <= reach { return true }
-    let n = w.solid_n.to_u64()
     let way = w.way
-    w.way_n = off(robots.aventura.route(w.solid[0..n], w.s, at.x, at.z, reach - 0.1, mut way))
+    w.way_n = off(robots.aventura.route(passable(w), w.s, at.x, at.z, reach - 0.1, mut way))
     w.way = way
     w.way_n > 0
 }
@@ -1105,8 +1104,8 @@ fn quest_tick(mut w: World, dt: f32) needs { robots.navegador.Gl, robots.navegad
     }
     // Los avisos pasan igual
     if w.panel != NONE && w.panel != FELL { g[29] = high(0.0, g[29] - dt) }
-    // Una puerta a mano gana, menos a lo que se está por revisar
-    let entry = door_near(w)
+    // Una puerta a mano gana, menos a lo que se está por revisar. Caminando se abren solas: no hace falta ofrecerlo
+    let entry = if s[4] < 0.5 { door_near(w) } else { 99 }
     if entry != 99 && g[26] != robots.aventura.AT_DOG && g[26] != robots.aventura.AT_BOX {
         g[26] = robots.aventura.AT_DOOR
         g[27] = if robots.refugio.is_open(w.fort[robots.refugio.door(w.fort, entry)]) { 1.0 } else { 0.0 }
@@ -1663,9 +1662,8 @@ fn find_trail(mut w: World) {
     let along = std.f32.clamp(((w.s[0] - to[2]) * ex + (w.s[2] - to[3]) * ez) / high(ex * ex + ez * ez, 0.01), 0.0, 1.0)
     let strayed = gap(w, to[2] + ex * along, to[3] + ez * along) > 5.0
     if w.trail_t > 0.0 && ((!moved && !strayed) || w.t - w.trail_t < (if moved && !alive { 1.0f32 } else { 2.5 })) { return }
-    let n = w.solid_n.to_u64()
     let way = w.trail
-    w.trail_n = off(robots.aventura.route(w.solid[0..n], w.s, q[0], q[1], 1.9, mut way))
+    w.trail_n = off(robots.aventura.route(passable(w), w.s, q[0], q[1], 1.9, mut way))
     w.trail = way
     w.trail_at = 0
     w.trail_to = [q[0], q[1], w.s[0], w.s[2]]

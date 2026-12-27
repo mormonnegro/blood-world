@@ -255,6 +255,9 @@ pub struct World {
     leaf_n: [u32; 2],
     hinge: [u32; 16],
     swung: [f32; 16],
+    outward: [u32; 16], // la hoja se abrió para afuera
+    stays: [f32; 16], // cuánto le falta a cada puerta abierta para cerrarse sola
+    charted: u32, // ya buscó por dónde ir hasta el clic
     earth: u32, // los vértices del suelo, y qué cuadros están hundidos debajo de un piso
     sunk: [u8; 4352],
     lift: f32, // cuánto levanta el piso de tablas al mecánico
@@ -1248,6 +1251,7 @@ fn goal(mut w: World, at: Spot) {
         w.ping_z = at.z
         w.close = 999.0
         w.close_t = w.t
+        w.charted = 0
     }
 }
 fn walk(mut w: World, dt: f32) needs { robots.navegador.Page } {
@@ -1273,12 +1277,32 @@ fn walk(mut w: World, dt: f32) needs { robots.navegador.Page } {
         let n = high((a * a + b * b).sqrt(), 1.0)
         mx = (-bx * a + bz * b) / n
         mz = (-bz * a - bx * b) / n
+        if home() {
+            let q = robots.refugio.guide(w.fort, w.s[0], w.s[2], mx, mz)
+            mx = q[0]
+            mz = q[1]
+        }
     } else {
         if w.held == 1 && w.job == 0 && w.making == 0 {
             let at = pick(w)
             goal(mut w, at)
         }
         if w.has_goal == 1 {
+            let last = true
+            if w.job == 0 && w.held == 0 {
+                if w.charted == 0 { around(mut w) }
+                if w.way_n > 0 {
+                    let was = w.way_at
+                    while w.way_at < w.way_n && gap(w, w.way[w.way_at.to_u64() * 2], w.way[w.way_at.to_u64() * 2 + 1]) < 0.4 { w.way_at = w.way_at + 1 }
+                    last = w.way_at >= w.way_n
+                    w.gx = if last { w.ping_x } else { w.way[w.way_at.to_u64() * 2] }
+                    w.gz = if last { w.ping_z } else { w.way[w.way_at.to_u64() * 2 + 1] }
+                    if w.way_at != was {
+                        w.close = 999.0
+                        w.close_t = w.t
+                    }
+                }
+            }
             let dx = w.gx - w.s[0]
             let dz = w.gz - w.s[2]
             let d = (dx * dx + dz * dz).sqrt()
@@ -1288,11 +1312,11 @@ fn walk(mut w: World, dt: f32) needs { robots.navegador.Page } {
             }
             // Si ya no se acerca, hasta acá llegó: hay algo en el medio
             let over = w.t - w.close_t > (if d < 1.5 { 0.5f32 } else { 3.0f32 })
-            if w.job == 0 && (d < 0.25 || over) { w.has_goal = 0 } else {
+            if w.job == 0 && ((last && d < 0.25) || over) { w.has_goal = 0 } else {
                 // Si está rodeando un obstáculo, se desvía a un lado
                 let tries = w.tries.to_f32()
                 let a = if w.t < w.dodge { (if w.tries % 2 == 1 { 1.0f32 } else { -1.0f32 }) * (1.2 + tries * 0.3) } else { 0.0 }
-                let k = (if w.job == 0 { low(1.0, d / 0.8) } else { 1.0 }) / high(d, 0.01)
+                let k = (if w.job == 0 && last { low(1.0, d / 0.8) } else { 1.0 }) / high(d, 0.01)
                 mx = (dx * a.cos() + dz * a.sin()) * k
                 mz = (dz * a.cos() - dx * a.sin()) * k
             }

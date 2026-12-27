@@ -376,7 +376,7 @@ if (!half || half === "refugio") {
   let v = await visit("valle", false, 1); const tap = (id) => { v.press(id); v.frame(); }, key = (k) => { v.tell(5, 0, 0, 0, k); v.tell(6, 0, 0, 0, k); v.frame(); }, many = () => v.fort(0);
   const part = (p) => ({ kind: p & 15, x: (p >> 4) & 63, z: (p >> 10) & 127, turn: (p >> 17) & 3, open: (p >> 19) & 1 }), all = () => Array.from({ length: many() }, (_, i) => part(v.fort(i + 1)));
   // Mueve el mouse por la pantalla hasta que la pieza marcada cumpla
-  const aim = (ok) => { for (let y = 60; y < 760; y += 14) for (let x = 10; x < 385; x += 14) { v.tell(2, x, y, 0); v.frame(); if (v.fort(1001) && ok(part(v.fort(1001)), v.fort(1002))) return [x, y]; } return null; };
+  let at; const aim = (ok) => { for (let y = 60; y < 760; y += 14) for (let x = 10; x < 385; x += 14) { at = [x, y]; v.tell(2, x, y, 0); v.frame(); if (v.fort(1001) && ok(part(v.fort(1001)), v.fort(1002))) return [x, y]; } return null; };
   const click = (q) => { assert(q, "no encontró dónde apuntar"); v.tell(2, q[0], q[1], 0); v.frame(); v.tell(1, q[0], q[1], 0); v.tell(3, q[0], q[1], 0); v.frame(); v.frame(); };
   tap("arena"); tap("safe1"); tap("calm1"); tap("clear"); tap("close");
   const X = 28, Z = 41, cx = (X + 64) / 2 - 2, cz = (Z + 70 - 1) / 2 - 3; v.go(X, Z);
@@ -386,15 +386,25 @@ if (!half || half === "refugio") {
   for (const x of [0, 1]) for (const z of [0, 1]) { tap("mk1"); click(aim((p, why) => why === 0 && p.x === cx + x && p.z === cz + z)); } assert.equal(many(), 4);
   for (const x of [0, 1]) { tap(x ? "mk2" : "mk4"); click(aim((p, why) => why === 0 && p.x === cx + x && p.z === cz + 2 && !(p.turn & 1))); tap("mk2"); click(aim((p, why) => why === 0 && p.x === cx + x && p.z === cz && !(p.turn & 1))); }
   for (const z of [0, 1]) { tap("mk2"); click(aim((p, why) => why === 0 && p.x === cx && p.z === cz + z && p.turn & 1)); tap("mk3"); click(aim((p, why) => why === 0 && p.x === cx + 2 && p.z === cz + z && p.turn & 1)); }
-  // La chapa queda siempre para afuera
+  // El lado de afuera queda siempre para afuera
   assert.deepEqual(all().filter((p) => p.kind > 1).map((p) => p.turn).sort(), [0, 0, 1, 1, 2, 2, 3, 3], "alguna pared quedó al revés");
   tap("mk5"); for (const x of [0, 1]) for (const z of [0, 1]) click(aim((p, why) => why === 0 && p.x === cx + x && p.z === cz + z)); assert.equal(many(), 16);
   key("Digit2"); const wall = aim((p) => p.x === cx + 1 && p.z === cz + 2 && !(p.turn & 1)); key("KeyR"); assert.notEqual(v.fort(1002), 2); key("KeyR"); click(wall); assert.equal(many(), 16, "puso dos veces lo mismo");
   key("Escape"); assert.equal(v.fort(1000), 0); assert(v.fort(1004) > 1000 && v.fort(1007) > 100, "no se armó el dibujo");
-  // Con la puerta cerrada no se entra; abierta, sí
-  const dx = (cx - 32) * 2 + 1, dz = (cz + 2) * 2 - 70, north = () => { const b = Math.cos(YAW), a = Math.sin(YAW); v.tell(1, HOME[0], HOME[1], 24); v.tell(2, HOME[0] + a * 50, HOME[1] - b * 50, 24); for (let i = 0; i < 110; i++) v.frame(); v.tell(3, HOME[0], HOME[1], 24); v.frame(); };
-  v.go(dx, dz + 1.3); north(); assert(v.s(2) > dz + 0.2, "atravesó la puerta cerrada"); assert.equal(v.g(26), 8, "no ofrece abrir la puerta");
-  v.go(dx, dz + 1.3); tap("use"); assert(all().find((p) => p.kind === 4).open, "no abrió"); assert.equal(v.g(26), 8); assert.equal(v.g(27), 1); north(); assert(v.s(2) < dz - 0.5 && v.s(2) > dz - 4, "no entró por la puerta: " + v.s(2)); assert.equal(v.fort(1003), 1, "adentro no se ve por dentro");
+  // Quieto al lado, la puerta sigue cerrada y se ofrece; caminando hacia ella se abre sola, deja pasar y se cierra atrás. Por la pared no se pasa
+  const dx = (cx - 32) * 2 + 1, dz = (cz + 2) * 2 - 70, wait = (n) => { for (let i = 0; i < n; i++) v.frame(); }, open = () => !!all().find((p) => p.kind === 4).open;
+  const push = (way, n = 110) => { let seen = false; const b = Math.cos(YAW) * way, a = Math.sin(YAW) * way; v.tell(1, HOME[0], HOME[1], 24); v.tell(2, HOME[0] + a * 50, HOME[1] - b * 50, 24); for (let i = 0; i < n; i++) { v.frame(); seen ||= open(); } v.tell(3, HOME[0], HOME[1], 24); v.frame(); return seen; };
+  v.go(dx, dz + 1.3); wait(60); assert(!open(), "se abrió sin que nadie fuera"); assert.equal(v.g(26), 8, "no ofrece abrir la puerta");
+  assert(push(1), "no se abrió sola"); assert(v.s(2) < dz - 0.5 && v.s(2) > dz - 4, "no entró por la puerta: " + v.s(2)); assert.equal(v.fort(1003), 1, "adentro no se ve por dentro"); wait(60); assert(!open(), "no se cerró atrás");
+  assert(push(-1), "no se abrió para salir"); assert(v.s(2) > dz + 0.5, "no salió: " + v.s(2)); wait(60); assert(!open(), "no se cerró al salir");
+  v.go(dx + 2, dz + 1.3); assert(!push(1, 60) && v.s(2) > dz + 0.2, "atravesó la pared");
+  for (const off of [-1.3, 1.3]) { v.go(dx + off, dz + 1); assert(push(1), "no lo acomodó hacia la puerta"); assert(v.s(2) < dz - 0.5, "quedó contra la pared de al lado: " + v.s(2)); }
+  // A mano también, y al rato se cierra igual
+  v.go(dx, dz + 1.3); tap("use"); assert(open(), "no abrió a mano"); assert.equal(v.g(27), 1); wait(400); assert(!open(), "quedó abierta");
+  // Un clic adentro desde el otro lado de la pared: da la vuelta y entra por la puerta. Y lo mismo para salir
+  const cell = (x, z) => { key("KeyC"); key("Digit1"); const all = []; aim((p) => { if (p.kind === 1 && p.x === x && p.z === z) all.push([...at]); return false; }); key("Escape"); assert(all.length, "no encontró el cuadro"); return [0, 1].map((k) => all.reduce((n, q) => n + q[k], 0) / all.length); }, inside = () => v.fort(1003) === 1 && v.s(0) > dx - 1 && v.s(0) < dx + 3 && v.s(2) < dz && v.s(2) > dz - 4;
+  v.go(dx - 2.6, dz - 3); assert(!inside()); click(cell(cx + 1, cz)); wait(500); assert(inside(), "el clic no lo llevó adentro: " + [v.s(0) - dx, v.s(2) - dz]); assert(!open());
+  click(cell(cx - 2, cz)); wait(500); assert(v.s(0) < dx - 1.5, "el clic no lo sacó: " + [v.s(0) - dx, v.s(2) - dz]); assert(!open());
   // Se guarda, sobrevive a otro mapa y no se mezcla con la partida
   const was = all(); tap("arena"); v.press("go3"); v = await visit("selva", false, 1); v.frame(); tap("make"); assert.equal(v.fort(1000), 0, "se puede construir en la selva"); v = await visit("valle", false, 1); v.frame(); assert.deepEqual(all(), was, "el refugio cambió");
   // Sacar todo, de a una
