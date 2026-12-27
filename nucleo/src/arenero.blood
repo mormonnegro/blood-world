@@ -50,14 +50,22 @@ fn again(mut g: [f32]) {
 // Un juego completo
 pub fn dress(mut g: [f32], set: u64) -> bool {
     if !sand(g) || set >= robots.catalogo.SETS { return false }
-    for p in 0..5 { g[WORN + p] = (set * 5 + p).to_f32() + 1.0 }
+    for p in 0..5 {
+        unstow(mut g, set * 5 + p)
+        g[WORN + p] = (set * 5 + p).to_f32() + 1.0
+    }
     again(mut g)
     g[1] = low(g[1], top_life(g))
     true
 }
 pub fn undress(mut g: [f32]) -> bool {
     if !sand(g) { return false }
-    for p in 0..5 { g[WORN + p] = 0.0 }
+    settle(mut g)
+    for p in 0..5 {
+        // Queda en la mochila; lo que no entra, con el resto del equipo
+        if worn(g, p) < NOTHING { let _in = stow(mut g, worn(g, p), PLACES) }
+        g[WORN + p] = 0.0
+    }
     again(mut g)
     g[1] = low(g[1], top_life(g))
     true
@@ -80,6 +88,7 @@ pub fn give(mut g: [f32], k: u64) -> bool {
 pub fn empty_bag(mut g: [f32]) -> bool {
     if !sand(g) || g[5] != PLAY { return false }
     for k in 0..KINDS { g[at_bag(k)] = 0.0 }
+    for i in 0..SACK { if slot_kind(g, i) >= GEAR { set_slot(mut g, i, 0, 0.0) } }
     settle(mut g)
     true
 }

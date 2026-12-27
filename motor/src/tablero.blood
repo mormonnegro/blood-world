@@ -405,6 +405,7 @@ fn say_text(g: [f32], code: f32, x: f32) -> str {
     else if code == robots.aventura.SAY_BARE { "No había nada" }
     else if code == robots.aventura.SAY_DUSK { if x > 0.5 { "Se hace de noche. Quedate cerca de la fogata: ahí los perros no entran" } else { "Se hace de noche. Los perros son más rápidos; con el faro apagado te ven menos" } }
     else if code == robots.aventura.SAY_DAWN { "Amaneció. Día ${count(g[robots.aventura.DAY]) + 1}${if g[robots.aventura.BROUGHT] > 0.0 { ". De los lugares liberados llegaron ${count(g[robots.aventura.BROUGHT])} materiales al cofre" } else { "" }}" }
+    else if code == robots.aventura.SAY_OFF { "Guardaste ${the(id)} en la mochila" }
     else if code >= robots.aventura.SAY_CALLED { lab_text(g, code, x) }
     else if code >= robots.aventura.SAY_GUARDED && code <= robots.aventura.SAY_LOCKED { war_text(g, code, id) }
     else if code == robots.aventura.SAY_GIFT { "Premio: ${some(id / 100, count(x) % 100)}. Está en el piso, al lado tuyo" }
@@ -718,6 +719,10 @@ fn cell(g: [f32], i: u64, chosen: u64) -> str {
     let k = robots.aventura.slot_kind(g, i)
     if !robots.aventura.usable(g, i) { return "<i class='cell shut' role='img' aria-label='Lugar cerrado: hace falta otra mochila' title='Hace falta otra mochila'>${LOCK}</i>" }
     if k == robots.aventura.KINDS { return "<i class='cell' data-celda='${i}'></i>" }
+    if k >= robots.aventura.GEAR {
+        let name = robots.catalogo.title(k - robots.aventura.GEAR)
+        return "<button class='cell${if chosen == i { " on" } else { "" }}' id='cell${i}' data-celda='${i}' data-lleva='${i}' aria-pressed='${chosen == i}' aria-label='${name}' title='${name}'>${pic(robots.catalogo.file(k - robots.aventura.GEAR), "")}</button>"
+    }
     let n = count(robots.aventura.slot_count(g, i))
     let q = robots.catalogo.kind(k)
     "<button class='cell${if chosen == i { " on" } else { "" }}' id='cell${i}' data-celda='${i}' data-lleva='${i}' aria-pressed='${chosen == i}' aria-label='${q.title}: ${n}' title='${q.title}'>${pic(q.file, "")}<b>${n}</b></button>"
@@ -737,7 +742,9 @@ fn part_cell(g: [f32], part: u64, chosen: u64) -> str {
     let shape = match part { 0 => "casco", 1 => "chaleco", 2 => "", 3 => "canilleras", 4 => "botas", 5 => "barreta", 6 => "", 7 => "mochila", _ => "dron" }
     let look = if on { pic(robots.catalogo.file(id), "") } else { "${if shape.len() > 0 { pic(shape, "not") } else { "" }}<small>${robots.catalogo.wear_title(part)}</small>" }
     let name = "${robots.catalogo.wear_title(part)}: ${if on { robots.catalogo.title(id) } else { "nada" }}${if more && !on { ", tenés algo para ponerte" } else { "" }}"
-    "<button class='cell ${if part < robots.catalogo.WEAPON { "r" } else { "l" }}${if chosen == WEAR + part { " on" } else { "" }}' id='wear${part}' aria-pressed='${chosen == WEAR + part}' aria-label='${name}' title='${name}'>${look}${if more && !on { "<i class='more'></i>" } else { "" }}</button>"
+    // El arma no se arrastra: siempre hay una en la mano
+    let hold = if part == robots.catalogo.WEAPON { "" } else { " data-celda='${WEAR + part}'${if on { " data-lleva='${WEAR + part}'" } else { "" }}" }
+    "<button${hold} class='cell ${if part < robots.catalogo.WEAPON { "r" } else { "l" }}${if chosen == WEAR + part { " on" } else { "" }}' id='wear${part}' aria-pressed='${chosen == WEAR + part}' aria-label='${name}' title='${name}'>${look}${if more && !on { "<i class='more'></i>" } else { "" }}</button>"
 }
 // Lo que tenés para una parte: tocarlo se lo pone, o se lo saca si ya lo lleva
 fn picks(g: [f32], part: u64, near: bool) -> str {
@@ -796,24 +803,30 @@ fn supplies(g: [f32], room: u64) -> str {
 }
 fn note(g: [f32], at: u64, chest: bool) -> str {
     if at < robots.aventura.PLACES && robots.aventura.slot_kind(g, at) != robots.aventura.KINDS {
-        let q = robots.catalogo.kind(robots.aventura.slot_kind(g, at))
+        let k = robots.aventura.slot_kind(g, at)
+        if k >= robots.aventura.GEAR {
+            let id = k - robots.aventura.GEAR
+            return "<b>${robots.catalogo.title(id)}${plus(g, id)}.</b> ${robots.catalogo.about(id)}${if chest { "" } else { " Tocalo dos veces para ponértelo." }}"
+        }
+        let q = robots.catalogo.kind(k)
         return "<b>${q.title}.</b> ${q.about}"
     }
-    if chest { "" } else { "Arrastrá para acomodar; lo que sueltes afuera queda en el piso. Las primeras cuatro provisiones quedan a mano<span class='keys'>, en las teclas 1 a 4</span>." }
+    if chest { "" } else { "Para sacarte algo, arrastralo a la mochila o tocalo dos veces. Lo que sueltes afuera queda en el piso." }
 }
 fn bag(g: [f32], chosen: u32, near: bool, chest: bool) -> str {
     let at = chosen.to_u64()
     let full = at < robots.aventura.PLACES && robots.aventura.slot_kind(g, at) != robots.aventura.KINDS
     let mine = full && at < robots.aventura.SACK
+    let gear = mine && robots.aventura.slot_kind(g, at) >= robots.aventura.GEAR
     let part = !chest && at >= WEAR && at < WEAR + robots.catalogo.WEARS
     let left = if part { picks(g, at - WEAR, near) } else {
-        let act = if chest { if full && !mine { "Sacar" } else { "Guardar" } } else { "Usar" }
-        let able = if chest { full } else { mine && supply(robots.aventura.slot_kind(g, at)) }
+        let act = if chest { if full && !mine { "Sacar" } else { "Guardar" } } else if gear { "Poner" } else { "Usar" }
+        let able = if chest { full } else { mine && (gear || supply(robots.aventura.slot_kind(g, at))) }
         "${SACK}<h2>Inventario</h2><span class='room'>${taken(g)} de ${robots.aventura.open_slots(g)} lugares</span><i class='tag' id='t0'>Bolsillos</i><i class='tag' id='t1'>Mochila</i><i class='rule'></i>${cells(g, "g0", 0, robots.aventura.POCKETS, at)}${cells(g, "g1", robots.aventura.POCKETS, robots.aventura.SACK, at)}<button id='act' class='do${if able { " go" } else { "" }}'${if able { "" } else { " disabled" }}>${act}</button><button id='split' class='do'${if full && robots.aventura.slot_count(g, at) > 1.0 { "" } else { " disabled" }}>Dividir</button><button id='drop' class='do'${if mine { "" } else { " disabled" }} aria-label='Soltar en el piso' title='Soltar en el piso'>${DOWN}</button><p class='note'>${note(g, at, chest)}</p>"
     }
     let life = count(g[1].ceil())
     let right = if chest {
-        "<h2 class='kept'>Cofre</h2>${cells(g, "c0", robots.aventura.SACK, robots.aventura.PLACES, at)}<p class='note far'>Arrastrá, o tocá dos veces un montón para pasarlo entero. Lo que está acá no se pierde si caés.</p><button id='store' class='do'${if robots.aventura.load(g) > 0.0 { "" } else { " disabled" }}>Guardar todo</button><button id='side' class='do'>Mecánico</button>"
+        "<h2 class='kept'>Cofre</h2>${cells(g, "c0", robots.aventura.SACK, robots.aventura.PLACES, at)}<p class='note far'>Arrastrá, o tocá dos veces un montón para pasarlo entero. Lo que está acá no se pierde si caés.</p><button id='store' class='do'${if taken(g) > 0 { "" } else { " disabled" }}>Guardar todo</button><button id='side' class='do'>Mecánico</button>"
     } else {
         let box = near && g[17] > 0.5
         let gear = ""

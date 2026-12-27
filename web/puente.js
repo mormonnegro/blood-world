@@ -325,7 +325,7 @@ const steer = (v) => {
     if (far > -4 && score < least) { least = score; best = b; }
   }
   if (!best) return true;
-  if (load) { aim = "cell" + best.dataset.celda; tell(8, 0, 0, 0, `mv${load}-${best.dataset.celda}`); } else best.focus();
+  if (load) { aim = +best.dataset.celda < 100 ? "cell" + best.dataset.celda : "wear" + (best.dataset.celda - 100); tell(8, 0, 0, 0, `mv${load}-${best.dataset.celda}`); } else best.focus();
   return true;
 };
 addEventListener("keydown", (v) => { if (steer(v)) return; if (/^(Space|Enter)$/.test(v.code) && /^(BUTTON|A)$/.test(v.target.tagName)) return; // ahí la tecla aprieta el botón

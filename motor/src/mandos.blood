@@ -26,6 +26,11 @@ fn moves(d: [u8]) -> [u64; 2] {
     for i in 3..d.len() { if d[i] == 45u8 { return [number(d, 2, i), number(d, i + 1, d.len())] } }
     [NOPE, NOPE]
 }
+fn on_body(n: u64) -> bool { n >= WEAR && n < WEAR + robots.catalogo.WEARS }
+fn put_on(mut g: [f32], slot: u64) -> bool {
+    let k = robots.aventura.slot_kind(g, slot)
+    k >= robots.aventura.GEAR && robots.aventura.wear(mut g, k - robots.aventura.GEAR)
+}
 fn quest_button(mut w: World, d: [u8]) needs { robots.navegador.Page } {
     if w.quest == 0 { return }
     if is(d, "rise") && w.g[5] == robots.aventura.DOWN {
@@ -101,28 +106,46 @@ fn quest_button(mut w: World, d: [u8]) needs { robots.navegador.Page } {
         done = true
         w.chosen = off(to[1])
     }
-    // Dos clics: guarda o saca; sin el cofre a la vista, usa
+    // Del cuerpo a un lugar se lo saca; de un lugar al cuerpo se lo pone
+    let mine = to[1] < robots.aventura.SACK || (stash && to[1] < robots.aventura.PLACES)
+    if on_body(to[0]) && mine && robots.aventura.take_off_to(mut g, to[0] - WEAR, to[1]) {
+        done = true
+        w.chosen = off(to[1])
+    }
+    if on_body(to[1]) && (to[0] < robots.aventura.SACK || (stash && to[0] < robots.aventura.PLACES)) && put_on(mut g, to[0]) {
+        done = true
+        w.chosen = off(WEAR + robots.catalogo.WEARS)
+    }
+    // Dos clics: guarda o saca; sin el cofre a la vista, usa o se lo pone. En el cuerpo, se lo saca
     let twice = after(d, "quick")
     if twice < robots.aventura.PLACES {
         let k = robots.aventura.slot_kind(g, twice)
-        if stash { done = robots.aventura.send(mut g, twice) } else if twice < robots.aventura.SACK && robots.tablero.supply(k) { done = robots.aventura.use_supply(mut g, w.s, k) }
+        if stash { done = robots.aventura.send(mut g, twice) } else if twice < robots.aventura.SACK && robots.tablero.supply(k) { done = robots.aventura.use_supply(mut g, w.s, k) } else if twice < robots.aventura.SACK { done = put_on(mut g, twice) }
     }
     let out = after(d, "out")
+    if on_body(out) { done = robots.aventura.shed(mut g, w.s, w.solid[0..n], out - WEAR) }
     if out < robots.aventura.SACK { done = robots.aventura.drop_slot(mut g, w.s, w.solid[0..n], out, 99.0) }
     if is(d, "drop") && at < robots.aventura.SACK { done = robots.aventura.drop_slot(mut g, w.s, w.solid[0..n], at, 99.0) }
     if is(d, "split") && at < robots.aventura.PLACES && (stash || at < robots.aventura.SACK) { done = robots.aventura.split(mut g, at) }
     if is(d, "eat") { done = robots.aventura.eat(mut g, robots.aventura.PLACES) }
     if is(d, "act") && at < robots.aventura.PLACES {
         let k = robots.aventura.slot_kind(g, at)
-        if stash { done = robots.aventura.send(mut g, at) } else if at < robots.aventura.SACK && robots.tablero.supply(k) { done = robots.aventura.use_supply(mut g, w.s, k) }
+        if stash { done = robots.aventura.send(mut g, at) } else if at < robots.aventura.SACK && robots.tablero.supply(k) { done = robots.aventura.use_supply(mut g, w.s, k) } else if at < robots.aventura.SACK { done = put_on(mut g, at) }
     }
     // Provisiones y equipo
     let used = std.num.min(after(d, "use"), after(d, "sup"))
     if used < robots.catalogo.KINDS && robots.tablero.supply(used) { done = robots.aventura.use_supply(mut g, w.s, used) }
     let put = after(d, "put")
     if put < robots.catalogo.ITEMS { done = robots.aventura.wear(mut g, put) }
-    let bare = after(d, "off")
-    if bare < robots.catalogo.WEARS { done = robots.aventura.take_off(mut g, bare) }
+    // Lo que se saca queda en la mochila, elegido para que se vea dónde
+    let bare = if on_body(twice) { twice - WEAR } else { after(d, "off") }
+    if bare < robots.catalogo.WEARS {
+        let id = robots.aventura.worn(g, bare)
+        if robots.aventura.take_off(mut g, bare) {
+            done = true
+            w.chosen = off(robots.aventura.bagged(g, id))
+        }
+    }
     if stash && is(d, "store") {
         robots.aventura.store(mut g)
         done = true

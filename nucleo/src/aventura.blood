@@ -129,6 +129,7 @@ pub const SAY_USED: f32 = 16.0 // 30: la clase que usaste
 pub const SAY_NO_ARROWS: f32 = 17.0
 pub const SAY_BLOCKED: f32 = 18.0 // el escudo frenó una mordida
 pub const SAY_WORE: f32 = 19.0 // 30: el equipo que te pusiste
+pub const SAY_OFF: f32 = 44.0 // 30: el equipo que te sacaste, que quedó en la mochila
 pub const SAY_SPILL: f32 = 26.0 // revisaste un perro: lo que cayó, en GAINS
 pub const SAY_CROWDED: f32 = 27.0 // no hay lugar para soltar más cosas
 pub const AROUND: f32 = 5.0 // hasta dónde se levanta todo de una
@@ -139,15 +140,43 @@ pub fn owns(g: [f32], id: u64) -> bool { id < robots.catalogo.ITEMS && g[OWNED +
 // Qué lleva en esa parte. NOTHING si nada
 pub fn worn(g: [f32], part: u64) -> u64 { if g[WORN + part] < 0.5 { NOTHING } else { g[WORN + part].to_u64() - 1 } }
 pub fn wears(g: [f32], id: u64) -> bool { id < NOTHING && worn(g, robots.catalogo.wear_of(id)) == id }
-// Se pone algo que ya tiene. Con otra mochila tiene que entrar lo que lleva
+// En qué lugar del inventario está este equipo. PLACES si en ninguno: puesto, o en el campamento
+pub fn bagged(g: [f32], id: u64) -> u64 {
+    for i in 0..PLACES { if slot_kind(g, i) == GEAR + id { return i } }
+    PLACES
+}
+// El primer lugar libre de la mochila o del cofre. PLACES si no hay
+fn gap(g: [f32], chest: bool) -> u64 {
+    for i in (if chest { SACK } else { 0u64 })..(if chest { PLACES } else { open_slots(g) }) { if slot_kind(g, i) == KINDS { return i } }
+    PLACES
+}
+// Guarda una pieza en un lugar: el pedido si está libre, y si no el primero de la mochila. Falso si no entra
+fn stow(mut g: [f32], id: u64, want: u64) -> bool {
+    let to = if want < PLACES && usable(g, want) && slot_kind(g, want) == KINDS { want } else { gap(g, false) }
+    if to == PLACES { return false }
+    set_slot(mut g, to, GEAR + id, 1.0)
+    true
+}
+fn unstow(mut g: [f32], id: u64) {
+    let at = bagged(g, id)
+    if at < PLACES { set_slot(mut g, at, 0, 0.0) }
+}
+// Se pone algo que ya tiene. Si estaba en la mochila, lo que llevaba queda en su lugar. Con otra mochila tiene que entrar lo que lleva
 pub fn wear(mut g: [f32], id: u64) -> bool {
     if !owns(g, id) || g[5] != PLAY { return false }
     let part = robots.catalogo.wear_of(id)
     let was = g[WORN + part]
     if was == id.to_f32() + 1.0 { return false }
+    settle(mut g)
+    let from = bagged(g, id)
+    unstow(mut g, id)
     g[WORN + part] = id.to_f32() + 1.0
     tune(mut g)
-    if part == robots.catalogo.BACK && !fits_all(g) {
+    let swap = from < PLACES && was > 0.5
+    let ok = !swap || stow(mut g, was.to_u64() - 1, from)
+    if !ok || (part == robots.catalogo.BACK && !fits_all(g)) {
+        if swap && ok { unstow(mut g, was.to_u64() - 1) }
+        if from < PLACES { set_slot(mut g, from, GEAR + id, 1.0) }
         g[WORN + part] = was
         tune(mut g)
         say(mut g, SAY_FULL, 0.0)
@@ -157,19 +186,45 @@ pub fn wear(mut g: [f32], id: u64) -> bool {
     say(mut g, SAY_WORE, id.to_f32())
     true
 }
-pub fn take_off(mut g: [f32], part: u64) -> bool {
-    if part >= robots.catalogo.WEARS || part == robots.catalogo.WEAPON || g[WORN + part] < 0.5 || g[5] != PLAY { return false }
+fn removable(g: [f32], part: u64) -> bool { part < robots.catalogo.WEARS && part != robots.catalogo.WEAPON && g[WORN + part] > 0.5 && g[5] == PLAY }
+// Se saca lo que lleva en esa parte y lo guarda en la mochila. El arma no: se cambia por otra
+pub fn take_off(mut g: [f32], part: u64) -> bool { take_off_to(mut g, part, PLACES) }
+// Lo mismo, a un lugar elegido. Si ahí hay algo para esa misma parte, se lo pone
+pub fn take_off_to(mut g: [f32], part: u64, to: u64) -> bool {
+    if !removable(g, part) || (to < PLACES && !reach(g, to)) { return false }
+    if to < PLACES && slot_kind(g, to) >= GEAR && robots.catalogo.wear_of(slot_kind(g, to) - GEAR) == part { return wear(mut g, slot_kind(g, to) - GEAR) }
+    settle(mut g)
     let was = g[WORN + part]
     g[WORN + part] = 0.0
     tune(mut g)
-    if part == robots.catalogo.BACK && !fits_all(g) {
+    if (part == robots.catalogo.BACK && !fits_all(g)) || !stow(mut g, was.to_u64() - 1, to) {
         g[WORN + part] = was
         tune(mut g)
         say(mut g, SAY_FULL, 0.0)
         return false
     }
+    say(mut g, SAY_OFF, was - 1.0)
     true
 }
+// Se saca algo y lo deja en el piso
+pub fn shed(mut g: [f32], s: [f32], solid: [f32], part: u64) -> bool {
+    if !removable(g, part) { return false }
+    settle(mut g)
+    let was = g[WORN + part]
+    g[WORN + part] = 0.0
+    tune(mut g)
+    let fit = part != robots.catalogo.BACK || fits_all(g)
+    if !fit { say(mut g, SAY_FULL, 0.0) }
+    if !fit || !leave(mut g, s, solid, GEAR + was.to_u64() - 1, 1.0) {
+        g[WORN + part] = was
+        tune(mut g)
+        return false
+    }
+    part_with(mut g, was.to_u64() - 1)
+    true
+}
+// Lo que se deja en el piso ya no es de uno. En el arenero siempre hay otro igual
+fn part_with(mut g: [f32], id: u64) { if !sand(g) { g[OWNED + id] = 0.0 } }
 // ¿Lo que lleva está todo en lugares que siguen abiertos?
 fn fits_all(g: [f32]) -> bool {
     for i in open_slots(g)..SACK { if slot_kind(g, i) != KINDS { return false } }
@@ -351,6 +406,16 @@ pub fn split(mut g: [f32], a: u64) -> bool {
 pub fn send(mut g: [f32], a: u64) -> bool {
     if !reach(g, a) || !reach(g, SACK) || slot_kind(g, a) == KINDS { return false }
     let what = slot_kind(g, a)
+    if what >= GEAR {
+        let free = gap(g, a < SACK)
+        if free == PLACES {
+            if a >= SACK { say(mut g, SAY_FULL, 0.0) }
+            return false
+        }
+        set_slot(mut g, a, 0, 0.0)
+        set_slot(mut g, free, what, 1.0)
+        return true
+    }
     let n = low(slot_count(g, a), space(g, what, a < SACK))
     if n < 0.5 {
         if a >= SACK { say(mut g, SAY_FULL, 0.0) }
@@ -1664,7 +1729,9 @@ fn claim(mut g: [f32], i: u64) {
     g[at + 4] = 1.0
     if g[at + 7] > 0.0 { g[LIFTED] = g[LIFTED] + 1.0 }
     g[OWNED + id] = 1.0
-    if worn(g, robots.catalogo.wear_of(id)) == NOTHING { let _on = wear(mut g, id) }
+    if wears(g, id) || bagged(g, id) < PLACES { return }
+    // Sin lugar en la mochila entra igual: queda con el resto del equipo
+    if worn(g, robots.catalogo.wear_of(id)) == NOTHING { let _on = wear(mut g, id) } else { let _in = stow(mut g, id, PLACES) }
 }
 fn found_it(mut g: [f32], id: u64, others: f32) {
     say(mut g, SAY_FOUND, id.to_f32() + others * 1000.0)
@@ -1889,6 +1956,7 @@ pub fn build(mut g: [f32], work: u64) -> bool {
         settle(mut g)
     } else {
         g[OWNED + work] = 1.0
+        g[LEVELS + work] = 0.0
         let _on = wear(mut g, work)
     }
     say(mut g, SAY_BUILT, work.to_f32())
@@ -1956,8 +2024,12 @@ pub fn use_supply(mut g: [f32], s: [f32], k: u64) -> bool {
 }
 // Toda la mochila al cofre
 pub fn store(mut g: [f32]) {
-    if g[0] != BASE || g[5] != PLAY || g[17] < 0.5 || load(g) <= 0.0 { return }
+    if g[0] != BASE || g[5] != PLAY || g[17] < 0.5 { return }
     settle(mut g)
+    let any = false
+    for i in 0..SACK { if slot_kind(g, i) != KINDS { any = true } }
+    if !any { return }
+    for i in 0..SACK { if slot_kind(g, i) >= GEAR { let _kept = send(mut g, i) } }
     for k in 0..KINDS {
         let n = low(has(g, k), space(g, k, true))
         g[at_chest(k)] = kept(g, k) + n
@@ -1970,6 +2042,12 @@ pub fn store(mut g: [f32]) {
 pub fn drop_slot(mut g: [f32], s: [f32], solid: [f32], a: u64, many: f32) -> bool {
     if a >= SACK || !reach(g, a) || slot_kind(g, a) == KINDS { return false }
     let what = slot_kind(g, a)
+    if what >= GEAR {
+        if !leave(mut g, s, solid, what, 1.0) { return false }
+        set_slot(mut g, a, 0, 0.0)
+        part_with(mut g, what - GEAR)
+        return true
+    }
     let n = low(many, slot_count(g, a))
     if !lay(mut g, s, solid, what, n) { return false }
     set_slot(mut g, a, what, slot_count(g, a) - n)
@@ -2011,7 +2089,7 @@ fn leave(mut g: [f32], s: [f32], solid: [f32], what: u64, n: f32) -> bool {
     for i in things_in(g[0])..g[40].to_u64() {
         let at = THINGS + i * THING
         if g[at + 4] < 0.5 && g[at + 2] == what.to_f32() && hyp(g[at] - x, g[at + 1] - z) < 1.6 {
-            g[at + 3] = g[at + 3] + n
+            if what < GEAR { g[at + 3] = g[at + 3] + n }
             return true
         }
     }
@@ -2041,7 +2119,7 @@ pub fn rise(mut g: [f32]) {
 // 9 mapa de la mochila perdida · 10 su lugar · 11-12 dónde, en decímetros · 13 perros en total · 14 perros de este mapa (g[45])
 // 15-23 lo puesto · 24-29 el equipo, 20 bits por número · 30-35 efectos, en décimos · 36-37 dónde está el señuelo
 // 38 cuántos montones hay · 39-42 cuánto queda en cada uno, de a diez por número · 43 árboles talados: cuál (más uno) * 200 + segundos · 63 leños: dónde, en decímetros
-// 87 qué tenía la mochila perdida, por clase · 118 los lugares del inventario: clase más uno * 100 + cuánto (las cuentas salen de ahí) · 182 en qué misión va
+// 87 qué tenía la mochila perdida, por clase · 118 los lugares del inventario: clase (o GEAR y el equipo) más uno * 100 + cuánto (las cuentas salen de ahí) · 182 en qué misión va
 // 183 cajas revisadas acá, un bit cada una · 184 revisadas en total · 185 por dónde va el día, en milésimos · 186 cuántos días pasaron
 // 187 cuántas cosas caídas levantó en este viaje · 188 cuántas hay en el piso que no son del mapa, y de cada una dos números: dónde, en decímetros (como los leños), y (qué es * 2 + si la soltaste vos) * 1000 + cuánto
 // 189 cómo está cada lugar, dos bits cada uno, de a diez por número · 191 alerta · 192 último capítulo presentado · 193 repetidoras apagadas acá · 194 cuánto aguantó con la radio, en décimos · 195 todo abierto · 196 el final · 197 vida del guardián, de mil
@@ -2315,7 +2393,7 @@ pub fn read(mut g: [f32], d: [u8]) -> bool {
     for i in 0..114 {
         let v = (o[S_LEVELS + i / 6] >> (i % 6 * 3).to_i64()) & 7
         if v == 0 { continue }
-        if !robots.catalogo.improvable(i) || !owns(h, i) || v > robots.catalogo.TOP_LEVEL.to_i64() { return false }
+        if !robots.catalogo.improvable(i) || v > robots.catalogo.TOP_LEVEL.to_i64() { return false }
         h[LEVELS + i] = v.to_f32()
     }
     h[ALERT] = o[S_CAMPAIGN].to_f32()
@@ -2329,6 +2407,13 @@ pub fn read(mut g: [f32], d: [u8]) -> bool {
     for i in 0..PLACES {
         let q = o[S_SLOTS + i]
         if q == 0 { continue }
+        // Equipo: uno solo, que tenga y que no lleve puesto ni esté en otro lugar
+        if q / 100 > GEAR.to_i64() {
+            let id = (q / 100).to_u64() - 1 - GEAR
+            if id >= robots.catalogo.ITEMS || q % 100 != 1 || !usable(h, i) || !owns(h, id) || wears(h, id) || robots.catalogo.wear_of(id) == robots.catalogo.WEAPON || bagged(h, id) < PLACES { return false }
+            set_slot(mut h, i, GEAR + id, 1.0)
+            continue
+        }
         if q < 101 || q / 100 > KINDS.to_i64() || q % 100 == 0 || (q % 100).to_f32() > most(i) || !usable(h, i) { return false }
         h[SLOTS + i * 2] = (q / 100).to_f32()
         h[SLOTS + i * 2 + 1] = (q % 100).to_f32()
