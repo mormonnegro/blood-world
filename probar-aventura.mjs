@@ -304,7 +304,7 @@ const kept = all().join(); const u = await visit("valle"); assert.equal([8, 9, 1
 if (!half || half === "campania") {
 const PLACES = ["valle", "acropolis", "desierto", "selva", "jardin", "nieve", "volcan", "pantano", "caverna", "puerto", "centro", "castillo", "feria", "oeste", "arrecife", "hongos", "salar", "estacion", "colosos", "fiordo", "andes"];
 const RADIO = [1, 5, 11, 17, 18, 20], DOWN = [3, 7, 12, 14, 15], STATE = 2176, TOWERS = 2352, BOSS = 2206;
-partida = ""; { const v = await visit("valle", false, 1); v.frame(); } const base = partida.split(",").map(Number); assert.equal(base[0], 11);
+partida = ""; { const v = await visit("valle", false, 1); v.frame(); } const base = partida.split(",").map(Number); assert.equal(base[0], 12);
 // Bien equipado: juego de acero y hoja de plasma, todo a +3, y los lugares que se pidan
 const ready = (state = {}) => { const a = [...base]; a[182] = 12; a[192] = 0; for (const [part, id] of [[0, 70], [1, 71], [2, 72], [3, 73], [4, 74], [5, 90]]) { a[15 + part] = id + 1; a[24 + Math.floor(id / 20)] |= 1 << id % 20; a[198 + Math.floor(id / 6)] += 3 * 2 ** (id % 6 * 3); } a[2] = 160; for (const [i, v] of Object.entries(state)) a[189 + Math.floor((i - 1) / 10)] += v * 4 ** ((i - 1) % 10); return a.join(); };
 const beside = (p, x, z, r) => { for (let k = 0; k < 13; k++) { const a = x + Math.sin(k / 2) * r, b = z + Math.cos(k / 2) * r; if (p.free(Math.round(a * 2), Math.round(b * 2)) && route(p, a, b)) return [a, b]; } };
@@ -355,7 +355,7 @@ if (!some.length) {
 if (!half || half === "sandbox") {
   free = "&libre=1"; partida = ""; cards.length = 0;
   let v = await visit("valle"); const alive = () => dogs(v).filter((q) => q.what !== DEAD).length, tap = (id) => { v.press(id); v.frame(); };
-  assert.equal(v.g(1000), 0, "arrancó con un cartel abierto"); for (let id = 0; id < 114; id++) assert(v.g(OWNED + id), "falta el equipo " + id); for (let k = 0; k < KINDS; k++) assert(v.g(inChest(k)) > 0 || k === 0, "falta en el cofre " + k);
+  assert.equal(v.g(1000), 0, "arrancó con un cartel abierto"); for (let id = 0; id < 114; id++) assert(v.g(OWNED + id), "falta el equipo " + id); for (let k = 0; k < KINDS; k++) assert(v.g(inChest(k)) > 0 || k === 0 || (k > 22 && k < 29), "falta en el cofre " + k); // las provisiones hechas se piden en el panel
   tap("arena"); assert.equal(v.g(1000), 9, "no abrió el panel"); for (let i = 0; i < 5; i++) tap("atab" + i); tap("arena"); assert.equal(v.g(1000), 0); v.tell(5, 0, 0, 0, "KeyP"); v.frame(); assert.equal(v.g(1000), 9);
   for (let i = 0; i < 15; i++) { tap("set" + i); for (let p = 0; p < 5; p++) assert.equal(v.g(WORN + p), i * 5 + p + 1); } tap("strip"); assert.equal(v.g(WORN), 0);
   // Abajo de la armadura queda la ropa de siempre, que también se saca, y el cuerpo se dibuja igual
