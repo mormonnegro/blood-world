@@ -62,9 +62,11 @@ pub fn undress(mut g: [f32]) -> bool {
     if !sand(g) { return false }
     settle(mut g)
     for p in 0..5 {
-        // Queda en la mochila; lo que no entra, con el resto del equipo
-        if worn(g, p) < NOTHING { let _in = stow(mut g, worn(g, p), PLACES) }
-        g[WORN + p] = 0.0
+        // Queda en la mochila; lo que no entra, con el resto del equipo. Abajo, la ropa de siempre
+        if worn(g, p) < robots.catalogo.CLOTHES { let _in = stow(mut g, worn(g, p), PLACES) }
+        let plain = robots.catalogo.plain_for(p)
+        if plain < NOTHING { unstow(mut g, plain) }
+        g[WORN + p] = if plain < NOTHING { plain.to_f32() + 1.0 } else { 0.0 }
     }
     again(mut g)
     g[1] = low(g[1], top_life(g))

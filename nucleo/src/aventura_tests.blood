@@ -569,7 +569,7 @@ test "una partida rota no se abre ni toca nada" {
     let g = game(solid, 1.0, robots.aventura.BASE)
     let good = robots.aventura.write(g)
     let was = g
-    for bad in ["", "hola", "NaN,1,100", "1,1,1e9,0", ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,", "${good},1", "8${good[1..]}", "10${good[1..]}", "7${good[1..]}", "5${good[1..]}", "4${good[1..]}", "${good[..(good.len() - 1)]}x", "${good[..(good.len() - 3)]}",
+    for bad in ["", "hola", "NaN,1,100", "1,1,1e9,0", ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,", "${good},1", "8${good[2..]}", "11${good[2..]}", "7${good[2..]}", "5${good[2..]}", "4${good[2..]}", "${good[..(good.len() - 1)]}x", "${good[..(good.len() - 3)]}",
         "1,1,100,30,0,0,7,12,12,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0", "1,1,900,30,0,0,7,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0", "1,1,-5,30,0,0,7,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0",
         "1,1,0,30,0,0,7,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0", "1,1,100,30,0,0,7,0,0,0,0,5,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0", "1,1,100,30,0,0,99999999999999999999,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0"] {
         assert !robots.aventura.read(mut g, std.bytes.of_str(bad))
@@ -1278,13 +1278,34 @@ test "lo que se saca queda en la mochila" {
     assert robots.aventura.take_off_to(mut g, robots.catalogo.BACK, 20) && robots.aventura.bagged(g, 104) == 1 && robots.aventura.open_slots(g) == 8 && sound(g)
     assert robots.aventura.wear(mut g, 104) && robots.aventura.open_slots(g) == 24 && sound(g)
 }
+test "la ropa de todos los días también se saca, y no hace nada más que vestir" {
+    let solid = robots.noche.obstacles()
+    let g = game(solid, 2.0, robots.aventura.BASE)
+    let s = hero()
+    let h = [0.0f32; 2912]
+    for id in robots.catalogo.CLOTHES..robots.catalogo.ITEMS {
+        assert robots.aventura.wears(g, id) && !robots.catalogo.valid(id) && !robots.catalogo.improvable(id) && robots.catalogo.plain_for(robots.catalogo.wear_of(id)) == id
+        for k in 0..robots.catalogo.STATS { assert robots.catalogo.gives(id, k) == 0.0 }
+    }
+    assert robots.aventura.armor(g) == 0.0
+    for part in [1u64, 3, 4] { assert robots.aventura.take_off(mut g, part) && robots.aventura.worn(g, part) == robots.aventura.NOTHING && robots.aventura.bagged(g, robots.catalogo.plain_for(part)) < robots.aventura.SACK && sound(g) }
+    // Sin ropa se guarda y se abre sin ropa; lo que quedó tirado no vuelve solo
+    assert robots.aventura.drop_slot(mut g, s, solid, 0, 1.0) && !robots.aventura.owns(g, robots.catalogo.CLOTHES)
+    assert robots.aventura.read(mut h, std.bytes.of_str(robots.aventura.write(g))) && sound(h) && !robots.aventura.owns(h, robots.catalogo.CLOTHES)
+    for part in 0..5 { assert robots.aventura.worn(h, part) == robots.aventura.NOTHING }
+    // Una armadura del piso se pone sola arriba de la camisa, pero no de otra armadura
+    assert robots.aventura.sweep(mut g, s, solid) && robots.aventura.wears(g, robots.catalogo.CLOTHES)
+    g[robots.aventura.OWNED + 6] = 1.0
+    assert robots.aventura.plain(g, 1) && robots.aventura.wear(mut g, 6) && !robots.aventura.plain(g, 1)
+    assert robots.aventura.shed(mut g, s, solid, 1) && robots.aventura.wear(mut g, robots.catalogo.CLOTHES) && robots.aventura.sweep(mut g, s, solid) && robots.aventura.wears(g, 6) && sound(g)
+}
 test "en el arenero, Sin equipo deja la ropa en la mochila" {
     let g = [0.0f32; 2912]
     let h = [0.0f32; 2912]
     robots.aventura.sandbox(mut g)
     for set in 0..robots.catalogo.SETS {
         assert robots.aventura.dress(mut g, set) && robots.aventura.undress(mut g) && sound(g)
-        for p in 0..5 { assert robots.aventura.worn(g, p) == robots.aventura.NOTHING && (set > 3 || robots.aventura.bagged(g, set * 5 + p) < robots.aventura.SACK) }
+        for p in 0..5 { assert robots.aventura.worn(g, p) == robots.catalogo.plain_for(p) && (set > 3 || robots.aventura.bagged(g, set * 5 + p) < robots.aventura.SACK) }
         assert robots.aventura.read(mut h, std.bytes.of_str(robots.aventura.write(g))) && sound(h)
     }
     assert robots.aventura.dress(mut g, 0) && robots.aventura.bagged(g, 0) == robots.aventura.PLACES && sound(g)
@@ -1846,8 +1867,8 @@ test "la partida más larga entra, y las trucadas no" {
     assert text.len() > 1700 && text.len() < robots.aventura.LONGEST && robots.aventura.LONGEST < 4096
     // Ver el orden de los números en la cabecera de «Partida guardada»
     let was = h
-    for q in [(1u64, "3"), (2u64, "0"), (3u64, "31"), (4u64, "1"), (7u64, "128"), (8u64, "21"), (9u64, "0"), (9u64, "1"), (14u64, "256"), (15u64, "0002222"), (15u64, "2"), (17u64, "112"), (20u64, "0"), (20u64, "75"), (22u64, "0"), (22u64, "103"), (22u64, "106"), (24u64, "2000000"), (27u64, "0"), (29u64, "4095"), (30u64, "601"), (33u64, "121"),
-        (34u64, "81"), (36u64, "-1501"), (38u64, "41"), (43u64, "199"), (43u64, "80380"), (63u64, "9999999"), (87u64, "121"), (87u64, "1"), (118u64, "1"), (118u64, "806"), (118u64, "3201"), (118u64, "800"), (142u64, "-1"), (142u64, "3299"), (7u64, "125"), (188u64, "68"), (188u64, "-1"), (188u64, "99999"), (217u64, "-5"), (217u64, "2564000"), (218u64, "421002"), (218u64, "422001"), (218u64, "420000"), (218u64, "62001"), (218u64, "-1"),
+    for q in [(1u64, "3"), (2u64, "0"), (3u64, "31"), (4u64, "1"), (7u64, "128"), (8u64, "21"), (9u64, "0"), (9u64, "1"), (14u64, "256"), (15u64, "0002222"), (15u64, "2"), (17u64, "112"), (20u64, "0"), (20u64, "75"), (22u64, "0"), (22u64, "103"), (22u64, "106"), (24u64, "2000000"), (27u64, "0"), (29u64, "1048575"), (30u64, "601"), (33u64, "121"),
+        (34u64, "81"), (36u64, "-1501"), (38u64, "41"), (43u64, "199"), (43u64, "80380"), (63u64, "9999999"), (87u64, "121"), (87u64, "1"), (118u64, "1"), (118u64, "806"), (118u64, "3201"), (118u64, "800"), (142u64, "-1"), (142u64, "3299"), (7u64, "125"), (188u64, "68"), (188u64, "-1"), (188u64, "99999"), (217u64, "-5"), (217u64, "2564000"), (218u64, "421002"), (218u64, "428001"), (218u64, "420000"), (218u64, "62001"), (218u64, "-1"),
         (189u64, "3"), (189u64, "1048576"), (191u64, "10"), (192u64, "7"), (193u64, "8"), (194u64, "1201"), (195u64, "6"), (196u64, "3"), (197u64, "1001"), (198u64, "6"), (198u64, "262144"), (210u64, "512"), (213u64, "4096"), (2u64, "201")] {
         assert !robots.aventura.read(mut h, std.bytes.of_str(forge(text, q.0, q.1)))
         assert same(h, was)
@@ -1871,7 +1892,7 @@ test "una partida de antes de los talleres se abre con su equipo puesto" {
     enter(mut g, solid, robots.aventura.OUT)
     assert g[6] == 3.0 && g[foe(1) + 5] == robots.aventura.DEAD && g[foe(0) + 5] != robots.aventura.DEAD && g[40] == 27.0
     let text = robots.aventura.write(g)
-    assert text[..2] == "9," && robots.aventura.read(mut g, std.bytes.of_str(text)) && robots.aventura.write(g) == text
+    assert text[..3] == "10," && robots.aventura.read(mut g, std.bytes.of_str(text)) && robots.aventura.write(g) == text
     // La mochila perdida en la selva no aparece en otro lugar
     robots.aventura.arrive(mut g, solid, robots.aventura.OUT, 11)
     assert !robots.aventura.bag_here(g) && g[19] == 2.0

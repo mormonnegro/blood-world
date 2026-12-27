@@ -50,6 +50,8 @@ pub struct World {
     pose: [u32; 16],
     hero: u32,
     hero_n: u32,
+    nude: u32, // el cuerpo sin ropa: se arma la primera vez que hace falta
+    nude_n: u32,
     busy: f32,
     bank: f32,
     yaw: f32,
@@ -207,7 +209,7 @@ pub struct World {
     gear_n: [u32; 304],
     spots: [u32; 232],
     tips: [f32; 57], // la punta de cada arma, en el espacio de la mano
-    nest: [f32; 444], // cómo queda cada equipo apoyado en el piso: qué se le resta en x, y, z y cuánto se agranda (ver settle_gear)
+    nest: [f32; 456], // cómo queda cada equipo apoyado en el piso: qué se le resta en x, y, z y cuánto se agranda (ver settle_gear)
     armed: f32, // cuánto levantó el arma que apunta o la motosierra
     palm: [f32; 3], // dónde está su mano, y dónde estaba al tirar la última flecha
     loosed: [f32; 3],
@@ -609,16 +611,33 @@ fn skinned(b: u32) needs { robots.navegador.Gl } {
 fn build_hero(mut w: World) needs { robots.navegador.Gl } {
     let b = robots.escultor.Body.new()
     robots.heroe.build(mut b)
+    w.hero = robots.navegador.Gl.layout()
+    w.hero_n = person_mesh(mut b, w.hero)
+}
+// Lo que asoma cuando le falta ropa. Usa la pose y los colores que ya están puestos para el cuerpo vestido
+fn nude(mut w: World, on: [u64; 5]) needs { robots.navegador.Gl } {
+    if robots.uniformes.naked(on) < 0.5 { return }
+    if w.nude == 0 {
+        let b = robots.escultor.Body.new()
+        robots.heroe.undressed(mut b)
+        w.nude = robots.navegador.Gl.layout()
+        w.nude_n = person_mesh(mut b, w.nude)
+    }
+    robots.navegador.Gl.bind_layout(w.nude)
+    robots.navegador.Gl.draw_index(robots.navegador.TRIANGLES, w.nude_n)
+    w.tris = w.tris + w.nude_n / 3
+    w.draws = w.draws + 1
+}
+fn person_mesh(mut b: robots.escultor.Body, layout: u32) -> u32 needs { robots.navegador.Gl } {
     let i: u64 = 6
     while i < b.v.len() {
         b.v[i] = b.v[i] + 31.0
         i = i + 15
     }
-    w.hero = robots.navegador.Gl.layout()
-    robots.navegador.Gl.bind_layout(w.hero)
+    robots.navegador.Gl.bind_layout(layout)
     skinned(buffer(b.v))
     robots.navegador.Gl.upload_index(robots.navegador.INDEX, robots.navegador.Gl.buffer(), b.idx, robots.navegador.STATIC)
-    w.hero_n = off(b.idx.len())
+    off(b.idx.len())
 }
 fn dress(mut w: World, dt: f32) needs { robots.navegador.Gl } {
     let turn = std.f32.rem_euclid(w.s[3] - w.yaw + std.f32.PI, std.f32.TAU) - std.f32.PI
@@ -1639,12 +1658,13 @@ fn bodies(mut w: World, pass: u64) needs { robots.navegador.Gl } {
         let prog: u64 = if pass == 1 { 17 } else if pass == 2 { 20 } else if w.glowing == 1 { 4 } else { 24 }
         let on = [robots.aventura.worn(w.g, 0), robots.aventura.worn(w.g, 1), robots.aventura.worn(w.g, 2), robots.aventura.worn(w.g, 3), robots.aventura.worn(w.g, 4)]
         let dressed = w.quest == 1 || w.show > 0
-        if dressed { uniform(mut w, prog, robots.uniformes.cloth(on), robots.uniformes.bare(on)) }
+        if dressed { uniform(mut w, prog, robots.uniformes.cloth(on), robots.uniformes.bare(on, robots.aventura.worn(w.g, robots.catalogo.BACK))) }
         robots.navegador.Gl.block(1, w.pose[0])
         robots.navegador.Gl.bind_layout(w.hero)
         robots.navegador.Gl.draw_index(robots.navegador.TRIANGLES, w.hero_n)
         w.tris = w.tris + w.hero_n / 3
         w.draws = w.draws + 1
+        if dressed { nude(mut w, on) }
         if dressed { uniform(mut w, prog, [0.0f32; 4], [0.0f32; 4]) }
         if w.quest == 1 || w.show > 0 { worn(mut w) }
     } else if w.quest == 1 { sleeve(mut w, if w.glowing == 1 { 4 } else { 24 }) }

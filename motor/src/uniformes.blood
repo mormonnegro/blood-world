@@ -47,12 +47,14 @@ fn has(id: u64) -> bool { id < robots.catalogo.WEAPONS && id >= robots.catalogo.
 fn of(id: u64, k: u64) -> f32 { if has(id) { fabric(id / robots.catalogo.PIECES)[k] } else { 0.0 } }
 // Tela de la campera, el pantalón, las botas y los guantes según lo que lleva puesto
 pub fn cloth(on: [u64; 5]) -> [f32; 4] { [of(on[1], 0), of(on[3], 2), of(on[4], 3), of(on[2], 1)] }
-// Qué se saca de abajo: el pelo que no entra en el casco, las correas de la mochila, y la nariz si algo le tapa la cara
-pub fn bare(on: [u64; 5]) -> [f32; 4] { [if on[0] < robots.catalogo.WEAPONS { 1.0f32 } else { 0.0 }, if has(on[1]) { 1.0 } else { 0.0 }, if has(on[3]) { 1.0 } else { 0.0 }, if has(on[0]) && closed(on[0] / robots.catalogo.PIECES) { 1.0 } else { 0.0 }] }
+// Qué parte del cuerpo queda sin ropa: 1 el torso y los brazos, 2 las piernas, 4 los pies
+pub fn naked(on: [u64; 5]) -> f32 { (if on[1] < robots.catalogo.ITEMS { 0.0f32 } else { 1.0 }) + (if on[3] < robots.catalogo.ITEMS { 0.0f32 } else { 2.0 }) + (if on[4] < robots.catalogo.ITEMS { 0.0f32 } else { 4.0 }) }
+// Qué se saca de abajo: el pelo que no entra en el casco, las correas de la mochila, lo que no lleva puesto (8, la mochila), y la nariz si algo le tapa la cara
+pub fn bare(on: [u64; 5], back: u64) -> [f32; 4] { [if on[0] < robots.catalogo.WEAPONS { 1.0f32 } else { 0.0 }, if has(on[1]) { 1.0 } else { 0.0 }, naked(on) + (if back < robots.catalogo.ITEMS { 0.0f32 } else { 8.0 }), if has(on[0]) && closed(on[0] / robots.catalogo.PIECES) { 1.0 } else { 0.0 }] }
 // Los que tapan la cara entera o traen su propia máscara
 fn closed(set: u64) -> bool { set == 5 || set == 10 || set == 11 || set == 12 || set == 14 }
 // Una prenda sola, para su ícono: 2 casco (nada del cuerpo), 3 campera, 4 guantes, 5 pantalón, 6 botas
-pub fn only(id: u64) -> f32 { if has(id) { 2.0 + (id % robots.catalogo.PIECES).to_f32() } else { 0.0 } }
+pub fn only(id: u64) -> f32 { if id >= robots.catalogo.CLOTHES && id < robots.catalogo.ITEMS { 2.0 + robots.catalogo.wear_of(id).to_f32() } else if has(id) { 2.0 + (id % robots.catalogo.PIECES).to_f32() } else { 0.0 } }
 
 // ---------- Herramientas ----------
 pub fn p(x: f32, y: f32, z: f32) -> robots.malla.V { robots.malla.v(x, y, z) }
@@ -360,3 +362,30 @@ pub fn laced(mut m: robots.malla.Mesh, skin: f32, trim: f32, lace: f32) {
     }
 }
 pub fn boots(mut m: robots.malla.Mesh, skin: f32, lace: f32) { laced(mut m, skin, skin, lace) }
+
+// ---------- La ropa de todos los días ----------
+// La tela es la del cuerpo; acá va lo chico: botones, el bolsillo de atrás y los cordones
+pub fn clothes(mut m: robots.malla.Mesh, which: u64) {
+    if which == 0 {
+        m.part = 1.0
+        m.mat = DARK
+        for i in 0..5 { let y = 1.08 + i.to_f32() * 0.075
+            m.block(0.018, y, over(0, 0.018, y) + 0.001, 0.011, 0.011, 0.005, 0.002) }
+    } else if which == 1 {
+        m.part = 0.0
+        m.mat = STEEL
+        m.block(0.0, 0.965, over(1, 0.0, 0.965) + 0.001, 0.014, 0.014, 0.006, 0.002)
+    } else {
+        m.mat = DARK
+        for s in 0..2 { for i in 0..4 { let y = 0.115 + i.to_f32() * 0.022
+            m.part = 11.0 + s.to_f32()
+            let z = over(2, 0.096 * side(s), y)
+            cord(mut m, [k(0.096 * side(s) - 0.02, y + 0.004, z - 0.004, 0.003), k(0.096 * side(s), y, z + 0.002, 0.0034), k(0.096 * side(s) + 0.02, y + 0.004, z - 0.004, 0.003)], 4, 5) } }
+    }
+}
+// Hasta dónde llega la tela hacia adelante en ese punto
+fn over(shape: u64, x: f32, y: f32) -> f32 {
+    let z: f32 = 0.24
+    for _i in 0..14 { z = z - robots.heroe.field(shape, p(x, y, z)) }
+    z
+}

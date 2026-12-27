@@ -67,9 +67,9 @@ pub fn slope(shape: u64, q: robots.malla.V, e: f32) -> robots.malla.V {
         robots.heroe.field(shape, p(q.x, q.y, q.z + e)) - robots.heroe.field(shape, p(q.x, q.y, q.z - e)),
     ))
 }
-fn shut(q: robots.malla.V, n: robots.malla.V) -> f32 {
+fn shut(shape: u64, q: robots.malla.V, n: robots.malla.V) -> f32 {
     let sum: f32 = 0.0
-    for d in [0.015f32, 0.04f32, 0.09f32, 0.16f32] { sum = sum + std.f32.max(d - robots.heroe.whole(robots.malla.add(q, robots.malla.mul(n, d + 0.004))), 0.0) / d }
+    for d in [0.015f32, 0.04f32, 0.09f32, 0.16f32] { sum = sum + std.f32.max(d - robots.heroe.around(shape, robots.malla.add(q, robots.malla.mul(n, d + 0.004))), 0.0) / d }
     std.f32.clamp(sum * 0.32, 0.0, 1.0)
 }
 pub fn put(mut b: Body, q: robots.malla.V, n: robots.malla.V, mat: f32, s: Skin, occl: f32, wear: f32) -> u32 {
@@ -137,7 +137,7 @@ pub fn carve(mut b: Body, shape: u64, mat: f32, lo: robots.malla.V, hi: robots.m
                 q = robots.malla.sub(q, robots.malla.mul(g, std.f32.clamp(robots.heroe.field(shape, q), -h * 0.5, h * 0.5)))
                 let e: f32 = 0.012
                 let bend = (robots.heroe.field(shape, p(q.x + e, q.y, q.z)) + robots.heroe.field(shape, p(q.x - e, q.y, q.z)) + robots.heroe.field(shape, p(q.x, q.y + e, q.z)) + robots.heroe.field(shape, p(q.x, q.y - e, q.z)) + robots.heroe.field(shape, p(q.x, q.y, q.z + e)) + robots.heroe.field(shape, p(q.x, q.y, q.z - e))) / e
-                at[o] = put(mut b, q, g, mat, robots.heroe.skin(shape, q), shut(q, g), std.f32.clamp(bend * 0.6 - 0.12, -1.0, 1.0))
+                at[o] = put(mut b, q, g, mat, robots.heroe.skin(shape, q), shut(shape, q, g), std.f32.clamp(bend * 0.6 - 0.12, -1.0, 1.0))
             }
         }
     }
@@ -161,7 +161,7 @@ pub fn attach(mut b: Body, m: robots.malla.Mesh) {
     while i < m.data.len() {
         let q = p(m.data[i], m.data[i + 1], m.data[i + 2])
         let n = p(m.data[i + 3], m.data[i + 4], m.data[i + 5])
-        let k = put(mut b, q, n, m.data[i + 6], Skin { a: m.data[i + 7], b: 0.0, w: 0.0 }, shut(robots.malla.add(q, robots.malla.mul(n, 0.012)), n) * 0.8, 0.0)
+        let k = put(mut b, q, n, m.data[i + 6], Skin { a: m.data[i + 7], b: 0.0, w: 0.0 }, shut(0, robots.malla.add(q, robots.malla.mul(n, 0.012)), n) * 0.8, 0.0)
         b.idx.push(k)
         i = i + 8
     }
@@ -193,7 +193,7 @@ pub fn strap(mut b: Body, shape: u64, mat: f32, path: [robots.malla.V], wide: f3
             let up = ups[j]
             let side = robots.malla.unit(robots.malla.cross(robots.malla.sub(c, a), up))
             let s = robots.heroe.skin(shape, spots[j])
-            let dark = shut(robots.malla.add(spots[j], robots.malla.mul(up, thick)), up) * 0.7
+            let dark = shut(shape, robots.malla.add(spots[j], robots.malla.mul(up, thick)), up) * 0.7
             let u = robots.malla.mul(side, wide / 2.0)
             let v = robots.malla.mul(up, thick / 2.0)
             let c0 = robots.malla.add(robots.malla.add(spots[j], u), v)

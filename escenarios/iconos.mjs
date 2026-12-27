@@ -8,7 +8,7 @@ const PIECE = ["casco", "pecho", "guantes", "piernas", "botas"], list = [];
 const LOOK = { casco: [0.55, 0.12, 0], pecho: [0.45, 0.1, 0], guantes: [0.5, 0.35, 0], piernas: [0.5, 0.12, 0], botas: [0.7, 0.4, 0] };
 for (const [i, file] of table("set_words")) PIECE.forEach((p, k) => { if (i || k === 2) list.push([`${file}-${p}`, 100 + i * 5 + k, ...LOOK[p]]); });
 for (const [id, file] of table("weapon_words")) if (id !== 75) list.push([file, 100 + id, 0.45, 0.45, 0]);
-for (const [id, file] of table("tool_words")) if (id !== 102) list.push([file, 100 + id, id > 102 && id < 105 ? 3.75 : 0.6, id > 102 && id < 105 ? 0.12 : 0.5, 0]);
+for (const [id, file] of table("tool_words")) if (id > 110) list.push([file, 100 + id, ...LOOK[PIECE[[1, 3, 4][id - 111]]]]); else if (id !== 102) list.push([file, 100 + id, id > 102 && id < 105 ? 3.75 : 0.6, id > 102 && id < 105 ? 0.12 : 0.5, 0]);
 for (const [k, file] of table("kind")) if (k > 4) list.push([file, 220 + k, 0.6, 0.55, 0]);
 ["forja", "telar", "cocina", "laboratorio"].forEach((file, i) => list.push([file, 263 + i, 0.55, 0.35, 0]));
 mkdirSync(OUT, { recursive: true });

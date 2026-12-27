@@ -278,7 +278,8 @@ partida = "";
   assert.equal(q.g(1228), 2, "no revisó las dos"); const bag = floor(q).find((o) => o.what === 202); assert(bag, "no cayó la mochila"); assert.equal(q.g(OWNED + 102), 0);
   const lies = () => floor(q).map((o) => [o.what, o.many, Math.round(o.x * 2), Math.round(o.z * 2)].join()).sort().join(" "); let was = lies(); q.press("bag"); q.frame(); q = await visit("valle", false, 1); q.frame(); assert.equal(lies(), was, "al recargar cambió lo del piso"); assert(boxes(q).filter((b) => b.open).length === 2);
   // Una partida de la versión anterior se abre igual, y pierde solo lo que esa versión no sabía guardar
-  const now = partida, seven = ["7", ...now.split(",").slice(1, 187)].join(); partida = seven; { const old = await visit("valle", false, 1); assert.equal(old.g(1228), 2); assert.equal(old.g(40), 13); old.frame(); } partida = now; q = await visit("valle", false, 1);
+  const now = partida, seven = ["7", ...now.split(",").slice(1, 187)].map((x, i) => [16, 18, 19, 29].includes(i) ? 0 : x).join(); // sin la ropa de todos los días, que no conocía
+  partida = seven; { const old = await visit("valle", false, 1); assert.equal(old.g(1228), 2); assert.equal(old.g(40), 13); assert.equal(old.g(WORN + 1), 112, "la partida vieja quedó sin camisa"); old.frame(); } partida = now; q = await visit("valle", false, 1);
   // Mochila llena: el equipo entra igual y lo demás se queda donde estaba
   const full = now.split(","); for (let i = 0; i < 8; i++) full[118 + i] = 205; partida = full.join(); q = await visit("valle", false, 1); q.frame(); assert.equal(load(q), 40); const o = floor(q).find((o) => o.what === 202), others = floor(q).length;
   assert(go(q, o.x, o.z, 1.2)); q.press("use"); q.frame(); assert.equal(q.g(OWNED + 102), 1, "no agarró la mochila"); assert.equal(q.g(WORN + 7), 103); assert(q.g(28) === 21); assert(load(q) > 40, "con la mochila grande no juntó lo demás"); assert(floor(q).length < others); }
@@ -302,7 +303,7 @@ const kept = all().join(); const u = await visit("valle"); assert.equal([8, 9, 1
 if (!half || half === "campania") {
 const PLACES = ["valle", "acropolis", "desierto", "selva", "jardin", "nieve", "volcan", "pantano", "caverna", "puerto", "centro", "castillo", "feria", "oeste", "arrecife", "hongos", "salar", "estacion", "colosos", "fiordo", "andes"];
 const RADIO = [1, 5, 11, 17, 18, 20], DOWN = [3, 7, 12, 14, 15], STATE = 2176, TOWERS = 2352, BOSS = 2206;
-partida = ""; { const v = await visit("valle", false, 1); v.frame(); } const base = partida.split(",").map(Number); assert.equal(base[0], 9);
+partida = ""; { const v = await visit("valle", false, 1); v.frame(); } const base = partida.split(",").map(Number); assert.equal(base[0], 10);
 // Bien equipado: juego de acero y hoja de plasma, todo a +3, y los lugares que se pidan
 const ready = (state = {}) => { const a = [...base]; a[182] = 12; a[192] = 0; for (const [part, id] of [[0, 70], [1, 71], [2, 72], [3, 73], [4, 74], [5, 90]]) { a[15 + part] = id + 1; a[24 + Math.floor(id / 20)] |= 1 << id % 20; a[198 + Math.floor(id / 6)] += 3 * 2 ** (id % 6 * 3); } a[2] = 160; for (const [i, v] of Object.entries(state)) a[189 + Math.floor((i - 1) / 10)] += v * 4 ** ((i - 1) % 10); return a.join(); };
 const beside = (p, x, z, r) => { for (let k = 0; k < 13; k++) { const a = x + Math.sin(k / 2) * r, b = z + Math.cos(k / 2) * r; if (p.free(Math.round(a * 2), Math.round(b * 2)) && route(p, a, b)) return [a, b]; } };
@@ -353,9 +354,11 @@ if (!some.length) {
 if (!half || half === "sandbox") {
   free = "&libre=1"; partida = ""; cards.length = 0;
   let v = await visit("valle"); const alive = () => dogs(v).filter((q) => q.what !== DEAD).length, tap = (id) => { v.press(id); v.frame(); };
-  assert.equal(v.g(1000), 0, "arrancó con un cartel abierto"); for (let id = 0; id < 111; id++) assert(v.g(OWNED + id), "falta el equipo " + id); for (let k = 0; k < KINDS; k++) assert(v.g(inChest(k)) > 0 || k === 0, "falta en el cofre " + k);
+  assert.equal(v.g(1000), 0, "arrancó con un cartel abierto"); for (let id = 0; id < 114; id++) assert(v.g(OWNED + id), "falta el equipo " + id); for (let k = 0; k < KINDS; k++) assert(v.g(inChest(k)) > 0 || k === 0, "falta en el cofre " + k);
   tap("arena"); assert.equal(v.g(1000), 9, "no abrió el panel"); for (let i = 0; i < 5; i++) tap("atab" + i); tap("arena"); assert.equal(v.g(1000), 0); v.tell(5, 0, 0, 0, "KeyP"); v.frame(); assert.equal(v.g(1000), 9);
-  for (let i = 0; i < 15; i++) { tap("set" + i); for (let p = 0; p < 5; p++) assert.equal(v.g(WORN + p), i * 5 + p + 1); } tap("strip"); assert.equal(v.g(WORN), 0); tap("set6");
+  for (let i = 0; i < 15; i++) { tap("set" + i); for (let p = 0; p < 5; p++) assert.equal(v.g(WORN + p), i * 5 + p + 1); } tap("strip"); assert.equal(v.g(WORN), 0);
+  // Abajo de la armadura queda la ropa de siempre, que también se saca, y el cuerpo se dibuja igual
+  assert.deepEqual([1, 3, 4].map((p) => v.g(WORN + p)), [112, 113, 114], "sin equipo no quedó con su ropa"); for (const p of [1, 3, 4]) { tap("empty"); tap("off" + p); assert.equal(v.g(WORN + p), 0, "no se sacó la ropa"); assert.equal(v.g(SLOTS) - 1, 100 + { 1: 111, 3: 112, 4: 113 }[p], "la ropa no quedó en la mochila"); } for (let i = 0; i < 30; i++) v.frame(); tap("strip"); assert.equal(v.g(WORN + 1), 112); tap("set6");
   for (let id = 75; id < 111; id++) { tap("put" + id); assert([5, 6, 7, 8].some((p) => v.g(WORN + p) === id + 1), "no se puso " + id); }
   tap("lvl5"); assert.equal(v.g(2240), 5); tap("lvl0"); assert.equal(v.g(2240), 0);
   for (let k = 0; k < KINDS; k++) { tap("empty"); tap("give" + k); assert(v.g(inBag(k)) >= 5, "no dio " + k); }

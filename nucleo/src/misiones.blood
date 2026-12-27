@@ -69,7 +69,7 @@ fn reached(g: [f32], k: u64) -> bool {
     // Si lo dejó atrás en otro lugar, no se queda esperando
     if k == SEARCH { return !waiting(g) }
     if k == DRESS {
-        for i in 0..robots.catalogo.ITEMS { if robots.catalogo.wear_of(i) < robots.catalogo.PIECES && owns(g, i) { return true } }
+        for i in 0..robots.catalogo.CLOTHES { if robots.catalogo.wear_of(i) < robots.catalogo.PIECES && owns(g, i) { return true } }
         return false
     }
     // Si ya fue y vino, o tiene la estación, sabe de qué se trata

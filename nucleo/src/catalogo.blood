@@ -57,14 +57,15 @@ pub fn kind(k: u64) -> Kind {
 }
 
 // ---------- Equipo: cada cosa tiene un número ----------
-// 0-74 armaduras (juego * 5 + pieza) · 75-93 armas · 94-101 herramientas · 102-104 mochilas · 105-110 módulos del dron
+// 0-74 armaduras (juego * 5 + pieza) · 75-93 armas · 94-101 herramientas · 102-104 mochilas · 105-110 módulos del dron · 111-113 ropa común
 pub const SETS: u64 = 15
 pub const PIECES: u64 = 5 // 0 casco, 1 pecho, 2 guantes, 3 piernas, 4 botas
 pub const WEAPONS: u64 = 75
 pub const TOOLS: u64 = 94
 pub const PACKS: u64 = 102
 pub const MODULES: u64 = 105
-pub const ITEMS: u64 = 111
+pub const CLOTHES: u64 = 111 // la ropa de todos los días: camisa, pantalón y botas. No se fabrica ni protege; se empieza con eso puesto
+pub const ITEMS: u64 = 114
 pub const BOWS: u64 = 91 // de acá a TOOLS, armas que tiran flechas
 pub const CROWBAR: u64 = 75 // con la que se empieza
 pub const SCYTHE: u64 = 85 // alcanza a todos los de adelante
@@ -75,7 +76,9 @@ pub const WEAPON: u64 = 5
 pub const TOOL: u64 = 6
 pub const BACK: u64 = 7
 pub const MODULE: u64 = 8
-pub fn wear_of(id: u64) -> u64 { if id < WEAPONS { id % PIECES } else if id < TOOLS { WEAPON } else if id < PACKS { TOOL } else if id < MODULES { BACK } else { MODULE } }
+pub fn wear_of(id: u64) -> u64 { if id < WEAPONS { id % PIECES } else if id < TOOLS { WEAPON } else if id < PACKS { TOOL } else if id < MODULES { BACK } else if id < CLOTHES { MODULE } else { [1u64, 3, 4][std.num.min(id - CLOTHES, 2)] } }
+// La ropa de todos los días para esa parte, o ITEMS
+pub fn plain_for(part: u64) -> u64 { match part { 1 => CLOTHES, 3 => CLOTHES + 1, 4 => CLOTHES + 2, _ => ITEMS } }
 pub fn wear_title(w: u64) -> str {
     match w { 0 => "Cabeza", 1 => "Pecho", 2 => "Manos", 3 => "Piernas", 4 => "Pies", 5 => "Arma", 6 => "Herramienta", 7 => "Espalda", _ => "Dron" }
 }
@@ -253,7 +256,10 @@ pub fn tool_words(id: u64) -> Words {
         107 => Words { file: "sirena", title: "Sirena", about: "El dron entretiene a los perros el doble de tiempo." },
         108 => Words { file: "enfermero", title: "Brazo enfermero", about: "El dron te cura de a poco." },
         109 => Words { file: "mira", title: "Mira larga", about: "El dron tira desde más lejos." },
-        _ => Words { file: "escudo", title: "Escudo de luz", about: "Frena una mordida cada 20 segundos." },
+        110 => Words { file: "escudo", title: "Escudo de luz", about: "Frena una mordida cada 20 segundos." },
+        111 => Words { file: "ropa-camisa", title: "Camisa de trabajo", about: "La de todos los días. No protege." },
+        112 => Words { file: "ropa-pantalon", title: "Pantalón de trabajo", about: "Con bolsillos a los costados. No protege." },
+        _ => Words { file: "ropa-botas", title: "Botas de trabajo", about: "De cuero, bien gastadas. No protegen." },
     }
 }
 pub fn title(id: u64) -> str {
@@ -270,6 +276,7 @@ pub fn file(id: u64) -> str {
 }
 // Cuánto da de cada cosa. No incluye el premio por el juego completo (Set.full)
 pub fn gives(id: u64, s: u64) -> f32 {
+    if id >= CLOTHES { return 0.0 }
     if id < WEAPONS {
         let q = set(id / PIECES)
         let p = id % PIECES
@@ -311,7 +318,7 @@ pub fn shop_about(w: u64) -> str {
 pub const KIND_WORK: u64 = 200
 pub const SHOP_WORK: u64 = 300
 pub const WORK_END: u64 = 307
-pub fn valid(work: u64) -> bool { (work < ITEMS && work != CROWBAR) || (work >= KIND_WORK + SUPPLIES && work < KIND_WORK + CORE) || (work >= SHOP_WORK && work < WORK_END) }
+pub fn valid(work: u64) -> bool { (work < CLOTHES && work != CROWBAR) || (work >= KIND_WORK + SUPPLIES && work < KIND_WORK + CORE) || (work >= SHOP_WORK && work < WORK_END) }
 fn q4(a: u32, na: u32, b: u32, nb: u32, c: u32, nc: u32, d: u32, nd: u32) -> [u32; 8] { [a, na, b, nb, c, nc, d, nd] }
 fn q3(a: u32, na: u32, b: u32, nb: u32, c: u32, nc: u32) -> [u32; 8] { q4(a, na, b, nb, c, nc, 0, 0) }
 fn q2(a: u32, na: u32, b: u32, nb: u32) -> [u32; 8] { q4(a, na, b, nb, 0, 0, 0, 0) }

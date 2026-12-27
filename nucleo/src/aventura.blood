@@ -139,6 +139,8 @@ pub const NOTHING: u64 = robots.catalogo.ITEMS
 pub fn owns(g: [f32], id: u64) -> bool { id < robots.catalogo.ITEMS && g[OWNED + id] > 0.5 }
 // Qué lleva en esa parte. NOTHING si nada
 pub fn worn(g: [f32], part: u64) -> u64 { if g[WORN + part] < 0.5 { NOTHING } else { g[WORN + part].to_u64() - 1 } }
+// ¿Esa parte está libre para una armadura? Nada, o la ropa de todos los días
+pub fn plain(g: [f32], part: u64) -> bool { worn(g, part) >= robots.catalogo.CLOTHES }
 pub fn wears(g: [f32], id: u64) -> bool { id < NOTHING && worn(g, robots.catalogo.wear_of(id)) == id }
 // En qué lugar del inventario está este equipo. PLACES si en ninguno: puesto, o en el campamento
 pub fn bagged(g: [f32], id: u64) -> u64 {
@@ -663,6 +665,10 @@ pub fn fresh(mut g: [f32]) {
     g[7] = 7.0
     g[OWNED + robots.catalogo.CROWBAR] = 1.0
     g[WORN + robots.catalogo.WEAPON] = robots.catalogo.CROWBAR.to_f32() + 1.0
+    for id in robots.catalogo.CLOTHES..robots.catalogo.ITEMS {
+        g[OWNED + id] = 1.0
+        g[WORN + robots.catalogo.wear_of(id)] = id.to_f32() + 1.0
+    }
     tune(mut g)
 }
 
@@ -1731,7 +1737,7 @@ fn claim(mut g: [f32], i: u64) {
     g[OWNED + id] = 1.0
     if wears(g, id) || bagged(g, id) < PLACES { return }
     // Sin lugar en la mochila entra igual: queda con el resto del equipo
-    if worn(g, robots.catalogo.wear_of(id)) == NOTHING { let _on = wear(mut g, id) } else { let _in = stow(mut g, id, PLACES) }
+    if plain(g, robots.catalogo.wear_of(id)) { let _on = wear(mut g, id) } else { let _in = stow(mut g, id, PLACES) }
 }
 fn found_it(mut g: [f32], id: u64, others: f32) {
     say(mut g, SAY_FOUND, id.to_f32() + others * 1000.0)
@@ -2114,7 +2120,7 @@ pub fn rise(mut g: [f32]) {
 }
 
 // ---- Partida guardada ----
-// Números enteros separados por comas. La versión 9, en orden:
+// Números enteros separados por comas. La versión 10, en orden:
 // 0 versión · 1 mapa · 2 vida · 3 tiros del dron, en décimos · 4 estado · 5 salida · 6 semilla · 7 talleres, un bit cada uno · 8 lugar
 // 9 mapa de la mochila perdida · 10 su lugar · 11-12 dónde, en decímetros · 13 perros en total · 14 perros de este mapa (g[45])
 // 15-23 lo puesto · 24-29 el equipo, 20 bits por número · 30-35 efectos, en décimos · 36-37 dónde está el señuelo
@@ -2124,8 +2130,8 @@ pub fn rise(mut g: [f32]) {
 // 187 cuántas cosas caídas levantó en este viaje · 188 cuántas hay en el piso que no son del mapa, y de cada una dos números: dónde, en decímetros (como los leños), y (qué es * 2 + si la soltaste vos) * 1000 + cuánto
 // 189 cómo está cada lugar, dos bits cada uno, de a diez por número · 191 alerta · 192 último capítulo presentado · 193 repetidoras apagadas acá · 194 cuánto aguantó con la radio, en décimos · 195 todo abierto · 196 el final · 197 vida del guardián, de mil
 // 198 nivel de cada cosa del equipo, tres bits cada una, de a seis por número · 217 en adelante, lo del piso (la cuenta está en 188)
-// Las de antes se pasan a esta (ver older): la 1 no tenía árboles, la 2 leños, la 3 bayas ni lugares, la 4 tenía cinco cosas de equipo y 32 lugares, la 5 no tenía misiones, la 6 tenía otras y no había cajas ni días, la 7 no guardaba lo que quedaba en el piso, la 8 no tenía campaña ni mejoras
-const VERSION: i64 = 9
+// Las de antes se pasan a esta (ver older): la 1 no tenía árboles, la 2 leños, la 3 bayas ni lugares, la 4 tenía cinco cosas de equipo y 32 lugares, la 5 no tenía misiones, la 6 tenía otras y no había cajas ni días, la 7 no guardaba lo que quedaba en el piso, la 8 no tenía campaña ni mejoras, la 9 no tenía la ropa de todos los días
+const VERSION: i64 = 10
 const PARTS: u64 = 217 // sin contar lo del piso
 const MOST: u64 = 383 // con todo lo que puede haber en el piso: MAX_THINGS menos las de la base
 const S_WORN: u64 = 15
@@ -2200,7 +2206,7 @@ pub fn write(now: [f32]) -> str {
     put(mut o, S_CAMPAIGN + 4, g[ROAM])
     put(mut o, S_CAMPAIGN + 5, g[ENDING])
     put(mut o, S_CAMPAIGN + 6, g[BOSS_LEFT])
-    for i in 0..robots.catalogo.ITEMS { o[S_LEVELS + i / 6] = o[S_LEVELS + i / 6] | (g[LEVELS + i].to_i64() << (i % 6 * 3).to_i64()) }
+    for i in 0..robots.catalogo.CLOTHES { o[S_LEVELS + i / 6] = o[S_LEVELS + i / 6] | (g[LEVELS + i].to_i64() << (i % 6 * 3).to_i64()) }
     let last = PARTS
     for i in things_in(g[0])..g[40].to_u64() {
         let at = THINGS + i * THING
@@ -2220,8 +2226,13 @@ fn within(o: [i64], from: u64, to: u64, least: i64, top: i64) -> bool {
 }
 // Quien ya había construido, peleado o salido no necesita que le enseñen
 fn veteran(o: [i64]) -> i64 { if o[5] > 0 || o[7] > 0 || o[13] > 0 { END.to_i64() } else { 0 } }
-// Pasa una partida de las versiones 1 a 8, ya partida en n números, a los de ahora. Falso si no puede haber salido de jugar
+// Pasa una partida de las versiones 1 a 9, ya partida en n números, a los de ahora. Falso si no puede haber salido de jugar
 fn older(a: [i64], n: u64, mut o: [i64]) -> bool {
+    if n >= PARTS && a[0] == 9 && a[S_FLOOR] >= 0 && a[S_FLOOR] < 100 && n == PARTS + a[S_FLOOR].to_u64() * 2 {
+        for i in 1..n { o[i] = a[i] }
+        o[0] = VERSION
+        return true
+    }
     if n >= S_STATE && a[0] == 8 && a[S_FLOOR] >= 0 && a[S_FLOOR] < 84 && n == S_STATE + a[S_FLOOR].to_u64() * 2 {
         for i in 1..S_STATE { o[i] = a[i] }
         for i in S_STATE..n { o[PARTS + i - S_STATE] = a[i] }
@@ -2372,10 +2383,13 @@ pub fn read(mut g: [f32], d: [u8]) -> bool {
     // Los talleres y el equipo. Puede tener cosas de un taller que no construyó: también salen de las cajas
     for w in 0..robots.catalogo.SHOPS { h[shop_at(w)] = ((o[7] >> w.to_i64()) & 1).to_f32() }
     if !within(o, S_OWNED, S_BOOSTS, 0, 1048575) { return false }
+    // Las de antes no hablan de la ropa: se queda la que trae puesta una partida nueva
+    let dated = a[0] < VERSION
+    if !dated { for i in robots.catalogo.CLOTHES..robots.catalogo.ITEMS { h[OWNED + i] = 0.0 } }
     for i in 0..120 {
         let mine = (o[S_OWNED + i / 20] >> (i % 20).to_i64()) & 1 == 1
         if i == robots.catalogo.CROWBAR { if !mine { return false } } else if mine {
-            if i >= robots.catalogo.ITEMS { return false }
+            if i >= (if dated { robots.catalogo.CLOTHES } else { robots.catalogo.ITEMS }) { return false }
             h[OWNED + i] = 1.0
         }
     }
@@ -2383,7 +2397,7 @@ pub fn read(mut g: [f32], d: [u8]) -> bool {
     for p in 0..robots.catalogo.WEARS {
         let v = o[S_WORN + p]
         if v < 0 || v > robots.catalogo.ITEMS.to_i64() || (v > 0 && (!owns(h, v.to_u64() - 1) || robots.catalogo.wear_of(v.to_u64() - 1) != p)) { return false }
-        h[WORN + p] = v.to_f32()
+        if v > 0 || !dated { h[WORN + p] = v.to_f32() }
     }
     for i in 1..robots.catalogo.PLACES {
         let v = (o[S_STATE + (i - 1) / 10] >> ((i - 1) % 10 * 2).to_i64()) & 3

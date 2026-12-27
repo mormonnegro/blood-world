@@ -69,7 +69,7 @@ pub fn advice(i: u64) -> [f32; 2] { [[10.0f32, 34.0], [38.0f32, 56.0], [52.0f32,
 pub const TOP_LEVEL: u64 = 5
 pub const LIFE_EACH: f32 = 4.0 // vida de más por cada mejora de cada prenda puesta
 // Las herramientas y las mochilas hacen lo que hacen: no se mejoran. La barreta tampoco
-pub fn improvable(id: u64) -> bool { id != CROWBAR && (id < TOOLS || (id >= MODULES && id < ITEMS)) }
+pub fn improvable(id: u64) -> bool { id != CROWBAR && (id < TOOLS || (id >= MODULES && id < CLOTHES)) }
 // Lo que cuesta pasar a ese nivel: lo mismo de lo que está hecho, y desde +2, núcleos
 pub fn upgrade(id: u64, to: u64) -> [u32; 8] {
     let q = price(id)

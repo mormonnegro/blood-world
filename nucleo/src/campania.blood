@@ -509,7 +509,7 @@ fn wound(mut g: [f32], i: u64, much: f32, daze: f32) -> f32 {
 }
 
 // ---- Mejorar el equipo ----
-pub fn level(g: [f32], id: u64) -> f32 { if id < robots.catalogo.ITEMS { g[LEVELS + id] } else { 0.0 } }
+pub fn level(g: [f32], id: u64) -> f32 { if id < robots.catalogo.CLOTHES { g[LEVELS + id] } else { 0.0 } }
 // La vida con todo a favor: cada mejora de lo puesto suma
 pub fn top_life(g: [f32]) -> f32 {
     let n: f32 = 0.0

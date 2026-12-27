@@ -224,7 +224,7 @@ fn chapter_card(g: [f32]) -> str {
 fn ending(g: [f32]) -> str {
     let ups: f32 = 0.0
     let gear: u32 = 0
-    for i in 0..robots.catalogo.ITEMS {
+    for i in 0..robots.catalogo.CLOTHES {
         ups = ups + robots.aventura.level(g, i)
         if robots.aventura.owns(g, i) { gear = gear + 1 }
     }

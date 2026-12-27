@@ -91,7 +91,7 @@ fn settle_gear(mut w: World, id: u64, m: robots.malla.Mesh) {
     }
     // La tela del uniforme es parte del cuerpo, no del modelo
     if robots.uniformes.only(id) > 2.5 {
-        let q = [[0.0f32; 6], [-0.3, 0.92, -0.15, 0.3, 1.5, 0.15], [-0.13, 0.86, -0.06, 0.13, 1.1, 0.06], [-0.2, 0.2, -0.12, 0.2, 0.96, 0.12], [-0.18, 0.0, -0.1, 0.18, 0.3, 0.2]][id % robots.catalogo.PIECES]
+        let q = [[0.0f32; 6], [-0.3, 0.92, -0.15, 0.3, 1.5, 0.15], [-0.13, 0.86, -0.06, 0.13, 1.1, 0.06], [-0.2, 0.2, -0.12, 0.2, 0.96, 0.12], [-0.18, 0.0, -0.1, 0.18, 0.3, 0.2]][robots.catalogo.wear_of(id)]
         for k in 0..2 {
             let v = robots.malla.apply(turn, p(q[k * 3], q[k * 3 + 1], q[k * 3 + 2]))
             lo = p(low(lo.x, v.x), low(lo.y, v.y), low(lo.z, v.z))
@@ -1290,6 +1290,8 @@ fn exhibit_from(mut w: World, hash: [u8]) {
     let g = w.g
     robots.aventura.fresh(mut g)
     if suit < robots.catalogo.SETS.to_f32() { for p in 0..robots.catalogo.PIECES { g[robots.aventura.WORN + p] = suit * robots.catalogo.PIECES.to_f32() + p.to_f32() + 1.0 } }
+    // 97: sin nada
+    if suit == 97.0 { for p in 0..robots.catalogo.PIECES { g[robots.aventura.WORN + p] = 0.0 } }
     for id in [piece, arm, back] { if id < robots.catalogo.ITEMS.to_f32() { g[robots.aventura.WORN + robots.catalogo.wear_of(id.to_u64())] = id + 1.0 } }
     w.g = g
     if w.show == 1 { return }
@@ -1319,7 +1321,7 @@ fn exhibit_from(mut w: World, hash: [u8]) {
     }
     // De la ropa se ve también la tela: el cuadro es el de la prenda entera (de los guantes, uno)
     if robots.uniformes.only(garment(w)) > 2.5 {
-        let q = [[0.0f32, 1.21, 0.0, 0.44], [0.42, 1.0, 0.0, 0.3], [0.0, 0.58, 0.0, 0.5], [0.0, 0.17, 0.04, 0.25]][garment(w) % robots.catalogo.PIECES - 1]
+        let q = [[0.0f32, 1.21, 0.0, 0.44], [0.42, 1.0, 0.0, 0.3], [0.0, 0.58, 0.0, 0.5], [0.0, 0.17, 0.04, 0.25]][robots.catalogo.wear_of(garment(w)) - 1]
         for k in 0..3 { w.show_at[2 + k] = q[k] }
         w.show_at[5] = param(hash, "medio", q[3])
     }
@@ -1829,12 +1831,13 @@ fn sleeve(mut w: World, prog: u64) needs { robots.navegador.Gl } {
     if w.g[5] == robots.aventura.DOWN { return }
     // La manga y el guante, de la tela que lleva puesta
     let on = [robots.aventura.worn(w.g, 0), robots.aventura.worn(w.g, 1), robots.aventura.worn(w.g, 2), robots.aventura.worn(w.g, 3), robots.aventura.worn(w.g, 4)]
-    uniform(mut w, prog, robots.uniformes.cloth(on), robots.uniformes.bare(on))
+    uniform(mut w, prog, robots.uniformes.cloth(on), robots.uniformes.bare(on, robots.aventura.worn(w.g, robots.catalogo.BACK)))
     robots.navegador.Gl.block(1, w.arm)
     robots.navegador.Gl.bind_layout(w.hero)
     robots.navegador.Gl.draw_index(robots.navegador.TRIANGLES, w.hero_n)
     w.tris = w.tris + w.hero_n / 3
     w.draws = w.draws + 1
+    nude(mut w, on)
     uniform(mut w, prog, [0.0f32; 4], [0.0f32; 4])
     let gloves = robots.aventura.worn(w.g, 2)
     if gloves < robots.catalogo.ITEMS { one(mut w, robots.modelos.of_item(gloves), w.arm) }

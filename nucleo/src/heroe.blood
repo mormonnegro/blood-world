@@ -5,6 +5,7 @@
 const SKIN: f32 = 65.0
 const HAIR: f32 = 66.0
 const HANDS: f32 = 67.0
+const BODY: f32 = 68.0
 namespace robots.heroe
 
 pub const BONES: u64 = 16
@@ -175,9 +176,56 @@ fn face(q: robots.malla.V) -> f32 {
     ear = robots.escultor.cut(ear, robots.escultor.egg(m, p(0.09, 1.659, -0.002), p(0.006, 0.018, 0.01)), 0.006)
     robots.escultor.join(d, ear, 0.008)
 }
-// 0 campera, 1 pantalón, 2 botas, 3 manos, 4 pelo, 5 cabeza y cuello, 6 suelas
+// El cuerpo de abajo de la ropa, en calzoncillos. Más flaco que la tela, para que nunca asome
+fn body(q: robots.malla.V) -> f32 {
+    let x = abs(q.x)
+    let m = p(x, q.y, q.z)
+    let a = sleeve(q)
+    let trunk = robots.escultor.tailor(q.x, q.y, q.z, [0.86f32, 0.15, 0.1, -0.004, 0.93, 0.158, 0.106, -0.008, 1.02, 0.142, 0.096, 0.0, 1.1, 0.144, 0.1, 0.004, 1.22, 0.166, 0.113, 0.006, 1.34, 0.176, 0.112, 0.0, 1.42, 0.135, 0.085, -0.01, 1.468, 0.066, 0.066, -0.014, 1.5, 0.046, 0.046, -0.014])
+    trunk = robots.escultor.join(trunk, robots.escultor.cone(m, p(0.035, 1.475, -0.022), p(0.15, 1.428, -0.012), 0.036, 0.04), 0.04)
+    trunk = robots.escultor.join(trunk, robots.escultor.cone(q, p(0.0, 1.45, -0.02), p(0.0, 1.6, -0.014), 0.06, 0.05), 0.03)
+    let arm = robots.escultor.join(robots.escultor.cone(a, p(-0.012, 0.0, 0.0), p(0.0, 0.11, 0.0), 0.06, 0.047), robots.escultor.cone(a, p(0.0, 0.11, 0.004), p(0.0, ARM, 0.0), 0.047, 0.039), 0.02)
+    arm = robots.escultor.join(arm, robots.escultor.join(robots.escultor.cone(a, p(0.0, ARM, 0.0), p(0.0, ARM + 0.075, 0.002), 0.039, 0.044), robots.escultor.cone(a, p(0.0, ARM + 0.075, 0.002), p(0.0, ARM + FORE - 0.02, 0.0), 0.044, 0.029), 0.02), 0.02)
+    let leg = robots.escultor.tailor(x - 0.093, q.y, q.z, [0.06f32, 0.034, 0.04, -0.018, 0.12, 0.034, 0.042, -0.012, 0.2, 0.042, 0.048, -0.016, 0.34, 0.055, 0.064, -0.02, 0.45, 0.05, 0.056, -0.004, 0.5, 0.052, 0.06, 0.004, 0.6, 0.064, 0.074, 0.004, 0.78, 0.083, 0.1, 0.002, 0.9, 0.086, 0.104, -0.004])
+    let d = robots.escultor.join(robots.escultor.join(trunk, arm, 0.05), leg, 0.04)
+    if d > 0.05 || d < -0.05 { return d }
+    // Pecho, omóplatos, clavículas, bíceps, glúteos, rodillas y pantorrillas
+    d = robots.escultor.join(d, robots.escultor.egg(m, p(0.074, 1.318, 0.08), p(0.074, 0.047, 0.034)), 0.03)
+    d = robots.escultor.join(d, robots.escultor.egg(m, p(0.085, 1.33, -0.082), p(0.055, 0.07, 0.03)), 0.035)
+    d = robots.escultor.join(d, robots.escultor.cone(m, p(0.018, 1.43, 0.062), p(0.14, 1.445, 0.03), 0.009, 0.008), 0.018)
+    d = robots.escultor.join(d, robots.escultor.egg(a, p(0.004, 0.165, 0.016), p(0.036, 0.07, 0.038)), 0.02)
+    d = robots.escultor.join(d, robots.escultor.egg(m, p(0.07, 0.885, -0.068), p(0.073, 0.075, 0.053)), 0.035)
+    d = robots.escultor.join(d, robots.escultor.egg(m, p(0.094, 0.5, 0.044), p(0.028, 0.034, 0.021)), 0.02)
+    d = robots.escultor.join(d, robots.escultor.egg(m, p(0.1, 0.35, -0.042), p(0.04, 0.085, 0.038)), 0.03)
+    // El surco del abdomen y el de la espalda
+    let belly = ramp(1.0, 1.06, q.y) * ramp(1.3, 1.25, q.y)
+    if q.z > 0.0 {
+        d = d + 0.0045 * ramp(0.014, 0.0, x) * belly
+        for y in [1.095f32, 1.155, 1.215] { d = d + 0.0028 * ramp(0.012, 0.0, abs(q.y - y)) * ramp(0.075, 0.05, x) }
+    } else { d = d + 0.007 * ramp(0.024, 0.0, x) * ramp(1.0, 1.06, q.y) * ramp(1.42, 1.34, q.y) }
+    // Los calzoncillos tienen un poco de grosor
+    if x < 0.25 { d = d - 0.006 * ramp(0.752, 0.758, q.y) * ramp(0.984, 0.979, q.y) }
+    d
+}
+fn foot(q: robots.malla.V) -> f32 {
+    let x = abs(q.x) - 0.096
+    let m = p(x, q.y, q.z)
+    let d = robots.escultor.tailor(x, q.y, q.z, [0.03f32, 0.034, 0.04, -0.022, 0.12, 0.035, 0.043, -0.012, 0.16, 0.0365, 0.0435, -0.013, 0.2, 0.034, 0.04, -0.014, 0.24, 0.03, 0.036, -0.014])
+    d = robots.escultor.join(d, robots.escultor.egg(m, p(0.0, 0.036, -0.042), p(0.034, 0.038, 0.042)), 0.025)
+    d = robots.escultor.join(d, robots.escultor.cone(m, p(-0.002, 0.075, 0.015), p(-0.002, 0.03, 0.1), 0.035, 0.022), 0.03)
+    d = robots.escultor.join(d, robots.escultor.egg(m, p(0.003, 0.026, 0.098), p(0.046, 0.024, 0.042)), 0.025)
+    d = robots.escultor.join(d, robots.escultor.cone(m, p(-0.036, 0.083, -0.008), p(0.038, 0.076, -0.014), 0.009, 0.009), 0.014)
+    for i in 0..5 {
+        let k = i.to_f32()
+        let r: f32 = if i == 0 { 0.0145 } else { 0.0098 - 0.0004 * k }
+        let at: f32 = if i == 0 { -0.027 } else { -0.018 + 0.0163 * k }
+        d = robots.escultor.join(d, robots.escultor.cone(m, p(at * 0.92, 0.024, 0.118), p(at, r + 0.004, 0.158 - 0.0025 * k * k * 0.9), r, r), 0.004)
+    }
+    std.f32.max(d, 0.003 - q.y)
+}
+// 0 campera, 1 pantalón, 2 botas, 3 manos, 4 pelo, 5 cabeza y cuello, 6 suelas, 7 el cuerpo sin ropa, 8 los pies
 pub fn field(k: u64, q: robots.malla.V) -> f32 {
-    match k { 0 => jacket(q), 1 => trousers(q), 2 => boots(q), 3 => gloves(q), 4 => hair(q), 5 => face(q), _ => soles(q) }
+    match k { 0 => jacket(q), 1 => trousers(q), 2 => boots(q), 3 => gloves(q), 4 => hair(q), 5 => face(q), 7 => body(q), 8 => foot(q), _ => soles(q) }
 }
 pub fn whole(q: robots.malla.V) -> f32 {
     let d: f32 = 1.0
@@ -192,10 +240,21 @@ pub fn whole(q: robots.malla.V) -> f32 {
     if q.y < 0.45 { d = std.f32.min(d, std.f32.min(boots(q), q.y + 0.02)) }
     d
 }
+// Lo que le tapa la luz al cuerpo sin ropa
+fn flesh(q: robots.malla.V) -> f32 {
+    let d = std.f32.min(body(q), q.y + 0.02)
+    if q.y < 0.25 { d = std.f32.min(d, foot(q)) }
+    if q.y > 1.4 { d = std.f32.min(d, face(q)) }
+    if abs(q.x) > 0.3 { d = std.f32.min(d, gloves(q)) }
+    d
+}
+pub fn around(k: u64, q: robots.malla.V) -> f32 { if k == 7 || k == 8 { flesh(q) } else { whole(q) } }
 fn blend(a: f32, b: f32, w: f32) -> robots.escultor.Skin { robots.escultor.Skin { a: a, b: b, w: w } }
 pub fn skin(k: u64, q: robots.malla.V) -> robots.escultor.Skin {
     let i: f32 = if q.x > 0.0 { 0.0 } else { 1.0 }
     if k == 4 { return blend(2.0, 0.0, 0.0) }
+    if k == 7 { return skin(if q.y > 0.98 || abs(q.x) > 0.26 { 0 } else if q.y > 0.22 { 1 } else { 2 }, q) }
+    if k == 8 { return skin(2, q) }
     if k == 0 {
         let a = sleeve(q)
         let side = (a.x * a.x + a.z * a.z).sqrt()
@@ -286,6 +345,11 @@ pub fn build(mut b: robots.escultor.Body) {
     let m = robots.malla.Mesh.new()
     gear(mut m)
     robots.escultor.attach(mut b, m)
+}
+// Va en una malla aparte: solo se arma si alguna vez se saca la ropa
+pub fn undressed(mut b: robots.escultor.Body) {
+    robots.escultor.carve(mut b, 7, BODY, p(-0.5, 0.11, -0.17), p(0.5, 1.56, 0.17), 0.0165)
+    robots.escultor.carve(mut b, 8, BODY, p(-0.17, -0.015, -0.1), p(0.17, 0.225, 0.19), 0.0085)
 }
 
 // ---------- Animación ----------

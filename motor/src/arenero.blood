@@ -50,7 +50,7 @@ fn lab_gear(g: [f32]) -> str {
     out
 }
 fn bare(g: [f32]) -> bool {
-    for p in 0..5 { if g[robots.aventura.WORN + p] > 0.5 { return false } }
+    for p in 0..5 { if !robots.aventura.plain(g, p) { return false } }
     true
 }
 fn lab_things(g: [f32]) -> str {

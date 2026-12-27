@@ -192,7 +192,7 @@ fn bulk(k: u64) -> bool { k < 2 || (k > 4 && k < 10) || k == 11 || (k > 12 && k 
 // «3 de madera», «1 cable», «2 baterías»
 // Equipo tirado en el piso: qué es, qué da y si te lo vas a poner
 pub fn what_gear(g: [f32], id: u64) needs { robots.navegador.Page } {
-    let bare = robots.aventura.worn(g, robots.catalogo.wear_of(id)) == robots.aventura.NOTHING
+    let bare = robots.aventura.plain(g, robots.catalogo.wear_of(id))
     what(robots.catalogo.file(id), robots.catalogo.title(id), "${if robots.aventura.owns(g, id) { "Ya tenés uno igual." } else if bare { "Si lo agarrás, te lo ponés." } else { "Si lo agarrás, queda entre tus cosas." }}<span class='vs'>${gives(g, id)}</span>")
 }
 fn some(k: u64, n: u32) -> str {
@@ -235,6 +235,7 @@ fn work_about(work: u64) -> str {
 fn gender(work: u64) -> u64 {
     if work >= robots.catalogo.SHOP_WORK { return match work - robots.catalogo.SHOP_WORK { 2 => 1, 3 => 1, 5 => 1, _ => 0 } }
     if is_kind(work) { return match work - robots.catalogo.KIND_WORK { 4 => 3, 21 => 3, 27 => 1, 28 => 1, 29 => 3, _ => 0 } }
+    if work >= robots.catalogo.CLOTHES { return match work - robots.catalogo.CLOTHES { 0 => 1, 1 => 0, _ => 3 } }
     if work < robots.catalogo.WEAPONS {
         let i = work / robots.catalogo.PIECES
         return match work % robots.catalogo.PIECES {
@@ -737,23 +738,27 @@ fn cells(g: [f32], id: str, from: u64, to: u64, chosen: u64) -> str {
 fn part_cell(g: [f32], part: u64, chosen: u64) -> str {
     let id = robots.aventura.worn(g, part)
     let on = id < robots.aventura.NOTHING
+    let loose = robots.aventura.plain(g, part)
     let more = false
     for q in 0..robots.catalogo.ITEMS { if q != id && robots.catalogo.wear_of(q) == part && robots.aventura.owns(g, q) { more = true } }
     let shape = match part { 0 => "casco", 1 => "chaleco", 2 => "", 3 => "canilleras", 4 => "botas", 5 => "barreta", 6 => "", 7 => "mochila", _ => "dron" }
     let look = if on { pic(robots.catalogo.file(id), "") } else { "${if shape.len() > 0 { pic(shape, "not") } else { "" }}<small>${robots.catalogo.wear_title(part)}</small>" }
-    let name = "${robots.catalogo.wear_title(part)}: ${if on { robots.catalogo.title(id) } else { "nada" }}${if more && !on { ", tenés algo para ponerte" } else { "" }}"
+    let name = "${robots.catalogo.wear_title(part)}: ${if on { robots.catalogo.title(id) } else { "nada" }}${if more && loose { ", tenés algo para ponerte" } else { "" }}"
     // El arma no se arrastra: siempre hay una en la mano
     let hold = if part == robots.catalogo.WEAPON { "" } else { " data-celda='${WEAR + part}'${if on { " data-lleva='${WEAR + part}'" } else { "" }}" }
-    "<button${hold} class='cell ${if part < robots.catalogo.WEAPON { "r" } else { "l" }}${if chosen == WEAR + part { " on" } else { "" }}' id='wear${part}' aria-pressed='${chosen == WEAR + part}' aria-label='${name}' title='${name}'>${look}${if more && !on { "<i class='more'></i>" } else { "" }}</button>"
+    "<button${hold} class='cell ${if part < robots.catalogo.WEAPON { "r" } else { "l" }}${if chosen == WEAR + part { " on" } else { "" }}' id='wear${part}' aria-pressed='${chosen == WEAR + part}' aria-label='${name}' title='${name}'>${look}${if more && loose { "<i class='more'></i>" } else { "" }}</button>"
 }
 // Lo que tenés para una parte: tocarlo se lo pone, o se lo saca si ya lo lleva
 fn picks(g: [f32], part: u64, near: bool) -> str {
     let out = ""
     let on = robots.aventura.worn(g, part)
     let n: u64 = 0
-    for pass in 0..2 {
+    // Primero lo puesto, después lo que está en la mochila o en el cofre y la ropa de siempre, y al final el resto
+    for pass in 0..3 {
         for id in 0..robots.catalogo.ITEMS {
-            if robots.catalogo.wear_of(id) != part || !robots.aventura.owns(g, id) || (id == on) != (pass == 0) { continue }
+            if robots.catalogo.wear_of(id) != part || !robots.aventura.owns(g, id) { continue }
+            let turn: u64 = if id == on { 0 } else if id >= robots.catalogo.CLOTHES || robots.aventura.bagged(g, id) < robots.aventura.PLACES { 1 } else { 2 }
+            if turn != pass { continue }
             n = n + 1
             let stuck = id == on && part == robots.catalogo.WEAPON
             let vs = if id == on { gives(g, id) } else { versus(g, part, id) }
