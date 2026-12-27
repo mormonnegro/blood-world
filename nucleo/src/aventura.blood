@@ -96,7 +96,7 @@ pub const WARN: f32 = 0.45 // se agazapa: hay tiempo de correrse
 pub const REST: f32 = 1.2
 pub const TRACE: f32 = 0.22
 pub const SHOTS: f32 = 3.0
-pub const STACK: f32 = 5.0 // cuántos entran en un lugar de la mochila
+pub const STACK: f32 = 15.0 // cuántos entran en un lugar de la mochila
 pub const PILE: f32 = 99.0 // y en uno del cofre
 
 // Qué hay a mano
@@ -2385,7 +2385,7 @@ pub fn read(mut g: [f32], d: [u8]) -> bool {
     for i in 1..S_WORN { if !within(o, i, i + 1, if i == 11 || i == 12 { -1500 } else { 0 }, top[i]) { return false } }
     let lasts = [600i64, 900, 600, 120, (SMOKED * 10.0).to_i64(), (SHIELDED * 10.0).to_i64()]
     for k in 0..6 { if !within(o, S_BOOSTS + k, S_BOOSTS + k + 1, 0, lasts[k]) { return false } }
-    if !within(o, 36, 38, -1500, 1500) || !within(o, 38, 39, 0, 40) || !within(o, 39, 43, 0, 1048575) || !within(o, S_LOST, S_SLOTS, 0, 120) { return false }
+    if !within(o, 36, 38, -1500, 1500) || !within(o, 38, 39, 0, 40) || !within(o, 39, 43, 0, 1048575) || !within(o, S_LOST, S_SLOTS, 0, SACK.to_i64() * STACK.to_i64()) { return false }
     for i in S_CUTS..S_LOGS { if o[i] != 0 && (o[i] < 200 || o[i] / 200 > MAX_TREES.to_i64() || o[i] % 200 >= GROW.to_i64()) { return false } }
     for i in S_LOGS..S_LOST { if o[i] < 0 || o[i] / 2000 > 1999 { return false } }
     if !within(o, S_MISSION, S_BOXES, 0, END.to_i64()) || !within(o, S_BOXES, S_BOXES + 1, 0, 4095) || !within(o, S_BOXES + 1, S_CLOCK, 0, 99999) || !within(o, S_CLOCK, S_CLOCK + 1, 0, 999) || !within(o, S_CLOCK + 1, S_FLOOR, 0, 99999) { return false }
@@ -2405,9 +2405,9 @@ pub fn read(mut g: [f32], d: [u8]) -> bool {
     if (o[4] == 0) != (o[2] > 0) || (o[14] >> 8) & ~o[14] != 0 { return false }
     if (o[1] == 1 && o[8] != 0) || (o[9] < 2 && o[10] != 0) { return false }
     let stacks: i64 = 0
-    for i in S_LOST..S_SLOTS { stacks = stacks + (o[i] + 4) / 5 }
-    if !within(t, 0, S_GROWN, 0, 120) { return false }
-    for i in 0..S_GROWN { stacks = stacks + (t[i] + 4) / 5 }
+    for i in S_LOST..S_SLOTS { stacks = stacks + (o[i] + STACK.to_i64() - 1) / STACK.to_i64() }
+    if !within(t, 0, S_GROWN, 0, SACK.to_i64() * STACK.to_i64()) { return false }
+    for i in 0..S_GROWN { stacks = stacks + (t[i] + STACK.to_i64() - 1) / STACK.to_i64() }
     if stacks > (if o[9] == 0 { 0 } else { SACK.to_i64() }) { return false }
 
     let h = [0.0f32; 2912]

@@ -415,7 +415,7 @@ test "caer deja la mochila y se la puede ir a buscar" {
     let t = hero()
     g[41] = 0.0
     g[40] = 0.0
-    g[8] = 33.0
+    g[8] = 103.0
     let x = g[20]
     let z = g[21]
     assert travel(mut g, mut t, solid, x, z, 1.0, 1.0, false) > 0
@@ -423,8 +423,8 @@ test "caer deja la mochila y se la puede ir a buscar" {
     assert g[26] == robots.aventura.AT_BAG
     // Quedan un lugar libre y uno empezado: entran la batería y dos de chatarra; el resto sigue ahí
     assert robots.aventura.grab(mut g, s, solid)
-    assert g[8] == 35.0 && g[11] == 1.0 && g[24] == 4.0 && g[19] == robots.aventura.OUT
-    for k in 0..4 { let _d = robots.aventura.drop(mut g, s, solid, k, 99.0) }
+    assert g[8] == 105.0 && g[11] == 1.0 && g[24] == 4.0 && g[19] == robots.aventura.OUT
+    for k in 0..4 { let _d = robots.aventura.drop(mut g, s, solid, k, 999.0) }
     assert robots.aventura.load(g) == 0.0
     tick(mut g, mut t, solid, 0.0, 0.0, 0.0)
     assert robots.aventura.grab(mut g, s, solid)
@@ -469,7 +469,7 @@ test "construir gasta lo justo y el cofre guarda" {
     for work in [75u64, 111, 199, 220, 230, 307, 999] { assert !robots.aventura.build(mut g, work) }
     // Las provisiones se hacen las veces que haga falta; con la mochila llena van al cofre
     g[8] = 0.0
-    g[9] = 40.0
+    g[9] = 120.0
     assert robots.aventura.build(mut g, 229) && robots.aventura.has(g, 29) == 0.0 && robots.aventura.kept(g, 29) == 5.0
     g[9] = 10.0
     assert robots.aventura.build(mut g, 229) && robots.aventura.has(g, 29) == 5.0 && sound(g)
@@ -927,11 +927,11 @@ test "la barra levanta todo lo que hay cerca, y solo eso" {
     let after = robots.aventura.around(g, s)
     assert after[0] == 0.0 && !robots.aventura.sweep(mut g, s, solid)
     // Casi llena: entra lo que entra, avisa que quedó algo y no se pierde nada de lo suelto
-    full[8] = 38.0
+    full[8] = 118.0
     assert robots.aventura.sweep(mut full, s, solid)
-    assert full[8] == 40.0 && robots.aventura.load(full) == 40.0 && full[30] == 1.0
+    assert full[8] == 120.0 && robots.aventura.load(full) == 120.0 && full[30] == 1.0
     let rest = robots.aventura.around(full, s)
-    assert rest[1] == robots.aventura.A_DOG && robots.aventura.sweep(mut full, s, solid) && robots.aventura.load(full) == 40.0
+    assert rest[1] == robots.aventura.A_DOG && robots.aventura.sweep(mut full, s, solid) && robots.aventura.load(full) == 120.0
     quiet(mut full)
     rest = robots.aventura.around(full, s)
     assert rest[0] > 1.0 && rest[2] == 0.0
@@ -988,43 +988,43 @@ fn sound(g: [f32]) -> bool {
 }
 test "del cofre sale solo lo que entra" {
     let g = game(robots.noche.obstacles(), 5.0, robots.aventura.BASE)
-    g[8] = 9.0
+    g[8] = 49.0
     robots.aventura.settle(mut g)
     assert !robots.aventura.send(mut g, 0) // sin cofre
     g[17] = 1.0
     assert robots.aventura.send(mut g, 0)
-    assert g[8] == 4.0 && g[12] == 5.0 && sound(g)
-    g[13] = 60.0
+    assert g[8] == 34.0 && g[12] == 15.0 && sound(g)
+    g[13] = 99.0
     robots.aventura.settle(mut g)
     let wood: u64 = robots.aventura.SACK + 1
     assert robots.aventura.slot_kind(g, wood) == 1 && robots.aventura.send(mut g, wood)
-    // Un lugar lo ocupa la chatarra: quedan siete de a cinco
-    assert g[9] == 35.0 && g[13] == 25.0 && robots.aventura.fits(g, 1) == 0.0 && robots.aventura.fits(g, 0) == 1.0 && sound(g)
+    // Tres lugares los ocupa la chatarra: quedan cinco de a quince
+    assert g[9] == 75.0 && g[13] == 24.0 && robots.aventura.fits(g, 1) == 0.0 && robots.aventura.fits(g, 0) == 11.0 && sound(g)
     assert !robots.aventura.send(mut g, wood) && g[28] == robots.aventura.SAY_FULL
     robots.aventura.store(mut g)
-    assert robots.aventura.load(g) == 0.0 && g[13] == 60.0 && g[12] == 9.0 && sound(g)
+    assert robots.aventura.load(g) == 0.0 && g[13] == 99.0 && g[12] == 49.0 && sound(g)
 }
 test "los lugares se mueven, se juntan, se cambian y se parten" {
     let g = game(robots.noche.obstacles(), 5.0, robots.aventura.BASE)
     let s = hero()
-    g[8] = 7.0
+    g[8] = 17.0
     g[9] = 3.0
     robots.aventura.settle(mut g)
-    assert robots.aventura.slot_count(g, 0) == 5.0 && robots.aventura.slot_count(g, 1) == 2.0 && robots.aventura.slot_kind(g, 2) == 1
+    assert robots.aventura.slot_count(g, 0) == 15.0 && robots.aventura.slot_count(g, 1) == 2.0 && robots.aventura.slot_kind(g, 2) == 1
     // A uno libre; a uno cerrado no
     assert robots.aventura.shift(mut g, 0, 7) && robots.aventura.slot_kind(g, 0) == robots.aventura.KINDS
     assert !robots.aventura.shift(mut g, 7, 8) && !robots.aventura.shift(mut g, 7, 30) && !robots.aventura.shift(mut g, 0, 3)
     // Junta hasta el tope y el resto se queda
-    assert robots.aventura.shift(mut g, 7, 1) && robots.aventura.slot_count(g, 1) == 5.0 && robots.aventura.slot_count(g, 7) == 2.0
+    assert robots.aventura.shift(mut g, 7, 1) && robots.aventura.slot_count(g, 1) == 15.0 && robots.aventura.slot_count(g, 7) == 2.0
     // Cambia
     assert robots.aventura.shift(mut g, 1, 2) && robots.aventura.slot_kind(g, 1) == 1 && robots.aventura.slot_kind(g, 2) == 0 && sound(g)
-    assert robots.aventura.split(mut g, 2) && robots.aventura.slot_count(g, 2) == 3.0 && robots.aventura.slot_count(g, 0) == 2.0 && sound(g)
+    assert robots.aventura.split(mut g, 2) && robots.aventura.slot_count(g, 2) == 8.0 && robots.aventura.slot_count(g, 0) == 7.0 && sound(g)
     // Lo que entra después completa los empezados y no mueve nada
-    g[8] = 9.0
+    g[8] = 19.0
     robots.aventura.settle(mut g)
-    assert robots.aventura.slot_count(g, 0) == 4.0 && robots.aventura.slot_count(g, 2) == 3.0
+    assert robots.aventura.slot_count(g, 0) == 9.0 && robots.aventura.slot_count(g, 2) == 8.0
     // Soltar baja ese lugar y no otro
-    assert robots.aventura.drop_slot(mut g, s, robots.noche.obstacles(), 0, 99.0) && robots.aventura.slot_kind(g, 0) == robots.aventura.KINDS && g[8] == 5.0 && sound(g)
+    assert robots.aventura.drop_slot(mut g, s, robots.noche.obstacles(), 0, 99.0) && robots.aventura.slot_kind(g, 0) == robots.aventura.KINDS && g[8] == 10.0 && sound(g)
     // Con la mochila grande y el cofre, todos sirven
     g[9] = 10.0
     g[14] = 3.0
@@ -1050,13 +1050,13 @@ test "las bayas curan y el equipo protege" {
     let solid = robots.noche.obstacles()
     let g = game(solid, 5.0, robots.aventura.OUT)
     assert !robots.aventura.eat(mut g, 0) && g[28] == robots.aventura.SAY_HUNGRY
-    g[608] = 7.0
+    g[608] = 17.0
     robots.aventura.settle(mut g)
-    assert !robots.aventura.eat(mut g, 0) && g[608] == 7.0
+    assert !robots.aventura.eat(mut g, 0) && g[608] == 17.0
     g[1] = 50.0
-    assert robots.aventura.eat(mut g, 0) && g[1] == 65.0 && g[608] == 6.0 && robots.aventura.slot_count(g, 0) == 4.0 && sound(g)
+    assert robots.aventura.eat(mut g, 0) && g[1] == 65.0 && g[608] == 16.0 && robots.aventura.slot_count(g, 0) == 14.0 && sound(g)
     g[1] = 95.0
-    assert robots.aventura.eat(mut g, robots.aventura.PLACES) && g[1] == 100.0 && robots.aventura.slot_count(g, 0) == 4.0 && sound(g)
+    assert robots.aventura.eat(mut g, robots.aventura.PLACES) && g[1] == 100.0 && robots.aventura.slot_count(g, 0) == 14.0 && sound(g)
     // En las dos zonas hay bayas
     for map in [robots.aventura.BASE, robots.aventura.OUT] {
         let h = game(solid, 9.0, map)
@@ -1223,7 +1223,7 @@ test "lo puesto suma, y el juego completo tiene premio" {
     assert !robots.aventura.wear(mut g, 6) && !robots.aventura.take_off(mut g, robots.catalogo.WEAPON)
     // La mochila no se saca con cosas adentro
     dress(mut g, 104)
-    g[8] = 100.0
+    g[8] = 300.0
     robots.aventura.settle(mut g)
     assert robots.aventura.open_slots(g) == 24 && !robots.aventura.take_off(mut g, robots.catalogo.BACK) && g[28] == robots.aventura.SAY_FULL
     g[8] = 10.0
@@ -1236,18 +1236,18 @@ test "lo que se saca queda en la mochila" {
     let s = hero()
     let none = robots.aventura.PLACES
     g[17] = 1.0
-    g[8] = 7.0
+    g[8] = 17.0
     dress(mut g, 0)
     dress(mut g, 1)
     robots.aventura.settle(mut g)
     // Al primer lugar libre, y desde ahí se lo vuelve a poner
-    assert robots.aventura.take_off(mut g, 0) && robots.aventura.bagged(g, 0) == 2 && g[8] == 7.0 && g[28] == robots.aventura.SAY_OFF && g[30] == 0.0 && sound(g)
+    assert robots.aventura.take_off(mut g, 0) && robots.aventura.bagged(g, 0) == 2 && g[8] == 17.0 && g[28] == robots.aventura.SAY_OFF && g[30] == 0.0 && sound(g)
     assert robots.aventura.wear(mut g, 0) && robots.aventura.bagged(g, 0) == none && robots.aventura.slot_kind(g, 2) == robots.aventura.KINDS && sound(g)
     // A un lugar elegido; ocupado por otra cosa, al primero libre
     assert robots.aventura.take_off_to(mut g, 0, 6) && robots.aventura.bagged(g, 0) == 6
     assert robots.aventura.take_off_to(mut g, 1, 0) && robots.aventura.bagged(g, 1) == 2 && sound(g)
     // Se acomoda, se cambia de lugar con un material, no se parte, y va y vuelve del cofre
-    assert robots.aventura.shift(mut g, 6, 0) && robots.aventura.bagged(g, 0) == 0 && g[8] == 7.0 && !robots.aventura.split(mut g, 0) && sound(g)
+    assert robots.aventura.shift(mut g, 6, 0) && robots.aventura.bagged(g, 0) == 0 && g[8] == 17.0 && !robots.aventura.split(mut g, 0) && sound(g)
     assert robots.aventura.send(mut g, 0) && robots.aventura.bagged(g, 0) == robots.aventura.SACK && sound(g)
     assert robots.aventura.send(mut g, robots.aventura.SACK) && robots.aventura.bagged(g, 0) == 0 && sound(g)
     // Cambiar por lo que está en la mochila deja lo otro en su lugar
@@ -1269,7 +1269,7 @@ test "lo que se saca queda en la mochila" {
     robots.aventura.store(mut g)
     assert robots.aventura.bagged(g, 0) >= robots.aventura.SACK && robots.aventura.bagged(g, 1) >= robots.aventura.SACK && g[8] == 0.0 && sound(g)
     // Con la mochila llena no se saca, y no se pierde
-    g[8] = 40.0
+    g[8] = 120.0
     robots.aventura.settle(mut g)
     assert !robots.aventura.take_off(mut g, 0) && g[28] == robots.aventura.SAY_FULL && robots.aventura.wears(g, 5) && sound(g)
     // Al piso: deja de ser suyo hasta que lo levanta
@@ -1466,11 +1466,12 @@ test "las herramientas hacen lo suyo" {
     for _i in 0..5 { assert robots.aventura.drop(mut g, s, solid, 6, 9.0) && robots.aventura.sweep(mut g, s, solid) }
     assert robots.aventura.has(g, 6) == 3.0
     // Con lugar para uno solo, no se pierde el resto ni aparece de más
-    g[8] = 34.0
+    g[8] = 104.0
+    g[robots.aventura.BAGS + 6] = 13.0
     robots.aventura.settle(mut g)
     lying(mut g, s, 0, 6, 3.0, 1.0)
     let _s = robots.aventura.sweep(mut g, s, solid)
-    assert robots.aventura.has(g, 6) == 5.0 && g[robots.aventura.THINGS + 3] == 2.0 && sound(g)
+    assert robots.aventura.has(g, 6) == 15.0 && g[robots.aventura.THINGS + 3] == 2.0 && sound(g)
     g[8] = 0.0
     // Desguace: el doble de cada perro
     for by in [1.0f32, 2.0] {
@@ -1850,7 +1851,7 @@ test "la partida más larga entra, y las trucadas no" {
     g[45] = 65535.0
     g[robots.aventura.WHERE] = 20.0
     g[robots.aventura.LOST_WHERE] = 20.0
-    for k in 0..24 { g[robots.aventura.LOSTS + 7 + k] = 5.0 }
+    for k in 0..24 { g[robots.aventura.LOSTS + 7 + k] = 15.0 }
     let most = [60.0f32, 90.0, 60.0, 12.0, 8.0, 20.0, -63.4, -63.4]
     for k in 0..8 { g[robots.aventura.BOOSTS + k] = most[k] }
     for i in 0..27 { g[robots.aventura.THINGS + i * robots.aventura.THING + 3] = 3.0 }
@@ -1864,7 +1865,7 @@ test "la partida más larga entra, y las trucadas no" {
         g[robots.aventura.LOGS + i * robots.aventura.LOG + 1] = 60.0
         g[robots.aventura.LOGS + i * robots.aventura.LOG + 2] = 1.0
     }
-    for k in 0..24 { g[robots.aventura.BAGS + 7 + k] = 5.0 }
+    for k in 0..24 { g[robots.aventura.BAGS + 7 + k] = 15.0 }
     for k in 0..26 { g[robots.aventura.CHESTS + 5 + k] = 150.0 }
     robots.aventura.settle(mut g)
     let text = robots.aventura.write(g)
@@ -1875,7 +1876,7 @@ test "la partida más larga entra, y las trucadas no" {
     // Ver el orden de los números en la cabecera de «Partida guardada»
     let was = h
     for q in [(1u64, "3"), (2u64, "0"), (3u64, "31"), (4u64, "1"), (7u64, "128"), (8u64, "21"), (9u64, "0"), (9u64, "1"), (14u64, "256"), (15u64, "0002222"), (15u64, "2"), (17u64, "112"), (20u64, "0"), (20u64, "75"), (22u64, "0"), (22u64, "103"), (22u64, "106"), (24u64, "2000000"), (27u64, "0"), (29u64, "1048575"), (30u64, "601"), (33u64, "121"),
-        (34u64, "81"), (36u64, "-1501"), (38u64, "41"), (43u64, "199"), (43u64, "140300"), (63u64, "9999999"), (87u64, "121"), (87u64, "1"), (118u64, "1"), (118u64, "806"), (118u64, "3701"), (118u64, "800"), (142u64, "-1"), (142u64, "3799"), (7u64, "125"), (188u64, "68"), (188u64, "-1"), (188u64, "99999"), (217u64, "-5"), (217u64, "4000000"), (218u64, "421002"), (218u64, "428001"), (218u64, "420000"), (218u64, "72001"), (218u64, "-1"),
+        (34u64, "81"), (36u64, "-1501"), (38u64, "41"), (43u64, "199"), (43u64, "140300"), (63u64, "9999999"), (87u64, "361"), (87u64, "1"), (118u64, "1"), (118u64, "816"), (118u64, "3701"), (118u64, "800"), (142u64, "-1"), (142u64, "3799"), (7u64, "125"), (188u64, "68"), (188u64, "-1"), (188u64, "99999"), (217u64, "-5"), (217u64, "4000000"), (218u64, "421002"), (218u64, "428001"), (218u64, "420000"), (218u64, "72001"), (218u64, "-1"),
         (189u64, "3"), (189u64, "1048576"), (191u64, "10"), (192u64, "7"), (193u64, "8"), (194u64, "1201"), (195u64, "6"), (196u64, "3"), (197u64, "1001"), (198u64, "6"), (198u64, "262144"), (210u64, "512"), (213u64, "4096"), (2u64, "201")] {
         assert !robots.aventura.read(mut h, std.bytes.of_str(forge(text, q.0, q.1)))
         assert same(h, was)

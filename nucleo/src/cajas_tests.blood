@@ -146,7 +146,7 @@ test "con la mochila llena, lo de la caja queda en el piso" {
     let g = game(solid, 7.0, robots.aventura.BASE)
     stock_up(mut g, solid)
     calm(mut g)
-    give(mut g, 1, 40.0)
+    give(mut g, 1, 120.0)
     let n = g[40]
     search(mut g, solid, 0)
     assert robots.aventura.has(g, 0) == 0.0 && g[40] == n + 2.0
