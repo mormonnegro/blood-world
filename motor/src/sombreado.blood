@@ -273,7 +273,9 @@ void main() {
     gOcc = 1.35 * (1. - .8 * vW.x); col *= 1. - .35 * vW.x;
   }
   if (uStep.x > 0.) glow += (col * 1.6 + hex(0xffb347) * (.06 + .5 * pow(1. - max(dot(n, normalize(uCam - vP)), 0.), 2.))) * uStep.x;
-  outColor = vec4(mist(lit(Mat(col, glow, k.x, k.y, false), vP, rock ? bump(n, vP, h) : n), vP), 1.);
+  // La pieza por poner: verde si entra, roja si no
+  float seen = 1.; if (uStep.y != 0.) { vec3 t = uStep.y > 0. ? hex(0x4fe08a) : hex(0xff4a32); col = mix(col, t, .55); glow += t * .3; seen = .62; }
+  outColor = vec4(mist(lit(Mat(col, glow, k.x, k.y, false), vP, rock ? bump(n, vP, h) : n), vP), seen);
 }"
 const BLUR_F: str = "in vec3 vP, vN, vO; flat in int vM; void main() { outColor = vec4(hex(0x1b1e20) * (uSky + uSunCol * .2) / PI, .2); }"
 const WATER_V: str = "out vec3 vP; void main() { int k = gl_VertexID; vP = vec3(k == 1 || k == 2 || k == 4 ? 150. : -150., WATER, k > 1 && k != 3 ? 150. : -150.); if (k == 3) vP.xz = vec2(-150.); gl_Position = VP * vec4(vP, 1.); }"

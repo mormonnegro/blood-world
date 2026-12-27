@@ -19,6 +19,12 @@ pub fn free(solid: [f32], x: f32, z: f32, y: f32, step: f32) -> bool {
     while i + 2 < solid.len() {
         let dx = x - solid[i]
         let dz = z - solid[i + 1]
+        // En negativo, una pared del refugio (ver refugio.blood)
+        if solid[i + 2] < 0.0 {
+            if robots.refugio.from_wall(solid[i + 2], dx, dz) < 0.28 { return false }
+            i = i + 3
+            continue
+        }
         let r = solid[i + 2] + 0.28
         if dx * dx + dz * dz < r * r { return false }
         i = i + 3

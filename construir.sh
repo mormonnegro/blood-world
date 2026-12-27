@@ -19,10 +19,12 @@ ls -d escenarios/*/ | xargs -n 1 basename | grep -v plantilla | xargs -P 4 -I % 
 prueba aventura-juego node probar-aventura.mjs juego & p3=$!
 prueba aventura-mouse node probar-aventura.mjs mouse & p4=$!
 prueba aventura-sandbox node probar-aventura.mjs sandbox & p5=$!
+prueba aventura-refugio node probar-aventura.mjs refugio & p6=$!
 prueba aventura-campania node probar-aventura.mjs campania
 wait $p3
 wait $p4
 wait $p5
+wait $p6
 prueba sonido node probar-sonido.mjs
 wait $p1
 wait $p2

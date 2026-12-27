@@ -18,7 +18,7 @@ const inBag = (k) => k < 4 ? 8 + k : k === 4 ? 608 : 880 + k, inChest = (k) => k
 const have = (p, k) => p.g(inBag(k)) + p.g(inChest(k)), done = (p, id) => id >= 303 ? p.g(860 + id - 300) : id >= 300 ? p.g(id - 284) : id >= 200 ? have(p, id - 200) : p.g(OWNED + id);
 const module = {}, chart = {}, woods = {}, steps = new Set(), noises = {}, cards = []; // cards: los capítulos (7) y el final (8) que se fueron mostrando
 let free = ""; // "&libre=1" abre el sandbox en vez de la campaña
-let partida = "", saves = 0, longest = 0;
+let partida = "", refugio = "", saves = 0, longest = 0;
 
 async function visit(map, first, mouse = 0) {
   module[map] ??= await WebAssembly.compile(readFileSync(new URL(map === "centro" ? "./web/robots.wasm" : `./web/mapas/${map}.wasm`, import.meta.url)));
@@ -26,6 +26,7 @@ async function visit(map, first, mouse = 0) {
   const read = (p, n) => new TextDecoder().decode(new Uint8Array(e.memory.buffer, p, n).slice());
   const own = {
     page_save: (p, n) => { partida = read(p, n); saves++; longest = Math.max(longest, partida.length); },
+    page_shelter: (p, n) => { refugio = read(p, n); assert(refugio.length < 1000, "el refugio no entra"); },
     page_go: (p, n) => { went = read(p, n); }, page_fine_pointer: () => mouse, page_html: (i, n, q, m) => { if (read(i, n) === "what") page.what = read(q, m); }, page_class: (i, n, q, m) => { if (read(i, n) === "what") page.named = read(q, m) !== "off"; }, page_cursor: (k) => { page.cursor = k; }, gl_buffer: () => 1, gl_layout: () => 1,
     page_noise: (k, loud, side, rate) => { assert(loud > 0 && loud < 1.5 && Math.abs(side) <= 1 && rate > 0.5 && rate < 2.2, "sonido raro: " + [k, loud, side, rate]); noises[k] = (noises[k] ?? 0) + 1; },
     page_bed: (k, loud, side) => { assert(loud >= 0 && loud < 1.2 && Math.abs(side) <= 1, "fondo raro: " + [k, loud, side]); if (loud > 0.1) noises[k] = (noises[k] ?? 0) + 1; },
@@ -36,12 +37,13 @@ async function visit(map, first, mouse = 0) {
   const text = e.blood_alloc(4096, 16) >>> 0;
   const put = (s) => { const b = new TextEncoder().encode(s); new Uint8Array(e.memory.buffer, text, 4096).set(b); return b.length; };
   if (partida) assert(e.world_load(w, 1, text, put(partida)) === 1, "no entendió su propia partida: " + partida);
+  if (refugio) assert(e.world_shelter(w, 1, text, put(refugio)) === (refugio.length - 1) / 4, "no entendió su propio refugio: " + refugio);
   e.world_start(w, 1, text, put(`juego=1&liviano=1${free}${first ? "&primera=1" : ""}`));
   let now = 1000;
   page = {
     g: (i) => e.world_quest(w, 1, i), s: (i) => e.world_peek(w, 1, i), went: () => went,
     tell: (kind, x, y, n, s = "") => e.world_event(w, 1, kind, x, y, n, text, put(s)),
-    press: (id) => page.tell(8, 0, 0, 0, id),
+    press: (id) => page.tell(8, 0, 0, 0, id), fort: (i) => e.world_fort(w, 1, i), go: (x, z) => { e.world_go(w, 1, text, put(`juego=1&x=${x}&z=${z}&zoom=17`)); for (let i = 0; i < 90; i++) page.frame(); },
     frame: () => { e.world_frame(w, 1, now, 390, 800, 2, 1); now += 1000 / 60; if (page.g(1000) === 7 || page.g(1000) === 8) { cards.push(page.g(1000)); page.press("close"); } },
   };
   page.tell(14, HOME[0], HOME[1], 0); page.frame();
@@ -367,5 +369,41 @@ if (!half || half === "sandbox") {
   // Si lo tumban, se levanta ahí mismo
   tap("safe0"); tap("arena"); tap("strip"); tap("clear"); for (let i = 0; i < 6; i++) tap("call0"); tap("close"); for (let i = 0; i < 6000 && !v.g(5); i++) v.frame(); assert(v.g(5), "no lo tumbaron"); for (let i = 0; i < 120; i++) v.frame(); assert.equal(v.g(1000), 4); tap("rise"); assert.equal(v.g(5), 0); assert.equal(v.went(), null); assert.equal(v.g(1000), 0);
   free = "";
+}
+// El refugio: elegir una pieza, apuntar, poner, abrir la puerta, sacar, y que siga ahí al volver
+if (!half || half === "refugio") {
+  free = "&libre=1"; partida = ""; refugio = "";
+  let v = await visit("valle", false, 1); const tap = (id) => { v.press(id); v.frame(); }, key = (k) => { v.tell(5, 0, 0, 0, k); v.tell(6, 0, 0, 0, k); v.frame(); }, many = () => v.fort(0);
+  const part = (p) => ({ kind: p & 15, x: (p >> 4) & 63, z: (p >> 10) & 127, turn: (p >> 17) & 3, open: (p >> 19) & 1 }), all = () => Array.from({ length: many() }, (_, i) => part(v.fort(i + 1)));
+  // Mueve el mouse por la pantalla hasta que la pieza marcada cumpla
+  const aim = (ok) => { for (let y = 60; y < 760; y += 14) for (let x = 10; x < 385; x += 14) { v.tell(2, x, y, 0); v.frame(); if (v.fort(1001) && ok(part(v.fort(1001)), v.fort(1002))) return [x, y]; } return null; };
+  const click = (q) => { assert(q, "no encontró dónde apuntar"); v.tell(2, q[0], q[1], 0); v.frame(); v.tell(1, q[0], q[1], 0); v.tell(3, q[0], q[1], 0); v.frame(); v.frame(); };
+  tap("arena"); tap("safe1"); tap("calm1"); tap("clear"); tap("close");
+  const X = 28, Z = 41, cx = (X + 64) / 2 - 2, cz = (Z + 70 - 1) / 2 - 3; v.go(X, Z);
+  key("KeyC"); assert.equal(v.fort(1000), 1, "la C no abre construir");
+  // Un techo en el aire no entra; un cuadro con todo, sí
+  key("Digit5"); assert(aim((p, why) => p.kind === 5 && why === 6), "dejó poner un techo sin paredes");
+  for (const x of [0, 1]) for (const z of [0, 1]) { tap("mk1"); click(aim((p, why) => why === 0 && p.x === cx + x && p.z === cz + z)); } assert.equal(many(), 4);
+  for (const x of [0, 1]) { tap(x ? "mk2" : "mk4"); click(aim((p, why) => why === 0 && p.x === cx + x && p.z === cz + 2 && !(p.turn & 1))); tap("mk2"); click(aim((p, why) => why === 0 && p.x === cx + x && p.z === cz && !(p.turn & 1))); }
+  for (const z of [0, 1]) { tap("mk2"); click(aim((p, why) => why === 0 && p.x === cx && p.z === cz + z && p.turn & 1)); tap("mk3"); click(aim((p, why) => why === 0 && p.x === cx + 2 && p.z === cz + z && p.turn & 1)); }
+  // La chapa queda siempre para afuera
+  assert.deepEqual(all().filter((p) => p.kind > 1).map((p) => p.turn).sort(), [0, 0, 1, 1, 2, 2, 3, 3], "alguna pared quedó al revés");
+  tap("mk5"); for (const x of [0, 1]) for (const z of [0, 1]) click(aim((p, why) => why === 0 && p.x === cx + x && p.z === cz + z)); assert.equal(many(), 16);
+  key("Digit2"); const wall = aim((p) => p.x === cx + 1 && p.z === cz + 2 && !(p.turn & 1)); key("KeyR"); assert.notEqual(v.fort(1002), 2); key("KeyR"); click(wall); assert.equal(many(), 16, "puso dos veces lo mismo");
+  key("Escape"); assert.equal(v.fort(1000), 0); assert(v.fort(1004) > 1000 && v.fort(1007) > 100, "no se armó el dibujo");
+  // Con la puerta cerrada no se entra; abierta, sí
+  const dx = (cx - 32) * 2 + 1, dz = (cz + 2) * 2 - 70, north = () => { const b = Math.cos(YAW), a = Math.sin(YAW); v.tell(1, HOME[0], HOME[1], 24); v.tell(2, HOME[0] + a * 50, HOME[1] - b * 50, 24); for (let i = 0; i < 110; i++) v.frame(); v.tell(3, HOME[0], HOME[1], 24); v.frame(); };
+  v.go(dx, dz + 1.3); north(); assert(v.s(2) > dz + 0.2, "atravesó la puerta cerrada"); assert.equal(v.g(26), 8, "no ofrece abrir la puerta");
+  v.go(dx, dz + 1.3); tap("use"); assert(all().find((p) => p.kind === 4).open, "no abrió"); assert.equal(v.g(26), 8); assert.equal(v.g(27), 1); north(); assert(v.s(2) < dz - 0.5 && v.s(2) > dz - 4, "no entró por la puerta: " + v.s(2)); assert.equal(v.fort(1003), 1, "adentro no se ve por dentro");
+  // Se guarda, sobrevive a otro mapa y no se mezcla con la partida
+  const was = all(); tap("arena"); v.press("go3"); v = await visit("selva", false, 1); v.frame(); tap("make"); assert.equal(v.fort(1000), 0, "se puede construir en la selva"); v = await visit("valle", false, 1); v.frame(); assert.deepEqual(all(), was, "el refugio cambió");
+  // Sacar todo, de a una
+  v.go(X, Z); key("KeyC"); key("KeyX"); for (let i = 0; i < 16 && many(); i++) { const n = many(); click(aim(() => true)); assert(many() < n, "no sacó nada"); } assert.equal(many(), 0); key("Escape");
+  // Donde había un árbol: parado no deja; talado, sí, y vuelve cuando se saca el piso
+  const tree = v.trees.find((q) => Math.hypot(q[0] - 34, q[1] - 43) < 3), on = (p) => p.x === Math.floor((tree[0] + 64) / 2) && p.z === Math.floor((tree[1] + 70) / 2); assert(tree, "no hay árbol cerca de donde se prueba");
+  v.go(tree[0], tree[1] + tree[2] + 0.75); key("KeyC"); const there = aim((p, why) => on(p) && why === 2); assert(there, "dejó construir sobre un árbol en pie"); key("Escape");
+  const cut = () => Array.from({ length: 20 }, (_, i) => v.g(432 + i * 4) > 0 && v.g(433 + i * 4) === -1).includes(true); assert.equal(v.g(26), 5, "no hay árbol a mano"); tap("use"); for (let i = 0; i < 1500 && !cut(); i++) v.frame(); assert(cut(), "no lo taló"); for (let i = 0; i < 400; i++) v.frame();
+  key("KeyC"); click(aim((p, why) => on(p) && why === 0)); assert.equal(many(), 1, "no dejó construir donde taló"); v.go(tree[0], tree[1]); assert(Math.hypot(v.s(0) - tree[0], v.s(2) - tree[1]) < 0.3, "el tronco sigue frenando"); assert(!cut(), "el árbol sigue anotado"); v.go(tree[0], tree[1] + 3); key("KeyX"); click(aim((p) => on(p))); assert.equal(many(), 0); key("Escape"); v.go(tree[0], tree[1] + tree[2] + 0.75); assert.equal(v.g(26), 5, "el árbol no volvió");
+  free = ""; refugio = "";
 }
 console.log("la aventura: bien", half || "entera");

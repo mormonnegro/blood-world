@@ -157,7 +157,7 @@ pub fn what_thing(k: u64, many: f32, fits: bool) needs { robots.navegador.Page }
 }
 pub fn what_shop(k: u64) needs { robots.navegador.Page } { what(work_file(robots.catalogo.SHOP_WORK + k), work_title(robots.catalogo.SHOP_WORK + k), work_about(robots.catalogo.SHOP_WORK + k)) }
 pub fn open(home: bool) needs { robots.navegador.Page } {
-    robots.navegador.Page.html("game", "<style>${CSS}${CSS_BAG}${CSS_BIG}${CSS_REST}${CSS_GUIDE}${CSS_WAR}${CSS_LAB}</style>${BODY}${LAB}")
+    robots.navegador.Page.html("game", "<style>${CSS}${CSS_BAG}${CSS_BIG}${CSS_REST}${CSS_GUIDE}${CSS_WAR}${CSS_LAB}${CSS_KIT}</style>${BODY}${LAB}${KIT}")
     robots.navegador.Page.class("app", if home { "game home" } else { "game" })
 }
 // ¿Cambió? Y lo anota
@@ -351,6 +351,7 @@ fn boost_text(i: u64, left: u32) -> str {
 fn small_thing(what: f32) -> str { small(if what >= robots.aventura.GEAR.to_f32() { robots.catalogo.title(what.to_u64() - robots.aventura.GEAR) } else { "${robots.catalogo.kind(what.to_u64()).title}" }) }
 fn use_text(g: [f32], near: [f32], many: bool, beside: u64) -> str {
     let at = g[26]
+    if at == robots.aventura.AT_DOOR { return if g[27] > 0.5 { "Cerrar la puerta" } else { "Abrir la puerta" } }
     if at == robots.aventura.AT_TOWER { return if goal_here(g) == robots.catalogo.HOLD { "Prender la radio" } else { "Apagar la repetidora" } }
     if at == robots.aventura.AT_BOX { return "Revisar ${["la caja", "el barril", "el baúl", "las cajas"][g[robots.aventura.BOXES + g[27].to_u64() * robots.aventura.BOX + 5].to_u64()]}" }
     if at == robots.aventura.AT_DOG { return if foe_known(g, g[27].to_u64()) { "Revisar ${own_the(g, g[27].to_u64())}" } else { "Revisar el perro" } }
@@ -898,7 +899,7 @@ pub fn show(g: [f32], near: [f32], mut seen: [f32], panel: u32, chosen: u32, cam
     }
     let any = (many || g[26] > 0.0) && !seeking
     let box = g[26] == robots.aventura.AT_BOX
-    if fresh(mut seen, 3, if !any { 0.0 } else if g[26] == robots.aventura.AT_TOWER { 400000.0 + g[27] } else if box { 300000.0 + g[27] } else if many && g[26] != robots.aventura.AT_DOG { 100000.0 + near[0] * 300.0 + (if near[0] > 1.0 { 0.0 } else { near[1] }) } else { g[26] * 300.0 + what + beside.to_f32() * 5000.0 }) {
+    if fresh(mut seen, 3, if !any { 0.0 } else if g[26] == robots.aventura.AT_TOWER { 400000.0 + g[27] } else if box { 300000.0 + g[27] } else if g[26] == robots.aventura.AT_DOOR { 500000.0 + g[27] } else if many && g[26] != robots.aventura.AT_DOG { 100000.0 + near[0] * 300.0 + (if near[0] > 1.0 { 0.0 } else { near[1] }) } else { g[26] * 300.0 + what + beside.to_f32() * 5000.0 }) {
         if any { robots.navegador.Page.html("use", "${use_text(g, near, many, beside)}<kbd class='keys'>Espacio</kbd>") }
         robots.navegador.Page.class("use", if any { "" } else { "off" })
     }

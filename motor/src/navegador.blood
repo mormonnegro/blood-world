@@ -10,6 +10,10 @@ pub extern service Gl {
     fn set(p: u32, name: [u8], x: f32, y: f32, z: f32, w: f32) = "gl_set"
     fn buffer() -> u32 = "gl_buffer"
     fn upload(target: u32, b: u32, d: [f32], usage: u32) = "gl_upload"
+    // Trae de vuelta lo que tiene un buffer. Frena a la placa: solo cada tanto
+    fn fetch(b: u32, mut d: [f32]) = "gl_fetch"
+    // Cambia solo un pedazo, desde ese byte
+    fn patch(b: u32, from: u32, d: [f32]) = "gl_patch"
     fn upload_index(target: u32, b: u32, d: [u32], usage: u32) = "gl_upload_index"
     fn block(slot: u32, b: u32) = "gl_block"
     fn layout() -> u32 = "gl_layout"
@@ -46,6 +50,7 @@ pub extern service Page {
     fn blur() = "page_blur"
     // La aventura: guarda la partida en el aparato y cambia de mapa ("?mapa=selva&juego=1")
     fn save(d: [u8]) = "page_save"
+    fn shelter(d: [u8]) = "page_shelter"
     fn go(url: [u8]) = "page_go"
     // 1 esconde el mouse y lo usa para mirar; 0 lo suelta
     fn lock(on: u32) = "page_lock"

@@ -1,0 +1,131 @@
+// El refugio: que las piezas entren donde tienen que entrar, frenen, dejen pasar por la puerta y se guarden
+namespace robots.refugio_tests
+
+// Un cuadro parejo y libre, con lugar para una casita de dos por dos alrededor
+fn clearing(solid: [f32]) -> [i32; 2] {
+    for cz in 3i32..60i32 {
+        for cx in 3i32..60i32 {
+            let who = [robots.refugio.left(cx) - 1.0, robots.refugio.back(cz) - 1.0]
+            let none = [0u32; 241]
+            let ok = true
+            for a in -1i32..4i32 { for b in -1i32..4i32 { if ok && robots.refugio.check(none, solid, who, robots.refugio.piece(robots.refugio.FLOOR, cx + a, cz + b, 0u32)) != robots.refugio.FITS { ok = false } } }
+            if ok { return [cx, cz] }
+        }
+    }
+    [0, 0]
+}
+// Una casita de dos por dos con una puerta al norte
+fn house(solid: [f32], c: [i32; 2]) -> [u32; 241] {
+    let r = [0u32; 241]
+    let who = [robots.refugio.left(c[0]) - 1.0, robots.refugio.back(c[1]) - 1.0]
+    for a in 0i32..2i32 {
+        for b in 0i32..2i32 { assert robots.refugio.put(mut r, solid, who, robots.refugio.piece(robots.refugio.FLOOR, c[0] + a, c[1] + b, 0u32)) == robots.refugio.FITS }
+        assert robots.refugio.put(mut r, solid, who, robots.refugio.piece(if a == 0 { robots.refugio.DOOR } else { robots.refugio.WALL }, c[0] + a, c[1], 0u32)) == robots.refugio.FITS
+        assert robots.refugio.put(mut r, solid, who, robots.refugio.piece(robots.refugio.WALL, c[0] + a, c[1] + 2, 2u32)) == robots.refugio.FITS
+        assert robots.refugio.put(mut r, solid, who, robots.refugio.piece(robots.refugio.WALL, c[0], c[1] + a, 1u32)) == robots.refugio.FITS
+        assert robots.refugio.put(mut r, solid, who, robots.refugio.piece(if a == 0 { robots.refugio.WINDOW } else { robots.refugio.WALL }, c[0] + 2, c[1] + a, 3u32)) == robots.refugio.FITS
+    }
+    for a in 0i32..2i32 { for b in 0i32..2i32 { assert robots.refugio.put(mut r, solid, who, robots.refugio.piece(robots.refugio.ROOF, c[0] + a, c[1] + b, 0u32)) == robots.refugio.FITS } }
+    r
+}
+fn with(solid: [f32], r: [u32]) -> Vec<f32> {
+    let o = Vec.new<f32>()
+    for v in solid { o.push(v) }
+    robots.refugio.solids(r, mut o)
+    o
+}
+test "el refugio: dónde entra cada pieza y dónde no" {
+    let solid = robots.noche.obstacles()
+    let c = clearing(solid)
+    assert c[0] > 0
+    let r = house(solid, c)
+    let who = [robots.refugio.left(c[0]) - 1.0, robots.refugio.back(c[1]) - 1.0]
+    let n = robots.refugio.count(r)
+    assert n == 16
+    // Dos veces lo mismo, no; otra cosa en la misma línea, la cambia
+    assert robots.refugio.put(mut r, solid, who, robots.refugio.piece(robots.refugio.FLOOR, c[0], c[1], 0u32)) == robots.refugio.TAKEN
+    assert robots.refugio.put(mut r, solid, who, robots.refugio.piece(robots.refugio.WALL, c[0], c[1], 1u32)) == robots.refugio.TAKEN
+    assert robots.refugio.put(mut r, solid, who, robots.refugio.piece(robots.refugio.WINDOW, c[0], c[1], 1u32)) == robots.refugio.FITS
+    assert robots.refugio.count(r) == n
+    // Lejos, sobre un obstáculo, encima de alguien, un techo en el aire y afuera del mapa
+    assert robots.refugio.check(r, solid, [who[0] + 40.0, who[1]], robots.refugio.piece(robots.refugio.FLOOR, c[0], c[1] + 3, 0u32)) == robots.refugio.FAR
+    let rock = [robots.refugio.left(c[0]) + 1.0, robots.refugio.back(c[1] + 3) + 1.0, 0.4]
+    assert robots.refugio.check(r, rock, who, robots.refugio.piece(robots.refugio.FLOOR, c[0], c[1] + 3, 0u32)) == robots.refugio.BLOCKED
+    let there = [who[0], who[1], robots.refugio.left(c[0]) + 1.0, robots.refugio.back(c[1] + 3) + 0.2]
+    assert robots.refugio.check(r, solid, there, robots.refugio.piece(robots.refugio.WALL, c[0], c[1] + 3, 0u32)) == robots.refugio.SOMEONE
+    let bare = [0u32; 241]
+    assert robots.refugio.check(bare, solid, who, robots.refugio.piece(robots.refugio.ROOF, c[0], c[1], 0u32)) == robots.refugio.LOOSE
+    assert robots.refugio.check(r, solid, who, robots.refugio.piece(robots.refugio.FLOOR, 0, 5, 0u32)) == robots.refugio.NOWHERE
+}
+test "el refugio: las paredes frenan y tapan, la ventana deja ver y por la puerta abierta se pasa" {
+    let solid = robots.noche.obstacles()
+    let c = clearing(solid)
+    let r = house(solid, c)
+    let x = robots.refugio.left(c[0])
+    let z = robots.refugio.back(c[1])
+    let y = robots.mundo.ground(x + 1.0, z + 1.0)
+    let shut = with(solid, r)
+    // Parado en el medio se puede; contra una pared, no
+    assert robots.juego.free(shut, x + 1.0, z + 1.0, y, 0.3)
+    assert !robots.juego.free(shut, x + 0.2, z + 1.0, y, 0.3) && !robots.juego.free(shut, x + 1.0, z, y, 0.3)
+    let s = [0.0f32; 17]
+    s[0] = x + 1.0
+    s[2] = z - 1.2
+    s[1] = robots.mundo.ground(s[0], s[2])
+    let way = [0.0f32; 128]
+    // Cerrada no hay por dónde
+    assert robots.aventura.route(shut, s, x + 3.0, z + 3.0, 0.8, mut way) == 0
+    let i = robots.refugio.door(r, 0)
+    assert i < robots.refugio.SIZE && robots.refugio.door(r, 1) == robots.refugio.SIZE
+    assert robots.refugio.swing(mut r, i, [s[0], s[2]])
+    let open = with(solid, r)
+    assert robots.aventura.route(open, s, x + 3.0, z + 3.0, 0.8, mut way) > 0
+    // Cruza caminando
+    for k in 0..120 { robots.juego.step(mut s, open, 0.02, k.to_f32() * 0.02, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0) }
+    assert s[2] > z + 0.8
+    // En el umbral no se la puede cerrar
+    assert !robots.refugio.swing(mut r, i, [x + 1.0, z + 0.1]) && robots.refugio.swing(mut r, i, [x + 1.0, z + 2.0])
+    // De un lado al otro de una pared no se ve; por la ventana, sí
+    let mid = z + 1.0
+    assert robots.refugio.between(-2.0, x, mid, x - 2.0, mid, x + 2.0, mid) && !robots.refugio.between(-4.0, x, mid, x - 2.0, mid, x + 2.0, mid)
+    assert !robots.refugio.between(-2.0, x, mid, x + 0.5, mid, x + 2.0, mid) && !robots.refugio.between(-2.0, x, mid, x - 2.0, mid + 3.0, x + 2.0, mid + 3.0)
+}
+test "el refugio: sin pared se cae el techo, y se guarda igual" {
+    let solid = robots.noche.obstacles()
+    let c = clearing(solid)
+    let r = house(solid, c)
+    let q = [0u32; 241]
+    let text = robots.refugio.write(r)
+    assert robots.refugio.read(mut q, std.bytes.of_str(text))
+    for i in 0..robots.refugio.SIZE { assert q[i] == r[i] }
+    let one = [0u32; 241]
+    one[0] = 1u32
+    one[1] = r[1]
+    let pair = ""
+    let alone = robots.refugio.write(one)
+    for i in 1..alone.len() { pair.push_byte(alone.byte(i)) }
+    // Lo trucado no entra, y lo que había queda
+    for bad in ["", "2", "1000", "10000", "1~~~~", "1${pair}${pair}"] { assert !robots.refugio.read(mut q, std.bytes.of_str(bad)) }
+    assert robots.refugio.count(q) == 16
+    assert robots.refugio.read(mut q, std.bytes.of_str("1")) && robots.refugio.count(q) == 0
+    // Sacando las ocho paredes, los cuatro techos se van con la última que los sostenía
+    let gone: u64 = 0
+    for i in 0..8 {
+        let k: u64 = 1
+        while !robots.refugio.upright(robots.refugio.kind(r[k])) { k = k + 1 }
+        gone = gone + robots.refugio.take(mut r, k)
+    }
+    assert gone == 12 && robots.refugio.count(r) == 4
+    assert robots.refugio.take(mut r, 9) == 0
+}
+test "el refugio: el más grande entra en lo que se guarda" {
+    let r = [0u32; 241]
+    r[0] = 240u32
+    for i in 0..240 { r[i + 1] = robots.refugio.piece(robots.refugio.FLOOR, 5 + (i % 40).to_i32(), 5 + (i / 40).to_i32(), 3u32) }
+    let text = robots.refugio.write(r)
+    assert text.len() == 961
+    let q = [0u32; 241]
+    assert robots.refugio.read(mut q, std.bytes.of_str(text)) && robots.refugio.count(q) == 240
+    let who = [robots.refugio.left(20), robots.refugio.back(20)]
+    assert robots.refugio.check(q, [], who, robots.refugio.piece(robots.refugio.FLOOR, 20, 20, 0u32)) == robots.refugio.FULL
+}

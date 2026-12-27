@@ -71,6 +71,8 @@ const env = {
   gl_set: (p, name, n, x, y, z, w) => gl.uniform4f(where(p, name, n), x, y, z, w),
   gl_buffer: () => keep(gl.createBuffer()),
   gl_upload(target, b, p, n, usage) { gl.bindBuffer(target, at(b)); gl.bufferData(target, f32(p, n), usage); bytes[b] = n * 4; },
+  gl_fetch(b, p, n) { gl.bindBuffer(gl.ARRAY_BUFFER, at(b)); gl.getBufferSubData(gl.ARRAY_BUFFER, 0, f32(p, n)); },
+  gl_patch(b, from, p, n) { gl.bindBuffer(gl.ARRAY_BUFFER, at(b)); gl.bufferSubData(gl.ARRAY_BUFFER, from, f32(p, n)); },
   gl_upload_index(target, b, p, n, usage) { gl.bindBuffer(target, at(b)); gl.bufferData(target, u32(p, n), usage); bytes[b] = n * 4; },
   gl_block: (slot, b) => gl.bindBufferBase(gl.UNIFORM_BUFFER, slot, at(b)),
   gl_layout: () => keep(gl.createVertexArray()),
@@ -140,6 +142,7 @@ const env = {
   },
   page_calm: () => +matchMedia("(prefers-reduced-motion: reduce)").matches,
   page_memory: () => e.memory.buffer.byteLength / 1048576,
+  page_shelter: (p, n) => { if (!gone) save(KEY + "Refugio", text(p, n)); },
   page_save: (p, n) => { if (!gone) { save(KEY, text(p, n)); save(KEY + "Mapa", place); } },
   // Solo a otro mapa de este mismo juego. Deja de dibujar: la página ya se está yendo
   page_go: (p, n) => { const u = text(p, n); if (!gone && /^\?mapa=[a-z]+(&juego=1)?$/.test(u)) { gone = rest = true; location.assign(u + extra); } },
@@ -251,6 +254,7 @@ others.postMessage(1);
 {
   // La partida va antes del primer paso: el lugar se arma según lo que ya juntaste
   if (game && e.world_load && saved(KEY)) e.world_load(world, 1, words, put(saved(KEY)));
+  if (game && e.world_shelter && saved(KEY + "Refugio")) e.world_shelter(world, 1, words, put(saved(KEY + "Refugio")));
   const length = put(mode + (document.body.dataset.inicio ?? "") + (saved("graficos") ? `liviano=${saved("graficos")}&` : "") + location.hash.slice(1)), steps = e.world_steps(), later = gl.getExtension("KHR_parallel_shader_compile");
   const linked = (p) => !later || gl.getProgramParameter(p, later.COMPLETION_STATUS_KHR);
   for (let k = 0; k < steps; k++) {
@@ -368,7 +372,7 @@ addEventListener("pointerup", letGo); addEventListener("pointercancel", letGo);
 // Empezar de nuevo pide dos toques
 const again = (b) => {
   if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = "¿Borrar la partida? Tocá otra vez"; setTimeout(() => { delete b.dataset.sure; b.textContent = "Empezar de nuevo"; }, 4000); return; }
-  gone = rest = true; try { delete localStorage[KEY]; delete localStorage[KEY + "Mapa"]; } catch {} location.assign("?mapa=valle&juego=1" + extra);
+  gone = rest = true; try { delete localStorage[KEY]; delete localStorage[KEY + "Mapa"]; delete localStorage[KEY + "Refugio"]; } catch {} location.assign("?mapa=valle&juego=1" + extra);
 };
 addEventListener("click", (v) => { const b = v.target.closest?.("button");
   // Tocar fuera de la ventana del inventario la cierra, salvo que recién haya soltado algo ahí
@@ -395,6 +399,7 @@ let curtain = cover ? 3 : 0;
 (function frame(now) { requestAnimationFrame(frame); if (curtain && !--curtain) reveal(); if (rest) return; e.world_frame(world, 1, now, canvas.clientWidth || innerWidth, canvas.clientHeight || innerHeight, devicePixelRatio, +(document.visibilityState === "visible")); })(performance.now());
 window.__peek = (i) => e.world_peek(world, 1, i);
 window.__quest = (i) => e.world_quest(world, 1, i);
+window.__fort = (i) => e.world_fort?.(world, 1, i);
 window.__go = (h) => e.world_go(world, 1, words, put(mode + h));
 // Volver atrás con el navegador puede traer la página congelada, con la partida vieja
 if (game) addEventListener("pageshow", (v) => { if (v.persisted) location.reload(); });

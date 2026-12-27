@@ -65,6 +65,7 @@ fn quest_button(mut w: World, d: [u8]) needs { robots.navegador.Page } {
         keep(mut w)
         return
     }
+    if obra_button(mut w, d) { return }
     if robots.aventura.sand(w.g) && arena_button(mut w, d) { return }
     // Salir y volver, solo desde la fogata
     let trip = after(d, "go")
@@ -212,6 +213,7 @@ fn arena_button(mut w: World, d: [u8]) -> bool needs { robots.navegador.Page } {
     true
 }
 fn quest_key(mut w: World, d: [u8]) needs { robots.navegador.Page } {
+    if obra_key(mut w, d) { return }
     if is(d, "KeyP") && robots.aventura.sand(w.g) { quest_button(mut w, std.bytes.of_str("arena")) }
     if is(d, "KeyJ") { strike(mut w) }
     if is(d, "KeyK") { fire(mut w) }

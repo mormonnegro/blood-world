@@ -1,0 +1,588 @@
+// El refugio en pantalla: elegir una pieza, verla antes de ponerla, ponerla, sacarla, y dibujar lo construido.
+// Las reglas están en nucleo/src/refugio.blood; los modelos, en maderas.blood; los botones, en tablero_obra.blood
+namespace robots.partida
+
+const TAKE_OFF: u32 = 9 // la herramienta de sacar; las piezas son 1 a 5
+// Montones de triángulos: lo que siempre se ve entero, las paredes que dan a la cámara (enteras y cortadas), los techos, y la pieza por poner
+const REST: u64 = 0
+const NEAR: u64 = 1
+const SHORT: u64 = 2
+const TOPS: u64 = 3
+const PLAN: u64 = 4
+const DOORWAY: u32 = 10 // lo que se señala con el mouse (ver Aim)
+
+fn can_build(w: World) -> bool { home() && play(w) && robots.aventura.sand(w.g) }
+// Dónde está cada uno: el mecánico primero, después los enemigos en pie
+fn everyone(w: World) -> Vec<f32> {
+    let o = Vec.new<f32>()
+    o.push(w.s[0])
+    o.push(w.s[2])
+    for i in 0..w.g[41].to_u64() {
+        let at = robots.aventura.DOGS + i * robots.aventura.DOG
+        if w.g[at + 5] == robots.aventura.DEAD { continue }
+        o.push(w.g[at])
+        o.push(w.g[at + 1])
+    }
+    o
+}
+fn may(w: World, p: u32) -> u32 {
+    // La fogata y el lugar donde se aparece quedan libres
+    let c = robots.mundo.spot(0)
+    if robots.refugio.away(p, w.camp[0], w.camp[1]) < 2.0 || robots.refugio.away(p, c[0], c[1]) < 1.6 { return robots.refugio.BLOCKED }
+    robots.refugio.check(w.fort, in_the_way(w), everyone(w), p)
+}
+// Con qué choca una pieza: lo mismo que el mecánico, menos los árboles que ya taló
+fn in_the_way(w: World) -> Vec<f32> {
+    let down = Vec.new<f32>()
+    for k in 0..robots.aventura.MAX_CUTS {
+        let at = robots.aventura.CUTS + k * robots.aventura.CUT
+        let j = w.g[at].to_u64()
+        if j == 0 || j > w.trees_n.to_u64() || w.g[at + 1] != robots.aventura.FELLED || w.g[at + 2] < GONE + FADE { continue }
+        down.push(w.trees[j * 3 - 3])
+        down.push(w.trees[j * 3 - 2])
+    }
+    let o = Vec.new<f32>()
+    for i in 0..(w.solid_n.to_u64() / 3) {
+        let skip = false
+        for k in 0..(down.len() / 2) { if near_to(w.solid[i * 3], down[k * 2]) && near_to(w.solid[i * 3 + 1], down[k * 2 + 1]) { skip = true } }
+        if !skip { for q in 0..3 { o.push(w.solid[i * 3 + q]) } }
+    }
+    o
+}
+fn near_to(a: f32, b: f32) -> bool { a - b < 0.05 && b - a < 0.05 }
+// Los árboles con algo construido encima no están más, hasta que se saque lo que los tapa. Mientras tanto quedan anotados lejos del mapa
+const AWAY: f32 = 1000.0
+fn uproot(mut w: World) {
+    for j in 0..w.trees_n.to_u64() {
+        let x = w.items[w.tree_at[j].to_u64() * 8]
+        let z = w.items[w.tree_at[j].to_u64() * 8 + 2]
+        let was = w.trees[j * 3] > AWAY / 2.0
+        let now = false
+        for i in 1..(robots.refugio.count(w.fort) + 1) { if robots.refugio.kind(w.fort[i]) != robots.refugio.ROOF && robots.refugio.away(w.fort[i], x, z) < w.trees[j * 3 + 2] { now = true } }
+        if was == now { continue }
+        w.trees[j * 3] = if now { x + AWAY } else { x }
+        for i in 0..(w.solid_n.to_u64() / 3) { if near_to(w.solid[i * 3], x) && near_to(w.solid[i * 3 + 1], z) { w.solid[i * 3 + 2] = if now { robots.refugio.GONE } else { w.trees[j * 3 + 2] } } }
+        if now { for k in 0..robots.aventura.MAX_CUTS { if w.g[robots.aventura.CUTS + k * robots.aventura.CUT] == j.to_f32() + 1.0 { w.g[robots.aventura.CUTS + k * robots.aventura.CUT] = 0.0 } } }
+    }
+}
+
+// ---------- Elegir dónde ----------
+// Dónde toca el rayo del mouse el piso, o un techo a esa altura
+fn touch_at(w: World, up: f32) -> Spot {
+    let line = ray(w)
+    let from: f32 = 0.0
+    let to: f32 = 0.0
+    while to < 70.0 {
+        to = from + 0.5
+        let q = robots.malla.add(line.eye, robots.malla.mul(line.dir, to))
+        if q.y < robots.mundo.ground(q.x, q.z) + up {
+            for _k in 0..7 {
+                let half = (from + to) / 2.0
+                let v = robots.malla.add(line.eye, robots.malla.mul(line.dir, half))
+                if v.y < robots.mundo.ground(v.x, v.z) + up { to = half } else { from = half }
+            }
+            let v = robots.malla.add(line.eye, robots.malla.mul(line.dir, to))
+            return Spot { hit: true, x: v.x, z: v.z }
+        }
+        from = to
+    }
+    Spot { hit: false, x: 0.0, z: 0.0 }
+}
+// Qué pieza se ve bajo el mouse, o SIZE
+fn touched(w: World) -> u64 {
+    let line = ray(w)
+    let t: f32 = 0.5
+    let tops = roofs_on(w)
+    while t < 70.0 {
+        let q = robots.malla.add(line.eye, robots.malla.mul(line.dir, t))
+        let up = q.y - robots.mundo.ground(q.x, q.z)
+        if up > 2.7 {
+            t = t + high(0.08, (up - 2.7) * 0.8)
+            continue
+        }
+        let cx = robots.refugio.col_of(q.x)
+        let cz = robots.refugio.row_of(q.z)
+        if tops && up > robots.maderas.TALL && robots.refugio.roofed(w.fort, cx, cz) { return robots.refugio.at(w.fort, robots.refugio.piece(robots.refugio.ROOF, cx, cz, 0u32)) }
+        if up < robots.maderas.TALL {
+            for i in 1..(robots.refugio.count(w.fort) + 1) {
+                let p = w.fort[i]
+                if robots.refugio.upright(robots.refugio.kind(p)) && robots.refugio.away(p, q.x, q.z) < 0.1 && (w.opened == 0 || up < robots.maderas.STUB || !faces_us(w.fort, p)) { return i }
+            }
+        }
+        if up < 0.03 { return if robots.refugio.floored(w.fort, cx, cz) { robots.refugio.at(w.fort, robots.refugio.piece(robots.refugio.FLOOR, cx, cz, 0u32)) } else { robots.refugio.SIZE } }
+        t = t + 0.07
+    }
+    robots.refugio.SIZE
+}
+// La línea más cercana al punto, con la chapa para afuera
+fn line_at(w: World, kind: u32, x: f32, z: f32) -> u32 {
+    let cx = robots.refugio.col_of(x)
+    let cz = robots.refugio.row_of(z)
+    let u = x - robots.refugio.left(cx)
+    let v = z - robots.refugio.back(cz)
+    let best = low(low(u, 2.0 - u), low(v, 2.0 - v))
+    let z_way = best == u || best == 2.0 - u
+    if best == 2.0 - u { cx = cx + 1 }
+    if best == 2.0 - v && !z_way { cz = cz + 1 }
+    let here = robots.refugio.covered(w.fort, cx, cz)
+    let there = if z_way { robots.refugio.covered(w.fort, cx - 1, cz) } else { robots.refugio.covered(w.fort, cx, cz - 1) }
+    let past = if z_way { w.s[0] < robots.refugio.left(cx) } else { w.s[2] < robots.refugio.back(cz) }
+    let back = if here == there { past } else { there }
+    if w.flip == 1 { back = !back }
+    robots.refugio.piece(kind, cx, cz, (if z_way { 1u32 } else { 0u32 }) + (if back { 2u32 } else { 0u32 }))
+}
+// La pieza que se pondría (o se sacaría) donde apunta
+fn plan(mut w: World) {
+    let p = 0u32
+    if w.making == TAKE_OFF {
+        let i = touched(w)
+        if i < robots.refugio.SIZE { p = w.fort[i] }
+    } else if w.making > 0 {
+        let at = touch_at(w, if w.making == robots.refugio.ROOF { robots.maderas.TALL } else { 0.0 })
+        if at.hit && at.x > -62.0 && at.x < 62.0 && at.z > -66.0 && at.z < 62.0 {
+            if !robots.refugio.upright(w.making) { p = robots.refugio.piece(w.making, robots.refugio.col_of(at.x), robots.refugio.row_of(at.z), 0u32) } else if w.laid_from > 0 {
+                // Arrastrando, la pared sigue derecho
+                let z_way = robots.refugio.along_z(w.laid_from)
+                p = robots.refugio.piece(w.making, if z_way { robots.refugio.col(w.laid_from) } else { robots.refugio.col_of(at.x) }, if z_way { robots.refugio.row_of(at.z) } else { robots.refugio.row(w.laid_from) }, robots.refugio.turn(w.laid_from))
+            } else { p = line_at(w, w.making, at.x, at.z) }
+        }
+    }
+    w.plan = p
+    judge(mut w)
+}
+fn judge(mut w: World) { w.plan_why = if w.plan == 0 { robots.refugio.NOWHERE } else if w.making == TAKE_OFF { robots.refugio.FITS } else { may(w, w.plan) } }
+
+// ---------- Poner y sacar ----------
+fn tool(mut w: World, k: u32) needs { robots.navegador.Page } {
+    if k > 0 && !can_build(w) { return }
+    if k > 0 {
+        if w.first == 1 { enter(mut w, false) }
+        sheet(mut w, false)
+        w.has_goal = 0
+        w.job = 0
+        w.chopping = 0
+        robots.navegador.Page.class("what", "off")
+    }
+    w.making = k
+    w.plan = 0
+    w.plan_why = robots.refugio.NOWHERE
+    w.laying = 0
+    w.laid_from = 0
+    robots.tablero.kit(k)
+}
+// Lo que se ve marcado, hecho. Falso si no se pudo
+fn lay(mut w: World) -> bool needs { robots.navegador.Page } {
+    if w.plan == 0 || !can_build(w) { return false }
+    let r = w.fort
+    if w.making == TAKE_OFF {
+        let i = robots.refugio.at(r, w.plan)
+        if robots.refugio.take(mut r, i) == 0 { return false }
+        robots.navegador.Page.noise(SCRAP, 0.5, 0.0, 0.9)
+        w.plan = 0
+    } else {
+        w.plan_why = may(w, w.plan)
+        if w.plan_why != robots.refugio.FITS {
+            if w.plan_why != robots.refugio.TAKEN { robots.navegador.Page.noise(NO, 0.4, 0.0, 1.0) }
+            return false
+        }
+        // El piso y el techo son iguales de cualquier lado
+        let _ok = robots.refugio.put(mut r, in_the_way(w), everyone(w), w.plan)
+        robots.navegador.Page.noise(BUILD, 0.55, 0.0, vary(w))
+        if robots.refugio.upright(w.making) && w.making != robots.refugio.DOOR { w.laid_from = w.plan }
+    }
+    w.fort = r
+    w.fort_new = 1
+    fence(mut w)
+    robots.navegador.Page.shelter(robots.refugio.write(w.fort))
+    judge(mut w)
+    true
+}
+// Un clic o un toque con una pieza elegida. Con el dedo, el primer toque la muestra y el segundo la pone
+fn build_tap(mut w: World, finger: bool) needs { robots.navegador.Page } {
+    let was = w.plan
+    w.laid_from = 0
+    plan(mut w)
+    if finger && w.plan != was { return }
+    let _done = lay(mut w)
+    if !finger && w.making != TAKE_OFF && w.making != robots.refugio.DOOR { w.laying = 1 }
+}
+fn obra_button(mut w: World, d: [u8]) -> bool needs { robots.navegador.Page } {
+    if is(d, "make") {
+        tool(mut w, if w.making > 0 { 0 } else { robots.refugio.FLOOR })
+        return true
+    }
+    let k = after(d, "mk")
+    if k == TAKE_OFF.to_u64() || (k > 0 && k < robots.refugio.KINDS.to_u64()) {
+        tool(mut w, k.to_u32())
+        return true
+    }
+    if w.making == 0 { return false }
+    if is(d, "mkdone") { tool(mut w, 0) } else if is(d, "mkturn") { turn_over(mut w) } else if is(d, "mkput") { let _done = lay(mut w) } else { return false }
+    true
+}
+fn turn_over(mut w: World) {
+    w.flip = 1 - w.flip
+    if w.plan > 0 && w.making != TAKE_OFF && robots.refugio.upright(w.making) {
+        w.plan = w.plan ^ (2u32 << 17u32)
+        judge(mut w)
+    }
+}
+// Verdadero si la tecla era para construir
+fn obra_key(mut w: World, d: [u8]) -> bool needs { robots.navegador.Page } {
+    if is(d, "KeyC") && (can_build(w) || w.making > 0) && w.panel == NONE { return obra_button(mut w, std.bytes.of_str("make")) }
+    if w.making == 0 { return false }
+    if is(d, "Escape") { tool(mut w, 0) } else if is(d, "KeyR") { turn_over(mut w) } else if is(d, "KeyX") { tool(mut w, TAKE_OFF) } else {
+        for i in 0..5 {
+            if is(d, ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5"][i]) {
+                tool(mut w, off(i) + 1)
+                return true
+            }
+        }
+        return false
+    }
+    true
+}
+
+// ---------- Puertas ----------
+// La puerta que tiene a mano, por número de orden, o 99
+fn door_near(w: World) -> u64 {
+    let best: f32 = 1.45
+    let who: u64 = 99
+    if !home() { return who }
+    for k in 0..robots.refugio.doors(w.fort) {
+        let c = robots.refugio.middle(w.fort[robots.refugio.door(w.fort, k)])
+        if gap(w, c[0], c[1]) < best {
+            best = gap(w, c[0], c[1])
+            who = k
+        }
+    }
+    who
+}
+fn use_door(mut w: World, k: u64) needs { robots.navegador.Page } {
+    let i = robots.refugio.door(w.fort, k)
+    if i == robots.refugio.SIZE { return }
+    let r = w.fort
+    let ok = robots.refugio.swing(mut r, i, everyone(w))
+    w.fort = r
+    if !ok {
+        robots.navegador.Page.noise(NO, 0.4, 0.0, 1.0)
+        return
+    }
+    fence(mut w)
+    let c = robots.refugio.middle(r[i])
+    noise(w, LID, c[0], c[1], 0.6, if robots.refugio.is_open(r[i]) { 0.8 } else { 0.65 })
+    robots.navegador.Page.shelter(robots.refugio.write(r))
+}
+
+// ---------- Cada cuadro ----------
+// Con qué se choca: saca lo anterior y pone lo de ahora
+fn fence(mut w: World) {
+    let n: u64 = 0
+    for i in 0..(w.solid_n.to_u64() / 3) {
+        if robots.refugio.mine(w.solid[i * 3 + 2]) { continue }
+        for q in 0..3 { w.solid[n + q] = w.solid[i * 3 + q] }
+        n = n + 3
+    }
+    let o = Vec.new<f32>()
+    robots.refugio.solids(w.fort, mut o)
+    for i in 0..o.len() { if n < w.solid.len() {
+        w.solid[n] = o[i]
+        n = n + 1
+    } }
+    w.solid_n = off(n)
+}
+// ¿Hay algo del refugio entre el mecánico y la cámara? (o está adentro)
+fn hidden(w: World) -> bool {
+    for t in [0.0f32, 0.6, 1.2, 1.8, 2.4, 3.0] {
+        let x = w.s[0] + YAW.sin() * t
+        let z = w.s[2] + YAW.cos() * t
+        if (if t == 0.0 { robots.refugio.covered(w.fort, robots.refugio.col_of(x), robots.refugio.row_of(z)) } else { robots.refugio.roofed(w.fort, robots.refugio.col_of(x), robots.refugio.row_of(z)) }) { return true }
+    }
+    for i in 1..(robots.refugio.count(w.fort) + 1) {
+        let p = w.fort[i]
+        if !robots.refugio.upright(robots.refugio.kind(p)) { continue }
+        let c = robots.refugio.middle(p)
+        if robots.refugio.between(if robots.refugio.along_z(p) { -2.0 } else { -1.0 }, c[0], c[1], w.s[0], w.s[2], w.s[0] + YAW.sin() * 3.0, w.s[2] + YAW.cos() * 3.0) { return true }
+    }
+    false
+}
+// Las paredes con algo cubierto detrás, vistas desde la cámara: se cortan para ver adentro
+fn faces_us(r: [u32], p: u32) -> bool {
+    let cx = robots.refugio.col(p)
+    let cz = robots.refugio.row(p)
+    if robots.refugio.along_z(p) { robots.refugio.covered(r, cx - 1, cz) } else { robots.refugio.covered(r, cx, cz - 1) }
+}
+fn roofs_on(w: World) -> bool {
+    if w.first == 1 { return true }
+    if w.making == robots.refugio.ROOF { return true }
+    w.opened == 0 && (w.making == 0 || w.making == TAKE_OFF)
+}
+fn fort_tick(mut w: World, dt: f32) needs { robots.navegador.Gl, robots.navegador.Page } {
+    if !home() { return }
+    if w.making > 0 && (!can_build(w) || w.panel != NONE || w.first == 1) { tool(mut w, 0) }
+    // Parado sobre las tablas
+    let cx = robots.refugio.col_of(w.s[0])
+    let cz = robots.refugio.row_of(w.s[2])
+    let up = if robots.refugio.floored(w.fort, cx, cz) { robots.refugio.level(robots.refugio.corners(cx, cz), (w.s[0] - robots.refugio.left(cx)) / 2.0, (w.s[2] - robots.refugio.back(cz)) / 2.0) + 0.055 - robots.mundo.ground(w.s[0], w.s[2]) } else { 0.0 }
+    w.lift = w.lift + (up - w.lift) * low(1.0, dt * 14.0)
+    w.opened = if hidden(w) && w.first == 0 { 1 } else { 0 }
+    if w.making > 0 {
+        if w.held == 0 && w.laying == 1 && w.fine == 1 {
+            w.laying = 0
+            w.laid_from = 0
+        }
+        if w.fine == 1 { plan(mut w) } else if w.plan > 0 { judge(mut w) }
+        if w.laying == 1 && w.plan > 0 && w.plan_why == robots.refugio.FITS { let _more = lay(mut w) }
+        let told = if w.making == TAKE_OFF { if w.plan > 0 { 20u32 } else { 21u32 } } else if w.plan == 0 { 22u32 } else if w.plan_why == robots.refugio.FITS && w.making == robots.refugio.DOOR { 23u32 } else { w.plan_why }
+        if told != w.told {
+            w.told = told
+            robots.tablero.kit_say(told, w.fine == 1)
+        }
+    } else { w.told = 99 }
+    if w.fort_new == 1 {
+        w.fort_new = 0
+        raise_fort(mut w)
+    }
+    if w.plan != w.plan_drawn {
+        w.plan_drawn = w.plan
+        let d = Vec.new<f32>()
+        if w.plan > 0 {
+            add_piece(mut d, shape(robots.refugio.kind(w.plan), false), w.plan, 0.012, 0.0)
+            if robots.refugio.kind(w.plan) == robots.refugio.DOOR { add_piece(mut d, shape(robots.maderas.LEAF, false), w.plan, 0.012, robots.maderas.HINGE) }
+        }
+        heap(mut w, PLAN, d)
+    }
+    // Las hojas giran de a poco
+    for k in 0..robots.refugio.doors(w.fort) {
+        let p = w.fort[robots.refugio.door(w.fort, k)]
+        let want: f32 = if robots.refugio.is_open(p) { 1.0 } else { 0.0 }
+        if w.swung[k] == want && w.hinge[k] != 0 { continue }
+        w.swung[k] = if w.hinge[k] == 0 || w.calm == 1 { want } else if want > w.swung[k] { low(want, w.swung[k] + dt * 3.6) } else { high(want, w.swung[k] - dt * 3.6) }
+        hang(mut w, k, p)
+    }
+}
+// ---------- Armar los triángulos ----------
+fn shape(kind: u32, short: bool) -> Vec<f32> {
+    let m = robots.malla.Mesh.new()
+    robots.maderas.build(mut m, kind, short)
+    let d = Vec.new<f32>()
+    paint(m, 0.0, false, mut d, false)
+    d
+}
+// Para dónde mira la chapa de una pieza parada
+fn facing(p: u32) -> f32 { if !robots.refugio.upright(robots.refugio.kind(p)) { 0.0 } else { [std.f32.PI, -std.f32.HALF_PI, 0.0, std.f32.HALF_PI][robots.refugio.turn(p).to_u64()] } }
+// Copia una pieza en su lugar del mundo, siguiendo la altura de las esquinas. swell: un poco más gorda. shift: corrida a lo largo
+fn add_piece(mut o: Vec<f32>, d: Vec<f32>, p: u32, swell: f32, shift: f32) {
+    let h = robots.refugio.corners(robots.refugio.col(p), robots.refugio.row(p))
+    let c = robots.refugio.middle(p)
+    let a = facing(p)
+    let si = a.sin()
+    let co = a.cos()
+    let x0 = robots.refugio.left(robots.refugio.col(p))
+    let z0 = robots.refugio.back(robots.refugio.row(p))
+    let i: u64 = 0
+    while i < d.len() {
+        let lx = d[i] + shift + d[i + 3] * swell
+        let lz = d[i + 2] + d[i + 5] * swell
+        let x = c[0] + co * lx + si * lz
+        let z = c[1] - si * lx + co * lz
+        for v in [x, d[i + 1] + d[i + 4] * swell + robots.refugio.level(h, (x - x0) / 2.0, (z - z0) / 2.0), z, co * d[i + 3] + si * d[i + 5], d[i + 4], co * d[i + 5] - si * d[i + 3], d[i + 6], d[i + 7]] { o.push(v) }
+        i = i + 8
+    }
+}
+fn heap(mut w: World, k: u64, d: Vec<f32>) needs { robots.navegador.Gl } {
+    if w.fort_at[k] == 0 {
+        if d.len() == 0 { return }
+        w.fort_at[k] = robots.navegador.Gl.layout()
+        w.fort_buf[k] = robots.navegador.Gl.buffer()
+        robots.navegador.Gl.bind_layout(w.fort_at[k])
+        robots.navegador.Gl.upload(robots.navegador.ARRAY, w.fort_buf[k], d, robots.navegador.DYNAMIC)
+        attrs(w.fort_buf[k], 0, 3, 8, 0, 0)
+        attrs(w.fort_buf[k], 1, 3, 8, 3, 0)
+        attrs(w.fort_buf[k], 2, 2, 8, 6, 0)
+    } else if d.len() > 0 { robots.navegador.Gl.upload(robots.navegador.ARRAY, w.fort_buf[k], d, robots.navegador.DYNAMIC) }
+    w.fort_n[k] = off(d.len() / 8)
+}
+fn raise_fort(mut w: World) needs { robots.navegador.Gl } {
+    if w.fort_pose == 0 {
+        w.fort_pose = robots.navegador.Gl.buffer()
+        let parts = Vec.new<robots.malla.Xf>()
+        for i in 0..16 { parts.push(robots.malla.ident()) }
+        upload_pose(w.fort_pose, robots.malla.ident(), parts)
+    }
+    let r = w.fort
+    let n = robots.refugio.count(r) + 1
+    let rest = Vec.new<f32>()
+    let near = Vec.new<f32>()
+    let short = Vec.new<f32>()
+    let tops = Vec.new<f32>()
+    for k in 1..robots.refugio.KINDS {
+        let any = false
+        for i in 1..n { if robots.refugio.kind(r[i]) == k { any = true } }
+        if !any { continue }
+        let whole = shape(k, false)
+        let stub = shape(k, true)
+        for i in 1..n {
+            let p = r[i]
+            if robots.refugio.kind(p) != k { continue }
+            if k == robots.refugio.ROOF { add_piece(mut tops, whole, p, 0.0, 0.0) } else if robots.refugio.upright(k) && faces_us(r, p) {
+                add_piece(mut near, whole, p, 0.0, 0.0)
+                add_piece(mut short, stub, p, 0.0, 0.0)
+            } else { add_piece(mut rest, whole, p, 0.0, 0.0) }
+        }
+    }
+    heap(mut w, REST, rest)
+    heap(mut w, NEAR, near)
+    heap(mut w, SHORT, short)
+    heap(mut w, TOPS, tops)
+    for k in 0..robots.refugio.doors(r) {
+        let p = r[robots.refugio.door(r, k)]
+        if w.leaf[0] == 0 {
+            for q in 0..2 {
+                let d = shape(robots.maderas.LEAF, q == 1)
+                w.leaf_n[q] = off(d.len() / 8)
+                w.leaf[q] = mesh_layout(d)
+            }
+        }
+        w.swung[k] = if robots.refugio.is_open(p) { 1.0 } else { 0.0 }
+        hang(mut w, k, p)
+    }
+    uproot(mut w)
+    clear_ground(mut w)
+}
+// Una hoja en su marco, tan abierta como diga w.swung
+fn hang(mut w: World, k: u64, p: u32) needs { robots.navegador.Gl } {
+    if w.hinge[k] == 0 { w.hinge[k] = robots.navegador.Gl.buffer() }
+    let a = facing(p)
+    let c = robots.refugio.middle(p)
+    let x = c[0] + a.cos() * robots.maderas.HINGE
+    let z = c[1] - a.sin() * robots.maderas.HINGE
+    let h = robots.refugio.corners(robots.refugio.col(p), robots.refugio.row(p))
+    let y = robots.refugio.level(h, (c[0] - robots.refugio.left(robots.refugio.col(p))) / 2.0, (c[1] - robots.refugio.back(robots.refugio.row(p))) / 2.0)
+    let q = w.swung[k]
+    let parts = Vec.new<robots.malla.Xf>()
+    for i in 0..16 { parts.push(robots.malla.ident()) }
+    // Se abre para adentro
+    upload_pose(w.hinge[k], robots.malla.moved(robots.malla.rot_y(a + 1.72 * q * q * (3.0 - 2.0 * q)), x, y, z), parts)
+}
+// Sin pasto ni matas debajo de los pisos
+fn clear_ground(mut w: World) needs { robots.navegador.Gl } {
+    let on = [0u8; 4352]
+    for i in 1..(robots.refugio.count(w.fort) + 1) { if robots.refugio.kind(w.fort[i]) == robots.refugio.FLOOR { on[robots.refugio.col(w.fort[i]).to_u64() + robots.refugio.row(w.fort[i]).to_u64() * 64] = 1u8 } }
+    sink(mut w, on)
+    // Al pasto tapado se le da vuelta el tamaño: crece para abajo y no se ve
+    let n = (w.chunk[495] + w.chunk[496]).to_u64() * 6
+    if n > 0 {
+        let d = Vec.with_capacity<f32>(n)
+        for _k in 0..n { d.push(0.0f32) }
+        robots.navegador.Gl.fetch(w.grass_buf, mut d)
+        let i: u64 = 0
+        let change = false
+        while i < n {
+            let k = floor_on(on, d[i], d[i + 2])
+            if (k && d[i + 4] > 0.0) || (!k && d[i + 4] < 0.0) {
+                d[i + 4] = -d[i + 4]
+                change = true
+            }
+            i = i + 6
+        }
+        if change { robots.navegador.Gl.upload(robots.navegador.ARRAY, w.grass_buf, d, robots.navegador.STATIC) }
+    }
+    for i in 0..std.num.min(w.kind_from[robots.mundo.FIRST].to_u64(), w.razed.len()) {
+        if w.razed[i] > 0.0 {
+            w.items[i * 8 + 4] = w.razed[i]
+            w.razed[i] = 0.0
+        }
+        if w.items[i * 8 + 4] > 0.0 && (floor_on(on, w.items[i * 8], w.items[i * 8 + 2]) || crowded(w, i)) && !is_tree(w, i) {
+            w.razed[i] = w.items[i * 8 + 4]
+            w.items[i * 8 + 4] = 0.0
+        }
+    }
+}
+// El suelo tiene lomitas que asomarían entre las tablas: debajo de cada piso se aplana
+fn sink(mut w: World, on: [u8]) needs { robots.navegador.Gl } {
+    let was = w.sunk
+    for cz in 1i32..66i32 {
+        for cx in 1i32..64i32 {
+            let c = cx.to_u64() + cz.to_u64() * 64
+            if was[c] == on[c] { continue }
+            for k in 0..25 {
+                let x = robots.refugio.left(cx) + (k % 5).to_f32() * 0.5
+                let z = robots.refugio.back(cz) + (k / 5).to_f32() * 0.5
+                let y = robots.mundo.relief(x, z)
+                // Los del borde son de varios cuadros a la vez
+                for a in 0i32..2i32 {
+                    for b in 0i32..2i32 {
+                        let qx = robots.refugio.col_of(x - 0.1 + 0.2 * a.to_f32())
+                        let qz = robots.refugio.row_of(z - 0.1 + 0.2 * b.to_f32())
+                        if on[qx.to_u64() + qz.to_u64() * 64] == 1u8 { y = low(y, robots.refugio.level(robots.refugio.corners(qx, qz), (x - robots.refugio.left(qx)) / 2.0, (z - robots.refugio.back(qz)) / 2.0) - 0.05) }
+                    }
+                }
+                let at = ((x + 64.0) * 2.0).round().to_u64() + ((z + 68.0) * 2.0).round().to_u64() * NX
+                if z >= -68.0 && at < NX * NZ { robots.navegador.Gl.patch(w.earth, off(at * 36 + 4), [y]) }
+            }
+        }
+    }
+    for i in 0..4352 { w.sunk[i] = on[i] }
+}
+// Las matas y las flores son anchas: tampoco pueden asomar desde al lado. Lo que frena y las losas quedan
+fn crowded(w: World, i: u64) -> bool {
+    let k: u64 = 0
+    while k + 1 < KINDS && off(i) >= w.kind_from[k + 1] { k = k + 1 }
+    let r = w.reach[k] * w.items[i * 8 + 4] * 0.75
+    if k == 13 || k == 33 || r > 2.2 { return false }
+    let x = w.items[i * 8]
+    let z = w.items[i * 8 + 2]
+    let close = false
+    for q in 1..(robots.refugio.count(w.fort) + 1) { if robots.refugio.kind(w.fort[q]) != robots.refugio.ROOF && robots.refugio.away(w.fort[q], x, z) < r { close = true } }
+    if !close { return false }
+    for q in 0..(w.solid_n.to_u64() / 3) { if near_to(w.solid[q * 3], x) && near_to(w.solid[q * 3 + 1], z) { return false } }
+    true
+}
+fn is_tree(w: World, i: u64) -> bool {
+    for j in 0..w.trees_n.to_u64() { if w.tree_at[j].to_u64() == i { return true } }
+    false
+}
+fn floor_on(on: [u8], x: f32, z: f32) -> bool {
+    let cx = robots.refugio.col_of(x)
+    let cz = robots.refugio.row_of(z)
+    cx >= 0 && cx < 64 && cz >= 0 && cz < 68 && on[cx.to_u64() + cz.to_u64() * 64] == 1u8
+}
+// ---------- Dibujo ----------
+fn draw_heap(mut w: World, k: u64) needs { robots.navegador.Gl } {
+    if w.fort_n[k] == 0 { return }
+    robots.navegador.Gl.block(1, w.fort_pose)
+    robots.navegador.Gl.bind_layout(w.fort_at[k])
+    let n = w.fort_n[k]
+    draw(mut w, robots.navegador.TRIANGLES, 0, n, 1)
+}
+fn fort_bodies(mut w: World, pass: u64) needs { robots.navegador.Gl } {
+    if !home() || w.fort_pose == 0 || robots.refugio.count(w.fort) == 0 { return }
+    // La sombra es siempre la de la casa entera
+    let cut = pass == 0 && w.opened == 1
+    draw_heap(mut w, REST)
+    draw_heap(mut w, if cut { SHORT } else { NEAR })
+    if pass > 0 || roofs_on(w) { draw_heap(mut w, TOPS) }
+    for k in 0..robots.refugio.doors(w.fort) {
+        if w.hinge[k] == 0 { continue }
+        let p = w.fort[robots.refugio.door(w.fort, k)]
+        shine(mut w, DOORWAY, k)
+        let q: u64 = if cut && faces_us(w.fort, p) { 1 } else { 0 }
+        robots.navegador.Gl.block(1, w.hinge[k])
+        robots.navegador.Gl.bind_layout(w.leaf[q])
+        let n = w.leaf_n[q]
+        draw(mut w, robots.navegador.TRIANGLES, 0, n, 1)
+        dim(mut w)
+    }
+}
+// La pieza por poner, transparente: verde si entra, roja si no
+fn fort_plan(mut w: World) needs { robots.navegador.Gl } {
+    if w.making == 0 || w.plan == 0 || w.plan_why == robots.refugio.TAKEN || w.plan_drawn != w.plan || w.fort_pose == 0 { return }
+    robots.navegador.Gl.use_program(w.prog[4])
+    let good = w.making != TAKE_OFF && w.plan_why == robots.refugio.FITS
+    robots.navegador.Gl.set(w.prog[4], "uStep", 0.0, if good { 1.0 } else { -1.0 }, 0.0, 0.0)
+    robots.navegador.Gl.write(1, 1)
+    draw_heap(mut w, PLAN)
+    robots.navegador.Gl.write(1, 0)
+    robots.navegador.Gl.set(w.prog[4], "uStep", 0.0, 0.0, 0.0, 0.0)
+}

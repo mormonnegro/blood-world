@@ -105,6 +105,7 @@ pub const AT_THING: f32 = 1.0 // 27: cuál
 pub const AT_DOG: f32 = 2.0 // tumbado y sin revisar
 pub const AT_BAG: f32 = 3.0 // tu mochila perdida
 pub const AT_CAMP: f32 = 4.0 // en la base: abre el campamento. Afuera: volver a la base
+pub const AT_DOOR: f32 = 8.0 // una puerta del refugio (lo anota el motor). 27: 1 si está abierta
 pub const AT_TREE: f32 = 5.0 // 27: cuál. Se tala a golpes
 
 // Avisos. 30 lleva el dato: cuánto, o qué construcción
@@ -686,7 +687,8 @@ fn shut(solid: [f32], x: f32, z: f32, mut far: Vec<u32>, mut order: Vec<u32>) {
     let i: u64 = 0
     while i + 2 < solid.len() {
         // Con un poco de aire de más, para no contar con pasos demasiado justos
-        let r = solid[i + 2] + 0.42
+        let wall = solid[i + 2] < 0.0
+        let r = (if wall { robots.refugio.THICK + 1.0 } else { solid[i + 2] }) + 0.42
         let n = (r * 2.0).to_u64() + 1
         let c = cell(solid[i], solid[i + 1])
         for a in 0..(n * 2 + 1) {
@@ -694,7 +696,7 @@ fn shut(solid: [f32], x: f32, z: f32, mut far: Vec<u32>, mut order: Vec<u32>) {
                 let q = c + a + b * WIDE
                 if q >= n + n * WIDE {
                     let at = q - n - n * WIDE
-                    if at < WIDE * TALL && hyp(cell_x(at) - solid[i], cell_z(at) - solid[i + 1]) < r { far[at] = SHUT }
+                    if at < WIDE * TALL && (if wall { robots.refugio.from_wall(solid[i + 2], cell_x(at) - solid[i], cell_z(at) - solid[i + 1]) < 0.42 } else { hyp(cell_x(at) - solid[i], cell_z(at) - solid[i + 1]) < r }) { far[at] = SHUT }
                 }
             }
         }
@@ -972,6 +974,7 @@ fn clear(solid: [f32], ax: f32, ay: f32, az: f32, bx: f32, by: f32, bz: f32) -> 
     let i: u64 = 0
     while i + 2 < solid.len() {
         let r = solid[i + 2]
+        if r < 0.0 && robots.refugio.between(r, solid[i], solid[i + 1], ax, az, bx, bz) { return false }
         if r > 0.8 {
             let k = std.f32.clamp(((solid[i] - ax) * dx + (solid[i + 1] - az) * dz) / len, 0.0, 1.0)
             let x = ax + dx * k - solid[i]

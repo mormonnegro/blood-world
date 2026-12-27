@@ -1,0 +1,305 @@
+// El refugio: piezas sueltas (piso, pared, ventana, puerta y techo) sobre una grilla de 2 metros.
+// Se guarda aparte de la partida. r[0] es cuántas piezas hay; desde r[1], una por número:
+// clase (4 bits), columna (6), fila (7), giro (2), abierta (1) y vida (4).
+// Piso y techo ocupan un cuadro. Pared, ventana y puerta van sobre una línea: giro par, la línea norte del cuadro (a lo largo de x);
+// impar, la línea oeste (a lo largo de z). Con giro de 2 en adelante están dadas vuelta: la chapa mira para el otro lado
+namespace robots.refugio
+
+pub const FLOOR: u32 = 1
+pub const WALL: u32 = 2
+pub const WINDOW: u32 = 3
+pub const DOOR: u32 = 4
+pub const ROOF: u32 = 5
+pub const KINDS: u32 = 6
+pub const MAX: u64 = 240
+pub const SIZE: u64 = MAX + 1
+pub const MAX_DOORS: u64 = 16
+pub const SIDE: f32 = 2.0 // cuánto mide cada cuadro
+const X0: f32 = -64.0
+const Z0: f32 = -70.0
+const COLS: i32 = 64
+const ROWS: i32 = 67
+const WHOLE: u32 = 15
+// Hasta dónde se puede construir desde donde está parado
+pub const ARM: f32 = 14.0
+// Por qué no se puede, o que sí
+pub const FITS: u32 = 0
+pub const TAKEN: u32 = 1 // ya hay una igual
+pub const BLOCKED: u32 = 2 // hay un árbol, un taller o una piedra
+pub const UNEVEN: u32 = 3 // el piso es muy desparejo, o no es un lugar que se pise
+pub const FAR: u32 = 4
+pub const FULL: u32 = 5
+pub const LOOSE: u32 = 6 // el techo no tiene de qué agarrarse
+pub const SOMEONE: u32 = 7 // hay alguien parado justo ahí
+pub const NOWHERE: u32 = 8 // afuera del mapa
+
+fn high(a: f32, b: f32) -> f32 { std.f32.max(a, b) }
+fn low(a: f32, b: f32) -> f32 { std.f32.min(a, b) }
+fn abs(a: f32) -> f32 { std.f32.max(a, -a) }
+
+// ---- Una pieza ----
+pub fn piece(kind: u32, cx: i32, cz: i32, turn: u32) -> u32 { kind | (cx.to_u32() << 4u32) | (cz.to_u32() << 10u32) | ((turn & 3u32) << 17u32) | (WHOLE << 20u32) }
+pub fn kind(p: u32) -> u32 { p & 15u32 }
+pub fn col(p: u32) -> i32 { ((p >> 4u32) & 63u32).to_i32() }
+pub fn row(p: u32) -> i32 { ((p >> 10u32) & 127u32).to_i32() }
+pub fn turn(p: u32) -> u32 { (p >> 17u32) & 3u32 }
+pub fn is_open(p: u32) -> bool { (p >> 19u32) & 1u32 == 1u32 }
+// ¿Va sobre una línea?
+pub fn upright(kind: u32) -> bool { kind == WALL || kind == WINDOW || kind == DOOR }
+// ¿La línea va a lo largo de z?
+pub fn along_z(p: u32) -> bool { turn(p) & 1u32 == 1u32 }
+pub fn col_of(x: f32) -> i32 { ((x - X0) / SIDE).floor().to_i32() }
+pub fn row_of(z: f32) -> i32 { ((z - Z0) / SIDE).floor().to_i32() }
+pub fn left(c: i32) -> f32 { X0 + c.to_f32() * SIDE }
+pub fn back(c: i32) -> f32 { Z0 + c.to_f32() * SIDE }
+// El centro de la pieza
+pub fn middle(p: u32) -> [f32; 2] {
+    let x = left(col(p))
+    let z = back(row(p))
+    if !upright(kind(p)) { [x + 1.0, z + 1.0] } else if along_z(p) { [x, z + 1.0] } else { [x + 1.0, z] }
+}
+fn valid(p: u32) -> bool { kind(p) > 0u32 && kind(p) < KINDS && col(p) > 0 && col(p) < COLS && row(p) > 0 && row(p) < ROWS && (p >> 24u32) == 0u32 }
+// Dos piezas que no pueden estar juntas: el mismo piso, el mismo techo o la misma línea
+fn same_spot(a: u32, b: u32) -> bool {
+    if col(a) != col(b) || row(a) != row(b) { return false }
+    if upright(kind(a)) { upright(kind(b)) && along_z(a) == along_z(b) } else { kind(a) == kind(b) }
+}
+pub fn count(r: [u32]) -> u64 { std.num.min(r[0].to_u64(), MAX) }
+// Qué pieza hay en el lugar de esta, o SIZE
+pub fn at(r: [u32], p: u32) -> u64 {
+    for i in 1..(count(r) + 1) { if same_spot(r[i], p) { return i } }
+    SIZE
+}
+fn has(r: [u32], what: u32, cx: i32, cz: i32) -> bool {
+    if cx < 1 || cz < 1 || cx >= COLS || cz >= ROWS { return false }
+    at(r, piece(what, cx, cz, 0u32)) < SIZE
+}
+pub fn roofed(r: [u32], cx: i32, cz: i32) -> bool { has(r, ROOF, cx, cz) }
+pub fn floored(r: [u32], cx: i32, cz: i32) -> bool { has(r, FLOOR, cx, cz) }
+// Adentro: hay piso o techo
+pub fn covered(r: [u32], cx: i32, cz: i32) -> bool { floored(r, cx, cz) || roofed(r, cx, cz) }
+// ¿Hay una pared, ventana o puerta en alguna de las cuatro líneas de este cuadro?
+fn walled(r: [u32], cx: i32, cz: i32) -> bool {
+    for i in 1..(count(r) + 1) {
+        let p = r[i]
+        if !upright(kind(p)) { continue }
+        if along_z(p) { if row(p) == cz && (col(p) == cx || col(p) == cx + 1) { return true } } else if col(p) == cx && (row(p) == cz || row(p) == cz + 1) { return true }
+    }
+    false
+}
+// Un techo se sostiene con una pared a no más de dos cuadros
+fn held(r: [u32], cx: i32, cz: i32) -> bool {
+    for a in -2i32..3i32 {
+        for b in -2i32..3i32 {
+            if (if a < 0 { -a } else { a }) + (if b < 0 { -b } else { b }) > 2 { continue }
+            if walled(r, cx + a, cz + b) { return true }
+        }
+    }
+    false
+}
+
+// ---- El terreno ----
+// Alturas de las cuatro esquinas de un cuadro
+pub fn corners(cx: i32, cz: i32) -> [f32; 4] {
+    let x = left(cx)
+    let z = back(cz)
+    [robots.mundo.ground(x, z), robots.mundo.ground(x + SIDE, z), robots.mundo.ground(x, z + SIDE), robots.mundo.ground(x + SIDE, z + SIDE)]
+}
+// La altura de la pieza en un punto: pareja entre las esquinas, así las piezas vecinas siempre se tocan
+pub fn level(h: [f32; 4], u: f32, v: f32) -> f32 { (h[0] * (1.0 - u) + h[1] * u) * (1.0 - v) + (h[2] * (1.0 - u) + h[3] * u) * v }
+const STEEP: f32 = 0.5
+const BUMP: f32 = 0.2 // el piso se apoya sobre la lomita más alta que esto permite: el motor aplana lo de abajo
+fn even(p: u32) -> bool {
+    let h = corners(col(p), row(p))
+    let x = left(col(p))
+    let z = back(row(p))
+    if upright(kind(p)) {
+        let end = if along_z(p) { h[2] } else { h[1] }
+        if abs(end - h[0]) > STEEP { return false }
+        for i in 1..4 {
+            let k = i.to_f32() * 0.25
+            let qx = if along_z(p) { x } else { x + SIDE * k }
+            let qz = if along_z(p) { z + SIDE * k } else { z }
+            if abs(robots.mundo.ground(qx, qz) - h[0] * (1.0 - k) - end * k) > BUMP || !robots.mundo.walkable(qx, qz, 0.1) { return false }
+        }
+        return true
+    }
+    if high(high(h[0], h[1]), high(h[2], h[3])) - low(low(h[0], h[1]), low(h[2], h[3])) > STEEP { return false }
+    for i in 0..9 {
+        let u = 0.15 + (i % 3).to_f32() * 0.35
+        let v = 0.15 + (i / 3).to_f32() * 0.35
+        if abs(robots.mundo.ground(x + u * SIDE, z + v * SIDE) - level(h, u, v)) > BUMP || !robots.mundo.walkable(x + u * SIDE, z + v * SIDE, 0.1) { return false }
+    }
+    true
+}
+// De un punto a la pieza: al borde del cuadro, o a la línea
+pub fn away(p: u32, x: f32, z: f32) -> f32 {
+    let c = middle(p)
+    let hx: f32 = if upright(kind(p)) && along_z(p) { 0.0 } else { 1.0 }
+    let hz: f32 = if upright(kind(p)) && !along_z(p) { 0.0 } else { 1.0 }
+    let dx = high(abs(x - c[0]) - hx, 0.0)
+    let dz = high(abs(z - c[1]) - hz, 0.0)
+    (dx * dx + dz * dz).sqrt()
+}
+
+// ---- Poner y sacar ----
+// solid: con qué se choca en el mapa. who: dónde está cada uno, de a dos números; el primero es el mecánico
+pub fn check(r: [u32], solid: [f32], who: [f32], p: u32) -> u32 {
+    if !valid(p) { return NOWHERE }
+    if away(p, who[0], who[1]) > ARM { return FAR }
+    let old = at(r, p)
+    if old < SIZE && (kind(r[old]) == kind(p) && turn(r[old]) == turn(p)) { return TAKEN }
+    // El techo y el piso son iguales de cualquier lado
+    if old < SIZE && !upright(kind(p)) { return TAKEN }
+    if old == SIZE && count(r) >= MAX { return FULL }
+    if kind(p) == DOOR && (old == SIZE || kind(r[old]) != DOOR) && doors(r) >= MAX_DOORS { return FULL }
+    if kind(p) == ROOF {
+        if !held(r, col(p), row(p)) { return LOOSE }
+    } else if old == SIZE && !even(p) { return UNEVEN }
+    let i: u64 = 0
+    while i + 2 < solid.len() && old == SIZE {
+        // Lo que ya es del refugio no estorba
+        if solid[i + 2] > 0.0 && !jamb(solid[i + 2]) && away(p, solid[i], solid[i + 1]) < solid[i + 2] + (if upright(kind(p)) { THICK } else { -0.12 }) { return BLOCKED }
+        i = i + 3
+    }
+    if upright(kind(p)) {
+        let k: u64 = 0
+        while k + 1 < who.len() {
+            if away(p, who[k], who[k + 1]) < 0.45 { return SOMEONE }
+            k = k + 2
+        }
+    }
+    FITS
+}
+pub fn put(mut r: [u32], solid: [f32], who: [f32], p: u32) -> u32 {
+    let why = check(r, solid, who, p)
+    if why != FITS { return why }
+    let old = at(r, p)
+    if old < SIZE {
+        r[old] = p
+        return FITS
+    }
+    r[0] = r[0] + 1u32
+    r[count(r)] = p
+    FITS
+}
+fn cut_out(mut r: [u32], i: u64) {
+    let n = count(r)
+    for k in i..n { r[k] = r[k + 1] }
+    r[n] = 0u32
+    r[0] = r[0] - 1u32
+}
+// Saca una pieza. Los techos que quedan sin de qué agarrarse se van con ella. Devuelve cuántas salieron
+pub fn take(mut r: [u32], i: u64) -> u64 {
+    if i < 1 || i > count(r) { return 0 }
+    let wall = upright(kind(r[i]))
+    cut_out(mut r, i)
+    let n: u64 = 1
+    if !wall { return n }
+    let k: u64 = 1
+    while k <= count(r) {
+        if kind(r[k]) == ROOF && !held(r, col(r[k]), row(r[k])) {
+            cut_out(mut r, k)
+            n = n + 1
+        } else { k = k + 1 }
+    }
+    n
+}
+
+// ---- Puertas ----
+pub fn doors(r: [u32]) -> u64 {
+    let n: u64 = 0
+    for i in 1..(count(r) + 1) { if kind(r[i]) == DOOR { n = n + 1 } }
+    n
+}
+// La puerta número k, o SIZE
+pub fn door(r: [u32], k: u64) -> u64 {
+    let n: u64 = 0
+    for i in 1..(count(r) + 1) {
+        if kind(r[i]) != DOOR { continue }
+        if n == k { return i }
+        n = n + 1
+    }
+    SIZE
+}
+// Abre o cierra. No se cierra encima de nadie
+pub fn swing(mut r: [u32], i: u64, who: [f32]) -> bool {
+    if i < 1 || i > count(r) || kind(r[i]) != DOOR { return false }
+    if is_open(r[i]) {
+        let k: u64 = 0
+        while k + 1 < who.len() {
+            if away(r[i], who[k], who[k + 1]) < 0.4 { return false }
+            k = k + 2
+        }
+    }
+    r[i] = r[i] ^ (1u32 << 19u32)
+    true
+}
+
+// ---- Con qué se choca ----
+// Una pared es un solo obstáculo largo: x, z del centro y un radio negativo que dice para dónde va (-1 a lo largo de x, -2 a lo largo de z;
+// -3 y -4, lo mismo pero deja ver: una ventana). Los postes de una puerta abierta son dos círculos de este radio justo
+pub const POST: f32 = 0.11
+pub const THICK: f32 = 0.1
+pub const SEE_THROUGH: f32 = -2.5
+fn jamb(q: f32) -> bool { q == POST }
+pub const GONE: f32 = -9.0 // un árbol talado con algo construido encima: no frena
+pub fn mine(q: f32) -> bool { (q < 0.0 && q != GONE) || jamb(q) }
+// Cuánto falta para tocar una pared de estas
+pub fn from_wall(q: f32, dx: f32, dz: f32) -> f32 {
+    if q == GONE { return 99.0 }
+    let z_way = q == -2.0 || q == -4.0
+    let a = high(abs(if z_way { dz } else { dx }) - 1.0, 0.0)
+    let b = if z_way { dx } else { dz }
+    (a * a + b * b).sqrt() - THICK
+}
+// ¿La línea de a hasta b pasa a través de la pared? Las ventanas no tapan
+pub fn between(q: f32, x: f32, z: f32, ax: f32, az: f32, bx: f32, bz: f32) -> bool {
+    if q < SEE_THROUGH { return false }
+    let z_way = q == -2.0
+    let a = if z_way { ax - x } else { az - z }
+    let b = if z_way { bx - x } else { bz - z }
+    if a * b >= 0.0 { return false }
+    let k = a / (a - b)
+    let along = if z_way { az - z + (bz - az) * k } else { ax - x + (bx - ax) * k }
+    abs(along) < 1.05
+}
+pub fn solids(r: [u32], mut o: Vec<f32>) {
+    for i in 1..(count(r) + 1) {
+        let p = r[i]
+        if !upright(kind(p)) { continue }
+        let c = middle(p)
+        if kind(p) == DOOR && is_open(p) {
+            for side in [-0.92f32, 0.92] { for v in [if along_z(p) { c[0] } else { c[0] + side }, if along_z(p) { c[1] + side } else { c[1] }, POST] { o.push(v) } }
+        } else {
+            let way: f32 = if along_z(p) { -2.0 } else { -1.0 }
+            for v in [c[0], c[1], if kind(p) == WINDOW { way - 2.0 } else { way }] { o.push(v) }
+        }
+    }
+}
+
+// ---- Guardado: una letra de versión y cuatro letras por pieza ----
+pub fn write(r: [u32]) -> str {
+    let out = "1"
+    for i in 1..(count(r) + 1) { for k in 0..4 { out.push_byte((48u32 + ((r[i] >> (k * 6).to_u32()) & 63u32)).to_u8()) } }
+    out
+}
+// Si algo no cierra no se carga nada
+pub fn read(mut r: [u32], d: [u8]) -> bool {
+    if d.len() < 1 || d[0] != 49u8 || (d.len() - 1) % 4 != 0 || (d.len() - 1) / 4 > MAX { return false }
+    let q = [0u32; 241]
+    for i in 0..((d.len() - 1) / 4) {
+        let p = 0u32
+        for k in 0..4 {
+            let c = d[1 + i * 4 + k]
+            if c < 48u8 || c > 111u8 { return false }
+            p = p | ((c - 48u8).to_u32() << (k * 6).to_u32())
+        }
+        if !valid(p) || (is_open(p) && kind(p) != DOOR) || at(q, p) < SIZE { return false }
+        q[0] = q[0] + 1u32
+        q[i + 1] = p
+    }
+    if doors(q) > MAX_DOORS { return false }
+    for i in 0..SIZE { r[i] = q[i] }
+    true
+}

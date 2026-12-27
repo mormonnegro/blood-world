@@ -48,7 +48,7 @@ pub fn dice(i: u64, salt: f32) -> f32 {
     x - x.floor()
 }
 // Listón: como `block`, pero biselado solo a lo largo (28 triángulos en vez de 60)
-fn plank(mut m: robots.malla.Mesh, x: f32, y: f32, z: f32, w: f32, h: f32, d: f32, b: f32) {
+pub fn plank(mut m: robots.malla.Mesh, x: f32, y: f32, z: f32, w: f32, h: f32, d: f32, b: f32) {
     let old = m.xf
     let q = if w >= h && w >= d { [w, d, h] } else if h >= d { [h, w, d] } else { [d, w, h] }
     m.xf = robots.malla.compose(old, if w >= h && w >= d { robots.malla.side(1.0, x, y, z) } else if h >= d { robots.malla.down(x, y, z) } else { robots.malla.at(x, y, z) })

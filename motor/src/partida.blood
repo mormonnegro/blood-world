@@ -12,7 +12,7 @@ const EYES: f32 = 1.6
 @repr(C)
 pub struct World {
     s: [f32; 17],
-    solid: [f32; 6000],
+    solid: [f32; 6900],
     solid_n: u32,
     // Objetos ordenados por tipo: x y z giro, escala inclinación tono radio
     items: [f32; 16000],
@@ -235,6 +235,30 @@ pub struct World {
     show_back: f32, // gris del fondo
     shade: [u32; 3], // cada perro simple, para la sombra en teléfonos
     shade_n: [u32; 3],
+    // El refugio (ver obra.blood)
+    fort: [u32; 241], // las piezas
+    making: u32, // qué pieza está por poner; 9 es sacar
+    flip: u32,
+    plan: u32, // la pieza donde apunta, si entra, y la que está dibujada
+    plan_why: u32,
+    plan_drawn: u32,
+    told: u32,
+    laying: u32, // arrastra con el botón apretado, y desde qué pared
+    laid_from: u32,
+    opened: u32, // se ve por dentro: sin techo y con las paredes de adelante cortadas
+    fort_new: u32,
+    fort_pose: u32,
+    fort_at: [u32; 5],
+    fort_buf: [u32; 5],
+    fort_n: [u32; 5],
+    leaf: [u32; 2],
+    leaf_n: [u32; 2],
+    hinge: [u32; 16],
+    swung: [f32; 16],
+    earth: u32, // los vértices del suelo, y qué cuadros están hundidos debajo de un piso
+    sunk: [u8; 4352],
+    lift: f32, // cuánto levanta el piso de tablas al mecánico
+    razed: [f32; 2000], // el tamaño de las matas que quedaron abajo de un piso
 }
 fn p(x: f32, y: f32, z: f32) -> robots.malla.V { robots.malla.v(x, y, z) }
 fn low(a: f32, b: f32) -> f32 { std.f32.min(a, b) }
@@ -309,6 +333,7 @@ fn build_ground(mut w: World) needs { robots.navegador.Gl } {
     w.ground = robots.navegador.Gl.layout()
     robots.navegador.Gl.bind_layout(w.ground)
     let b = buffer(d)
+    w.earth = b
     attrs(b, 0, 3, 9, 0, 0)
     attrs(b, 1, 3, 9, 3, 0)
     attrs(b, 2, 3, 9, 6, 0)
@@ -628,7 +653,7 @@ fn dress(mut w: World, dt: f32) needs { robots.navegador.Gl } {
         robots.golpes.act(mut bones, in_hand(w), blow(w), w.armed, w.t)
         if w.g[5] == robots.aventura.DOWN { robots.heroe.fall(mut bones, low(w.fell / 0.8, 1.0)) }
     }
-    let root = robots.malla.moved(robots.malla.rot_y(if alone { studio(w) - 0.3 } else { w.s[3] }), w.s[0], w.s[1], w.s[2])
+    let root = robots.malla.moved(robots.malla.rot_y(if alone { studio(w) - 0.3 } else { w.s[3] }), w.s[0], w.s[1] + w.lift, w.s[2])
     let fit = Vec.new<robots.malla.Xf>()
     let world = Vec.new<robots.malla.Xf>()
     for i in 0..robots.heroe.BONES {
@@ -1105,7 +1130,7 @@ fn thumbs(mut w: World, kind: u32, x: f32, y: f32, id: u32) needs { robots.naveg
         // -10000: el teléfono se quedó con el dedo, no fue un toque
         if w.slid == 0 && x > -5000.0 && w.stick_id == 0 {
             let at = pick(w)
-            if !slap(mut w, at) && !order(mut w, 1.35) { send_to(mut w, at) }
+            if w.making > 0 { build_tap(mut w, true) } else if !slap(mut w, at) && !order(mut w, 1.35) { send_to(mut w, at) }
         }
         w.slid = 1
         // Hasta que se levanten los dos no empieza otro gesto
@@ -1149,9 +1174,12 @@ fn event(mut w: World, kind: u32, x: f32, y: f32, n: u32, text: [u8]) needs { ro
     } else if kind == 1 {
         let at = pick(w)
         if (n & 7) == 2 {
-            if at.hit { send(mut w, at.x, at.z) }
+            if w.making > 0 { tool(mut w, 0) } else if at.hit { send(mut w, at.x, at.z) }
         } else if (n & 7) == 0 {
-            if !slap(mut w, at) {
+            if w.making > 0 {
+                w.held = 1
+                build_tap(mut w, false)
+            } else if !slap(mut w, at) {
                 w.held = 1
                 if !order(mut w, 1.0) { send_to(mut w, at) }
             }
@@ -1246,7 +1274,7 @@ fn walk(mut w: World, dt: f32) needs { robots.navegador.Page } {
         mx = (-bx * a + bz * b) / n
         mz = (-bz * a - bx * b) / n
     } else {
-        if w.held == 1 && w.job == 0 {
+        if w.held == 1 && w.job == 0 && w.making == 0 {
             let at = pick(w)
             goal(mut w, at)
         }
@@ -1657,6 +1685,7 @@ fn bodies(mut w: World, pass: u64) needs { robots.navegador.Gl } {
     }
     if w.film.on == 1 && robots.camara.sees(m, w.film.show[17], 0.8, w.film.show[18], 2.0) { body(mut w, 3, 7) }
     quest_bodies(mut w, m, pass)
+    fort_bodies(mut w, pass)
     if robots.camara.sees(m, robots.mundo.WRECK_X, 1.0, robots.mundo.WRECK_Z, 4.0) { body(mut w, 3, 5) }
 }
 fn shadow(mut w: World, k: u64, on: bool) needs { robots.navegador.Gl } {
@@ -1885,6 +1914,7 @@ fn render(mut w: World, dt: f32) needs { robots.navegador.Gl } {
     robots.navegador.Gl.enable(robots.navegador.BLEND, 1)
     robots.navegador.Gl.write(1, 0)
     robots.navegador.Gl.blend(robots.navegador.ALPHA, robots.navegador.ONE_MINUS_ALPHA)
+    fort_plan(mut w)
     robots.navegador.Gl.bind_layout(w.empty)
     robots.navegador.Gl.use_program(w.prog[6])
     draw(mut w, robots.navegador.TRIANGLES, 0, 6, 1)
@@ -2002,6 +2032,17 @@ pub fn world_load(mut ws: [World], text: [u8]) -> u32 {
     }
     ws[0].loaded
 }
+// El refugio, guardado aparte de la partida
+@export("world_shelter")
+pub fn world_shelter(mut ws: [World], text: [u8]) -> u32 {
+    let r = ws[0].fort
+    let ok = robots.refugio.read(mut r, text)
+    if ok { ws[0].fort = r }
+    robots.refugio.count(ws[0].fort).to_u32()
+}
+// Para las pruebas: 0-240 las piezas, 1000 la elegida, 1001 dónde iría, 1002 si entra, 1003 si se ve por dentro, 1004-1008 triángulos
+@export("world_fort")
+pub fn world_fort(ws: [World], i: u32) -> u32 { if i < 241 { ws[0].fort[i.to_u64()] } else if i == 1000 { ws[0].making } else if i == 1001 { ws[0].plan } else if i == 1002 { ws[0].plan_why } else if i == 1003 { ws[0].opened } else if i < 1009 { ws[0].fort_n[i.to_u64() - 1004] / 3 } else { 0 } }
 // Para las pruebas: el estado de la aventura
 @export("world_quest")
 pub fn world_quest(ws: [World], i: u32) -> f32 { if i == 1000 { ws[0].panel.to_f32() } else if i == 1001 { ws[0].hot.to_f32() } else if i == 1002 { ws[0].hot_id.to_f32() } else if i == 1003 { ws[0].job.to_f32() } else if i == 1004 { ws[0].chopping.to_f32() } else if i == 1005 { ws[0].cursor.to_f32() } else if i == 1006 { ws[0].way_n.to_f32() } else if i == 1007 { ws[0].way_at.to_f32() } else { ws[0].g[i.to_u64()] } }
