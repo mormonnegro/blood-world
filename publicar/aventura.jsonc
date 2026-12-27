@@ -1,0 +1,10 @@
+// La campaña en aventura.mormon.garden: otro Worker, aparte del de blood.mormon.garden.
+// Publicar: ./publicar/publicar.sh aventura
+{
+  "name": "blood-aventura",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./sitio" },
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "aventura.mormon.garden", "custom_domain": true }]
+}

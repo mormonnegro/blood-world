@@ -4,6 +4,8 @@ Un juego 3D de supervivencia que corre en el navegador. Se llama igual que el le
 
 **Jugar: https://blood.mormon.garden** (al entrar toca un lugar al azar; con `?mapa=selva` se abre uno en particular)
 
+**La campaña: https://aventura.mormon.garden** (se publica aparte, con `./publicar/publicar.sh aventura`)
+
 | | | |
 |---|---|---|
 | ![](web/mapas/valle.jpg) El valle de los templos | ![](web/mapas/acropolis.jpg) La acrópolis sobre el mar | ![](web/mapas/desierto.jpg) Las tumbas de arena |
