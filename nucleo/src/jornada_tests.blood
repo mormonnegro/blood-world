@@ -1,7 +1,7 @@
 // El día y la noche: que el reloj avance, que el fuego proteja, que lejos del fuego te busquen y que dormir haga lo que dice
 namespace robots.aventura_tests
 
-fn at_night(solid: [f32], seed: f32) -> [f32; 2912] {
+fn at_night(solid: [f32], seed: f32) -> [f32; 3840] {
     let g = game(solid, seed, robots.aventura.BASE)
     robots.aventura.skip_missions(mut g)
     g[39] = 5.0
@@ -24,7 +24,7 @@ fn by_the_fire(g: [f32]) -> [f32; 17] {
     s
 }
 test "la hora sigue al reloj sin saltos y vuelve a donde empezó" {
-    let g = [0.0f32; 2912]
+    let g = [0.0f32; 3840]
     let was = robots.aventura.hour(g)
     assert was == 0.12
     for k in 0..1001 {
@@ -125,12 +125,12 @@ test "dormir cura, pasa la noche y no se puede de día ni con un perro encima" {
     g[robots.aventura.DOGS + 5] = robots.aventura.PATROL
     assert robots.aventura.sleep(mut g)
     assert g[1] == 100.0 && g[robots.aventura.CLOCK] == 0.0 && g[robots.aventura.DAY] == 1.0 && !robots.aventura.can_sleep(g)
-    let h = [0.0f32; 2912]
+    let h = [0.0f32; 3840]
     let text = robots.aventura.write(g)
     assert robots.aventura.read(mut h, std.bytes.of_str(text)) && h[robots.aventura.DAY] == 1.0
 }
 test "de noche, con el faro apagado, cuesta verte" {
-    let g = [0.0f32; 2912]
+    let g = [0.0f32; 3840]
     g[robots.aventura.CLOCK] = 0.85
     assert robots.aventura.seen_from(g, false) < robots.aventura.sight(false) && robots.aventura.seen_from(g, true) == 15.0
 }

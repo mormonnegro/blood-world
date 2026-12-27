@@ -2,8 +2,8 @@
 namespace robots.aventura_tests
 
 // Una salida de la campaña, con el lugar sin tocar
-fn mission_at(solid: [f32], seed: u64, place: u64) -> [f32; 2912] {
-    let g = [0.0f32; 2912]
+fn mission_at(solid: [f32], seed: u64, place: u64) -> [f32; 3840] {
+    let g = [0.0f32; 3840]
     robots.aventura.fresh(mut g)
     robots.aventura.skip_missions(mut g)
     g[7] = seed.to_f32()
@@ -204,7 +204,7 @@ test "liberar lugares abre capítulos, deja lo que cuidaban y manda materiales" 
     for k in 0..robots.aventura.KINDS { now = now + robots.aventura.kept(g, k) }
     assert robots.aventura.freed(g) == 13 && now - was == 39.0 && g[robots.aventura.BROUGHT] == 39.0
     let text = robots.aventura.write(g)
-    let h = [0.0f32; 2912]
+    let h = [0.0f32; 3840]
     assert robots.aventura.read(mut h, std.bytes.of_str(text)) && robots.aventura.write(h) == text && robots.aventura.freed(h) == 13
     // Otra vuelta: vuelven todos, más duros, y se puede mejorar un poco más
     assert robots.aventura.raise_alert(mut g) && !robots.aventura.raise_alert(mut g) && robots.aventura.freed(g) == 0 && robots.aventura.level_cap(g) == 4
@@ -234,7 +234,7 @@ test "mejorar cuesta, tiene tope y se nota" {
     for n in 2..6 { assert robots.aventura.improve(mut g, 76) && robots.aventura.level(g, 76) == n.to_f32() }
     assert !robots.aventura.improve(mut g, 76) && robots.aventura.next_level(g, 76) == 0
     let text = robots.aventura.write(g)
-    let h = [0.0f32; 2912]
+    let h = [0.0f32; 3840]
     assert robots.aventura.read(mut h, std.bytes.of_str(text)) && robots.aventura.write(h) == text && robots.aventura.power(h) == robots.aventura.power(g)
     // Cada nivel cuesta más que el anterior, y nunca se paga con provisiones
     for id in 0..robots.catalogo.ITEMS {
@@ -291,7 +291,7 @@ test "salir a la mitad y volver a abrir deja la pelea donde estaba" {
     g[foe(who) + 6] = robots.aventura.boss_life(g) * 0.5
     calm(mut g)
     tick(mut g, mut s, solid, 0.0, 0.0, 0.0)
-    let h = [0.0f32; 2912]
+    let h = [0.0f32; 3840]
     assert robots.aventura.read(mut h, std.bytes.of_str(robots.aventura.write(g)))
     robots.aventura.arrive(mut h, solid, robots.aventura.OUT, 9)
     assert robots.mundo.abs(h[foe(who) + 6] - robots.aventura.boss_life(g) * 0.5) < 10.0

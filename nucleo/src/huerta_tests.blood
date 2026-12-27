@@ -4,8 +4,8 @@ namespace robots.huerta_tests
 const CARROT: u64 = robots.catalogo.GREENS
 fn plot(cx: i32, cz: i32) -> u32 { robots.refugio.piece(robots.refugio.BED, cx, cz, 0u32) }
 // Una partida del arenero con una fila de canteros al lado del campamento, y el mecánico parado al lado
-fn farm(many: i32) -> [f32; 2912] {
-    let g = [0.0f32; 2912]
+fn farm(many: i32) -> [f32; 3840] {
+    let g = [0.0f32; 3840]
     robots.aventura.sandbox(mut g)
     robots.aventura.set_calm(mut g, true)
     robots.aventura.arrive(mut g, robots.noche.obstacles(), robots.aventura.BASE, 0)
@@ -118,7 +118,7 @@ test "la huerta: se guarda, sigue en otro mapa, y una partida de antes abre igua
     wait(mut g, s, 30.0)
     let text = robots.aventura.write(g)
     assert text.len() < robots.aventura.LONGEST
-    let h = [0.0f32; 2912]
+    let h = [0.0f32; 3840]
     assert robots.aventura.read(mut h, std.bytes.of_str(text))
     for i in 0..40 {
         assert robots.aventura.bed_col(h, i) == robots.aventura.bed_col(g, i) && robots.aventura.bed_crop(h, i) == robots.aventura.bed_crop(g, i) && robots.aventura.bed_wet(h, i) == robots.aventura.bed_wet(g, i)
@@ -136,13 +136,13 @@ test "la huerta: se guarda, sigue en otro mapa, y una partida de antes abre igua
     let none = [0u32; 241]
     assert robots.aventura.match_beds(mut h, none) && !robots.aventura.bed_is(h, 0)
     // Lo trucado no entra: cola cortada, y un cantero repetido
-    let k = [0.0f32; 2912]
+    let k = [0.0f32; 3840]
     assert !robots.aventura.read(mut k, std.bytes.of_str("${text},1")) && !robots.aventura.read(mut k, std.bytes.of_str(text.replace(",22071,", ",22081,")))
-    // Una de la versión 10 es lo mismo sin la cola: todo igual, sin canteros
+    // Una de la versión 10 es lo mismo sin las dos colas: todo igual, sin canteros
     let bare = farm(0)
     let new = robots.aventura.write(bare)
     let old = Vec.new<u8>()
-    for i in 0..(new.len() - 12) { old.push(if i == 1 { 48u8 } else { new.byte(i) }) }
+    for i in 0..(new.len() - 50) { old.push(if i == 1 { 48u8 } else { new.byte(i) }) }
     assert robots.aventura.read(mut k, old) && !robots.aventura.bed_is(k, 0) && robots.aventura.kept(k, 0) == robots.aventura.kept(bare, 0) && robots.aventura.write(k) == new
 }
 test "la huerta: cuántos canteros entran, y no van con un piso" {

@@ -1,8 +1,8 @@
 // El arenero: que tenga todo, que se guarde, y que aparezca lo que se pide
 namespace robots.aventura_tests
 
-fn sand_at(solid: [f32], map: f32, place: u64) -> [f32; 2912] {
-    let g = [0.0f32; 2912]
+fn sand_at(solid: [f32], map: f32, place: u64) -> [f32; 3840] {
+    let g = [0.0f32; 3840]
     robots.aventura.sandbox(mut g)
     robots.aventura.arrive(mut g, solid, map, place)
     g
@@ -12,7 +12,8 @@ test "el arenero empieza con todo, sin misiones ni guardianes, y se guarda" {
     let g = sand_at(solid, robots.aventura.OUT, 9)
     for i in 0..robots.catalogo.ITEMS { assert robots.aventura.owns(g, i) }
     for w in 0..robots.catalogo.SHOPS { assert robots.aventura.shop(g, w) }
-    for k in 0..robots.aventura.KINDS { assert robots.aventura.kept(g, k) > 0.0 }
+    // Lo que se hace en los talleres y los muebles se piden aparte: el cofre arranca con lugares libres
+    for k in 0..robots.catalogo.FURNITURE { assert (robots.aventura.kept(g, k) > 0.0) == (k < robots.catalogo.STEW || k > robots.catalogo.SHOCK) }
     for i in 0..robots.catalogo.PLACES { assert robots.aventura.opened(g, i) }
     assert robots.aventura.sand(g) && !robots.aventura.campaign(g) && !robots.aventura.guided(g) && !robots.aventura.on_duty(g)
     assert g[robots.aventura.BOSS] == 0.0 && g[robots.aventura.TOWER_N] == 0.0 && g[41] > 4.0
@@ -21,7 +22,7 @@ test "el arenero empieza con todo, sin misiones ni guardianes, y se guarda" {
     robots.aventura.set_calm(mut g, true)
     assert robots.aventura.hone(mut g, 5) && !robots.aventura.hone(mut g, 6)
     let text = robots.aventura.write(g)
-    let h = [0.0f32; 2912]
+    let h = [0.0f32; 3840]
     assert robots.aventura.read(mut h, std.bytes.of_str(text))
     assert robots.aventura.sand(h) && robots.aventura.safe(h) && robots.aventura.calm(h) && robots.aventura.level(h, 30) == 5.0
     robots.aventura.set_calm(mut h, false)
@@ -77,7 +78,7 @@ test "en el arenero hay un guardián a la vez, entran ocho, y cada cosa se puede
     assert g[5] == robots.aventura.DOWN && robots.aventura.has(g, 7) == 5.0
     assert robots.aventura.stand_up(mut g) && g[5] == robots.aventura.PLAY && g[1] == robots.aventura.top_life(g)
     // Fuera del arenero, nada de esto anda
-    let h = [0.0f32; 2912]
+    let h = [0.0f32; 3840]
     robots.aventura.fresh(mut h)
     assert !robots.aventura.call(mut h, s, solid, 1) && !robots.aventura.give(mut h, 1) && !robots.aventura.dress(mut h, 3) && !robots.aventura.hone(mut h, 2) && !robots.aventura.clear_out(mut h)
 }

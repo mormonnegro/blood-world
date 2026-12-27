@@ -518,19 +518,12 @@ pub fn top_life(g: [f32]) -> f32 {
 }
 pub fn tuned_at(id: u64) -> u64 { if robots.catalogo.made_at(id) == robots.catalogo.NOWHERE { robots.catalogo.BENCH } else { robots.catalogo.made_at(id) } }
 fn affords_all(g: [f32], q: [u32; 8]) -> bool {
-    for i in 0..4 { if q[i * 2 + 1] > 0 && has(g, q[i * 2].to_u64()) + kept(g, q[i * 2].to_u64()) < q[i * 2 + 1].to_f32() { return false } }
+    for i in 0..4 { if q[i * 2 + 1] > 0 && has(g, q[i * 2].to_u64()) + kept(g, q[i * 2].to_u64()) + trunked(g, q[i * 2].to_u64()) < q[i * 2 + 1].to_f32() { return false } }
     true
 }
-fn pay(mut g: [f32], q: [u32; 8]) {
+fn pay_all(mut g: [f32], q: [u32; 8]) {
     settle(mut g)
-    for i in 0..4 {
-        let k = q[i * 2].to_u64()
-        let n = q[i * 2 + 1].to_f32()
-        let from = low(has(g, k), n)
-        g[at_bag(k)] = has(g, k) - from
-        g[at_chest(k)] = kept(g, k) - (n - from)
-    }
-    settle(mut g)
+    for i in 0..4 { if q[i * 2 + 1] > 0 { pay(mut g, q[i * 2].to_u64(), q[i * 2 + 1].to_f32()) } }
 }
 // ¿Tiene sentido mostrarlo? Lo tiene y no llegó al tope de siempre
 pub fn next_level(g: [f32], id: u64) -> u64 { if !robots.catalogo.improvable(id) || !owns(g, id) || level(g, id) >= robots.catalogo.TOP_LEVEL.to_f32() { 0 } else { level(g, id).to_u64() + 1 } }
@@ -540,7 +533,7 @@ pub fn can_improve(g: [f32], id: u64) -> bool {
 }
 pub fn improve(mut g: [f32], id: u64) -> bool {
     if g[0] != BASE || g[5] != PLAY || !can_improve(g, id) { return false }
-    pay(mut g, robots.catalogo.upgrade(id, next_level(g, id)))
+    pay_all(mut g, robots.catalogo.upgrade(id, next_level(g, id)))
     g[LEVELS + id] = level(g, id) + 1.0
     // Que se vuelva a sumar todo
     g[SUMS + 16] = -1.0

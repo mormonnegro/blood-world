@@ -84,7 +84,7 @@ test "las misiones se cumplen de a una y pagan su premio una sola vez" {
     assert robots.aventura.mission(g) == robots.aventura.RETURN && robots.aventura.lead(g, s, [500.0f32, 500.0, 0.3])[2] == robots.aventura.TO_CAMP
     // Se guarda en cuál iba
     let text = robots.aventura.write(g)
-    let h = [0.0f32; 2912]
+    let h = [0.0f32; 3840]
     assert robots.aventura.read(mut h, std.bytes.of_str(text)) && robots.aventura.mission(h) == robots.aventura.RETURN && robots.aventura.write(h) == text
     enter(mut g, solid, robots.aventura.BASE)
     calm(mut g)
@@ -144,18 +144,18 @@ test "las partidas de antes de las misiones se abren igual" {
     let g = game(solid, 7.0, robots.aventura.BASE)
     let text = robots.aventura.write(g)
     // Ninguna de esas hablaba de la ropa de todos los días: se la encuentra puesta
-    // Ni de la huerta, que son los últimos seis números
+    // Ni de la huerta ni de los oficios, que son los últimos veinticinco números
     let many: u64 = 1
     for i in 0..text.len() { if text[i..(i + 1)] == "," { many = many + 1 } }
-    let past = upto(forge(forge(forge(forge(text, 16, "0"), 18, "0"), 19, "0"), 29, "0"), many - 6)
+    let past = upto(forge(forge(forge(forge(text, 16, "0"), 18, "0"), 19, "0"), 29, "0"), many - 25)
     // La 9 es igual a la de ahora, sin la ropa
-    let nine = [0.0f32; 2912]
+    let nine = [0.0f32; 3840]
     assert robots.aventura.read(mut nine, std.bytes.of_str("9${past[2..]}")) && robots.aventura.write(nine) == text
-    assert !robots.aventura.read(mut nine, std.bytes.of_str("9${upto(text, many - 6)[2..]}"))
+    assert !robots.aventura.read(mut nine, std.bytes.of_str("9${upto(text, many - 25)[2..]}"))
     // La versión 6 termina en la misión, y la 5 un número antes
     let six = "6${upto(past, 183)[2..]}"
     let old = "5${upto(past, 182)[2..]}"
-    let h = [0.0f32; 2912]
+    let h = [0.0f32; 3840]
     // La 7 no guardaba lo que quedaba en el piso
     assert robots.aventura.read(mut h, std.bytes.of_str("7${upto(past, 187)[2..]}")) && robots.aventura.write(h) == text
     // La 8 no tenía campaña: lo del piso venía justo después de la cuenta

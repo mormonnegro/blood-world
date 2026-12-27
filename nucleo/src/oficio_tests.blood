@@ -1,0 +1,298 @@
+// Los oficios: la mesada, las máquinas, los muebles que guardan, lo que se junta del mapa y lo que cuesta construir
+namespace robots.oficio_tests
+
+const PLANK: u64 = robots.catalogo.PLANK
+const NAILS: u64 = robots.catalogo.NAILS
+fn at(kind: u32, cx: i32, cz: i32, turn: u32) -> u32 { robots.refugio.piece(kind, cx, cz, turn) }
+fn add(mut r: [u32], p: u32) {
+    r[0] = r[0] + 1u32
+    r[r[0].to_u64()] = p
+}
+// Un piso de cuatro por dos con una pared al norte, y un mueble de cada uno
+fn furnished() -> [u32; 241] {
+    let r = [0u32; 241]
+    for a in 0i32..5i32 { for b in 0i32..2i32 { add(mut r, at(robots.refugio.FLOOR, 30 + a, 34 + b, 0u32)) } }
+    for a in 0i32..5i32 { add(mut r, at(robots.refugio.WALL, 30 + a, 34, 0u32)) }
+    add(mut r, at(robots.refugio.SAW, 30, 34, 0u32))
+    add(mut r, at(robots.refugio.OVEN, 31, 34, 0u32))
+    add(mut r, at(robots.refugio.TABLE, 32, 34, 0u32))
+    add(mut r, at(robots.refugio.TRUNK, 33, 34, 0u32))
+    add(mut r, at(robots.refugio.COT, 34, 34, 0u32))
+    add(mut r, at(robots.refugio.RACK, 30, 35, 2u32))
+    add(mut r, at(robots.refugio.SCRAPPER, 31, 35, 2u32))
+    add(mut r, at(robots.refugio.LAMP, 32, 34, 2u32))
+    add(mut r, at(robots.refugio.HEARTH, 32, 38, 0u32))
+    r
+}
+fn play(r: [u32]) -> [f32; 3840] {
+    let g = [0.0f32; 3840]
+    robots.aventura.sandbox(mut g)
+    robots.aventura.set_calm(mut g, true)
+    robots.aventura.arrive(mut g, robots.noche.obstacles(), robots.aventura.BASE, 0)
+    robots.aventura.match_house(mut g, r)
+    g
+}
+fn hero() -> [f32; 17] {
+    let s = [0.0f32; 17]
+    robots.juego.start(mut s)
+    s
+}
+fn run(mut g: [f32], s: [f32], secs: f32) {
+    let q = [0.0f32; 17]
+    for i in 0..17 { q[i] = s[i] }
+    for _i in 0..(secs * 60.0).to_u64() { robots.aventura.step(mut g, mut q, robots.noche.obstacles(), [], false, false) }
+}
+// Una partida común en la base, sin nada
+fn poor() -> [f32; 3840] {
+    let g = [0.0f32; 3840]
+    robots.aventura.fresh(mut g)
+    robots.aventura.arrive(mut g, robots.noche.obstacles(), robots.aventura.BASE, 0)
+    g
+}
+fn give(mut g: [f32], k: u64, n: f32) { assert robots.aventura.pack(mut g, k, n) == n }
+
+test "la mesada: cada receta se reconoce, en espejo y en cualquier rincón" {
+    for i in 0..robots.aventura.RECIPES {
+        let q = robots.aventura.recipe_grid(i)
+        assert robots.aventura.recipe_of(q, true) == i
+        assert (robots.aventura.recipe_of(q, false) == i) == !robots.aventura.needs_bench(i)
+        let m = [0u32; 9]
+        for c in 0..9 { m[c / 3 * 3 + 2 - c % 3] = q[c] }
+        assert robots.aventura.recipe_of(m, true) == i
+        // Con una cosa de más ya no es
+        for c in 0..9 { if q[c] == 0 {
+            q[c] = 20u32
+            assert robots.aventura.recipe_of(q, true) == robots.aventura.NO_RECIPE
+            break
+        } }
+    }
+    assert robots.aventura.recipe_of([0u32, 0, 0, 0, 0, 0, 0, 0, 0], true) == robots.aventura.NO_RECIPE
+    // Una madera sola, en el último cuadro
+    assert robots.aventura.recipe_of([0u32, 0, 0, 0, 0, 0, 0, 0, 2], false) == 0
+}
+test "la mesada: se paga al armar, y lo que sale va a la mochila" {
+    let solid = robots.noche.obstacles()
+    let g = poor()
+    let s = hero()
+    assert robots.aventura.craft(mut g, s, solid, 0, 1.0, false) == 0.0 && g[28] == robots.aventura.SAY_LACK
+    give(mut g, 1, 6.0)
+    assert robots.aventura.craft(mut g, s, solid, 0, 4.0, false) == 4.0 && robots.aventura.has(g, 1) == 2.0 && robots.aventura.has(g, PLANK) == 4.0
+    // El banco sale a mano; los clavos, solo en un banco
+    assert robots.aventura.craft(mut g, s, solid, 2, 99.0, false) == 1.0 && robots.aventura.has(g, 44) == 1.0 && robots.aventura.has(g, PLANK) == 0.0
+    give(mut g, 6, 5.0)
+    assert robots.aventura.craft(mut g, s, solid, 3, 1.0, false) == 0.0 && robots.aventura.craft(mut g, s, solid, 3, 2.0, true) == 2.0 && robots.aventura.has(g, NAILS) == 8.0
+    // Una herramienta se arma una vez, y queda puesta
+    assert robots.aventura.craft(mut g, s, solid, 14, 9.0, true) == 1.0 && robots.aventura.wears(g, robots.catalogo.PICK) && robots.aventura.recipe_times(g, 14) == 0.0
+    // Lejos de la base solo cuenta la mochila
+    robots.aventura.arrive(mut g, solid, robots.aventura.OUT, 3)
+    g[12 + 1] = 50.0
+    assert robots.aventura.stock(g, 1) == robots.aventura.has(g, 1)
+}
+test "las máquinas trabajan solas, piden fuego y se frenan llenas" {
+    let solid = robots.noche.obstacles()
+    let g = play(furnished())
+    let s = hero()
+    let saw = robots.aventura.machine_at(g, robots.aventura.key_of(at(robots.refugio.SAW, 30, 34, 0u32)))
+    let oven = robots.aventura.machine_at(g, robots.aventura.key_of(at(robots.refugio.OVEN, 31, 34, 0u32)))
+    assert robots.aventura.machine_is(g, saw) && robots.aventura.machine_is(g, oven) && robots.aventura.machine_stuck(g, saw) == 1
+    let wood = robots.aventura.stock(g, 1)
+    assert robots.aventura.feed(mut g, s, solid, saw, 0, 5.0) == 0.0 && robots.aventura.feed(mut g, s, solid, saw, 1, 3.0) == 3.0 && robots.aventura.stock(g, 1) == wood - 3.0
+    run(mut g, s, 10.2)
+    assert robots.aventura.made_count(g, saw) == 2.0 && robots.aventura.made_kind(g, saw) == PLANK
+    // Sigue en otro mapa
+    robots.aventura.arrive(mut g, solid, robots.aventura.OUT, 3)
+    run(mut g, s, 25.0)
+    robots.aventura.arrive(mut g, solid, robots.aventura.BASE, 0)
+    assert robots.aventura.made_count(g, saw) == 6.0 && robots.aventura.machine_stuck(g, saw) == 1
+    let planks = robots.aventura.stock(g, PLANK)
+    assert robots.aventura.collect(mut g, s, solid, saw) == 6.0 && robots.aventura.stock(g, PLANK) == planks + 6.0 && robots.aventura.made_kind(g, saw) == robots.aventura.KINDS
+    // El horno sin fuego no hace nada; una madera alcanza para dos ladrillos
+    assert robots.aventura.feed(mut g, s, solid, oven, robots.catalogo.CLAY, 10.0) == 10.0 && robots.aventura.machine_stuck(g, oven) == 2
+    assert robots.aventura.stoke(mut g, oven, 5, 1.0) == 0.0 && robots.aventura.stoke(mut g, oven, 1, 1.0) == 1.0
+    run(mut g, s, 60.0)
+    assert robots.aventura.made_count(g, oven) == 2.0 && robots.aventura.machine_stuck(g, oven) == 2 && robots.aventura.feed_count(g, oven) == 6.0
+    // Cambiar lo que tiene adentro devuelve lo de antes, y otra cosa no se mezcla con lo hecho
+    let clay = robots.aventura.stock(g, robots.catalogo.CLAY)
+    assert robots.aventura.feed(mut g, s, solid, oven, 0, 8.0) == 8.0 && robots.aventura.stock(g, robots.catalogo.CLAY) == clay + 6.0 && robots.aventura.machine_stuck(g, oven) == 3
+    let _n = robots.aventura.collect(mut g, s, solid, oven)
+    assert robots.aventura.stoke(mut g, oven, 13, 1.0) == 1.0 && robots.aventura.hurry(mut g) && robots.aventura.made_kind(g, oven) == 6 && robots.aventura.made_count(g, oven) == 2.0
+    // Sacarlo devuelve todo
+    robots.aventura.empty_machine(mut g, s, solid, oven)
+    assert !robots.aventura.machine_is(g, oven)
+}
+test "baúles: guardan, se pagan cosas con lo que tienen, y al moverlos no se pierde nada" {
+    let solid = robots.noche.obstacles()
+    let r = furnished()
+    let g = play(r)
+    let s = hero()
+    let key = robots.aventura.key_of(at(robots.refugio.TRUNK, 33, 34, 0u32))
+    let t = robots.aventura.trunk_at(g, key)
+    assert robots.aventura.trunk_is(g, t) && !robots.aventura.trunk_is(g, t + 1)
+    give(mut g, 5, 30.0)
+    assert robots.aventura.send_to(mut g, 0, t) && robots.aventura.send_to(mut g, 1, t) && robots.aventura.has(g, 5) == 0.0 && robots.aventura.trunked(g, 5) == 30.0
+    assert robots.aventura.slot_count(g, robots.aventura.trunk_slot(t, 0)) == 30.0
+    // Equipo también, y ponérselo lo saca de ahí
+    assert robots.aventura.stow(mut g, 0, robots.aventura.PLACES) && robots.aventura.send_to(mut g, 0, t) && robots.aventura.bagged(g, 0) == robots.aventura.trunk_slot(t, 1)
+    let h = [0.0f32; 3840]
+    let text = robots.aventura.write(g)
+    assert robots.aventura.read(mut h, std.bytes.of_str(text)) && robots.aventura.write(h) == text && robots.aventura.trunked(h, 5) == 30.0 && robots.aventura.bagged(h, 0) == robots.aventura.trunk_slot(t, 1)
+    assert robots.aventura.wear(mut g, 0) && robots.aventura.wears(g, 0) && robots.aventura.bagged(g, 30) == robots.aventura.trunk_slot(t, 1)
+    // Arrastrar de un lugar del baúl a la mochila, y partir
+    assert robots.aventura.split(mut g, robots.aventura.trunk_slot(t, 0)) && robots.aventura.slot_count(g, robots.aventura.trunk_slot(t, 2)) == 15.0
+    assert robots.aventura.shift(mut g, robots.aventura.trunk_slot(t, 2), 3) && robots.aventura.has(g, 5) == 15.0 && robots.aventura.trunked(g, 5) == 15.0
+    // Se mueve con todo
+    let who = [robots.refugio.left(33) + 1.0, robots.refugio.back(36) + 1.0]
+    let i = robots.refugio.over(r, at(robots.refugio.FLOOR, 33, 34, 0u32))
+    let to = at(robots.refugio.TRUNK, 32, 35, 1u32)
+    assert robots.refugio.relocate(mut r, [], who, i, to) == robots.refugio.FITS
+    robots.aventura.carry(mut g, key, robots.aventura.key_of(to))
+    robots.aventura.match_house(mut g, r)
+    assert robots.aventura.trunk_at(g, robots.aventura.key_of(to)) == t && robots.aventura.trunked(g, 5) == 15.0
+    // Se gasta primero lo de la mochila, después el cofre y al final los baúles
+    let all = robots.aventura.stock(g, 5)
+    robots.aventura.pay(mut g, 5, all - 5.0)
+    assert robots.aventura.has(g, 5) == 0.0 && robots.aventura.kept(g, 5) == 0.0 && robots.aventura.trunked(g, 5) == 5.0
+    // Un baúl que ya no está devuelve lo que tenía
+    let none = [0u32; 241]
+    robots.aventura.match_house(mut g, none)
+    assert !robots.aventura.trunk_is(g, t) && robots.aventura.has(g, 5) == 5.0 && robots.aventura.trunked(g, 5) == 0.0
+}
+test "el perchero cambia el equipo entero de ida y vuelta, y se guarda" {
+    let g = play(furnished())
+    let i = robots.aventura.rack_at(g, robots.aventura.key_of(at(robots.refugio.RACK, 30, 35, 0u32)))
+    assert robots.aventura.rack_is(g, i) && robots.aventura.full_set(g) == 6
+    assert robots.aventura.swap_rack(mut g, i) && robots.aventura.full_set(g) == robots.catalogo.SETS && robots.aventura.wears(g, robots.catalogo.CLOTHES) && robots.aventura.rack_piece(g, i, 1) == 31
+    let text = robots.aventura.write(g)
+    let h = [0.0f32; 3840]
+    assert robots.aventura.read(mut h, std.bytes.of_str(text)) && robots.aventura.write(h) == text && robots.aventura.racked(h, 31)
+    assert robots.aventura.dress(mut g, 5) && robots.aventura.swap_rack(mut g, i) && robots.aventura.full_set(g) == 6 && robots.aventura.rack_piece(g, i, 0) == 25
+    // Ponerse algo colgado lo descuelga
+    assert robots.aventura.wear(mut g, 25) && robots.aventura.rack_piece(g, i, 0) == robots.aventura.NOTHING && !robots.aventura.racked(g, 25)
+    robots.aventura.empty_rack(mut g, i)
+    assert robots.aventura.bagged(g, 26) < robots.aventura.SACK && robots.aventura.read(mut h, std.bytes.of_str(robots.aventura.write(g)))
+}
+test "la mesa de desarme devuelve la mitad y no toca lo puesto" {
+    let solid = robots.noche.obstacles()
+    let g = poor()
+    let s = hero()
+    assert !robots.aventura.salvage(mut g, s, solid, robots.catalogo.CROWBAR) && !robots.aventura.salvage(mut g, s, solid, 1)
+    g[robots.aventura.OWNED + 1] = 1.0
+    assert robots.aventura.wear(mut g, 1) && !robots.aventura.salvage(mut g, s, solid, 1)
+    assert robots.aventura.take_off(mut g, 1) && robots.aventura.salvage(mut g, s, solid, 1) && !robots.aventura.owns(g, 1) && robots.aventura.has(g, 0) == 4.0 && robots.aventura.has(g, 2) == 1.0
+}
+test "construir cuesta, mejorar paga la diferencia y sacar devuelve" {
+    let solid = robots.noche.obstacles()
+    let g = play([0u32; 241])
+    let s = hero()
+    let wood = at(robots.refugio.WALL, 30, 34, 0u32)
+    let brick = robots.refugio.graded(wood, 1)
+    let T = robots.aventura.stock(g, PLANK)
+    let B = robots.aventura.stock(g, robots.catalogo.BRICK)
+    assert robots.aventura.raise(mut g, s, solid, wood, 0u32) && robots.aventura.stock(g, PLANK) == T - 3.0
+    assert robots.aventura.raise(mut g, s, solid, brick, wood) && robots.aventura.stock(g, PLANK) == T - 5.0 && robots.aventura.stock(g, robots.catalogo.BRICK) == B - 6.0
+    robots.aventura.refund(mut g, s, solid, brick)
+    assert robots.aventura.stock(g, PLANK) == T && robots.aventura.stock(g, robots.catalogo.BRICK) == B
+    robots.aventura.set_free(mut g, true)
+    assert robots.aventura.free_build(g) && robots.aventura.calm(g) && robots.aventura.raise(mut g, s, solid, brick, 0u32) && robots.aventura.stock(g, PLANK) == T
+    let h = [0.0f32; 3840]
+    assert robots.aventura.read(mut h, std.bytes.of_str(robots.aventura.write(g))) && robots.aventura.free_build(h)
+    let p = poor()
+    assert !robots.aventura.raise(mut p, s, solid, wood, 0u32)
+}
+test "los muebles: van sobre un piso, frenan, se guardan, y el refugio no los deja en el aire" {
+    let r = furnished()
+    let q = [0u32; 241]
+    let text = robots.refugio.write(r)
+    assert robots.refugio.read(mut q, std.bytes.of_str(text)) && robots.refugio.write(q) == text
+    let who = [robots.refugio.left(32) + 1.0, robots.refugio.back(37) + 1.0]
+    assert robots.refugio.check(r, [], who, at(robots.refugio.TABLE, 33, 37, 0u32)) == robots.refugio.NEEDS_FLOOR
+    assert robots.refugio.check(r, [], who, at(robots.refugio.TABLE, 30, 34, 0u32)) == robots.refugio.TAKEN
+    assert robots.refugio.check(r, [], who, at(robots.refugio.LAMP, 32, 35, 1u32)) == robots.refugio.NEEDS_WALL
+    assert robots.refugio.check(r, [], who, at(robots.refugio.HEARTH, 33, 35, 0u32)) == robots.refugio.NEEDS_GROUND
+    assert robots.refugio.check(r, [], [robots.refugio.left(33) + 1.0, robots.refugio.back(35) + 1.0], at(robots.refugio.TABLE, 33, 35, 0u32)) == robots.refugio.SOMEONE
+    assert robots.refugio.check(r, [], who, at(robots.refugio.TABLE, 33, 35, 0u32)) == robots.refugio.FITS
+    // El piso con algo encima no sale; la pared se lleva su farol
+    let floor = robots.refugio.at(r, at(robots.refugio.FLOOR, 30, 34, 0u32))
+    assert robots.refugio.kind(r[floor]) == robots.refugio.FLOOR && robots.refugio.take(mut r, floor) == 0
+    let wall = robots.refugio.at(r, at(robots.refugio.WALL, 32, 34, 0u32))
+    assert robots.refugio.check_move(r, [], who, wall, at(robots.refugio.WALL, 33, 36, 0u32)) == robots.refugio.HOLDING
+    let out = [0u32; 241]
+    assert robots.refugio.take_all(mut r, wall, mut out) == 2 && robots.refugio.kind(out[1]) == robots.refugio.LAMP
+    // Una pared de ladrillo ocupa el lugar de la de madera
+    let better = robots.refugio.graded(at(robots.refugio.WALL, 31, 34, 0u32), 1)
+    let n = robots.refugio.count(r)
+    assert robots.refugio.put(mut r, [], who, better) == robots.refugio.FITS
+    assert robots.refugio.count(r) == n
+    assert robots.refugio.put(mut r, [], who, better) == robots.refugio.TAKEN
+    assert robots.refugio.read(mut q, std.bytes.of_str(robots.refugio.write(r))) && robots.refugio.grade(q[robots.refugio.at(q, better)]) == 1
+    // Nadie los atraviesa
+    let o = Vec.new<f32>()
+    robots.refugio.solids(r, mut o)
+    let c = robots.refugio.seat(at(robots.refugio.SAW, 30, 34, 0u32))
+    assert !robots.juego.free(o, c[0], c[1], robots.mundo.ground(c[0], c[1]), 0.1)
+    // Trucados: un mueble sin piso, un piso con material
+    let bad = [0u32; 241]
+    add(mut bad, at(robots.refugio.TABLE, 30, 34, 0u32))
+    assert !robots.refugio.read(mut q, std.bytes.of_str(robots.refugio.write(bad)))
+    bad[1] = robots.refugio.graded(at(robots.refugio.FLOOR, 30, 34, 0u32), 2)
+    assert !robots.refugio.read(mut q, std.bytes.of_str(robots.refugio.write(bad)))
+}
+test "rocas, pasto, barro y muebles viejos: se llega, se rompen, cae al piso y vuelven" {
+    let solid = robots.noche.obstacles()
+    for map in [robots.aventura.BASE, robots.aventura.OUT] {
+        let g = play([0u32; 241])
+        let s = hero()
+        robots.aventura.arrive(mut g, solid, map, if map == robots.aventura.BASE { 0 } else { 3 })
+        let _b = robots.aventura.boxes(mut g, solid, [])
+        robots.aventura.nodes(mut g, solid)
+        let n = g[robots.aventura.NODE_N].to_u64()
+        assert n >= 12
+        let kinds: u64 = 0
+        let way = [0.0f32; 128]
+        for i in 0..n {
+            let a = robots.aventura.NODES + i * robots.aventura.NODE
+            let k = g[a + 2]
+            assert robots.aventura.node_whole(g, i) && robots.aventura.route(solid, s, g[a], g[a + 1], 1.6, mut way) > 0
+            if (kinds >> k.to_u32()) & 1 == 1 { continue }
+            kinds = kinds | (1u64 << k.to_u32())
+            s[0] = g[a] + 1.2
+            s[2] = g[a + 1]
+            s[1] = robots.mundo.ground(s[0], s[2])
+            let had = g[40]
+            for _h in 0..robots.aventura.node_blows(k).to_u64() { robots.aventura.crack(mut g, s, solid, i) }
+            assert !robots.aventura.node_whole(g, i) && g[28] == robots.aventura.SAY_BROKE && g[40] > had
+        }
+        assert kinds == 30
+        // Se guarda cuáles están trabajados
+        let h = [0.0f32; 3840]
+        assert robots.aventura.read(mut h, std.bytes.of_str(robots.aventura.write(g)))
+        robots.aventura.arrive(mut h, solid, map, if map == robots.aventura.BASE { 0 } else { 3 })
+        let _c = robots.aventura.boxes(mut h, solid, [])
+        robots.aventura.nodes(mut h, solid)
+        for i in 0..n { assert robots.aventura.node_whole(h, i) == robots.aventura.node_whole(g, i) && h[robots.aventura.NODES + i * 8] == g[robots.aventura.NODES + i * 8] }
+        s[0] = 9999.0
+        robots.aventura.regrow(mut g, s, robots.aventura.NODE_BACK)
+        for i in 0..n { assert robots.aventura.node_whole(g, i) }
+    }
+}
+test "la fogata puesta cuida como la del campamento" {
+    let g = play(furnished())
+    let c = robots.refugio.middle(at(robots.refugio.HEARTH, 32, 38, 0u32))
+    g[robots.aventura.CLOCK] = 0.8
+    assert robots.aventura.by_fire(g, [c[0] + 2.0, 0.0, c[1]]) && !robots.aventura.by_fire(g, [c[0] + 40.0, 0.0, c[1]])
+    robots.aventura.match_house(mut g, [0u32; 241])
+    assert robots.aventura.hearth_by(g, c[0], c[1])[0] == g[robots.aventura.FIRE_AT]
+}
+test "una partida con todo lo nuevo entra en el largo que se puede abrir" {
+    let g = play(furnished())
+    let r = furnished()
+    for i in 0..7 { add(mut r, at(robots.refugio.TRUNK, 40 + i.to_i32(), 34, 0u32)) }
+    robots.aventura.match_house(mut g, r)
+    for q in 0..96 { robots.aventura.set_slot(mut g, robots.aventura.TRUNK_FROM + q, 50, 99.0) }
+    let text = robots.aventura.write(g)
+    assert text.len() < robots.aventura.LONGEST - 1500
+    let h = [0.0f32; 3840]
+    assert robots.aventura.read(mut h, std.bytes.of_str(text)) && robots.aventura.write(h) == text
+    // Cortada o con algo de más, no
+    assert !robots.aventura.read(mut h, std.bytes.of_str("${text},1")) && !robots.aventura.read(mut h, std.bytes.of_str(text[..(text.len() - 2)]))
+}

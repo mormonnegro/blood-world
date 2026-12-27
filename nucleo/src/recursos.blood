@@ -1,0 +1,162 @@
+// Lo que se junta del mapa a golpes, además de los árboles: rocas, pasto alto, barro con arcilla y muebles viejos.
+// Lo que sueltan cae al piso. Vuelven a estar al rato.
+// g: 3424 en adelante, NODE floats cada uno: 0 x, 1 z, 2 qué es (ROCK a JUNK; 0 no hay), 3 golpes que lleva, o FELLED si ya lo trabajó,
+//   4 segundos desde el último golpe, 5 giro, 6 si quedó abajo del refugio · 3744 cuántos hay
+namespace robots.aventura
+
+pub const NODES: u64 = 3424
+pub const NODE: u64 = 8
+pub const MAX_NODES: u64 = 40
+pub const NODE_N: u64 = 3744
+pub const ROCK: f32 = 1.0
+pub const REEDS: f32 = 2.0
+pub const MUD: f32 = 3.0
+pub const JUNK: f32 = 4.0
+pub const NODE_BACK: f32 = 300.0 // segundos que tarda en volver
+pub const AT_NODE: f32 = 12.0 // 27: cuál
+pub const FROM_NODE: f32 = 100.0 // más cuál (ver THINGS)
+pub const SAY_BROKE: f32 = 57.0 // 30: qué era. Lo que cayó, en GAINS
+
+pub fn node_kind(g: [f32], i: u64) -> f32 { g[NODES + i * NODE + 2] }
+// ¿Está para trabajar?
+pub fn node_whole(g: [f32], i: u64) -> bool { i < g[NODE_N].to_u64() && g[NODES + i * NODE + 3] >= 0.0 && g[NODES + i * NODE + 6] < 0.5 }
+// Con qué se choca: el pasto y el barro se pisan
+pub fn node_girth(kind: f32) -> f32 { if kind == ROCK { 0.55 } else if kind == JUNK { 0.6 } else { 0.0 } }
+pub fn node_blows(kind: f32) -> f32 { [1.0f32, 4.0, 1.0, 2.0, 3.0][kind.to_u64()] }
+pub fn node_solids(g: [f32], mut o: Vec<f32>) {
+    for i in 0..g[NODE_N].to_u64() {
+        let at = NODES + i * NODE
+        if node_whole(g, i) && node_girth(g[at + 2]) > 0.0 { for v in [g[at], g[at + 1], node_girth(g[at + 2])] { o.push(v) } }
+    }
+}
+// Cuántos de cada uno: rocas, pasto, barro y muebles
+fn node_plan(g: [f32], i: u64) -> f32 {
+    let q = if g[0] == BASE { [9u64, 21, 27, 30] } else { [7u64, 14, 18, 24] }
+    if i < q[0] { ROCK } else if i < q[1] { REEDS } else if i < q[2] { MUD } else if i < q[3] { JUNK } else { 0.0 }
+}
+// Los reparte. Va después de las cajas. Los que ya estaban trabajados siguen así (ver forget_nodes)
+pub fn nodes(mut g: [f32], solid: [f32]) {
+    g[NODE_N] = 0.0
+    if g[0] == OFF { return }
+    let far = Vec.new<u32>()
+    let order = Vec.new<u32>()
+    let camp = robots.mundo.spot(0)
+    flood(solid, camp[0], camp[1], mut far, mut order)
+    let trip = g[7].to_u64() * 131 + g[6].to_u64() * 17 + g[0].to_u64() * 5003 + 57000
+    let count: u64 = 0
+    for i in 0..MAX_NODES {
+        let kind = node_plan(g, i)
+        if kind == 0.0 { break }
+        let hard_one = node_girth(kind) > 0.0
+        let best: f32 = 9999.0
+        let pick: u64 = 0
+        let found = false
+        for t in 0..14 {
+            let near = (i * 3 + t / 3) % robots.mundo.SPOTS
+            let c = choose(g, far.view_of(), order.view_of(), trip + i * 401 + t * 53, near, 13.0, if g[0] == BASE { 10.0 } else { 7.0 }, things_in(g[0]), 0)
+            let x = cell_x(c)
+            let z = cell_z(c)
+            if !roomy(g, things_in(g[0]), x, z) || !far_from_boxes(g, x, z, 2.8) || !far_from_towers(g, x, z, 4.0) || (hard_one && !open_around(solid, x, z)) { continue }
+            let near_one = false
+            for k in 0..count { if hyp(g[NODES + k * NODE] - x, g[NODES + k * NODE + 1] - z) < 3.0 { near_one = true } }
+            if near_one { continue }
+            // El barro, en lo más bajo que encuentre; lo demás, en el primer lugar que sirva
+            let score = if kind == MUD { robots.mundo.ground(x, z) } else { t.to_f32() }
+            if score < best {
+                best = score
+                pick = c
+                found = true
+            }
+            if kind != MUD { break }
+        }
+        if !found { continue }
+        let at = NODES + count * NODE
+        g[at] = cell_x(pick)
+        g[at + 1] = cell_z(pick)
+        g[at + 2] = kind
+        g[at + 5] = robots.mundo.hash(trip + i, 5) * std.f32.TAU
+        g[at + 6] = 0.0
+        count = count + 1
+        g[NODE_N] = count.to_f32()
+    }
+}
+fn forget_nodes(mut g: [f32]) { for i in NODES..(NODE_N + 1) { g[i] = 0.0 } }
+// Los que quedaron abajo de algo del refugio no están
+pub fn hide_nodes(mut g: [f32], r: [u32]) {
+    for i in 0..g[NODE_N].to_u64() {
+        let at = NODES + i * NODE
+        let under = false
+        for k in 1..(robots.refugio.count(r) + 1) { if robots.refugio.away(r[k], g[at], g[at + 1]) < 0.6 { under = true } }
+        g[at + 6] = if under { 1.0 } else { 0.0 }
+    }
+}
+// Vuelven a crecer, salvo que estés parado ahí. Verdadero si volvió alguno
+fn regrow(mut g: [f32], s: [f32], time: f32) {
+    for i in 0..g[NODE_N].to_u64() {
+        let at = NODES + i * NODE
+        g[at + 4] = low(999.0, g[at + 4] + time)
+        if g[at + 3] == FELLED && g[at + 4] >= NODE_BACK && hyp(g[at] - s[0], g[at + 1] - s[2]) > 2.5 {
+            let clear_of = true
+            for k in 0..g[41].to_u64() { if hyp(g[DOGS + k * DOG] - g[at], g[DOGS + k * DOG + 1] - g[at + 1]) < 1.4 { clear_of = false } }
+            if clear_of { g[at + 3] = 0.0 }
+        }
+        // A medio golpear se repone
+        if g[at + 3] > 0.0 && g[at + 4] > 20.0 { g[at + 3] = 0.0 }
+    }
+}
+// El que tiene a mano. Mismo criterio que tree_near; devuelve cuál (MAX_NODES si ninguno) y a cuánto
+pub fn node_near(g: [f32], s: [f32], gap: f32, aim: f32, facing: bool) -> [f32; 2] {
+    let best: f32 = 99.0
+    let who = MAX_NODES
+    for i in 0..g[NODE_N].to_u64() {
+        if !node_whole(g, i) { continue }
+        let x = g[NODES + i * NODE] - s[0]
+        let z = g[NODES + i * NODE + 1] - s[2]
+        if x > 3.0 || x < -3.0 || z > 3.0 || z < -3.0 { continue }
+        let d = hyp(x, z)
+        let r = high(node_girth(node_kind(g, i)), 0.35)
+        // Parado encima, no importa para dónde mire
+        let turn = if facing && d > 0.6 { (x * aim.sin() + z * aim.cos()) / high(d, 0.01) } else { 1.0 }
+        let q = d - r + (1.0 - turn) * 1.5
+        if d - r >= gap || turn < 0.35 || q >= best { continue }
+        best = q
+        who = i
+    }
+    [who.to_f32(), best]
+}
+fn crack(mut g: [f32], s: [f32], solid: [f32], i: u64) {
+    let at = NODES + i * NODE
+    let kind = g[at + 2]
+    g[at + 3] = g[at + 3] + 1.0
+    g[at + 4] = 0.0
+    if g[at + 3] < node_blows(kind) { return }
+    g[at + 3] = FELLED
+    for k in 0..KINDS { g[GAINS + k] = 0.0 }
+    let luck = robots.mundo.hash(g[42].to_u64() + i * 7, 29)
+    let shovel = worn(g, robots.catalogo.WEAPON) == 81
+    if kind == ROCK {
+        let by: f32 = if wears(g, robots.catalogo.PICK) { 2.0 } else { 1.0 }
+        g[GAINS + 5] = 3.0 * by
+        if luck < 0.4 { g[GAINS + 6] = by }
+    } else if kind == REEDS { g[GAINS + robots.catalogo.FIBER] = if wears(g, robots.catalogo.SICKLE) { 4.0 } else { 2.0 } }
+    else if kind == MUD { g[GAINS + robots.catalogo.CLAY] = if shovel { 6.0 } else { 3.0 } }
+    else {
+        g[GAINS + robots.catalogo.PLANK] = 3.0
+        g[GAINS + robots.catalogo.NAILS] = 3.0
+        if luck < 0.4 { g[GAINS + 8] = 1.0 }
+    }
+    for k in 0..KINDS { if g[GAINS + k] > 0.0 { drop_near(mut g, s, solid, i, k, g[GAINS + k]) } }
+    say(mut g, SAY_BROKE, kind)
+}
+// Al piso. Lo mismo que ya estaba cerca se junta en una pila
+fn drop_near(mut g: [f32], s: [f32], solid: [f32], i: u64, k: u64, n: f32) {
+    for q in things_in(g[0])..g[40].to_u64() {
+        let at = THINGS + q * THING
+        if g[at + 4] > 0.5 || g[at + 2] != k.to_f32() || hyp(g[at] - s[0], g[at + 1] - s[2]) > 3.0 { continue }
+        g[at + 3] = g[at + 3] + n
+        g[at + 6] = 0.0
+        g[at + 7] = FROM_NODE + i.to_f32()
+        return
+    }
+    toss(mut g, s, solid, k, n, FROM_NODE + i.to_f32())
+}

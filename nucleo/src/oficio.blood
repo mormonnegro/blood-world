@@ -1,0 +1,325 @@
+// El oficio: armar cosas en una mesada de tres por tres, y las máquinas que trabajan solas.
+// La mesada es solo un plan: las cosas siguen en la mochila hasta que se arma. En cada cuadro va una sola.
+// Una receta es un dibujo: importa cómo quedan unas al lado de otras, no en qué rincón de la mesada, y vale también en espejo.
+// g: 3280 en adelante, MACHINE floats por máquina: 0 qué cuadro del refugio es, más uno (0: lugar libre) · 1 cuál es (refugio.SAW u OVEN) ·
+//   2 qué tiene adentro, más uno, y 3 cuánto · 4 segundos de fuego que le quedan · 5 qué hizo, más uno, y 6 cuánto · 7 segundos que lleva con lo que está haciendo
+// Trabajan mientras se juega, también estando en otro mapa
+namespace robots.aventura
+
+pub const NO_RECIPE: u64 = 999
+pub const SAY_CRAFTED: f32 = 51.0 // 30: qué*100 + cuánto
+pub const SAY_CRAFTED_GEAR: f32 = 52.0 // 30: cuál
+pub const SAY_LACK: f32 = 53.0 // no alcanza para armarlo
+pub const SAY_FINISHED: f32 = 54.0 // una máquina terminó todo lo que tenía. 30: qué*100 + cuánto
+
+// Lo que sale: una clase o GEAR y el equipo, y cuánto. bench: solo en un banco de trabajo, aunque entre en dos por dos
+pub struct Recipe { wide: u64, tall: u64, plan: str, what: u64, many: f32, bench: bool }
+pub const RECIPES: u64 = 22
+// Las letras del dibujo
+fn letter(c: u8) -> u64 {
+    match c {
+        77u8 => 1, // M madera
+        84u8 => robots.catalogo.PLANK, // T
+        67u8 => robots.catalogo.NAILS, // C
+        70u8 => robots.catalogo.FIBER, // F
+        83u8 => robots.catalogo.ROPE, // S
+        65u8 => robots.catalogo.CLAY, // A
+        73u8 => 6, // I hierro
+        80u8 => 5, // P piedra
+        75u8 => 8, // K tela
+        78u8 => 13, // N carbón
+        85u8 => 7, // U cuero
+        _ => KINDS,
+    }
+}
+pub fn recipe(i: u64) -> Recipe {
+    match i {
+        0 => Recipe { wide: 1, tall: 1, plan: "M", what: robots.catalogo.PLANK, many: 1.0, bench: false },
+        1 => Recipe { wide: 1, tall: 2, plan: "FF", what: robots.catalogo.ROPE, many: 1.0, bench: false },
+        2 => Recipe { wide: 2, tall: 2, plan: "TTTT", what: 44, many: 1.0, bench: false },
+        3 => Recipe { wide: 1, tall: 1, plan: "I", what: robots.catalogo.NAILS, many: 4.0, bench: true },
+        4 => Recipe { wide: 1, tall: 2, plan: "KF", what: robots.catalogo.BANDAGE, many: 2.0, bench: false },
+        5 => Recipe { wide: 1, tall: 3, plan: "PMF", what: robots.catalogo.ARROWS, many: 5.0, bench: true },
+        // Muebles
+        6 => Recipe { wide: 3, tall: 3, plan: "IIIMMMM.M", what: 42, many: 1.0, bench: true },
+        7 => Recipe { wide: 3, tall: 3, plan: "PPPP.PAAA", what: 43, many: 1.0, bench: true },
+        8 => Recipe { wide: 3, tall: 3, plan: "TCTC.CTCT", what: 45, many: 1.0, bench: true },
+        9 => Recipe { wide: 3, tall: 3, plan: "KKKS.STTT", what: 46, many: 1.0, bench: true },
+        10 => Recipe { wide: 3, tall: 3, plan: "PMPM.MPMP", what: 47, many: 1.0, bench: true },
+        11 => Recipe { wide: 1, tall: 3, plan: "IKN", what: 48, many: 1.0, bench: true },
+        12 => Recipe { wide: 3, tall: 3, plan: "CTC.T..T.", what: 49, many: 1.0, bench: true },
+        13 => Recipe { wide: 3, tall: 3, plan: "IIITITTTT", what: 50, many: 1.0, bench: true },
+        // Herramientas y armas sencillas
+        14 => Recipe { wide: 3, tall: 3, plan: "III.M..M.", what: GEAR + robots.catalogo.PICK, many: 1.0, bench: true },
+        15 => Recipe { wide: 2, tall: 3, plan: "IIIM.M", what: GEAR + robots.catalogo.LUMBER, many: 1.0, bench: true },
+        16 => Recipe { wide: 3, tall: 3, plan: "II...I.M.", what: GEAR + robots.catalogo.SICKLE, many: 1.0, bench: true },
+        17 => Recipe { wide: 1, tall: 3, plan: "IMM", what: GEAR + 81, many: 1.0, bench: true },
+        18 => Recipe { wide: 1, tall: 3, plan: "PMM", what: GEAR + 79, many: 1.0, bench: true },
+        19 => Recipe { wide: 3, tall: 3, plan: ".MSM.S.MS", what: GEAR + 91, many: 1.0, bench: true },
+        20 => Recipe { wide: 1, tall: 2, plan: "IM", what: GEAR + 86, many: 1.0, bench: true },
+        _ => Recipe { wide: 3, tall: 3, plan: "SKSKUKKKK", what: GEAR + robots.catalogo.PACKS, many: 1.0, bench: true },
+    }
+}
+// Qué va en un cuadro del dibujo, o KINDS si nada
+pub fn recipe_cell(i: u64, x: u64, y: u64) -> u64 {
+    let r = recipe(i)
+    if x >= r.wide || y >= r.tall { return KINDS }
+    letter(r.plan.byte(y * r.wide + x))
+}
+// Cuánto lleva de una clase
+pub fn recipe_needs(i: u64, k: u64) -> f32 {
+    let r = recipe(i)
+    let n: f32 = 0.0
+    for q in 0..(r.wide * r.tall) { if letter(r.plan.byte(q)) == k { n = n + 1.0 } }
+    n
+}
+// ¿Hace falta el banco?
+pub fn needs_bench(i: u64) -> bool { recipe(i).bench || recipe(i).wide > 2 || recipe(i).tall > 2 }
+// Qué sale de lo que hay en la mesada: nueve cuadros por filas, cada uno la clase más uno (0 vacío). NO_RECIPE si nada
+pub fn recipe_of(grid: [u32], bench: bool) -> u64 {
+    let x0: u64 = 3
+    let y0: u64 = 3
+    let x1: u64 = 0
+    let y1: u64 = 0
+    for q in 0..9 {
+        if grid[q] == 0 { continue }
+        x0 = std.num.min(x0, q % 3)
+        y0 = std.num.min(y0, q / 3)
+        x1 = std.num.max(x1, q % 3 + 1)
+        y1 = std.num.max(y1, q / 3 + 1)
+    }
+    if x1 == 0 { return NO_RECIPE }
+    for i in 0..RECIPES {
+        let r = recipe(i)
+        if r.wide != x1 - x0 || r.tall != y1 - y0 || (needs_bench(i) && !bench) { continue }
+        for side in 0..2 {
+            let same = true
+            for y in 0..r.tall {
+                for x in 0..r.wide {
+                    let k = recipe_cell(i, if side == 0 { x } else { r.wide - 1 - x }, y)
+                    let v = grid[(y0 + y) * 3 + x0 + x].to_u64()
+                    if v != (if k == KINDS { 0 } else { k + 1 }) { same = false }
+                }
+            }
+            if same { return i }
+        }
+    }
+    NO_RECIPE
+}
+// El dibujo de una receta puesto en la mesada
+pub fn recipe_grid(i: u64) -> [u32; 9] {
+    let o = [0u32; 9]
+    let r = recipe(i)
+    // Lo angosto, al medio de la mesada grande
+    let x0: u64 = if needs_bench(i) && r.wide == 1 { 1 } else { 0 }
+    for y in 0..r.tall {
+        for x in 0..r.wide {
+            let k = recipe_cell(i, x, y)
+            if k < KINDS { o[y * 3 + x0 + x] = k.to_u32() + 1u32 }
+        }
+    }
+    o
+}
+
+// ---- Con qué se paga ----
+// Lo que hay en los baúles
+pub fn trunked(g: [f32], k: u64) -> f32 {
+    let n: f32 = 0.0
+    for i in TRUNK_FROM..TRUNK_END { if slot_kind(g, i) == k { n = n + slot_count(g, i) } }
+    n
+}
+// En la base se cuenta también lo guardado; afuera, solo la mochila
+pub fn stock(g: [f32], k: u64) -> f32 { if g[0] == BASE { has(g, k) + kept(g, k) + trunked(g, k) } else { has(g, k) } }
+// Saca de la mochila, después del cofre y al final de los baúles. El que llama ya miró que alcance
+fn pay(mut g: [f32], k: u64, many: f32) {
+    let left = many
+    let n = low(has(g, k), left)
+    g[at_bag(k)] = has(g, k) - n
+    left = left - n
+    if g[0] == BASE {
+        let c = low(kept(g, k), left)
+        g[at_chest(k)] = kept(g, k) - c
+        left = left - c
+        for i in TRUNK_FROM..TRUNK_END {
+            if left < 0.5 { break }
+            if slot_kind(g, i) != k { continue }
+            let t = low(slot_count(g, i), left)
+            set_slot(mut g, i, k, slot_count(g, i) - t)
+            left = left - t
+        }
+    }
+    settle(mut g)
+}
+// Lo que se arma o se recupera va directo a la mochila; lo que no entra, al cofre; y si tampoco, al piso
+pub fn hand_over(mut g: [f32], s: [f32], solid: [f32], k: u64, many: f32) {
+    if many < 1.0 { return }
+    let left = many - pack(mut g, k, many)
+    if left > 0.0 && g[0] == BASE && g[17] > 0.5 {
+        let n = low(left, space(g, k, true))
+        g[at_chest(k)] = kept(g, k) + n
+        left = left - n
+        settle(mut g)
+    }
+    toss(mut g, s, solid, k, left, FROM_YOU)
+}
+
+// ---- Armar ----
+// Cuántas veces alcanza lo que hay. Un equipo se hace una sola vez
+pub fn recipe_times(g: [f32], i: u64) -> f32 {
+    if i >= RECIPES { return 0.0 }
+    if recipe(i).what >= GEAR { if owns(g, recipe(i).what - GEAR) { return 0.0 } }
+    let n: f32 = if recipe(i).what >= GEAR { 1.0 } else { 99.0 }
+    for k in 0..KINDS {
+        let need = recipe_needs(i, k)
+        if need > 0.0 { n = low(n, (stock(g, k) / need).floor()) }
+    }
+    n
+}
+// Arma hasta times veces. Devuelve cuántas salieron
+pub fn craft(mut g: [f32], s: [f32], solid: [f32], i: u64, times: f32, bench: bool) -> f32 {
+    if g[0] == OFF || g[5] != PLAY || i >= RECIPES || (needs_bench(i) && !bench) { return 0.0 }
+    settle(mut g)
+    let n = low(times, recipe_times(g, i)).floor()
+    if n < 1.0 {
+        say(mut g, SAY_LACK, 0.0)
+        return 0.0
+    }
+    let r = recipe(i)
+    for k in 0..KINDS { if recipe_needs(i, k) > 0.0 { pay(mut g, k, recipe_needs(i, k) * n) } }
+    if r.what >= GEAR {
+        let id = r.what - GEAR
+        g[OWNED + id] = 1.0
+        g[LEVELS + id] = 0.0
+        let _on = wear(mut g, id)
+        say(mut g, SAY_CRAFTED_GEAR, id.to_f32())
+        return n
+    }
+    hand_over(mut g, s, solid, r.what, r.many * n)
+    say(mut g, SAY_CRAFTED, r.what.to_f32() * 100.0 + low(r.many * n, 99.0))
+    n
+}
+
+// ---- Las máquinas ----
+pub const MACHINES: u64 = 3280
+pub const MACHINE: u64 = 8
+pub const MAX_MACHINES: u64 = robots.refugio.MAX_MACHINES
+pub const FEED: f32 = 60.0 // cuánto le entra
+pub const FUEL: f32 = 900.0 // segundos de fuego que le entran
+// Qué hace con cada cosa: qué sale, cuánto, cuántas lleva y en cuántos segundos. many 0: no la trabaja
+@derive(Copy)
+pub struct Job { what: u64, many: f32, takes: f32, time: f32 }
+pub fn job_of(machine: u32, k: u64) -> Job {
+    if machine == robots.refugio.SAW && k == 1 { return Job { what: robots.catalogo.PLANK, many: 2.0, takes: 1.0, time: 10.0 } }
+    if machine == robots.refugio.OVEN {
+        if k == robots.catalogo.CLAY { return Job { what: robots.catalogo.BRICK, many: 1.0, takes: 2.0, time: 20.0 } }
+        if k == 1 { return Job { what: 13, many: 1.0, takes: 1.0, time: 15.0 } }
+        if k == 0 { return Job { what: 6, many: 1.0, takes: 4.0, time: 25.0 } }
+    }
+    Job { what: 0, many: 0.0, takes: 1.0, time: 1.0 }
+}
+// Segundos de fuego que da cada cosa. 0: no se quema
+pub fn burns(k: u64) -> f32 { if k == 1 { 40.0 } else if k == robots.catalogo.PLANK { 20.0 } else if k == 13 { 120.0 } else { 0.0 } }
+pub fn machine_is(g: [f32], i: u64) -> bool { i < MAX_MACHINES && g[MACHINES + i * MACHINE] > 0.5 }
+pub fn machine_kind(g: [f32], i: u64) -> u32 { g[MACHINES + i * MACHINE + 1].to_u32() }
+// Lo que tiene adentro y lo que hizo: KINDS si nada
+pub fn feed_kind(g: [f32], i: u64) -> u64 { if g[MACHINES + i * MACHINE + 3] < 0.5 { KINDS } else { g[MACHINES + i * MACHINE + 2].to_u64() - 1 } }
+pub fn feed_count(g: [f32], i: u64) -> f32 { g[MACHINES + i * MACHINE + 3] }
+pub fn fuel_left(g: [f32], i: u64) -> f32 { g[MACHINES + i * MACHINE + 4] }
+pub fn made_kind(g: [f32], i: u64) -> u64 { if g[MACHINES + i * MACHINE + 6] < 0.5 { KINDS } else { g[MACHINES + i * MACHINE + 5].to_u64() - 1 } }
+pub fn made_count(g: [f32], i: u64) -> f32 { g[MACHINES + i * MACHINE + 6] }
+// Por dónde va lo que está haciendo, de 0 a 1
+pub fn machine_done(g: [f32], i: u64) -> f32 { if feed_kind(g, i) == KINDS { 0.0 } else { low(1.0, g[MACHINES + i * MACHINE + 7] / job_of(machine_kind(g, i), feed_kind(g, i)).time) } }
+// Lo que le falta para poder seguir: 0 nada, 1 que le pongan algo, 2 fuego, 3 que saquen lo hecho
+pub fn machine_stuck(g: [f32], i: u64) -> u64 {
+    let k = feed_kind(g, i)
+    if k == KINDS { return 1 }
+    let q = job_of(machine_kind(g, i), k)
+    if feed_count(g, i) < q.takes { return 1 }
+    if made_kind(g, i) != KINDS && (made_kind(g, i) != q.what || made_count(g, i) + q.many > PILE) { return 3 }
+    if machine_kind(g, i) == robots.refugio.OVEN && fuel_left(g, i) <= 0.0 { return 2 }
+    0
+}
+pub fn machine_on(g: [f32], i: u64) -> bool { machine_is(g, i) && machine_stuck(g, i) == 0 }
+pub fn run_machines(mut g: [f32], time: f32) {
+    for i in 0..MAX_MACHINES {
+        let at = MACHINES + i * MACHINE
+        let left = time
+        if g[at] < 0.5 { continue }
+        for _n in 0..200 {
+            if left <= 0.0 || machine_stuck(g, i) > 0 { break }
+            let q = job_of(machine_kind(g, i), feed_kind(g, i))
+            let fire = machine_kind(g, i) == robots.refugio.OVEN
+            let go = high(0.0, low(left, q.time - g[at + 7]))
+            if fire { go = low(go, g[at + 4]) }
+            g[at + 7] = g[at + 7] + go
+            if fire { g[at + 4] = high(0.0, g[at + 4] - go) }
+            left = left - go
+            if g[at + 7] < q.time - 0.001 { continue }
+            g[at + 7] = 0.0
+            g[at + 3] = g[at + 3] - q.takes
+            g[at + 5] = q.what.to_f32() + 1.0
+            g[at + 6] = g[at + 6] + q.many
+            if g[at + 3] < 0.5 { g[at + 2] = 0.0 }
+            // Terminó con todo lo que le habían puesto
+            if g[at + 3] < q.takes && g[28] == SAY_NOTHING { say(mut g, SAY_FINISHED, q.what.to_f32() * 100.0 + low(99.0, g[at + 6])) }
+        }
+    }
+}
+// En el arenero, para no esperar
+pub fn hurry(mut g: [f32]) -> bool {
+    if !sand(g) { return false }
+    let some = false
+    for i in 0..MAX_MACHINES { if machine_on(g, i) { some = true } }
+    run_machines(mut g, 600.0)
+    some
+}
+// Le pone algo para trabajar. Lo que tenía de otra clase vuelve. Devuelve cuánto entró
+pub fn feed(mut g: [f32], s: [f32], solid: [f32], i: u64, k: u64, many: f32) -> f32 {
+    if g[5] != PLAY || !machine_is(g, i) || job_of(machine_kind(g, i), k).many < 0.5 { return 0.0 }
+    let at = MACHINES + i * MACHINE
+    settle(mut g)
+    let same = feed_kind(g, i) == k
+    let n = low(low(many, stock(g, k)), FEED - (if same { feed_count(g, i) } else { 0.0 }))
+    if n < 1.0 { return 0.0 }
+    if !same { unfeed(mut g, s, solid, i) }
+    pay(mut g, k, n)
+    g[at + 2] = k.to_f32() + 1.0
+    g[at + 3] = g[at + 3] + n
+    n
+}
+// Saca lo que tenía para trabajar
+pub fn unfeed(mut g: [f32], s: [f32], solid: [f32], i: u64) {
+    let at = MACHINES + i * MACHINE
+    if feed_kind(g, i) < KINDS { hand_over(mut g, s, solid, feed_kind(g, i), feed_count(g, i)) }
+    g[at + 2] = 0.0
+    g[at + 3] = 0.0
+    g[at + 7] = 0.0
+}
+pub fn stoke(mut g: [f32], i: u64, k: u64, many: f32) -> f32 {
+    if g[5] != PLAY || !machine_is(g, i) || machine_kind(g, i) != robots.refugio.OVEN || burns(k) <= 0.0 { return 0.0 }
+    settle(mut g)
+    let n = low(low(many, stock(g, k)), ((FUEL - fuel_left(g, i)) / burns(k)).floor())
+    if n < 1.0 { return 0.0 }
+    pay(mut g, k, n)
+    g[MACHINES + i * MACHINE + 4] = fuel_left(g, i) + burns(k) * n
+    n
+}
+// Saca lo que ya hizo
+pub fn collect(mut g: [f32], s: [f32], solid: [f32], i: u64) -> f32 {
+    if g[5] != PLAY || !machine_is(g, i) || made_kind(g, i) == KINDS { return 0.0 }
+    let k = made_kind(g, i)
+    let n = made_count(g, i)
+    g[MACHINES + i * MACHINE + 5] = 0.0
+    g[MACHINES + i * MACHINE + 6] = 0.0
+    hand_over(mut g, s, solid, k, n)
+    say(mut g, SAY_CRAFTED, k.to_f32() * 100.0 + low(99.0, n))
+    n
+}
+// Van a sacar la máquina: devuelve todo, y la leña que no llegó a quemar
+pub fn empty_machine(mut g: [f32], s: [f32], solid: [f32], i: u64) {
+    if !machine_is(g, i) { return }
+    unfeed(mut g, s, solid, i)
+    let _n = collect(mut g, s, solid, i)
+    hand_over(mut g, s, solid, 1, (fuel_left(g, i) / burns(1)).floor())
+    for q in 0..MACHINE { g[MACHINES + i * MACHINE + q] = 0.0 }
+}

@@ -1,0 +1,275 @@
+// Los muebles del refugio que guardan algo: baúles y percheros. También la mesa de desarme y los fuegos que protegen.
+// Dónde está cada mueble lo dice el refugio; acá se anota qué tiene, por cuadro. Al moverlo se lleva todo (ver carry).
+// g: 3072 lugares de los baúles, dos floats cada uno, igual que los de la mochila; en las cuentas van de TRUNK_FROM en adelante
+//   3264 en qué cuadro está cada baúl, más uno · 3376 percheros, RACK floats cada uno: cuadro más uno, y cinco piezas de armadura, más uno
+//   3748 cuántos fuegos puso, además del del campamento, y después x z de cada uno
+namespace robots.aventura
+
+pub const TRUNK_FROM: u64 = 80 // el primer lugar de los baúles, después de los del cofre
+pub const TRUNK: u64 = 12 // lugares de cada uno
+pub const MAX_TRUNKS: u64 = robots.refugio.MAX_TRUNKS
+pub const TRUNK_END: u64 = 176
+const TRUNK_SLOTS: u64 = 3072
+pub const TRUNKS: u64 = 3264
+pub const RACKS: u64 = 3376
+pub const RACK: u64 = 8
+pub const MAX_RACKS: u64 = robots.refugio.MAX_RACKS
+const HEARTHS: u64 = 3748
+pub const SAY_SWAPPED: f32 = 55.0 // te cambiaste con el perchero
+pub const AT_WARE: f32 = 11.0 // un mueble (lo anota el motor). 27: cuál es, y desde 100, más lo que pasa ahí
+pub const SAY_AWAKE: f32 = 58.0 // en la cama, pero todavía es de día o hay un enemigo encima. 30: 1 si es por un enemigo
+pub const SAY_EMPTY_RACK: f32 = 59.0 // nada para colgar ni para ponerse
+pub const SAY_SALVAGED: f32 = 56.0 // desarmaste equipo. 30: cuál. Lo que salió, en GAINS
+
+// ---- El cuadro de cada cosa, como en la huerta ----
+pub fn key_of(p: u32) -> f32 { cell_of(p) }
+fn key_col(v: f32) -> i32 { (v - 1.0).to_i32() % EAST % 64 + (v - 1.0).to_i32() / EAST * 64 }
+fn key_row(v: f32) -> i32 { (v - 1.0).to_i32() % EAST / 64 }
+// En qué número está anotado este cuadro, o most
+fn find_key(g: [f32], base: u64, each: u64, most: u64, key: f32) -> u64 {
+    for i in 0..most { if g[base + i * each] == key { return i } }
+    most
+}
+pub fn trunk_at(g: [f32], key: f32) -> u64 { find_key(g, TRUNKS, 1, MAX_TRUNKS, key) }
+pub fn rack_at(g: [f32], key: f32) -> u64 { find_key(g, RACKS, RACK, MAX_RACKS, key) }
+pub fn machine_at(g: [f32], key: f32) -> u64 { find_key(g, MACHINES, MACHINE, MAX_MACHINES, key) }
+// El mueble pasó de un cuadro a otro, con lo que tenga
+pub fn carry(mut g: [f32], from: f32, to: f32) {
+    if from == to { return }
+    let t = trunk_at(g, from)
+    if t < MAX_TRUNKS { g[TRUNKS + t] = to }
+    let r = rack_at(g, from)
+    if r < MAX_RACKS { g[RACKS + r * RACK] = to }
+    let m = machine_at(g, from)
+    if m < MAX_MACHINES { g[MACHINES + m * MACHINE] = to }
+}
+fn has_piece(r: [u32], key: f32, a: u32, b: u32) -> bool {
+    for k in 1..(robots.refugio.count(r) + 1) { if (robots.refugio.kind(r[k]) == a || robots.refugio.kind(r[k]) == b) && cell_of(r[k]) == key { return true } }
+    false
+}
+// Los muebles que hay son los que dice el refugio: anota los nuevos y olvida los que no están. Lo que tenía un baúl que ya no está vuelve al cofre o a la mochila
+pub fn match_house(mut g: [f32], r: [u32]) {
+    for t in 0..MAX_TRUNKS { if g[TRUNKS + t] > 0.5 && !has_piece(r, g[TRUNKS + t], robots.refugio.TRUNK, robots.refugio.TRUNK) {
+        for q in 0..TRUNK { let _back = rescue(mut g, TRUNK_FROM + t * TRUNK + q) }
+        g[TRUNKS + t] = 0.0
+    } }
+    for i in 0..MAX_RACKS { if g[RACKS + i * RACK] > 0.5 && !has_piece(r, g[RACKS + i * RACK], robots.refugio.RACK, robots.refugio.RACK) { for q in 0..RACK { g[RACKS + i * RACK + q] = 0.0 } } }
+    for i in 0..MAX_MACHINES {
+        let at = MACHINES + i * MACHINE
+        if g[at] > 0.5 && !has_piece(r, g[at], g[at + 1].to_u32(), g[at + 1].to_u32()) { for q in 0..MACHINE { g[at + q] = 0.0 } }
+    }
+    g[HEARTHS] = 0.0
+    for k in 1..(robots.refugio.count(r) + 1) {
+        let p = r[k]
+        let what = robots.refugio.kind(p)
+        if what == robots.refugio.TRUNK && trunk_at(g, cell_of(p)) == MAX_TRUNKS {
+            let t = trunk_at(g, 0.0)
+            if t < MAX_TRUNKS { g[TRUNKS + t] = cell_of(p) }
+        }
+        if what == robots.refugio.RACK && rack_at(g, cell_of(p)) == MAX_RACKS {
+            let t = rack_at(g, 0.0)
+            if t < MAX_RACKS { g[RACKS + t * RACK] = cell_of(p) }
+        }
+        if (what == robots.refugio.SAW || what == robots.refugio.OVEN) && machine_at(g, cell_of(p)) == MAX_MACHINES {
+            let t = machine_at(g, 0.0)
+            if t < MAX_MACHINES {
+                g[MACHINES + t * MACHINE] = cell_of(p)
+                g[MACHINES + t * MACHINE + 1] = what.to_f32()
+            }
+        }
+        if what == robots.refugio.HEARTH && g[HEARTHS] < robots.refugio.MAX_HEARTHS.to_f32() {
+            let at = HEARTHS + 1 + g[HEARTHS].to_u64() * 2
+            g[at] = robots.refugio.middle(p)[0]
+            g[at + 1] = robots.refugio.middle(p)[1]
+            g[HEARTHS] = g[HEARTHS] + 1.0
+        }
+    }
+}
+fn rescue(mut g: [f32], slot: u64) -> bool {
+    let k = slot_kind(g, slot)
+    if k == KINDS { return false }
+    let n = slot_count(g, slot)
+    set_slot(mut g, slot, 0, 0.0)
+    if k >= GEAR { return stow(mut g, k - GEAR, PLACES) }
+    settle(mut g)
+    let left = n - pack(mut g, k, n)
+    g[at_chest(k)] = kept(g, k) + low(left, space(g, k, true))
+    settle(mut g)
+    true
+}
+
+// ---- Los fuegos ----
+// El más cercano a un punto: el del campamento o uno puesto en el refugio
+pub fn hearth_by(g: [f32], x: f32, z: f32) -> [f32; 2] {
+    let o = [g[FIRE_AT], g[FIRE_AT + 1]]
+    let best = hyp(x - o[0], z - o[1])
+    for i in 0..g[HEARTHS].to_u64() {
+        let at = HEARTHS + 1 + i * 2
+        let d = hyp(x - g[at], z - g[at + 1])
+        if d < best {
+            best = d
+            o[0] = g[at]
+            o[1] = g[at + 1]
+        }
+    }
+    o
+}
+
+// ---- Baúles ----
+pub fn trunk_is(g: [f32], t: u64) -> bool { t < MAX_TRUNKS && g[TRUNKS + t] > 0.5 }
+pub fn trunk_slot(t: u64, q: u64) -> u64 { TRUNK_FROM + t * TRUNK + q }
+pub fn trunk_full(g: [f32], t: u64) -> u64 {
+    let n: u64 = 0
+    for q in 0..TRUNK { if slot_kind(g, trunk_slot(t, q)) != KINDS { n = n + 1 } }
+    n
+}
+// Pasa un lugar de la mochila al baúl t
+pub fn send_to(mut g: [f32], a: u64, t: u64) -> bool {
+    if a >= SACK || !reach(g, a) || !trunk_is(g, t) || g[0] != BASE { return false }
+    settle(mut g)
+    let k = slot_kind(g, a)
+    if k == KINDS { return false }
+    let left = slot_count(g, a)
+    for pass in 0..2 {
+        for q in 0..TRUNK {
+            let to = trunk_slot(t, q)
+            if left < 0.5 || slot_kind(g, to) != (if pass == 0 { k } else { KINDS }) || (pass == 0 && k >= GEAR) { continue }
+            let n = low(left, PILE - slot_count(g, to))
+            if n < 0.5 { continue }
+            set_slot(mut g, to, k, slot_count(g, to) + n)
+            left = left - n
+        }
+    }
+    let moved = slot_count(g, a) - left
+    set_slot(mut g, a, k, left)
+    tally(mut g)
+    moved > 0.5
+}
+// Del baúl a la mochila, hasta donde entre
+pub fn send_back(mut g: [f32], a: u64) -> bool {
+    if a < TRUNK_FROM || a >= TRUNK_END || !reach(g, a) || slot_kind(g, a) == KINDS { return false }
+    settle(mut g)
+    let k = slot_kind(g, a)
+    if k >= GEAR {
+        set_slot(mut g, a, 0, 0.0)
+        if stow(mut g, k - GEAR, PLACES) { return true }
+        set_slot(mut g, a, k, 1.0)
+        say(mut g, SAY_FULL, 0.0)
+        return false
+    }
+    let n = pack(mut g, k, slot_count(g, a))
+    set_slot(mut g, a, k, slot_count(g, a) - n)
+    if n < 0.5 { say(mut g, SAY_FULL, 0.0) }
+    n > 0.5
+}
+pub fn store_in(mut g: [f32], t: u64) -> bool {
+    let some = false
+    for i in 0..SACK { if send_to(mut g, i, t) { some = true } }
+    if some { say(mut g, SAY_STORED, 1.0) }
+    some
+}
+
+// ---- Percheros ----
+pub fn rack_is(g: [f32], i: u64) -> bool { i < MAX_RACKS && g[RACKS + i * RACK] > 0.5 }
+pub fn rack_piece(g: [f32], i: u64, part: u64) -> u64 { if g[RACKS + i * RACK + 1 + part] < 0.5 { NOTHING } else { g[RACKS + i * RACK + 1 + part].to_u64() - 1 } }
+pub fn racked(g: [f32], id: u64) -> bool {
+    for i in 0..MAX_RACKS { for p in 0..5 { if g[RACKS + i * RACK] > 0.5 && rack_piece(g, i, p) == id { return true } } }
+    false
+}
+fn unrack(mut g: [f32], id: u64) { for i in 0..MAX_RACKS { for p in 0..5 { if rack_piece(g, i, p) == id { g[RACKS + i * RACK + 1 + p] = 0.0 } } } }
+// Cuelga lo que lleva y se pone lo que estaba colgado, todo junto. Donde no había nada queda la ropa de siempre
+pub fn swap_rack(mut g: [f32], i: u64) -> bool {
+    if !rack_is(g, i) || g[5] != PLAY { return false }
+    let some = false
+    for p in 0..5 {
+        let mine = worn(g, p)
+        let theirs = rack_piece(g, i, p)
+        if mine >= robots.catalogo.CLOTHES { mine = NOTHING }
+        if mine == NOTHING && theirs == NOTHING { continue }
+        some = true
+        g[RACKS + i * RACK + 1 + p] = if mine < NOTHING { mine.to_f32() + 1.0 } else { 0.0 }
+        let next = if theirs < NOTHING { theirs } else { robots.catalogo.plain_for(p) }
+        if next < NOTHING && owns(g, next) {
+            unstow(mut g, next)
+            g[WORN + p] = next.to_f32() + 1.0
+        } else { g[WORN + p] = 0.0 }
+    }
+    tune(mut g)
+    g[1] = low(g[1], top_life(g))
+    if some { say(mut g, SAY_SWAPPED, 0.0) }
+    some
+}
+// Van a sacar el perchero: lo colgado va a la mochila, y lo que no entra queda con el resto del equipo
+pub fn empty_rack(mut g: [f32], i: u64) {
+    if !rack_is(g, i) { return }
+    for p in 0..5 {
+        let id = rack_piece(g, i, p)
+        g[RACKS + i * RACK + 1 + p] = 0.0
+        if id < NOTHING { let _in = stow(mut g, id, PLACES) }
+    }
+}
+
+// ---- Desarmar ----
+pub fn can_salvage(g: [f32], id: u64) -> bool {
+    if id >= robots.catalogo.CLOTHES || id == robots.catalogo.CROWBAR || !owns(g, id) || wears(g, id) || racked(g, id) { return false }
+    robots.catalogo.price(id)[1] > 0
+}
+// Cuánto vuelve de cada material: la mitad, redondeando para arriba
+pub fn salvage_of(id: u64) -> [u32; 8] {
+    let q = robots.catalogo.price(id)
+    for i in 0..4 { q[i * 2 + 1] = (q[i * 2 + 1] + 1) / 2 }
+    q
+}
+pub fn salvage(mut g: [f32], s: [f32], solid: [f32], id: u64) -> bool {
+    if g[5] != PLAY || !can_salvage(g, id) { return false }
+    settle(mut g)
+    unstow(mut g, id)
+    part_with(mut g, id)
+    if !sand(g) { g[LEVELS + id] = 0.0 }
+    let q = salvage_of(id)
+    for k in 0..KINDS { g[GAINS + k] = 0.0 }
+    for i in 0..4 {
+        if q[i * 2 + 1] == 0 { continue }
+        hand_over(mut g, s, solid, q[i * 2].to_u64(), q[i * 2 + 1].to_f32())
+        g[GAINS + q[i * 2].to_u64()] = q[i * 2 + 1].to_f32()
+    }
+    say(mut g, SAY_SALVAGED, id.to_f32())
+    true
+}
+
+// ---- Lo que cuesta construir ----
+// Cuánto hay que pagar de cada clase para poner fresh donde estaba old (0 si nada). Negativo: vuelve
+fn owed(fresh: u32, old: u32, k: u64) -> f32 {
+    let n: f32 = 0.0
+    for side in 0..2 {
+        let p = if side == 0 { fresh } else { old }
+        if p == 0u32 { continue }
+        let q = robots.refugio.cost(robots.refugio.kind(p), robots.refugio.grade(p))
+        for i in 0..robots.refugio.COSTS { if q[i * 2].to_u64() == k { n = n + q[i * 2 + 1].to_f32() * (if side == 0 { 1.0f32 } else { -1.0 }) } }
+    }
+    n
+}
+pub fn can_raise(g: [f32], fresh: u32, old: u32) -> bool {
+    if free_build(g) { return true }
+    for k in 0..KINDS { if owed(fresh, old, k) > stock(g, k) { return false } }
+    true
+}
+// Paga la diferencia. Lo que sobra vuelve
+pub fn raise(mut g: [f32], s: [f32], solid: [f32], fresh: u32, old: u32) -> bool {
+    if !can_raise(g, fresh, old) { return false }
+    if free_build(g) { return true }
+    for k in 0..KINDS {
+        let n = owed(fresh, old, k)
+        if n > 0.0 { pay(mut g, k, n) } else if n < 0.0 { hand_over(mut g, s, solid, k, -n) }
+    }
+    true
+}
+// Al sacar algo vuelve todo lo que costó. Los muebles vuelven siempre, también construyendo sin gastar
+pub fn refund(mut g: [f32], s: [f32], solid: [f32], p: u32) {
+    if free_build(g) && !robots.refugio.furniture(robots.refugio.kind(p)) { return }
+    let q = robots.refugio.cost(robots.refugio.kind(p), robots.refugio.grade(p))
+    for i in 0..robots.refugio.COSTS { if q[i * 2 + 1] > 0 { hand_over(mut g, s, solid, q[i * 2].to_u64(), q[i * 2 + 1].to_f32()) } }
+}
+
+// Los avisos de los muebles que no cambian nada
+pub fn tell_ware(mut g: [f32], code: f32, x: f32) { if g[5] == PLAY { say(mut g, code, x) } }

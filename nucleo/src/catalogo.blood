@@ -3,7 +3,7 @@
 namespace robots.catalogo
 
 // ---------- Lo que se apila (materiales y provisiones) ----------
-pub const KINDS: u64 = 36
+pub const KINDS: u64 = 51
 pub const FOOD: u64 = 4
 pub const SUPPLIES: u64 = 21 // desde acá son provisiones: se fabrican y se usan
 pub const BANDAGE: u64 = 21
@@ -17,7 +17,15 @@ pub const SHOCK: u64 = 28
 pub const ARROWS: u64 = 29
 pub const CORE: u64 = 30 // núcleo: solo en los perros de los lugares más bravos
 pub const GREENS: u64 = 31 // desde acá, lo de la huerta: se come, y también es la semilla
-pub fn edible(k: u64) -> bool { k == FOOD || (k >= GREENS && k < KINDS) }
+pub const WARES: u64 = 36 // desde acá, lo que se trabaja para construir (ver oficio.blood)
+pub const PLANK: u64 = 36
+pub const NAILS: u64 = 37
+pub const FIBER: u64 = 38
+pub const ROPE: u64 = 39
+pub const CLAY: u64 = 40
+pub const BRICK: u64 = 41
+pub const FURNITURE: u64 = 42 // y desde acá los muebles, en el mismo orden que en refugio.blood (SAW en adelante)
+pub fn edible(k: u64) -> bool { k == FOOD || (k >= GREENS && k < WARES) }
 // Vida que da cada una
 pub fn meal(k: u64) -> f32 { if k < GREENS { 15.0 } else { [15.0f32, 20.0, 15.0, 25.0, 45.0][std.num.min(k - GREENS, 4u64)] } }
 // one: «1 cable»; many: «3 cables»; file: web/iconos/<file>.webp
@@ -61,6 +69,21 @@ pub fn kind(k: u64) -> Kind {
         33 => Kind { file: "tomate", title: "Tomates", one: "tomate", many: "tomates", about: "Cada uno te devuelve 15 de vida. Plantado en un cantero da 4." },
         34 => Kind { file: "maiz", title: "Maíz", one: "choclo", many: "choclos", about: "Cada choclo te devuelve 25 de vida. Plantado en un cantero da 3." },
         35 => Kind { file: "calabaza", title: "Calabazas", one: "calabaza", many: "calabazas", about: "Cada una te devuelve 45 de vida. Plantada en un cantero da 2." },
+        36 => Kind { file: "tablas", title: "Tablas", one: "tabla", many: "tablas", about: "Con esto se construye casi todo. La sierra saca dos de cada madera; a mano sale una." },
+        37 => Kind { file: "clavos", title: "Clavos", one: "clavo", many: "clavos", about: "De cada hierro salen cuatro, en un banco de trabajo. También los tienen los muebles viejos." },
+        38 => Kind { file: "fibra", title: "Fibra", one: "fibra", many: "fibras", about: "Sale de cortar pasto alto." },
+        39 => Kind { file: "soga", title: "Soga", one: "soga", many: "sogas", about: "Dos fibras bien retorcidas." },
+        40 => Kind { file: "arcilla", title: "Arcilla", one: "arcilla", many: "arcillas", about: "Se saca del barro. En el horno se hace ladrillo." },
+        41 => Kind { file: "ladrillos", title: "Ladrillos", one: "ladrillo", many: "ladrillos", about: "Dos arcillas cocidas en el horno. Para paredes que duren." },
+        42 => Kind { file: "sierra", title: "Sierra", one: "sierra", many: "sierras", about: "De cada madera saca dos tablas, y trabaja sola. Se pone sobre un piso." },
+        43 => Kind { file: "horno", title: "Horno", one: "horno", many: "hornos", about: "Cuece ladrillos, hace carbón y funde chatarra. Quema madera, tablas o carbón. Se pone sobre un piso." },
+        44 => Kind { file: "mesa-trabajo", title: "Banco de trabajo", one: "banco de trabajo", many: "bancos de trabajo", about: "Para armar cosas de tres por tres. Se pone sobre un piso." },
+        45 => Kind { file: "baul", title: "Baúl", one: "baúl", many: "baúles", about: "Doce lugares más para guardar, donde lo pongas. Se pone sobre un piso." },
+        46 => Kind { file: "cama", title: "Cama", one: "cama", many: "camas", about: "Desde que atardece se puede dormir hasta la mañana. Se pone sobre un piso." },
+        47 => Kind { file: "fogata", title: "Fogata", one: "fogata", many: "fogatas", about: "Da luz, y de noche los perros no se acercan. Se pone en el suelo, sin piso." },
+        48 => Kind { file: "farol-pared", title: "Farol de pared", one: "farol de pared", many: "faroles de pared", about: "Alumbra adentro. Se cuelga de una pared o al lado de una ventana." },
+        49 => Kind { file: "perchero", title: "Perchero", one: "perchero", many: "percheros", about: "Guarda un equipo completo y te lo cambia de un toque. Se pone sobre un piso." },
+        50 => Kind { file: "desarme", title: "Mesa de desarme", one: "mesa de desarme", many: "mesas de desarme", about: "Desarma equipo que no uses y te devuelve la mitad de los materiales. Se pone sobre un piso." },
         _ => Kind { file: "nucleo", title: "Núcleo", one: "núcleo", many: "núcleos", about: "El corazón de un perro de guerra. Late." },
     }
 }

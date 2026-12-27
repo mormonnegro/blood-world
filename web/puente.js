@@ -255,7 +255,7 @@ save("lugar", place);
 e = instance.exports; e.__wasm_call_ctors?.();
 world = e.blood_alloc(e.world_size(), 16) >>> 0; if (!world) fail("no alcanza la memoria.");
 u8(world, e.world_size()).fill(0);
-const ROOM = 4096, words = e.blood_alloc(ROOM, 16) >>> 0;
+const ROOM = 8192, words = e.blood_alloc(ROOM, 16) >>> 0;
 const put = (s) => { const b = new TextEncoder().encode(s).subarray(0, ROOM); u8(words, ROOM).set(b); return b.length; };
 // 1 apretar, 2 mover, 3 soltar, 4 rueda, 5 tecla, 6 soltar tecla, 7 perder el foco, 8 botón de la página, 9 barra,
 // 12 a qué sección llegó el scroll, 13 respuesta del servidor (x = 1 si llegó),

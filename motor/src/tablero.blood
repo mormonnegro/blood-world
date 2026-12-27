@@ -308,7 +308,7 @@ fn high(a: f32, b: f32) -> f32 { std.f32.max(a, b) }
 fn differs(x: f32) -> bool { x > 0.049 || x < -0.049 }
 // Qué cambia si se pone eso (o si se lo saca, con NOTHING), incluido lo que da o se pierde del juego completo
 fn versus(g: [f32], part: u64, id: u64) -> str {
-    let h = [0.0f32; 2912]
+    let h = [0.0f32; 3840]
     for i in 0..robots.aventura.SIZE { h[i] = g[i] }
     h[robots.aventura.WORN + part] = if id < robots.aventura.NOTHING { id.to_f32() + 1.0 } else { 0.0 }
     robots.aventura.tune(mut h)

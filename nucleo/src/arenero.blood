@@ -1,6 +1,6 @@
 // El arenero: todo el equipo, todos los mapas y los enemigos que uno pida, sin misiones ni campaña. Es para probar cosas sueltas.
 // Se guarda junto con la partida, en el lugar de «abrió todos los lugares» (ROAM): 0 campaña, 1 campaña con todo abierto, de 2 en adelante arenero:
-// 2, más 1 si no recibe daño, más 2 si no quiere enemigos hasta pedirlos
+// 2, más 1 si no recibe daño, más 2 si no quiere enemigos hasta pedirlos, más 4 si construye sin gastar
 // g: 192 de qué lugar es cada máquina propia o guardián, más uno (0: de acá)
 namespace robots.aventura
 
@@ -18,6 +18,7 @@ pub fn sand(g: [f32]) -> bool { g[ROAM] > 1.5 }
 fn flag(g: [f32], i: u64) -> bool { sand(g) && bit(g[ROAM] - 2.0, i) }
 pub fn safe(g: [f32]) -> bool { flag(g, 0) }
 pub fn calm(g: [f32]) -> bool { flag(g, 1) }
+pub fn free_build(g: [f32]) -> bool { flag(g, 2) }
 // De qué lugar es
 pub fn kin(g: [f32], i: u64) -> u64 { if g[KIN + i] > 0.5 { g[KIN + i].to_u64() - 1 } else { here(g) } }
 pub fn boss_kin(g: [f32]) -> u64 { if g[BOSS] > 0.5 { kin(g, g[BOSS].to_u64() - 1) } else { here(g) } }
@@ -36,8 +37,10 @@ pub fn sandbox(mut g: [f32]) {
     dress(mut g, 6)
     // En el cofre, un poco de cada cosa para usar los talleres
     settle(mut g)
-    for k in 0..KINDS {
-        g[at_chest(k)] = low(20.0, space(g, k, true))
+    // Las provisiones que se hacen en los talleres y los muebles no: se piden en Materiales, y así queda lugar libre
+    for k in 0..robots.catalogo.FURNITURE {
+        if k >= robots.catalogo.STEW && k <= robots.catalogo.SHOCK { continue }
+        g[at_chest(k)] = low(if k >= robots.catalogo.WARES { 60.0 } else { 20.0 }, space(g, k, true))
         settle(mut g)
     }
     g[1] = top_life(g)
@@ -52,6 +55,7 @@ pub fn dress(mut g: [f32], set: u64) -> bool {
     if !sand(g) || set >= robots.catalogo.SETS { return false }
     for p in 0..5 {
         unstow(mut g, set * 5 + p)
+        unrack(mut g, set * 5 + p)
         g[WORN + p] = (set * 5 + p).to_f32() + 1.0
     }
     again(mut g)
@@ -83,7 +87,7 @@ pub fn hone(mut g: [f32], to: u64) -> bool {
 // Un puñado de esto a la mochila
 pub fn give(mut g: [f32], k: u64) -> bool {
     if !sand(g) || k >= KINDS || g[5] != PLAY { return false }
-    let n = pack(mut g, k, if k == robots.catalogo.ARROWS { 20.0 } else { 5.0 })
+    let n = pack(mut g, k, if k == robots.catalogo.ARROWS { 20.0 } else if k >= robots.catalogo.FURNITURE { 1.0 } else { 5.0 })
     if n > 0.0 { say(mut g, SAY_GAVE, k.to_f32() * 100.0 + n) } else { say(mut g, SAY_FULL, 0.0) }
     n > 0.0
 }
@@ -100,8 +104,15 @@ pub fn heal(mut g: [f32]) -> bool {
     g[4] = SHOTS
     true
 }
-pub fn set_safe(mut g: [f32], on: bool) { if sand(g) { g[ROAM] = 2.0 + (if on { 1.0f32 } else { 0.0 }) + (if calm(g) { 2.0f32 } else { 0.0 }) } }
-pub fn set_calm(mut g: [f32], on: bool) { if sand(g) { g[ROAM] = 2.0 + (if safe(g) { 1.0f32 } else { 0.0 }) + (if on { 2.0f32 } else { 0.0 }) } }
+fn set_flag(mut g: [f32], i: u64, on: bool) {
+    if !sand(g) { return }
+    let v: f32 = 2.0
+    for k in 0..3 { if (if k == i { on } else { flag(g, k) }) { v = v + [1.0f32, 2.0, 4.0][k] } }
+    g[ROAM] = v
+}
+pub fn set_safe(mut g: [f32], on: bool) { set_flag(mut g, 0, on) }
+pub fn set_calm(mut g: [f32], on: bool) { set_flag(mut g, 1, on) }
+pub fn set_free(mut g: [f32], on: bool) { set_flag(mut g, 2, on) }
 // La hora: 0 mañana, 1 mediodía, 2 atardecer, 3 noche
 pub fn set_time(mut g: [f32], which: u64) -> bool {
     if !sand(g) || which > 3 { return false }

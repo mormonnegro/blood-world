@@ -6,7 +6,7 @@ fn own_in(g: [f32]) -> u64 {
     99
 }
 // Una sola enfrente, a esa distancia y ya persiguiendo, con lugar para moverse. Los demás, tumbados
-fn own_ahead(solid: [f32], place: u64, far: f32) -> [f32; 2912] {
+fn own_ahead(solid: [f32], place: u64, far: f32) -> [f32; 3840] {
     let g = mission_at(solid, 3, place)
     let s = hero()
     let who = own_in(g)
@@ -41,7 +41,7 @@ test "cada mapa del primer capítulo tiene su máquina, y antes de la campaña n
         } }
         assert n * 2 < g[41].to_u64()
     }
-    let h = [0.0f32; 2912]
+    let h = [0.0f32; 3840]
     robots.aventura.fresh(mut h)
     robots.aventura.arrive(mut h, solid, robots.aventura.OUT, 3)
     assert own_in(h) == 99

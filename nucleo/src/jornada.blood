@@ -27,7 +27,7 @@ pub fn hour(g: [f32]) -> f32 {
     let k = (t - marks[i * 2]) / (marks[i * 2 + 2] - marks[i * 2])
     marks[i * 2 + 1] + (marks[i * 2 + 3] - marks[i * 2 + 1]) * k
 }
-fn fire_gap(g: [f32], x: f32, z: f32) -> f32 { hyp(x - g[FIRE_AT], z - g[FIRE_AT + 1]) }
+fn fire_gap(g: [f32], x: f32, z: f32) -> f32 { hyp(x - hearth_by(g, x, z)[0], z - hearth_by(g, x, z)[1]) }
 // ¿Está a salvo al lado del fuego?
 pub fn by_fire(g: [f32], s: [f32]) -> bool { g[0] == BASE && dark(g) && fire_gap(g, s[0], s[2]) < GLOW }
 fn new_day(mut g: [f32], slept: bool) {
@@ -135,26 +135,28 @@ fn prowl(mut g: [f32], s: [f32], solid: [f32], i: u64) -> bool {
     if g[0] != BASE || !dark(g) || g[5] != PLAY { return false }
     let d = DOGS + i * DOG
     if g[d + 5] == BITE || g[d + 5] == STUNNED { return false }
-    let near = fire_gap(g, g[d], g[d + 1])
+    // El fuego que te cuida es el que tenés más cerca
+    let f = hearth_by(g, s[0], s[2])
+    let near = hyp(g[d] - f[0], g[d + 1] - f[1])
     if by_fire(g, s) {
         // Te huele, pero no entra: se queda en el borde de la luz, mirando
         g[d + 8] = 99.0
         if near > EDGE + 1.5 {
-            let a = (g[d] - g[FIRE_AT]).atan2(g[d + 1] - g[FIRE_AT + 1])
-            stalk(mut g, solid, i, g[FIRE_AT] + a.sin() * EDGE, g[FIRE_AT + 1] + a.cos() * EDGE)
+            let a = (g[d] - f[0]).atan2(g[d + 1] - f[1])
+            stalk(mut g, solid, i, f[0] + a.sin() * EDGE, f[1] + a.cos() * EDGE)
             return true
         }
         if near < EDGE - 2.0 {
             // Quedó adentro: sale
-            let a = (g[d] - g[FIRE_AT]).atan2(g[d + 1] - g[FIRE_AT + 1])
-            wary(mut g, d, g[FIRE_AT] + a.sin() * (EDGE + 2.0), g[FIRE_AT + 1] + a.cos() * (EDGE + 2.0))
+            let a = (g[d] - f[0]).atan2(g[d + 1] - f[1])
+            wary(mut g, d, f[0] + a.sin() * (EDGE + 2.0), f[1] + a.cos() * (EDGE + 2.0))
             return true
         }
         // Da la vuelta de a tramos, cada uno para su lado, y entre tramo y tramo se para a mirarte
         if g[d + 5] == CURIOUS && g[d + 11] < 0.0 { g[d + 2] = wrap(g[d + 2] + std.f32.clamp(wrap((s[0] - g[d]).atan2(s[2] - g[d + 1]) - g[d + 2]), -0.06, 0.06)) }
-        else if g[d + 5] != CURIOUS || fire_gap(g, g[d + 12], g[d + 13]) < EDGE - 0.5 || fire_gap(g, g[d + 12], g[d + 13]) > EDGE + 0.5 {
-            let a = (g[d] - g[FIRE_AT]).atan2(g[d + 1] - g[FIRE_AT + 1]) + (if i % 2 == 0 { 0.6f32 } else { -0.6f32 })
-            wary(mut g, d, g[FIRE_AT] + a.sin() * EDGE, g[FIRE_AT + 1] + a.cos() * EDGE)
+        else if g[d + 5] != CURIOUS || hyp(g[d + 12] - f[0], g[d + 13] - f[1]) < EDGE - 0.5 || hyp(g[d + 12] - f[0], g[d + 13] - f[1]) > EDGE + 0.5 {
+            let a = (g[d] - f[0]).atan2(g[d + 1] - f[1]) + (if i % 2 == 0 { 0.6f32 } else { -0.6f32 })
+            wary(mut g, d, f[0] + a.sin() * EDGE, f[1] + a.cos() * EDGE)
         }
         return true
     }
@@ -172,12 +174,16 @@ pub fn can_sleep(g: [f32]) -> bool {
     }
     true
 }
+// Para lo que vuelve a crecer mientras duerme: que no haya nadie encima
+fn s_far() -> [f32; 3] { [9999.0, 0.0, 9999.0] }
 // Hasta que amanece: se cura del todo, y afuera pasa el tiempo
 pub fn sleep(mut g: [f32]) -> bool {
     if !can_sleep(g) { return false }
     let past = (1.0 - g[CLOCK]) * DAY_LONG
     for i in 0..MAX_CUTS { if g[CUTS + i * CUT] > 0.5 { g[CUTS + i * CUT + 2] = g[CUTS + i * CUT + 2] + past } }
     grow(mut g, past)
+    run_machines(mut g, past)
+    regrow(mut g, s_far(), past)
     for k in 0..6 { g[BOOSTS + k] = 0.0 }
     for i in 0..g[41].to_u64() {
         let d = DOGS + i * DOG
