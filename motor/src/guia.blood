@@ -10,7 +10,7 @@ const CSS_GUIDE: str = "
 #panel .intro { position: fixed; inset: 0; width: auto; max-width: none; max-height: none; padding: 24px; background: #000; box-shadow: none; display: grid; align-content: center; justify-items: center; text-align: center; overflow: hidden; }
 #panel .intro h2 { font-size: clamp(30px, 5.2vw, 60px); line-height: 1.2; font-weight: 600; text-wrap: balance; } .intro h2 span { display: block; opacity: 0; animation: come 1.4s ease-out .3s forwards; } .intro h2 span + span { animation-delay: 1.9s; color: #ff9d7a; } @keyframes come { to { opacity: 1; } }
 #panel .intro #begin { position: absolute; inset: 0; width: 100%; height: 100%; background: none; box-shadow: none; display: grid; align-content: end; justify-items: center; padding-bottom: max(17vh, 96px); font-size: 20px; color: #e2dac8; } #begin span { opacity: 0; animation: come 1s ease-out 2.9s forwards; } #panel .intro #solo { position: absolute; bottom: max(24px, env(safe-area-inset-bottom)); background: none; box-shadow: none; color: #a59c88; font-size: 16px; opacity: 0; animation: come 1s ease-out 2.9s forwards; } #panel .intro #solo:hover { color: var(--ink); text-decoration: underline; }
-#goal .no, #goal .up-to, #goal .art, #goal .fl, #goal .out, #goal .fin, #goal .prize { display: none; } #goal em { font-style: normal; } #goal .n b { font-weight: 600; }
+#goal .no, #goal .up-to, #goal .art, #goal .fl, #goal .out, #goal .fin, #goal .prize, #brief { display: none; } #goal em { font-style: normal; } #goal .n b { font-weight: 600; }
 @media (pointer: fine) and (min-width: 760px) {
 #goal { --go: cubic-bezier(.3, 0, .1, 1); left: auto; top: 18px; right: 80px; width: 336px; padding: 9px 12px 12px; background: #181b17f0; box-shadow: inset 0 0 0 1px #ffffff1f; transform-origin: 100% 0; color: #f3ecd9; }
 #goal .step { display: none; } #goal .in { display: block; } #goal .no { display: block; width: max-content; padding: 0; font-size: 16px; font-weight: 600; line-height: 1.25; color: #ffc56b; }
@@ -30,8 +30,12 @@ const CSS_GUIDE: str = "
 #app:is(.guided, :has(#goal.duty)):not(.busy) #say { top: auto; bottom: 212px; } #app.guided:has(#sheet.open) #goal { visibility: hidden; } #app.busy #goal, #app.busy #goal * { animation-play-state: paused; }
 }
 @media (prefers-reduced-motion: reduce) { #goal, #goal * { animation: none !important; } #goal .prize { display: none; } .intro h2 span, #begin span, #panel .intro #solo { animation: none !important; opacity: 1 !important; } #dawn.wake { animation: none; } }
-@media (pointer: coarse) { #goal { top: calc(var(--t) + 112px); left: var(--l); width: min(270px, calc(100vw - 24px)); padding: 9px 12px 10px 15px; font-size: 15px; } #goal h3 { font-size: 18px; } #goal .touch { display: inline; } #app:is(.guided, :has(#goal.duty)) #say { top: calc(var(--t) + 262px); } #goal .n .ico { width: 22px; height: 22px; } }
-@media (pointer: coarse) and (max-height: 480px) { #goal { top: var(--t); left: calc(var(--l) + 204px); } }"
+@media (pointer: coarse) { #goal { top: calc(var(--t) + 112px); left: var(--l); width: min(250px, calc(100vw - 24px)); padding: 7px 10px 8px 12px; font-size: 14px; pointer-events: auto; } #brief { display: block; position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; padding: 0; background: none; } #brief svg { position: absolute; right: 9px; top: 8px; width: 14px; height: 14px; fill: none; stroke: #8fd8d0; stroke-width: 2.4; } #goal.done #brief { display: none; }
+#goal .touch { display: inline; } #goal .in { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; } #goal .in > * { grid-column: 1 / -1; } #goal .in:has(.duo) > :is(.step, h3) { grid-column: 2; } #goal .step { font-size: 13px; line-height: 1.2; padding-right: 22px; } #goal h3 { margin: 0; font-size: 17px; line-height: 1.15; }
+#goal .duo .n { grid-column: 1; grid-row: 1 / 3; flex-direction: column; justify-content: center; gap: 1px; width: 32px; margin: 0 9px 0 0; } #goal .n em { display: none; } #goal .n b { font-size: 14px; line-height: 1; } #goal .n .ico, #goal .n svg { width: 24px; height: 24px; } #goal .need { gap: 4px 12px; margin-top: 5px; } #goal .need .n { gap: 4px; }
+#goal .fold { display: grid; grid-column: 1 / -1; grid-row: 3; grid-template-rows: 0fr; } #goal .fold > div { display: block; min-height: 0; overflow: hidden; } #goal .fold p { margin: 0; padding-top: 5px; line-height: 1.25; } #goal .fold.say { grid-template-rows: 1fr; animation: tidy .35s 9s ease-in-out forwards; } @keyframes tidy { to { grid-template-rows: 0fr; } } #app:is(.guided, :has(#goal.duty)) #say { top: calc(var(--t) + 260px); } }
+@media (pointer: coarse) and (max-height: 480px) { #goal { top: var(--t); left: calc(var(--l) + 204px); } #app:is(.guided, :has(#goal.duty)) #say { top: auto; bottom: calc(var(--b) + 58px); max-width: calc(100vw - 372px); padding: 7px 14px; font-size: 16px; line-height: 1.2; } }
+@media (pointer: coarse) and (max-height: 480px) and (max-width: 640px) { #goal { width: 170px; } }"
 
 fn intro() -> str {
     "<section role='dialog' tabindex='-1' aria-label='Empieza la aventura' class='intro'><h2><span>Nadie va a venir a buscarte.</span><span>Los perros, sí.</span></h2><button id='begin'><span>${both("Hacé clic para empezar", "Tocá para empezar")}</span></button><button id='solo'>Ya sé jugar, saltear la guía</button></section>"
@@ -49,7 +53,7 @@ fn mission_text(g: [f32], k: u64) -> str {
     let ready = work < robots.catalogo.WORK_END && robots.aventura.affords(g, work)
     let base = g[0] == robots.aventura.BASE
     if work < robots.catalogo.WORK_END && !base { return "Se hace en el campamento. Volvé cuando tengas lo que falta." }
-    if k == robots.aventura.LOOT && g[robots.aventura.SEARCHED] > 0.0 { return both("Lo que había cayó al piso. Hacé clic en lo que quieras, o apretá ${press("Espacio")} para juntar todo. Después revisá otra.", "Lo que había cayó al piso. Tocá lo que quieras, o el botón Juntar todo. Después revisá otra.") }
+    if k == robots.aventura.LOOT && g[robots.aventura.SEARCHED] > 0.0 { return both("Lo que había cayó al piso. Hacé clic en lo que quieras, o apretá ${press("Espacio")} para juntar todo. Después revisá otra.", "Lo que había cayó al piso. Tocá lo que quieras, o Juntar todo.") }
     if k == robots.aventura.LOOT { return both("Hacé clic en una caja, o caminá con ${press("WASD")} y apretá ${press("Espacio")} al lado. Mirá qué dejaron.", "Tocá una caja y va a revisarla. También podés caminar con la palanca.") }
     if k == robots.aventura.MAKE_CHEST { return if ready { "Ya tenés todo. Andá a la fogata y tocá Construir." } else { both("Hacé clic en un árbol y lo tala solo. Con toda la madera, se construye en la fogata.", "Tocá un árbol y lo tala solo. Con toda la madera, se construye en la fogata.") } }
     if k == robots.aventura.STASH { return if robots.aventura.load(g) < 1.0 { "Juntá algo primero. Si te tumban perdés lo de la mochila, pero no lo del cofre." } else { "Abrilo y tocá Guardar todo. Si te tumban perdés lo de la mochila, pero no lo del cofre." } }
@@ -81,6 +85,17 @@ fn tally(art: str, name: str, mine: f32, was: f32, top: f32) -> str {
     let up = mine > was
     "<span class='n${if mine >= top { " ok" } else { "" }}${if up { " up" } else { "" }}' style='--p:${(mine * 100.0 / top).to_u32()}%;--q:${(was * 100.0 / top).to_u32()}%'><i class='up-to'></i>${art}<em>${name} </em><b>${count(mine)}/${count(top)}</b></span>"
 }
+// En el teléfono la explicación se guarda sola para no tapar el juego: vuelve si cambia o si se toca el cartel
+const BRIEF: str = "<button id='brief' aria-label='Ver la explicación'><svg viewBox='0 0 24 24' aria-hidden='true'><path d='M4 8l8 8 8-8'/></svg></button>"
+fn news(mut seen: [f32], text: str, turn: bool) -> bool {
+    let sum: u64 = 7
+    for i in 0..text.len() { sum = (sum * 31 + text.byte(i).to_u64()) % 1000003 }
+    let other = fresh(mut seen, 52, sum.to_f32())
+    let asked = seen[ASKED] > 0.0
+    seen[ASKED] = 0.0
+    turn || other || asked
+}
+pub const ASKED: u64 = 53
 fn mission_card(g: [f32], mut seen: [f32]) needs { robots.navegador.Page } {
     let k = robots.aventura.mission(g)
     if k >= robots.aventura.END {
@@ -89,7 +104,7 @@ fn mission_card(g: [f32], mut seen: [f32]) needs { robots.navegador.Page } {
         // Qué pide, y aparte lo que va cambiando
         let what = 1000.0 + (if g[0] == robots.aventura.BASE { robots.aventura.chapter(g).to_f32() * 10.0 + g[robots.aventura.ALERT] * 100.0 } else { 5000.0 + robots.aventura.state(g, p) * 10.0 + (if robots.aventura.radio_on(g) { 5.0f32 } else { 0.0 }) })
         let turn = fresh(mut seen, 40, what)
-        if fresh(mut seen, 42, (if g[0] == robots.aventura.BASE { robots.aventura.freed(g).to_f32() + (robots.aventura.armor(g) + 0.5).floor() * 21.0 + (robots.aventura.power(g) + 0.5).floor() * 2100.0 } else { q[0].floor() })) || turn { duty_card(g, turn, mut seen) }
+        if fresh(mut seen, 42, (if g[0] == robots.aventura.BASE { robots.aventura.freed(g).to_f32() + (robots.aventura.armor(g) + 0.5).floor() * 21.0 + (robots.aventura.power(g) + 0.5).floor() * 2100.0 } else { q[0].floor() })) || turn || seen[ASKED] > 0.0 { duty_card(g, turn, mut seen) }
         return
     }
     let done = k < robots.aventura.FAREWELL && g[robots.aventura.PRAISE] > 0.0
@@ -101,7 +116,7 @@ fn mission_card(g: [f32], mut seen: [f32]) needs { robots.navegador.Page } {
     let turn = fresh(mut seen, 40, k.to_f32())
     let other = fresh(mut seen, 41, if done { 1.0 } else { 0.0 })
     let more = fresh(mut seen, 42, sum)
-    if !turn && !other && !more { return }
+    if !turn && !other && !more && seen[ASKED] == 0.0 { return }
     let q = robots.aventura.count_of(g)
     let prize = robots.aventura.gift(k)
     let last = k == robots.aventura.FAREWELL
@@ -142,12 +157,13 @@ fn mission_card(g: [f32], mut seen: [f32]) needs { robots.navegador.Page } {
     let able = make && got >= all
     // La explicación se guarda sola cuando ya juntó algo de cada cosa; con todo junto vuelve, para decir adónde ir
     let shut = begun && !able
-    let fold = "<div class='fold${if shut { " shut" } else { "" }}'><div><p>${mission_text(g, k)}</p>${gift}</div></div>"
+    let text = mission_text(g, k)
+    let fold = "<div class='fold${if shut { " shut" } else { "" }}${if news(mut seen, text, turn) { " say" } else { "" }}'><div><p>${text}</p>${gift}</div></div>"
     let body = if make {
         let out = pic(work_file(work), "ico")
         "${fold}<div class='need'>${need}${ARROW}<span class='out' style='--p:${(got * 100.0 / all).to_u32()}%'>${out}${out}</span></div>"
     } else { "<div class='duo'>${if need.len() > 0 { need } else { "<span class='n art'>${mission_art(k)}</span>" }}${fold}</div>" }
-    robots.navegador.Page.html("goal", "${head}${body}</div>")
+    robots.navegador.Page.html("goal", "${head}${body}</div>${BRIEF}")
     robots.navegador.Page.class("goal", if last { "done last" } else if turn { "new" } else if able { "ready" } else { "" })
 }
 
@@ -298,8 +314,8 @@ fn duty_card(g: [f32], turn: bool, mut seen: [f32]) needs { robots.navegador.Pag
         art = tally(TOWER_ART, "Segundos", q[0].floor(), q[0].floor(), q[1])
     }
     seen[48] = q[0]
-    let fold = "<div class='fold'><div><p>${text}</p></div></div>"
-    robots.navegador.Page.html("goal", "<p class='no' aria-hidden='true'>${no}</p><div class='in'><p class='step'>${no}</p><h3>${title}</h3>${if art.len() > 0 { "<div class='duo'>${art}${fold}</div>" } else { fold }}</div>")
+    let fold = "<div class='fold${if news(mut seen, text, turn) { " say" } else { "" }}'><div><p>${text}</p></div></div>"
+    robots.navegador.Page.html("goal", "<p class='no' aria-hidden='true'>${no}</p><div class='in'><p class='step'>${no}</p><h3>${title}</h3>${if art.len() > 0 { "<div class='duo'>${art}${fold}</div>" } else { fold }}</div>${BRIEF}")
     if turn { seen[49] = 1.0 - seen[49] }
     robots.navegador.Page.class("goal", if last { "duty done last" } else if !base && state == robots.aventura.AWAKE { "duty war" } else if seen[49] > 0.5 { "duty new a" } else { "duty new b" })
 }

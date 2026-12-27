@@ -1180,6 +1180,7 @@ fn event(mut w: World, kind: u32, x: f32, y: f32, n: u32, text: [u8]) needs { ro
         drop_stick(mut w)
     } else if kind == 8 {
         if is(text, "more") { sheet(mut w, w.sheet == 0) }
+        if is(text, "brief") { w.seen[robots.tablero.ASKED] = 1.0 }
         if is(text, "first") { enter(mut w, w.first == 0) }
         if is(text, "scout") { toggle(mut w, false) }
         if is(text, "lamp") { w.lamp = 1 - w.lamp }
