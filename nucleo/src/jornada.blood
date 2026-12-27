@@ -177,6 +177,7 @@ pub fn sleep(mut g: [f32]) -> bool {
     if !can_sleep(g) { return false }
     let past = (1.0 - g[CLOCK]) * DAY_LONG
     for i in 0..MAX_CUTS { if g[CUTS + i * CUT] > 0.5 { g[CUTS + i * CUT + 2] = g[CUTS + i * CUT + 2] + past } }
+    grow(mut g, past)
     for k in 0..6 { g[BOOSTS + k] = 0.0 }
     for i in 0..g[41].to_u64() {
         let d = DOGS + i * DOG

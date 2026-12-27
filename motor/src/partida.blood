@@ -205,9 +205,9 @@ pub struct World {
     puff_layout: u32,
     puff_buf: u32,
     calm: u32, // pidió menos movimiento: la cámara no tiembla
-    gear: [u32; 304], // modelos ya armados (ver modelos.blood); se arman la primera vez que hacen falta
-    gear_n: [u32; 304],
-    spots: [u32; 232],
+    gear: [u32; 336], // modelos ya armados (ver modelos.blood); se arman la primera vez que hacen falta
+    gear_n: [u32; 336],
+    spots: [u32; 312],
     tips: [f32; 57], // la punta de cada arma, en el espacio de la mano
     nest: [f32; 456], // cómo queda cada equipo apoyado en el piso: qué se le resta en x, y, z y cuánto se agranda (ver settle_gear)
     armed: f32, // cuánto levantó el arma que apunta o la motosierra
@@ -254,6 +254,9 @@ pub struct World {
     charted: u32, // ya buscó por dónde ir hasta el clic
     earth: u32, // los vértices del suelo, y qué cuadros están hundidos debajo de un piso
     sunk: [u8; 4352],
+    seed: u32, // qué eligió plantar (ver canteros.blood)
+    dug: [f32; 4], // el último trabajo en la huerta: dónde (x, z), segundos que le quedan al gesto y qué fue
+    sown: [f32; 120], // de cada cantero, lo que se está dibujando: cuadro, planta y etapa, y tamaño
     lift: f32, // cuánto levanta el piso de tablas al mecánico
     razed: [f32; 2000], // el tamaño de las matas que quedaron abajo de un piso
 }
@@ -644,7 +647,7 @@ fn dress(mut w: World, dt: f32) needs { robots.navegador.Gl } {
     w.yaw = w.s[3]
     let lean = if dt > 0.0 { std.f32.clamp(turn / dt * w.s[4] * 0.012, -0.32, 0.32) } else { 0.0 }
     w.bank = w.bank + (lean - w.bank) * low(1.0, dt * 7.0)
-    w.busy = w.busy + ((if w.scout == 1 || w.g[robots.aventura.SEEK] > 0.5 { 1.0f32 } else { 0.0 }) - w.busy) * low(1.0, dt * 6.0)
+    w.busy = w.busy + ((if w.scout == 1 || w.g[robots.aventura.SEEK] > 0.5 || w.dug[2] > 0.3 { 1.0f32 } else { 0.0 }) - w.busy) * low(1.0, dt * 6.0)
     let bones = Vec.new<robots.malla.Xf>()
     let alone = portrait(w)
     if alone && w.show == 1 && w.show_at[6] > 0.0 { robots.heroe.pose(mut bones, 1.0, w.show_at[6], 1.0, w.show_at[7], 0.0, 0.0) } else if alone { robots.heroe.pose(mut bones, w.t, 0.0, 0.0, 0.0, 0.0, 0.0) } else { robots.heroe.pose(mut bones, w.t, w.s[5], w.s[6], w.s[7], w.busy, w.bank) }
@@ -1679,6 +1682,7 @@ fn bodies(mut w: World, pass: u64) needs { robots.navegador.Gl } {
     if w.film.on == 1 && robots.camara.sees(m, w.film.show[17], 0.8, w.film.show[18], 2.0) { body(mut w, 3, 7) }
     quest_bodies(mut w, m, pass)
     fort_bodies(mut w, pass)
+    if w.quest == 1 { bed_bodies(mut w, m, pass) }
     if robots.camara.sees(m, robots.mundo.WRECK_X, 1.0, robots.mundo.WRECK_Z, 4.0) { body(mut w, 3, 5) }
 }
 fn shadow(mut w: World, k: u64, on: bool) needs { robots.navegador.Gl } {

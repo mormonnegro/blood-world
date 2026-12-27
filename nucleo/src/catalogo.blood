@@ -3,7 +3,7 @@
 namespace robots.catalogo
 
 // ---------- Lo que se apila (materiales y provisiones) ----------
-pub const KINDS: u64 = 31
+pub const KINDS: u64 = 36
 pub const FOOD: u64 = 4
 pub const SUPPLIES: u64 = 21 // desde acá son provisiones: se fabrican y se usan
 pub const BANDAGE: u64 = 21
@@ -16,6 +16,10 @@ pub const SMOKE: u64 = 27
 pub const SHOCK: u64 = 28
 pub const ARROWS: u64 = 29
 pub const CORE: u64 = 30 // núcleo: solo en los perros de los lugares más bravos
+pub const GREENS: u64 = 31 // desde acá, lo de la huerta: se come, y también es la semilla
+pub fn edible(k: u64) -> bool { k == FOOD || (k >= GREENS && k < KINDS) }
+// Vida que da cada una
+pub fn meal(k: u64) -> f32 { if k < GREENS { 15.0 } else { [15.0f32, 20.0, 15.0, 25.0, 45.0][std.num.min(k - GREENS, 4u64)] } }
 // one: «1 cable»; many: «3 cables»; file: web/iconos/<file>.webp
 // Un nombre de archivo (web/iconos/<file>.webp), un título y una frase
 pub struct Words { file: str, title: str, about: str }
@@ -52,6 +56,11 @@ pub fn kind(k: u64) -> Kind {
         27 => Kind { file: "humo", title: "Bomba de humo", one: "bomba de humo", many: "bombas de humo", about: "Los perros cercanos te pierden de vista." },
         28 => Kind { file: "descarga", title: "Descarga", one: "descarga", many: "descargas", about: "Aturde y lastima a todos los perros a 6 metros." },
         29 => Kind { file: "flechas", title: "Flechas", one: "flecha", many: "flechas", about: "Para el arco, la ballesta y el lanzaclavos." },
+        31 => Kind { file: "zanahoria", title: "Zanahorias", one: "zanahoria", many: "zanahorias", about: "Cada una te devuelve 15 de vida. Plantada en un cantero da 3." },
+        32 => Kind { file: "papa", title: "Papas", one: "papa", many: "papas", about: "Cada una te devuelve 20 de vida. Plantada en un cantero da 4." },
+        33 => Kind { file: "tomate", title: "Tomates", one: "tomate", many: "tomates", about: "Cada uno te devuelve 15 de vida. Plantado en un cantero da 4." },
+        34 => Kind { file: "maiz", title: "Maíz", one: "choclo", many: "choclos", about: "Cada choclo te devuelve 25 de vida. Plantado en un cantero da 3." },
+        35 => Kind { file: "calabaza", title: "Calabazas", one: "calabaza", many: "calabazas", about: "Cada una te devuelve 45 de vida. Plantada en un cantero da 2." },
         _ => Kind { file: "nucleo", title: "Núcleo", one: "núcleo", many: "núcleos", about: "El corazón de un perro de guerra. Late." },
     }
 }

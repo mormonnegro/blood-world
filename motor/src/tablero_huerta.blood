@@ -1,0 +1,63 @@
+// Lo que se dice de la huerta, y la fila para elegir qué se planta. Qué hace cada cosa, en canteros.blood
+namespace robots.tablero
+
+const CSS_SEEDS: str = "#seeds { position: fixed; left: 50%; bottom: 152px; transform: translateX(-50%); display: flex; gap: 4px; } #seeds.off, #app.busy #seeds, #app.pack #seeds, #app:has(#kit:not(.off)) #seeds { display: none; } #seeds button { position: relative; width: 56px; height: 56px; min-height: 0; padding: 0; background: #181b17eb; box-shadow: inset 0 0 0 1px var(--line); border-radius: 2px; } #seeds button:hover { background: #2b3029; } #seeds button.on { background: #235552; box-shadow: inset 0 0 0 2px var(--teal); } #seeds img { width: 42px; height: 42px; margin: auto; display: block; } #seeds b { position: absolute; right: 5px; bottom: 3px; font-size: 15px; line-height: 1; text-shadow: 0 1px 2px #000; } #seeds > kbd { align-self: center; }
+@media (max-width: 620px) { #seeds { bottom: 218px; } }
+@media (pointer: coarse) { #seeds { left: auto; right: var(--r); bottom: calc(var(--b) + 222px); transform: none; } #seeds button { width: 48px; height: 48px; } #seeds img { width: 36px; height: 36px; } #app:has(#seeds:not(.off)) #quick { display: none; } }
+@media (pointer: coarse) and (max-height: 480px) { #seeds { right: calc(var(--r) + 172px); bottom: var(--b); } }"
+const SEEDS: str = "<div id='seeds' class='off' role='group' aria-label='Qué plantar'></div>"
+
+fn masculine(k: u64) -> bool { k == 33 || k == 34 }
+// Lo que se planta, como se dice: maíz y no choclo
+fn sown(k: u64) -> str { if k == 4 || k == 34 { small(robots.catalogo.kind(k).title) } else { robots.catalogo.kind(k).one.clone() } }
+fn ate(k: u64) -> str { if k == 4 { "Comiste bayas" } else { "Comiste ${if masculine(k) { "un" } else { "una" }} ${robots.catalogo.kind(k).one}" } }
+fn bed_text(task: f32) -> str {
+    let k = (task % 100.0).to_u64()
+    let need = (task / 100.0).floor()
+    if need == robots.aventura.TO_WATER { "Regar" } else if need == robots.aventura.TO_PICK { "Cosechar ${small(robots.catalogo.kind(k).title)}" } else if k < robots.aventura.KINDS { "Plantar ${sown(k)}" } else { "Plantar" }
+}
+fn clock(s: f32) -> str {
+    let n = count(s.ceil())
+    "${n / 60}:${if n % 60 < 10 { "0" } else { "" }}${n % 60}"
+}
+pub fn what_bed(g: [f32], i: u64) needs { robots.navegador.Page } {
+    let need = robots.aventura.bed_need(g, i)
+    if need == robots.aventura.TO_PLANT {
+        what("", "Cantero vacío", "Plantá cualquier verdura, o bayas: de una salen varias.")
+        return
+    }
+    let q = robots.catalogo.kind(robots.aventura.crop_kind(robots.aventura.bed_crop(g, i)))
+    let grown = count(robots.aventura.bed_grown(g, i) * 100.0)
+    what(q.file, q.title, if need == robots.aventura.TO_PICK { "Ya se puede cosechar." } else if need == robots.aventura.TO_WATER { "Creció ${grown} %. La tierra está seca: con agua crece mucho más rápido." } else { "Creció ${grown} %. Falta ${clock(robots.aventura.bed_left(g, i))}." })
+}
+fn bed_say(code: f32, x: f32) -> str {
+    let id = x.to_u64()
+    if code == robots.aventura.SAY_PLANTED { "Plantaste ${sown(id)}. Con agua crece más rápido" }
+    else if code == robots.aventura.SAY_WATERED { if x > 1.5 { "Regaste ${id} canteros" } else { "Regaste el cantero" } }
+    else if code == robots.aventura.SAY_PICKED { "Cosechaste ${some(id / 100, count(x) % 100)}. ${if count(x) % 100 == 1 { "Está" } else { "Están" }} en el piso" }
+    else if code == robots.aventura.SAY_NO_SEED { "No tenés qué plantar. Sirve cualquier verdura, o bayas" }
+    else if x > 0.5 { "Creció todo" } else { "No hay nada creciendo" }
+}
+// Con una sola clase no hay nada que elegir
+fn seed_bar(g: [f32], mut seen: [f32]) needs { robots.navegador.Page } {
+    let now = (g[27] % 100.0).to_u64()
+    let kinds: u32 = 0
+    let sum: f32 = 0.0
+    for c in 1..(robots.aventura.CROPS + 1) {
+        let n = robots.aventura.has(g, robots.aventura.crop_kind(c))
+        if n >= 1.0 { kinds = kinds + 1 }
+        sum = (sum * 31.0 + n * 7.0 + 1.0) % 9973.0
+    }
+    let on = g[26] == robots.aventura.AT_BED && g[27] < robots.aventura.TO_WATER * 100.0 && kinds > 1 && g[robots.aventura.SEEK] < 0.5
+    if !fresh(mut seen, 60, if on { sum * 100.0 + now.to_f32() } else { -5.0 }) { return }
+    if on {
+        let out = ""
+        for c in 1..(robots.aventura.CROPS + 1) {
+            let k = robots.aventura.crop_kind(c)
+            let n = count(robots.aventura.has(g, k))
+            if n > 0 { out.push("<button data-ya id='seed${k}' class='${if k == now { "on" } else { "" }}' aria-pressed='${k == now}' aria-label='Plantar ${sown(k)}, tenés ${n}' title='${robots.catalogo.kind(k).title}'>${icon(k)}<b>${n}</b></button>") }
+        }
+        robots.navegador.Page.html("seeds", "${out}<kbd class='keys'>R</kbd>")
+    }
+    robots.navegador.Page.class("seeds", if on { "" } else { "off" })
+}

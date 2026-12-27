@@ -157,7 +157,7 @@ pub fn what_thing(k: u64, many: f32, fits: bool) needs { robots.navegador.Page }
 }
 pub fn what_shop(k: u64) needs { robots.navegador.Page } { what(work_file(robots.catalogo.SHOP_WORK + k), work_title(robots.catalogo.SHOP_WORK + k), work_about(robots.catalogo.SHOP_WORK + k)) }
 pub fn open(home: bool) needs { robots.navegador.Page } {
-    robots.navegador.Page.html("game", "<style>${CSS}${CSS_BAG}${CSS_BIG}${CSS_REST}${CSS_GUIDE}${CSS_WAR}${CSS_LAB}${CSS_KIT}</style>${BODY}${LAB}${KIT}")
+    robots.navegador.Page.html("game", "<style>${CSS}${CSS_BAG}${CSS_BIG}${CSS_REST}${CSS_GUIDE}${CSS_WAR}${CSS_LAB}${CSS_KIT}${CSS_SEEDS}</style>${BODY}${LAB}${KIT}${SEEDS}")
     robots.navegador.Page.class("app", if home { "game home" } else { "game" })
 }
 // ¿Cambió? Y lo anota
@@ -317,7 +317,7 @@ fn versus(g: [f32], part: u64, id: u64) -> str {
 }
 
 // ---------- Provisiones ----------
-pub fn supply(k: u64) -> bool { k == robots.catalogo.FOOD || (k >= robots.catalogo.SUPPLIES && k <= robots.catalogo.SHOCK) }
+pub fn supply(k: u64) -> bool { robots.catalogo.edible(k) || (k >= robots.catalogo.SUPPLIES && k <= robots.catalogo.SHOCK) }
 // Las de las teclas 1 a 4: las primeras cuatro según el orden de la mochila, así las elige el que juega
 pub fn quick(g: [f32]) -> [u64; 4] {
     let out = [robots.aventura.KINDS; 4]
@@ -353,6 +353,7 @@ fn small_thing(what: f32) -> str { small(if what >= robots.aventura.GEAR.to_f32(
 fn use_text(g: [f32], near: [f32], many: bool, beside: u64) -> str {
     let at = g[26]
     if at == robots.aventura.AT_DOOR { return if g[27] > 0.5 { "Cerrar la puerta" } else { "Abrir la puerta" } }
+    if at == robots.aventura.AT_BED { return bed_text(g[27]) }
     if at == robots.aventura.AT_TOWER { return if goal_here(g) == robots.catalogo.HOLD { "Prender la radio" } else { "Apagar la repetidora" } }
     if at == robots.aventura.AT_BOX { return "Revisar ${["la caja", "el barril", "el baúl", "las cajas"][g[robots.aventura.BOXES + g[27].to_u64() * robots.aventura.BOX + 5].to_u64()]}" }
     if at == robots.aventura.AT_DOG { return if foe_known(g, g[27].to_u64()) { "Revisar ${own_the(g, g[27].to_u64())}" } else { "Revisar el perro" } }
@@ -365,8 +366,9 @@ fn use_text(g: [f32], near: [f32], many: bool, beside: u64) -> str {
     else if g[0] == robots.aventura.BASE { "Campamento" } else { "Volver a la base" }
 }
 fn used_text(k: u64) -> str {
+    if robots.catalogo.edible(k) { return ate(k) }
     match k {
-        4 => "Comiste bayas", 21 => "Te vendaste", 22 => "Usaste el botiquín: vida llena", 23 => "Comiste guiso: te sigue curando un minuto", 24 => "Tomaste mate: vas más rápido", 25 => "Tomaste el tónico: 20 de armadura por un minuto",
+        21 => "Te vendaste", 22 => "Usaste el botiquín: vida llena", 23 => "Comiste guiso: te sigue curando un minuto", 24 => "Tomaste mate: vas más rápido", 25 => "Tomaste el tónico: 20 de armadura por un minuto",
         26 => "Tiraste el señuelo: los perros van ahí", 27 => "Tiraste humo: te perdieron de vista", 28 => "Descarga: aturdiste a los perros cercanos", _ => "Usaste ${small(robots.catalogo.kind(k).title)}",
     }
 }
@@ -389,9 +391,9 @@ fn say_text(g: [f32], code: f32, x: f32) -> str {
     else if code == robots.aventura.SAY_EMPTY { "El dron está recargando los tiros" }
     else if code == robots.aventura.SAY_DOG { if foe_known(g, id) { felled_own(g, id) } else { "Tumbaste un perro. Revisalo" } }
     else if code == robots.aventura.SAY_COVERED { "El escudo lo tapa. Buscale la espalda" }
-    else if code == robots.aventura.SAY_ATE { "Comiste bayas" }
+    else if code == robots.aventura.SAY_ATE { ate(id) }
     else if code == robots.aventura.SAY_FINE { "Tenés la vida llena" }
-    else if code == robots.aventura.SAY_HUNGRY { "No tenés bayas" }
+    else if code == robots.aventura.SAY_HUNGRY { "No tenés nada para comer" }
     else if code == robots.aventura.SAY_NONE { "No hay ningún perro cerca" }
     else if code == robots.aventura.SAY_USED { used_text(id) }
     else if code == robots.aventura.SAY_NO_ARROWS { "No te quedan flechas" }
@@ -407,6 +409,7 @@ fn say_text(g: [f32], code: f32, x: f32) -> str {
     else if code == robots.aventura.SAY_DUSK { if x > 0.5 { "Se hace de noche. Quedate cerca de la fogata: ahí los perros no entran" } else { "Se hace de noche. Los perros son más rápidos; con el faro apagado te ven menos" } }
     else if code == robots.aventura.SAY_DAWN { "Amaneció. Día ${count(g[robots.aventura.DAY]) + 1}${if g[robots.aventura.BROUGHT] > 0.0 { ". De los lugares liberados llegaron ${count(g[robots.aventura.BROUGHT])} materiales al cofre" } else { "" }}" }
     else if code == robots.aventura.SAY_OFF { "Guardaste ${the(id)} en la mochila" }
+    else if code >= robots.aventura.SAY_PLANTED && code <= robots.aventura.SAY_RIPENED { bed_say(code, x) }
     else if code >= robots.aventura.SAY_CALLED { lab_text(g, code, x) }
     else if code >= robots.aventura.SAY_GUARDED && code <= robots.aventura.SAY_LOCKED { war_text(g, code, id) }
     else if code == robots.aventura.SAY_GIFT { "Premio: ${some(id / 100, count(x) % 100)}. Está en el piso, al lado tuyo" }
@@ -456,6 +459,7 @@ fn whence(k: u64) -> str {
         n = n + 1
     }
     if k == robots.catalogo.CORE { "Lo dejan los guardianes. También los perros de: ${out}" }
+    else if k >= robots.catalogo.GREENS { "De la huerta: se planta una y salen varias" }
     else if k == robots.catalogo.FOOD { "Hay arbustos con bayas en todos los lugares" }
     else if k == 2 || k == 3 { "En los perros tumbados y en cualquier salida. Más en: ${out}" }
     else if n == 0 { robots.catalogo.kind(k).about } else { "En: ${out}" }
@@ -917,10 +921,11 @@ pub fn show(g: [f32], near: [f32], mut seen: [f32], panel: u32, chosen: u32, cam
     }
     let any = (many || g[26] > 0.0) && !seeking
     let box = g[26] == robots.aventura.AT_BOX
-    if fresh(mut seen, 3, if !any { 0.0 } else if g[26] == robots.aventura.AT_TOWER { 400000.0 + g[27] } else if box { 300000.0 + g[27] } else if g[26] == robots.aventura.AT_DOOR { 500000.0 + g[27] } else if many && g[26] != robots.aventura.AT_DOG { 100000.0 + near[0] * 300.0 + (if near[0] > 1.0 { 0.0 } else { near[1] }) } else { g[26] * 300.0 + what + beside.to_f32() * 5000.0 }) {
+    if fresh(mut seen, 3, if !any { 0.0 } else if g[26] == robots.aventura.AT_TOWER { 400000.0 + g[27] } else if box { 300000.0 + g[27] } else if g[26] == robots.aventura.AT_BED { 600000.0 + g[27] } else if g[26] == robots.aventura.AT_DOOR { 500000.0 + g[27] } else if many && g[26] != robots.aventura.AT_DOG { 100000.0 + near[0] * 300.0 + (if near[0] > 1.0 { 0.0 } else { near[1] }) } else { g[26] * 300.0 + what + beside.to_f32() * 5000.0 }) {
         if any { robots.navegador.Page.html("use", "${use_text(g, near, many, beside)}<kbd class='keys'>Espacio</kbd>") }
         robots.navegador.Page.class("use", if any { "" } else { "off" })
     }
+    seed_bar(g, mut seen)
     // Avisos: el reloj que sube quiere decir que es uno nuevo, aunque diga lo mismo
     let left = if g[28] > 0.0 { std.f32.max(g[29], 0.0) } else { 0.0 }
     let gem = left > 0.0 && (g[28] == robots.aventura.SAY_FOUND || g[28] == robots.aventura.SAY_FREED)
@@ -970,6 +975,7 @@ pub fn show(g: [f32], near: [f32], mut seen: [f32], panel: u32, chosen: u32, cam
     // Todo lo que se cuenta, en una sola suma que cambia con cualquier cosa
     let sum = [0.0f32; 2]
     for i in 8..26 { sum[0] = (sum[0] * 31.0 + g[i] * 7.0 + 1.0) % 99991.0 }
+    for i in 200..224 { sum[0] = (sum[0] * 31.0 + g[i] * 7.0 + 1.0) % 99991.0 }
     for i in 608..611 { sum[0] = (sum[0] * 31.0 + g[i] * 7.0 + 1.0) % 99991.0 }
     for i in robots.aventura.OWNED..robots.aventura.GAINS { if i < robots.aventura.BOOSTS || i >= robots.aventura.BAGS { sum[1] = (sum[1] * 31.0 + g[i] * 7.0 + 1.0) % 99991.0 } }
     for i in 0..2 { if fresh(mut seen, 12 + i, sum[i]) { news = true } }

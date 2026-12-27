@@ -1,0 +1,361 @@
+// Lo de la huerta: los canteros, cada planta en sus etapas y las verduras sueltas (el piso y el inventario).
+// Un cantero ocupa de -1 a 1 en los dos sentidos, con el origen en el piso y los surcos a lo largo de z. Números de modelo: ver modelos.blood
+namespace robots.verduras
+
+pub const FIRST: u64 = 304 // tierra seca y mojada; después, por planta, sus etapas
+pub const PLANTS: u64 = 306
+pub const END: u64 = 336 // PLANTS + 6 plantas * 5 etapas
+const SOIL: f32 = 100.0
+const MUD: f32 = 101.0
+const LEAF: f32 = 102.0
+const YOUNG: f32 = 103.0
+const ORANGE: f32 = 104.0
+const TUBER: f32 = 105.0
+const CORN: f32 = 106.0
+const RED: f32 = 107.0
+const STRAW: f32 = 108.0
+const WOOD: f32 = 28.0
+const PLANK: f32 = 86.0
+const PLANK2: f32 = 58.0
+pub fn of_soil(wet: bool) -> u64 { if wet { FIRST + 1 } else { FIRST } }
+pub fn of_plant(crop: u64, stage: u64) -> u64 { PLANTS + (crop - 1) * 5 + stage }
+
+fn p(x: f32, y: f32, z: f32) -> robots.malla.V { robots.malla.v(x, y, z) }
+fn dice(i: u64, salt: f32) -> f32 { robots.talleres.dice(i, salt) }
+pub fn build(mut m: robots.malla.Mesh, k: u64) {
+    if k < PLANTS { soil(mut m, k > FIRST) } else { patch(mut m, (k - PLANTS) / 5 + 1, (k - PLANTS) % 5) }
+    m.xf = robots.malla.ident()
+}
+
+// ---------- La tierra ----------
+fn furrow(x: f32, z: f32) -> f32 {
+    let row = 0.075 + 0.045 * (x / 0.6 * std.f32.TAU).cos()
+    row + 0.012 * (x * 23.0 + z * 11.0).sin() * (z * 17.0 - x * 9.0).cos()
+}
+pub fn soil(mut m: robots.malla.Mesh, wet: bool) {
+    m.mat = if wet { MUD } else { SOIL }
+    let n: u64 = 20
+    let q: u64 = 10
+    for i in 0..n {
+        for j in 0..q {
+            let x0 = -0.95 + 1.9 * i.to_f32() / n.to_f32()
+            let x1 = -0.95 + 1.9 * (i + 1).to_f32() / n.to_f32()
+            let z0 = -0.95 + 1.9 * j.to_f32() / q.to_f32()
+            let z1 = -0.95 + 1.9 * (j + 1).to_f32() / q.to_f32()
+            m.quad(p(x0, furrow(x0, z1), z1), p(x1, furrow(x1, z1), z1), p(x1, furrow(x1, z0), z0), p(x0, furrow(x0, z0), z0))
+        }
+    }
+    m.smooth(0.3)
+    // Terrones sueltos
+    for i in 0..70 {
+        let x = -0.88 + 1.76 * dice(i, 11.0)
+        let z = -0.88 + 1.76 * dice(i, 12.0)
+        let r = 0.018 + 0.03 * dice(i, 13.0) * dice(i, 14.0)
+        let y = furrow(x, z)
+        let a = dice(i, 15.0) * 6.0
+        let top = p(x + r * 0.2, y + r * 1.1, z)
+        for k in 0..5 {
+            let b = a + k.to_f32() * 1.2566
+            let c = b + 1.2566
+            m.tri(top, p(x + b.sin() * r, y - r * 0.3, z + b.cos() * r), p(x + c.sin() * r, y - r * 0.3, z + c.cos() * r))
+        }
+    }
+    for i in 0..4 {
+        m.xf = robots.malla.rot_y(i.to_f32() * std.f32.HALF_PI)
+        m.mat = if i % 2 == 0 { PLANK } else { PLANK2 }
+        robots.talleres.plank(mut m, 0.0, 0.06, 0.965, if i % 2 == 0 { 1.98 } else { 1.86 }, 0.2, 0.05, 0.008)
+    }
+    m.xf = robots.malla.ident()
+}
+
+// ---------- Las plantas ----------
+// Las que se abren van de a cuatro; las demás, nueve en tres surcos
+fn wide(crop: u64) -> bool { crop > 4 }
+// Dónde va cada planta del cantero. En el modelo están todas en el medio, cada una en su hueso: las acomoda canteros.blood
+pub fn place(crop: u64, i: u64) -> [f32; 2] {
+    let x = if wide(crop) { -0.45 + 0.9 * (i % 2).to_f32() } else { -0.6 + 0.6 * (i % 3).to_f32() }
+    let z = if wide(crop) { -0.45 + 0.9 * (i / 2).to_f32() } else { -0.6 + 0.6 * (i / 3).to_f32() }
+    [x + (dice(i, 3.0) - 0.5) * 0.08, z + (dice(i, 5.0) - 0.5) * 0.12]
+}
+fn patch(mut m: robots.malla.Mesh, crop: u64, stage: u64) {
+    for i in 0..(if wide(crop) { 4u64 } else { 9 }) {
+        m.part = i.to_f32()
+        m.xf = robots.malla.rot_y(dice(i + crop * 9, 7.0) * std.f32.TAU)
+        let big = 0.88 + 0.24 * dice(i, 9.0)
+        if stage == 0 { sprout(mut m, 0.075) } else if crop == 1 { carrot(mut m, stage, big, i) } else if crop == 2 { potato(mut m, stage, big, i) } else if crop == 3 { tomato(mut m, stage, big, i) } else if crop == 4 { corn(mut m, stage, big, i) } else if crop == 5 { pumpkin(mut m, stage, big, i) } else { bush(mut m, stage, big, i) }
+    }
+    m.part = 0.0
+    if stage > 2 && crop != 4 { m.smooth(0.5) }
+    soften(mut m)
+}
+// Las hojas son láminas: con su propia normal, la mitad quedaría negra. Se iluminan como una mata redonda
+fn soften(mut m: robots.malla.Mesh) {
+    let i: u64 = 0
+    while i < m.data.len() {
+        let k = m.data[i + 6]
+        if k == LEAF || k == YOUNG || k == STRAW {
+            let n = p(m.data[i + 3], m.data[i + 4], m.data[i + 5])
+            let up = if n.y < 0.0 { -1.0 } else { 1.0 }
+            let q = robots.malla.unit(p(n.x * up * 0.45 + m.data[i] * 1.6, 0.75 + n.y * up * 0.3, n.z * up * 0.45 + m.data[i + 2] * 1.6))
+            m.data[i + 3] = q.x
+            m.data[i + 4] = q.y
+            m.data[i + 5] = q.z
+        }
+        i = i + 8
+    }
+}
+fn round(a: f32, r: f32, y: f32) -> robots.malla.V { p(a.sin() * r, y, a.cos() * r) }
+// Una hoja: de a hacia b, con el ancho pedido y la panza levantada
+fn leaf(mut m: robots.malla.Mesh, a: robots.malla.V, b: robots.malla.V, wide: f32, lift: f32) {
+    let d = robots.malla.unit(robots.malla.sub(b, a))
+    let side = robots.malla.mul(robots.malla.unit(robots.malla.cross(d, if d.y > 0.95 || d.y < -0.95 { p(1.0, 0.0, 0.0) } else { p(0.0, 1.0, 0.0) })), wide * 0.5)
+    let c = robots.malla.add(robots.malla.mul(robots.malla.add(a, b), 0.5), p(0.0, lift, 0.0))
+    let l = robots.malla.add(c, side)
+    let r = robots.malla.sub(c, side)
+    let low = robots.malla.add(c, p(0.0, wide * -0.12, 0.0))
+    for q in [[a, low, l], [l, low, b], [a, r, low], [r, b, low]] {
+        m.tri(q[0], q[1], q[2])
+        m.tri(q[0], q[2], q[1])
+    }
+}
+// Una hoja larga que sube y se dobla con el peso
+fn blade(mut m: robots.malla.Mesh, y: f32, a: f32, long: f32, rise: f32, drop: f32, wide: f32) {
+    let was = [p(0.0, y, 0.0), p(0.0, y, 0.0)]
+    for i in 1..5 {
+        let t = i.to_f32() / 4.0
+        let c = round(a, long * t, y + rise * t - drop * t * t)
+        let w = wide * 0.5 * (if i == 4 { 0.0f32 } else { 1.0 - 0.25 * t })
+        let now = [p(c.x + a.cos() * w, c.y, c.z - a.sin() * w), p(c.x - a.cos() * w, c.y, c.z + a.sin() * w)]
+        m.tri(was[0], now[0], now[1])
+        m.tri(was[0], now[1], now[0])
+        m.tri(was[0], now[1], was[1])
+        m.tri(was[0], was[1], now[1])
+        was = now
+    }
+}
+fn stem(mut m: robots.malla.Mesh, a: robots.malla.V, b: robots.malla.V, r: f32) { robots.talleres.rod(mut m, a, b, r, r * 0.7, 5) }
+fn sprout(mut m: robots.malla.Mesh, tall: f32) {
+    m.mat = YOUNG
+    stem(mut m, p(0.0, 0.0, 0.0), p(0.0, tall, 0.0), 0.006)
+    for a in [0.3f32, 3.4] { leaf(mut m, p(0.0, tall, 0.0), round(a, 0.1, tall + 0.045), 0.065, 0.012) }
+}
+fn carrot(mut m: robots.malla.Mesh, stage: u64, big: f32, seed: u64) {
+    let tall = [0.05f32, 0.17, 0.27, 0.36, 0.42][stage] * big
+    let n = [2u64, 4, 6, 8, 9][stage]
+    for i in 0..n {
+        let a = i.to_f32() * 2.4 + seed.to_f32()
+        let out = tall * (0.35 + 0.3 * dice(i + seed, 1.0))
+        let tip = round(a, out, tall * (0.8 + 0.2 * dice(i, 2.0)))
+        m.mat = if i % 3 == 0 { YOUNG } else { LEAF }
+        stem(mut m, p(0.0, 0.0, 0.0), tip, 0.005)
+        // Plumitas a los dos lados
+        for k in 1..4 {
+            let t = 0.35 + 0.2 * k.to_f32()
+            let c = robots.malla.mul(tip, t)
+            for s in [-1.0f32, 1.0] { leaf(mut m, c, robots.malla.add(c, round(a + s * 1.0, tall * 0.2, tall * 0.1)), tall * 0.1, 0.0) }
+        }
+        leaf(mut m, robots.malla.mul(tip, 0.85), robots.malla.mul(tip, 1.15), tall * 0.12, 0.0)
+    }
+    if stage < 3 { return }
+    // El hombro de la zanahoria asoma de la tierra
+    m.mat = ORANGE
+    let r: f32 = if stage == 4 { 0.055 } else { 0.03 }
+    robots.materiales.lathe(mut m, [[r, -0.06], [r * 1.05, 0.0], [r * 0.85, r * 0.7], [r * 0.3, r]], 8)
+}
+fn potato(mut m: robots.malla.Mesh, stage: u64, big: f32, seed: u64) {
+    let tall = [0.05f32, 0.17, 0.27, 0.35, 0.37][stage] * big
+    let n = [2u64, 5, 9, 14, 14][stage]
+    for i in 0..n {
+        let a = i.to_f32() * 2.4 + seed.to_f32() * 1.7
+        let h = tall * (0.35 + 0.65 * i.to_f32() / n.to_f32())
+        let r = tall * (0.75 - 0.35 * i.to_f32() / n.to_f32())
+        m.mat = if stage == 4 && i % 4 == 0 { STRAW } else if i % 4 == 1 { YOUNG } else { LEAF }
+        let c = round(a, r * 0.35, h * 0.85)
+        leaf(mut m, c, round(a, r, h * 0.95), tall * 0.42, 0.02)
+        leaf(mut m, c, round(a + 0.8, r * 0.8, h * 0.75), tall * 0.3, 0.015)
+    }
+    m.mat = LEAF
+    stem(mut m, p(0.0, 0.0, 0.0), p(0.0, tall * 0.8, 0.0), 0.01)
+    if stage == 3 {
+        // Florcitas
+        m.mat = 61.0
+        for i in 0..3 { let c = round(i.to_f32() * 2.1, 0.05, tall * 1.08)
+            for k in 0..3 { leaf(mut m, c, robots.malla.add(c, round(k.to_f32() * 2.1, 0.03, 0.012)), 0.03, 0.0) } }
+    }
+    if stage < 4 { return }
+    m.mat = TUBER
+    for i in 0..3 { tuber(mut m, round(i.to_f32() * 2.1 + seed.to_f32(), 0.14, 0.0), 0.06 + 0.012 * dice(i + seed, 4.0), i + seed) }
+}
+fn tuber(mut m: robots.malla.Mesh, c: robots.malla.V, r: f32, seed: u64) {
+    let old = m.xf
+    m.xf = robots.malla.compose(old, robots.malla.compose(robots.malla.at(c.x, c.y, c.z), robots.malla.compose(robots.malla.rot_y(seed.to_f32() * 1.9), robots.malla.rot_z(1.35))))
+    robots.materiales.turned(mut m, [[0.0, r * -1.35], [r * 0.6, r * -1.15], [r * 0.95, r * -0.5], [r, r * 0.2], [r * 0.8, r * 0.9], [r * 0.4, r * 1.25], [0.0, r * 1.35]], 9, 2.0, 0.07)
+    m.xf = old
+}
+fn tomato(mut m: robots.malla.Mesh, stage: u64, big: f32, seed: u64) {
+    let tall = [0.05f32, 0.18, 0.45, 0.75, 0.85][stage] * big
+    // La caña que la sostiene
+    m.mat = WOOD
+    if stage > 1 { stem(mut m, p(0.03, -0.05, 0.0), p(0.03, 0.95, 0.0), 0.012) }
+    m.mat = LEAF
+    stem(mut m, p(0.0, 0.0, 0.0), p(0.0, tall, 0.02), 0.011)
+    let n = [2u64, 5, 9, 14, 14][stage]
+    for i in 0..n {
+        let a = i.to_f32() * 2.4 + seed.to_f32()
+        let y = tall * (0.2 + 0.8 * i.to_f32() / n.to_f32())
+        let r = (0.1 + 0.12 * tall) * (1.15 - 0.45 * i.to_f32() / n.to_f32())
+        m.mat = if i % 4 == 0 { YOUNG } else { LEAF }
+        let c = round(a, r * 0.4, y + 0.015)
+        leaf(mut m, p(0.0, y, 0.0), round(a, r, y - 0.02), r * 0.55, 0.025)
+        for s in [-0.7f32, 0.7] { leaf(mut m, c, round(a + s, r * 0.85, y - 0.01), r * 0.4, 0.015) }
+    }
+    if stage < 3 { return }
+    for i in 0..(if stage == 4 { 6u64 } else { 4 }) {
+        let a = i.to_f32() * 2.1 + 0.5 + seed.to_f32()
+        m.mat = if stage == 3 { YOUNG } else if i == 5 { ORANGE } else { RED }
+        fruit(mut m, round(a, 0.12, tall * (0.25 + 0.12 * i.to_f32())), if stage == 4 { 0.055 } else { 0.034 })
+    }
+}
+fn fruit(mut m: robots.malla.Mesh, c: robots.malla.V, r: f32) {
+    let old = m.xf
+    m.xf = robots.malla.compose(old, robots.malla.at(c.x, c.y, c.z))
+    robots.materiales.turned(mut m, [[0.0, r * -0.85], [r * 0.7, r * -0.65], [r, 0.0], [r * 0.75, r * 0.65], [0.0, r * 0.75]], 8, 0.0, 0.0)
+    m.xf = old
+}
+fn corn(mut m: robots.malla.Mesh, stage: u64, big: f32, seed: u64) {
+    let tall = [0.05f32, 0.28, 0.75, 1.3, 1.45][stage] * big
+    m.mat = if stage == 4 { STRAW } else { YOUNG }
+    stem(mut m, p(0.0, -0.02, 0.0), p(0.0, tall, 0.0), 0.012 + 0.008 * tall)
+    let n = [2u64, 4, 6, 9, 9][stage]
+    for i in 0..n {
+        let t = i.to_f32() / n.to_f32()
+        let a = i.to_f32() * 2.75 + seed.to_f32() * 1.3
+        let long = (0.16 + 0.22 * tall) * (1.0 - 0.35 * t)
+        m.mat = if stage == 4 && i < 3 { STRAW } else if i % 3 == 0 { YOUNG } else { LEAF }
+        blade(mut m, tall * (0.08 + 0.85 * t), a, long, long * 0.95, long * 1.15, 0.035 + 0.025 * tall)
+    }
+    if stage < 3 { return }
+    // El penacho
+    m.mat = STRAW
+    for i in 0..5 { stem(mut m, p(0.0, tall - 0.02, 0.0), round(i.to_f32() * 1.26, 0.07, tall + 0.14), 0.006) }
+    if stage < 4 { return }
+    for i in 0..2 {
+        let a = i.to_f32() * 2.9 + seed.to_f32()
+        let old = m.xf
+        m.xf = robots.malla.compose(old, robots.malla.compose(robots.malla.at(a.sin() * 0.05, tall * (0.42 + 0.16 * i.to_f32()), a.cos() * 0.05), robots.malla.compose(robots.malla.rot_y(a), robots.malla.rot_x(0.42))))
+        cob(mut m, 0.2, 0.036)
+        m.xf = old
+    }
+}
+// Un choclo parado sobre su cabo, a medio abrir la chala
+fn cob(mut m: robots.malla.Mesh, long: f32, r: f32) {
+    m.mat = CORN
+    robots.materiales.turned(mut m, [[0.0, long * -0.06], [r * 0.45, long * -0.05], [r * 0.85, 0.0], [r, long * 0.25], [r * 0.95, long * 0.6], [r * 0.6, long * 0.9], [0.0, long]], 10, 10.0, 0.05)
+    m.mat = YOUNG
+    for i in 0..4 {
+        let a = i.to_f32() * 1.571 + 0.4
+        leaf(mut m, round(a, r * 0.5, -0.02), round(a, r * 1.7, long * (0.62 + 0.1 * (i % 2).to_f32())), r * 1.9, 0.0)
+    }
+}
+fn pumpkin(mut m: robots.malla.Mesh, stage: u64, big: f32, seed: u64) {
+    let far = [0.05f32, 0.2, 0.33, 0.44, 0.44][stage] * big
+    let n = [2u64, 4, 7, 10, 9][stage]
+    for i in 0..n {
+        let a = i.to_f32() * 2.4 + seed.to_f32()
+        let r = far * (0.45 + 0.55 * ((i % 3).to_f32() + 1.0) / 3.0)
+        let y = 0.06 + far * (0.22 + 0.2 * dice(i + seed, 6.0))
+        let c = round(a, r, y)
+        m.mat = LEAF
+        stem(mut m, round(a, r * 0.2, 0.0), c, 0.007)
+        m.mat = if stage == 4 && i % 5 == 0 { STRAW } else if i % 4 == 0 { YOUNG } else { LEAF }
+        // Hojas anchas, de cinco puntas
+        let w = 0.05 + far * 0.3
+        for k in 0..5 { leaf(mut m, c, robots.malla.add(c, round(a + (k.to_f32() - 2.0) * 0.95, w * (if k == 2 { 1.15 } else { 0.95 }), -0.02)), w * 0.95, 0.012) }
+    }
+    if stage < 3 { return }
+    let a = seed.to_f32() * 1.7
+    let r: f32 = if stage == 4 { 0.21 * big } else { 0.085 }
+    let old = m.xf
+    m.xf = robots.malla.compose(old, robots.malla.at(a.sin() * 0.12, r * 0.6, a.cos() * 0.12))
+    gourd(mut m, r, if stage == 4 { ORANGE } else { YOUNG })
+    m.xf = old
+}
+fn gourd(mut m: robots.malla.Mesh, r: f32, mat: f32) {
+    m.mat = mat
+    robots.materiales.turned(mut m, [[r * 0.25, r * -0.68], [r * 0.75, r * -0.6], [r, r * -0.15], [r * 0.98, r * 0.2], [r * 0.7, r * 0.58], [r * 0.2, r * 0.62], [0.0, r * 0.52]], 36, 9.0, 0.11)
+    m.mat = STRAW
+    stem(mut m, p(0.0, r * 0.5, 0.0), p(r * 0.18, r * 0.95, 0.0), r * 0.1)
+}
+fn bush(mut m: robots.malla.Mesh, stage: u64, big: f32, seed: u64) {
+    let r = [0.05f32, 0.16, 0.25, 0.32, 0.33][stage] * big
+    m.mat = WOOD
+    for i in 0..3 { stem(mut m, p(0.0, -0.02, 0.0), round(i.to_f32() * 2.1, r * 0.4, r * 0.9), 0.008) }
+    let n = [2u64, 14, 30, 46, 46][stage]
+    for i in 0..n {
+        // Repartidas parejo sobre media bola
+        let t = (i.to_f32() + 0.5) / n.to_f32()
+        let y = 1.0 - 1.25 * t
+        let w = (1.0 - y * y).sqrt()
+        let a = i.to_f32() * 2.4 + seed.to_f32()
+        let c = p(a.sin() * w * r * 0.8, r * (0.95 + 0.75 * y), a.cos() * w * r * 0.8)
+        m.mat = if i % 4 == 0 { YOUNG } else { LEAF }
+        let size = 0.055 + r * 0.32
+        leaf(mut m, c, robots.malla.add(c, p(a.sin() * size, size * (0.5 * y + 0.1), a.cos() * size)), size * 0.75, 0.01)
+    }
+    // Las de adentro tapan el hueco
+    for i in 0..(n / 3) {
+        let a = i.to_f32() * 2.4
+        let q = r * 0.5 * ((i.to_f32() + 0.5) / (n / 3).to_f32()).sqrt()
+        m.mat = if i % 3 == 0 { YOUNG } else { LEAF }
+        leaf(mut m, round(a, q, r * 1.35), round(a + 0.9, q + 0.05 + r * 0.3, r * 1.5), 0.05 + r * 0.22, 0.015)
+    }
+    if stage < 4 { return }
+    m.mat = RED
+    for i in 0..15 {
+        let t = (i.to_f32() + 0.5) / 15.0
+        let y = 1.0 - 1.15 * t
+        let w = (1.0 - y * y).sqrt()
+        let a = i.to_f32() * 2.4 + 1.1 + seed.to_f32()
+        fruit(mut m, p(a.sin() * w * r * 1.05, r * (0.95 + 0.9 * y), a.cos() * w * r * 1.05), 0.027)
+    }
+}
+
+// ---------- Sueltas ----------
+// k: 0 zanahoria, 1 papa, 2 tomate, 3 maíz, 4 calabaza. Más grandes que de verdad, como todo lo que se junta
+pub fn loose(mut m: robots.malla.Mesh, k: u64) {
+    if k == 0 {
+        for i in 0..3 {
+            m.xf = robots.malla.compose(robots.malla.at([-0.12f32, 0.0, 0.12][i], [0.055f32, 0.13, 0.055][i], 0.0), robots.malla.compose(robots.malla.rot_y([0.12f32, -0.1, -0.2][i]), robots.malla.rot_x(-1.5)))
+            m.mat = ORANGE
+            robots.materiales.lathe(mut m, [[0.0, -0.3], [0.018, -0.24], [0.04, -0.08], [0.058, 0.08], [0.06, 0.13], [0.035, 0.16], [0.0, 0.155]], 10)
+            for q in 0..5 {
+                let a = q.to_f32() * 1.257
+                m.mat = if q % 2 == 0 { LEAF } else { YOUNG }
+                leaf(mut m, p(0.0, 0.15, 0.0), round(a, 0.075, 0.33 + 0.03 * (q % 2).to_f32()), 0.05, 0.0)
+            }
+        }
+    } else if k == 1 {
+        m.mat = TUBER
+        for i in 0..4 { tuber(mut m, p([-0.12f32, 0.11, 0.0, 0.01][i], [0.09f32, 0.09, 0.085, 0.2][i], [0.02f32, 0.05, -0.14, 0.0][i]), [0.1f32, 0.095, 0.085, 0.09][i], i) }
+    } else if k == 2 {
+        for i in 0..4 {
+            let c = p([-0.115f32, 0.115, 0.0, 0.0][i], [0.095f32, 0.095, 0.095, 0.235][i], [0.06f32, 0.06, -0.13, 0.0][i])
+            m.xf = robots.malla.compose(robots.malla.at(c.x, c.y, c.z), robots.malla.compose(robots.malla.rot_y(i.to_f32() * 1.3), robots.malla.rot_x(0.2)))
+            m.mat = RED
+            robots.materiales.turned(mut m, [[0.0, -0.09], [0.06, -0.085], [0.105, -0.03], [0.108, 0.02], [0.075, 0.075], [0.025, 0.082], [0.0, 0.07]], 15, 5.0, 0.035)
+            m.mat = LEAF
+            for q in 0..5 { leaf(mut m, p(0.0, 0.082, 0.0), round(q.to_f32() * 1.257, 0.06, 0.088), 0.025, 0.006) }
+            stem(mut m, p(0.0, 0.07, 0.0), p(0.01, 0.12, 0.0), 0.009)
+        }
+    } else if k == 3 {
+        for i in 0..2 {
+            m.xf = robots.malla.compose(robots.malla.at([-0.085f32, 0.085][i], 0.075, 0.18), robots.malla.compose(robots.malla.rot_y([0.22f32, -0.15][i]), robots.malla.rot_x(-1.5)))
+            cob(mut m, 0.42, 0.07)
+        }
+    } else {
+        m.xf = robots.malla.at(0.0, 0.165, 0.0)
+        gourd(mut m, 0.25, ORANGE)
+    }
+    m.xf = robots.malla.ident()
+    m.smooth(0.5)
+}

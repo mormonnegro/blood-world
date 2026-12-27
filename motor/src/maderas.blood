@@ -168,7 +168,7 @@ pub fn build(mut m: robots.malla.Mesh, kind: u32, short: bool) {
     m.part = 0.0
     m.xf = robots.malla.ident()
     let top = if short { STUB } else { TALL }
-    if kind == robots.refugio.FLOOR { floor(mut m) } else if kind == robots.refugio.WALL { wall(mut m, top) } else if kind == robots.refugio.WINDOW { window(mut m, top) } else if kind == robots.refugio.DOOR { frame(mut m, top) } else if kind == robots.refugio.ROOF { roof(mut m) } else { leaf(mut m, top) }
+    if kind == robots.refugio.FLOOR { floor(mut m) } else if kind == robots.refugio.WALL { wall(mut m, top) } else if kind == robots.refugio.WINDOW { window(mut m, top) } else if kind == robots.refugio.DOOR { frame(mut m, top) } else if kind == robots.refugio.ROOF { roof(mut m) } else if kind == robots.refugio.BED { robots.verduras.soil(mut m, false) } else { leaf(mut m, top) }
     m.xf = robots.malla.ident()
-    m.smooth(0.5)
+    if kind != robots.refugio.BED { m.smooth(0.5) }
 }

@@ -1,0 +1,157 @@
+// La huerta: plantar, regar, que crezca, cosechar al piso, y que se guarde
+namespace robots.huerta_tests
+
+const CARROT: u64 = robots.catalogo.GREENS
+fn plot(cx: i32, cz: i32) -> u32 { robots.refugio.piece(robots.refugio.BED, cx, cz, 0u32) }
+// Una partida del arenero con una fila de canteros al lado del campamento, y el mecánico parado al lado
+fn farm(many: i32) -> [f32; 2912] {
+    let g = [0.0f32; 2912]
+    robots.aventura.sandbox(mut g)
+    robots.aventura.set_calm(mut g, true)
+    robots.aventura.arrive(mut g, robots.noche.obstacles(), robots.aventura.BASE, 0)
+    let r = [0u32; 241]
+    for i in 0i32..many {
+        r[0] = r[0] + 1u32
+        r[r[0].to_u64()] = plot(30 + i % 20, 34 + i / 20)
+    }
+    assert robots.aventura.match_beds(mut g, r) == (many > 0) && !robots.aventura.match_beds(mut g, r)
+    g
+}
+fn stand(g: [f32]) -> [f32; 11] {
+    let s = [0.0f32; 11]
+    s[0] = robots.aventura.bed_x(g, 0)
+    s[2] = robots.aventura.bed_z(g, 0) + 1.6
+    s[1] = robots.mundo.ground(s[0], s[2])
+    s
+}
+fn wait(mut g: [f32], s: [f32], secs: f32) {
+    let q = [0.0f32; 11]
+    for i in 0..11 { q[i] = s[i] }
+    for _i in 0..(secs * 60.0).to_u64() { robots.aventura.step(mut g, mut q, robots.noche.obstacles(), [], false, false) }
+}
+fn on_floor(g: [f32], k: u64) -> f32 {
+    let n: f32 = 0.0
+    for i in 0..g[40].to_u64() {
+        let at = robots.aventura.THINGS + i * robots.aventura.THING
+        if g[at + 4] < 0.5 && g[at + 2] == k.to_f32() { n = n + g[at + 3] }
+    }
+    n
+}
+test "la huerta: se planta una, se riega, crece y la cosecha cae al piso" {
+    let g = farm(3)
+    let s = stand(g)
+    let solid = robots.noche.obstacles()
+    // Sin nada para plantar, avisa
+    assert robots.aventura.tend(mut g, s, solid, 0, CARROT) == robots.aventura.REST_IT && g[28] == robots.aventura.SAY_NO_SEED
+    assert robots.aventura.give(mut g, CARROT) && robots.aventura.has(g, CARROT) == 5.0
+    assert robots.aventura.tend(mut g, s, solid, 0, CARROT) == robots.aventura.TO_PLANT && robots.aventura.has(g, CARROT) == 4.0 && robots.aventura.bed_crop(g, 0) == 1
+    assert robots.aventura.bed_need(g, 0) == robots.aventura.TO_WATER && robots.aventura.bed_need(g, 1) == robots.aventura.TO_PLANT
+    // Seca crece cuatro veces más lento
+    wait(mut g, s, 20.0)
+    let slow = robots.aventura.bed_grown(g, 0)
+    assert slow > 0.03 && slow < 0.036
+    // Regar moja también al de al lado, no al que sigue
+    assert robots.aventura.tend(mut g, s, solid, 0, CARROT) == robots.aventura.TO_WATER && g[30] == 2.0
+    assert robots.aventura.bed_wet(g, 0) && robots.aventura.bed_wet(g, 1) && !robots.aventura.bed_wet(g, 2)
+    // Con agua no hace falta nada
+    assert robots.aventura.bed_need(g, 0) == robots.aventura.REST_IT && robots.aventura.tend(mut g, s, solid, 0, CARROT) == robots.aventura.REST_IT
+    let last: u64 = 0
+    for _i in 0..5 {
+        wait(mut g, s, 30.0)
+        assert robots.aventura.bed_stage(g, 0) >= last
+        last = robots.aventura.bed_stage(g, 0)
+    }
+    assert last == robots.aventura.STAGES - 1 && robots.aventura.bed_need(g, 0) == robots.aventura.TO_PICK
+    let had = on_floor(g, CARROT)
+    assert robots.aventura.tend(mut g, s, solid, 0, CARROT) == robots.aventura.TO_PICK
+    assert robots.aventura.has(g, CARROT) == 4.0 && on_floor(g, CARROT) - had >= 3.0 && on_floor(g, CARROT) - had <= 4.0
+    assert robots.aventura.bed_crop(g, 0) == 0
+    // Y se levanta como cualquier otra cosa
+    wait(mut g, s, 1.0)
+    assert robots.aventura.sweep(mut g, s, solid) && robots.aventura.has(g, CARROT) >= 7.0
+}
+test "la huerta: las bayas vuelven a dar, la hoz da el doble y lo que se saca no se pierde" {
+    let g = farm(2)
+    let s = stand(g)
+    let solid = robots.noche.obstacles()
+    let _b = robots.aventura.give(mut g, robots.aventura.FOOD)
+    assert robots.aventura.tend(mut g, s, solid, 0, robots.aventura.FOOD) == robots.aventura.TO_PLANT
+    assert robots.aventura.ripen(mut g) && !robots.aventura.ripen(mut g)
+    let had = on_floor(g, robots.aventura.FOOD)
+    let plain = g
+    assert robots.aventura.tend(mut plain, s, solid, 0, 0) == robots.aventura.TO_PICK && robots.aventura.bed_crop(plain, 0) == robots.aventura.CROPS && robots.aventura.bed_grown(plain, 0) == 0.5
+    let once = on_floor(plain, robots.aventura.FOOD) - had
+    assert robots.aventura.wear(mut g, robots.catalogo.SICKLE) && robots.aventura.tend(mut g, s, solid, 0, 0) == robots.aventura.TO_PICK
+    assert on_floor(g, robots.aventura.FOOD) - had >= once * 2.0 - 1.0
+    // Sacar el cantero con algo creciendo devuelve lo plantado
+    let pie = CARROT + 4
+    let _p = robots.aventura.give(mut g, pie)
+    assert robots.aventura.tend(mut g, s, solid, 1, pie) == robots.aventura.TO_PLANT
+    robots.aventura.dig_up(mut g, s, solid, 31, 34)
+    assert on_floor(g, pie) == 1.0 && !robots.aventura.bed_is(g, 1)
+}
+test "la huerta: elegir semilla, comer y dormir" {
+    let g = farm(1)
+    let s = stand(g)
+    let solid = robots.noche.obstacles()
+    assert robots.aventura.seed_for(g, CARROT) == robots.aventura.KINDS && robots.aventura.next_seed(g, CARROT) == robots.aventura.KINDS
+    for k in [CARROT, CARROT + 3] { let _g = robots.aventura.give(mut g, k) }
+    assert robots.aventura.next_seed(g, CARROT) == CARROT + 3 && robots.aventura.next_seed(g, CARROT + 3) == CARROT && robots.aventura.seed_for(g, CARROT + 1) == CARROT
+    g[1] = 40.0
+    assert robots.aventura.use_supply(mut g, s, CARROT + 3) && g[1] == 65.0 && g[28] == robots.aventura.SAY_ATE && robots.aventura.has(g, CARROT + 3) == 4.0
+    // Sin bayas, la tecla de comer usa lo que haya
+    assert robots.aventura.eat(mut g, robots.aventura.PLACES) && g[1] == 80.0 && robots.aventura.has(g, CARROT) == 4.0
+    // Dormir también la hace crecer
+    assert robots.aventura.tend(mut g, s, solid, 0, CARROT) == robots.aventura.TO_PLANT && robots.aventura.tend(mut g, s, solid, 0, CARROT) == robots.aventura.TO_WATER
+    let _n = robots.aventura.set_time(mut g, 3)
+    let slept = g
+    assert robots.aventura.sleep(mut slept) && robots.aventura.bed_grown(slept, 0) > 0.9 && robots.aventura.bed_grown(g, 0) < 0.1
+}
+test "la huerta: se guarda, sigue en otro mapa, y una partida de antes abre igual" {
+    let g = farm(40)
+    let s = stand(g)
+    let solid = robots.noche.obstacles()
+    for k in CARROT..robots.aventura.KINDS { let _g = robots.aventura.give(mut g, k) }
+    for i in 0..20 { let _t = robots.aventura.tend(mut g, s, solid, i, CARROT + i % 5) }
+    let _w = robots.aventura.tend(mut g, s, solid, 3, 0)
+    wait(mut g, s, 30.0)
+    let text = robots.aventura.write(g)
+    assert text.len() < robots.aventura.LONGEST
+    let h = [0.0f32; 2912]
+    assert robots.aventura.read(mut h, std.bytes.of_str(text))
+    for i in 0..40 {
+        assert robots.aventura.bed_col(h, i) == robots.aventura.bed_col(g, i) && robots.aventura.bed_crop(h, i) == robots.aventura.bed_crop(g, i) && robots.aventura.bed_wet(h, i) == robots.aventura.bed_wet(g, i)
+        let d = robots.aventura.bed_grown(h, i) - robots.aventura.bed_grown(g, i)
+        assert d < 0.0011 && d > -0.0011
+    }
+    for k in 0..robots.aventura.KINDS { assert robots.aventura.has(h, k) == robots.aventura.has(g, k) && robots.aventura.kept(h, k) == robots.aventura.kept(g, k) }
+    assert robots.aventura.write(h) == text
+    // En otro mapa sigue creciendo, y al volver están
+    let was = robots.aventura.bed_grown(h, 3)
+    robots.aventura.arrive(mut h, solid, robots.aventura.OUT, 3)
+    wait(mut h, s, 5.0)
+    assert robots.aventura.bed_grown(h, 3) > was && robots.aventura.has(h, CARROT + 4) == robots.aventura.has(g, CARROT + 4)
+    // Un cantero que el refugio no tiene, se olvida
+    let none = [0u32; 241]
+    assert robots.aventura.match_beds(mut h, none) && !robots.aventura.bed_is(h, 0)
+    // Lo trucado no entra: cola cortada, y un cantero repetido
+    let k = [0.0f32; 2912]
+    assert !robots.aventura.read(mut k, std.bytes.of_str("${text},1")) && !robots.aventura.read(mut k, std.bytes.of_str(text.replace(",22071,", ",22081,")))
+    // Una de la versión 10 es lo mismo sin la cola: todo igual, sin canteros
+    let bare = farm(0)
+    let new = robots.aventura.write(bare)
+    let old = Vec.new<u8>()
+    for i in 0..(new.len() - 12) { old.push(if i == 1 { 48u8 } else { new.byte(i) }) }
+    assert robots.aventura.read(mut k, old) && !robots.aventura.bed_is(k, 0) && robots.aventura.kept(k, 0) == robots.aventura.kept(bare, 0) && robots.aventura.write(k) == new
+}
+test "la huerta: cuántos canteros entran, y no van con un piso" {
+    let r = [0u32; 241]
+    r[0] = 40u32
+    for i in 0..40 { r[i + 1] = plot(5 + (i % 20).to_i32(), 5 + (i / 20).to_i32()) }
+    let q = [0u32; 241]
+    assert robots.refugio.read(mut q, std.bytes.of_str(robots.refugio.write(r))) && robots.refugio.beds(q) == 40
+    let who = [robots.refugio.left(10), robots.refugio.back(8)]
+    assert robots.refugio.check(q, [], who, plot(10, 7)) == robots.refugio.FULL
+    assert robots.refugio.check(q, [], who, robots.refugio.piece(robots.refugio.FLOOR, 10, 6, 0u32)) == robots.refugio.TAKEN
+    assert robots.refugio.bedded(q, 10, 6) && !robots.refugio.floored(q, 10, 6) && !robots.refugio.covered(q, 10, 6)
+}

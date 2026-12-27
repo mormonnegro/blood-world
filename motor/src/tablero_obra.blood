@@ -6,8 +6,8 @@ const CSS_KIT: str = "#make { display: none; } #app.game.home.sand #make { posit
 #kit-say { padding: 7px 14px; background: #181b17eb; border-radius: 2px; font-size: 17px; line-height: 1.25; text-align: center; } #kit-say.no { background: #5a221ceb; } #kit-say.yes { background: #1f4a35eb; }
 #kit .row { display: flex; gap: 4px; } #kit button { position: relative; display: grid; justify-items: center; align-content: center; gap: 3px; width: 84px; height: 78px; min-height: 0; padding: 6px 4px 4px; background: #181b17eb; box-shadow: inset 0 0 0 1px var(--line); border-radius: 2px; font-size: 15px; font-weight: 600; line-height: 1; } #kit button:hover { background: #2b3029; } #kit button.on { background: #235552; box-shadow: inset 0 0 0 2px var(--teal); }
 #kit svg { width: 34px; height: 34px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round; } #kit kbd { position: absolute; left: 6px; top: 5px; padding: 0; background: none; color: var(--soft); font-size: 12px; } #kit .gap { width: 10px; } #kit #mkput { display: none; }
-@media (pointer: coarse) { #app.game.home.sand #make { top: calc(var(--t) + 52px); right: var(--r); min-height: 44px; padding: 0 13px; font-size: 16px; } #kit { bottom: calc(var(--b) + 132px); width: calc(100vw - var(--l) - var(--r)); gap: 6px; } #kit .row { flex-wrap: wrap; justify-content: center; } #kit button { width: min(58px, calc((100vw - var(--l) - var(--r) - 21px) / 6)); height: 60px; font-size: 13px; padding: 4px 2px; } #kit svg { width: 26px; height: 26px; } #kit .gap { flex-basis: 100%; width: 0; height: 0; } #kit #mkput { display: grid; background: #235552; box-shadow: inset 0 0 0 1.5px var(--teal); } #kit #mkput, #kit #mkturn, #kit #mkdone { width: 84px; height: 44px; font-size: 15px; } #kit #mkput svg, #kit #mkturn svg, #kit #mkdone svg { display: none; } #app:has(#kit:not(.off)) #bar { display: none; } }
-@media (pointer: coarse) and (max-height: 480px) { #kit { left: auto; right: var(--r); bottom: var(--b); transform: none; width: 330px; } #kit button { width: 50px; height: 50px; font-size: 12px; } #kit svg { width: 22px; height: 22px; } #kit #mkput, #kit #mkturn, #kit #mkdone { height: 42px; } }"
+@media (pointer: coarse) { #app.game.home.sand #make { top: calc(var(--t) + 52px); right: var(--r); min-height: 44px; padding: 0 13px; font-size: 16px; } #kit { bottom: calc(var(--b) + 132px); width: calc(100vw - var(--l) - var(--r)); gap: 6px; } #kit .row { flex-wrap: wrap; justify-content: center; } #kit button { width: min(58px, calc((100vw - var(--l) - var(--r) - 25px) / 7)); height: 60px; font-size: 13px; padding: 4px 2px; } #kit svg { width: 26px; height: 26px; } #kit .gap { flex-basis: 100%; width: 0; height: 0; } #kit #mkput { display: grid; background: #235552; box-shadow: inset 0 0 0 1.5px var(--teal); } #kit #mkput, #kit #mkturn, #kit #mkdone { width: 84px; height: 44px; font-size: 15px; } #kit #mkput svg, #kit #mkturn svg, #kit #mkdone svg { display: none; } #app:has(#kit:not(.off)) #bar { display: none; } }
+@media (pointer: coarse) and (max-height: 480px) { #kit { left: auto; right: var(--r); bottom: var(--b); transform: none; width: 340px; } #kit button { width: 44px; height: 50px; font-size: 12px; } #kit svg { width: 22px; height: 22px; } #kit #mkput, #kit #mkturn, #kit #mkdone { height: 42px; } }"
 const KIT: str = "<button id='make'>Construir<kbd class='keys'>C</kbd></button><div id='kit' class='off' role='group' aria-label='Construir'></div>"
 
 fn sketch(k: u32) -> str {
@@ -17,6 +17,7 @@ fn sketch(k: u32) -> str {
         3 => "<path d='M3 4h18v16H3zM7.5 8h9v6h-9zM10.5 8v6M13.5 8v6'/>",
         4 => "<path d='M5 21V3h14v18M3 21h18M8 21V6h8v15M13.5 13v2'/>",
         5 => "<path d='M2 12 12 5l10 7M4 12.5 12 7l8 5.5M4 12.5V20M20 12.5V20'/>",
+        6 => "<path d='M3 20h18M12 20V9M12 13C12 9 9 7 5 7c0 4 3 6 7 6zM12 10c0-4 3-6 7-6 0 4-3 6-7 6z'/>",
         _ => "<path d='M5 5l14 14M19 5 5 19'/>",
     }}</svg>"
 }
@@ -27,7 +28,7 @@ pub fn kit(k: u32) needs { robots.navegador.Page } {
         return
     }
     let row = ""
-    for i in 1u32..6u32 { row.push("<button data-ya id='mk${i}' aria-pressed='${i == k}' class='${if i == k { "on" } else { "" }}'>${sketch(i)}${["", "Piso", "Pared", "Ventana", "Puerta", "Techo"][i.to_u64()]}<kbd class='keys'>${i}</kbd></button>") }
+    for i in 1u32..7u32 { row.push("<button data-ya id='mk${i}' aria-pressed='${i == k}' class='${if i == k { "on" } else { "" }}'>${sketch(i)}${["", "Piso", "Pared", "Ventana", "Puerta", "Techo", "Huerta"][i.to_u64()]}<kbd class='keys'>${i}</kbd></button>") }
     robots.navegador.Page.html("kit", "<div id='kit-say' role='status'></div><div class='row'>${row}<button data-ya id='mk9' aria-pressed='${k == 9}' class='${if k == 9 { "on" } else { "" }}'>${sketch(9u32)}Sacar<kbd class='keys'>X</kbd></button><i class='gap'></i>${if k > 1 && k < 5 { "<button data-ya id='mkturn'><svg viewBox='0 0 24 24' aria-hidden='true'><path d='M4 12a8 8 0 0 1 14-5l2 2M20 4v5h-5M20 12a8 8 0 0 1-14 5l-2-2M4 20v-5h5'/></svg>Girar<kbd class='keys'>R</kbd></button>" } else { "" }}<button data-ya id='mkput'>${if k == 9 { "Sacar" } else { "Poner" }}</button><button data-ya id='mkdone'><svg viewBox='0 0 24 24' aria-hidden='true'><path d='M4 12.5l5 5L20 6.5'/></svg>Listo<kbd class='keys'>C</kbd></button></div>")
     robots.navegador.Page.class("kit", "")
 }

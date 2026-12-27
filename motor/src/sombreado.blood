@@ -233,22 +233,24 @@ bool gone(int k, vec3 q) { if (k < 31 || k > 45 && k < 96 || k > 99) return fals
 "
 const DARK_BODY_F: str = "in vec3 vP, vN, vO; in vec2 vW; flat in int vM; void main() { if (gone(vM, vO)) discard; }"
 const BODY_F: str = "in vec3 vP, vN, vO; in vec2 vW; flat in int vM; uniform vec4 uStep; // uStep.x: cuánto se ilumina lo que está señalado
-const int C[100] = int[](0x8f8a62, 0x25282a, 0xc26a1f, 0xffc46b, 0x171614, 0x8a8d8c, 0x0b1418, 0, 0xb0761f, 0x50543a,
+const int C[109] = int[](0x8f8a62, 0x25282a, 0xc26a1f, 0xffc46b, 0x171614, 0x8a8d8c, 0x0b1418, 0, 0xb0761f, 0x50543a,
   0x7c7356, 0x2c2a27, 0x5e6a74, 0x151515, 0x1b1a18, 0x77706a, 0x0c1114, 0, 0x8a5c22, 0x4b4c36,
   0xb3812f, 0x26282a, 0xa33324, 0x8fe6ff, 0x241f1b, 0x8d9091, 0x0b1418, 0, 0x5b3d25, 0x4a4d38, 0xc9bca0,
   0x6a6a4a, 0x54666e, 0x3f4a58, 0x563a26, 0x1f1d1b, 0x2f2c28, 0x868a88, 0xc4581a, 0x24272a, 0x0d1a22, 0x7fdcff, 0xffa040, 0x7d725f, 0xb04a1e, 0x6f6e4c,
   0xe0ae3c, 0xb58a3c, 0xb0623a, 0xb4b8ba, 0x2c2e33, 0x141019, 0xff5a1e, 0x98201a, 0x1c2234, 0x6b4526, 0x382619, 0xcfc3a8, 0x5a4a3c, 0xd8ccb0, 0xd9d6cc, 0x2f5a8c, 0xa02c2a,
   0x3f6b3a, 0x6a3f86, 0xe0705a, 0xe6dcd6, 0x2fa39a, 0xb8322a, 0x6af0d0, 0xff5ad0, 0xe8e8e4, 0xd8a23a, 0x5f6f7a, 0xe8c23a, 0x8a877f, 0x7ac8ff, 0xf2eeea, 0x1c1b1a, 0x9ac43a,
-  0x4f6040, 0xb59c72, 0xd4d7d4, 0x273554, 0x303338, 0x464d36, 0x86694a, 0xc7a51f, 0xa98a58, 0xcfe04a, 0x6a5a3a, 0x565b5f, 0x596650, 0xd65f1e, 0x414953, 0x6c7176, 0xb08a70, 0x2b1d14, 0xb08a70, 0xb08a70);
+  0x4f6040, 0xb59c72, 0xd4d7d4, 0x273554, 0x303338, 0x464d36, 0x86694a, 0xc7a51f, 0xa98a58, 0xcfe04a, 0x6a5a3a, 0x565b5f, 0x596650, 0xd65f1e, 0x414953, 0x6c7176, 0xb08a70, 0x2b1d14, 0xb08a70, 0xb08a70,
+  0x6f543a, 0x35251a, 0x5f8a34, 0x93b54c, 0xe0761e, 0xb8925c, 0xecc03a, 0xc22c1c, 0xb8a565); // la huerta: tierra seca y mojada, hoja, brote, naranja, papa, choclo, rojo y chala
 #define W vec4(.85, .3, .54, 1.)
 // aspereza, metal, valor, tipo: 0 liso, 1 metal gastado, 2 tela, 3 luz, 4 piedra, 5 ropa del mecánico, 6 equipo del mecánico
-const vec4 K[100] = vec4[](vec4(.7, .2, .62, 1.), vec4(.6, .5, 0., 0.), vec4(.6, .15, .64, 1.), vec4(1., 0., 3., 3.), vec4(.95, 0., 0., 0.), vec4(.4, .85, 0., 0.), vec4(.1, .7, 0., 0.), vec4(0.), vec4(.6, .3, .62, 1.), vec4(.8, .1, .6, 1.),
+const vec4 K[109] = vec4[](vec4(.7, .2, .62, 1.), vec4(.6, .5, 0., 0.), vec4(.6, .15, .64, 1.), vec4(1., 0., 3., 3.), vec4(.95, 0., 0., 0.), vec4(.4, .85, 0., 0.), vec4(.1, .7, 0., 0.), vec4(0.), vec4(.6, .3, .62, 1.), vec4(.8, .1, .6, 1.),
   W, W, W, W, W, W, W, W, W, W,
   vec4(.9, 0., 5., 2.), vec4(.7, .3, 0., 0.), vec4(.9, 0., 5., 2.), vec4(1., 0., 2.2, 3.), vec4(.95, 0., 0., 0.), vec4(.35, .9, 0., 0.), vec4(.1, .7, 0., 0.), vec4(0.), vec4(.9, 0., 3., 2.), vec4(.9, 0., 5., 2.), vec4(.9, 0., 0., 4.),
   vec4(.88, 0., 1., 5.), vec4(.92, 0., 1., 5.), vec4(.9, 0., 1., 5.), vec4(.55, 0., 2., 5.), vec4(.85, 0., 0., 5.), vec4(.8, 0., 0., 5.), vec4(.38, .9, .6, 6.), vec4(.5, .25, .56, 6.), vec4(.5, .1, .75, 6.), vec4(.06, .9, 0., 0.), vec4(1., 0., 1.8, 3.), vec4(1., 0., 4., 3.), vec4(.9, 0., 1., 5.), vec4(.92, 0., 1., 5.), vec4(.92, 0., 1., 5.),
   vec4(.3, .95, 0., 0.), vec4(.38, .85, .72, 1.), vec4(.4, .85, .7, 1.), vec4(.28, .95, 0., 0.), vec4(.45, .8, .74, 1.), vec4(.08, .3, 0., 0.), vec4(1., 0., 2.6, 3.), vec4(.24, .1, 0., 0.), vec4(.24, .1, 0., 0.), vec4(.75, 0., 3., 2.), vec4(.75, 0., 3., 2.), vec4(.98, 0., 9., 2.), vec4(.98, 0., 9., 2.), vec4(.7, 0., 0., 0.), vec4(.92, 0., 5., 2.), vec4(.92, 0., 5., 2.), vec4(.92, 0., 5., 2.),
   vec4(.92, 0., 5., 2.), vec4(.92, 0., 5., 2.), vec4(.7, 0., 4., 2.), vec4(.2, .3, 0., 0.), vec4(.4, .1, 0., 0.), vec4(.55, 0., 4., 2.), vec4(1., 0., 1.8, 3.), vec4(1., 0., 2., 3.), vec4(.3, 0., 0., 0.), vec4(.05, 1., 0., 0.), vec4(.4, .75, .72, 1.), vec4(.92, 0., 5., 2.), vec4(.9, 0., 6., 2.), vec4(1., 0., .9, 3.), vec4(.5, 0., 6., 2.), vec4(.9, 0., 0., 0.), vec4(.9, 0., 5., 2.),
-  vec4(.92, 0., 5., 2.), vec4(.92, 0., 5., 2.), vec4(.92, 0., 5., 2.), vec4(.9, 0., 5., 2.), vec4(.85, 0., 5., 2.), vec4(.92, 0., 5., 2.), vec4(.92, 0., 5., 2.), vec4(.45, 0., 3., 2.), vec4(.92, 0., 5., 2.), vec4(.35, 0., 0., 0.), vec4(.92, 0., 5., 2.), vec4(.45, .8, .66, 1.), vec4(.9, 0., 5., 2.), vec4(.9, 0., 5., 2.), vec4(.55, .1, 0., 0.), vec4(.4, .85, .7, 1.), vec4(.58, 0., 0., 0.), vec4(.7, 0., 0., 0.), vec4(.62, 0., 0., 0.), vec4(.6, 0., 0., 0.));
+  vec4(.92, 0., 5., 2.), vec4(.92, 0., 5., 2.), vec4(.92, 0., 5., 2.), vec4(.9, 0., 5., 2.), vec4(.85, 0., 5., 2.), vec4(.92, 0., 5., 2.), vec4(.92, 0., 5., 2.), vec4(.45, 0., 3., 2.), vec4(.92, 0., 5., 2.), vec4(.35, 0., 0., 0.), vec4(.92, 0., 5., 2.), vec4(.45, .8, .66, 1.), vec4(.9, 0., 5., 2.), vec4(.9, 0., 5., 2.), vec4(.55, .1, 0., 0.), vec4(.4, .85, .7, 1.), vec4(.58, 0., 0., 0.), vec4(.7, 0., 0., 0.), vec4(.62, 0., 0., 0.), vec4(.6, 0., 0., 0.),
+  vec4(.98, 0., 5.5, 2.), vec4(.62, 0., 5.5, 2.), vec4(.8, 0., 4., 2.), vec4(.8, 0., 4., 2.), vec4(.55, 0., 5., 2.), vec4(.85, 0., 6., 2.), vec4(.45, 0., 0., 0.), vec4(.28, 0., 0., 0.), vec4(.9, 0., 5., 2.));
 // La persona: 96 cara y cuello, 97 pelo, 98 manos, 99 el cuerpo sin ropa. q es el punto tal como se esculpió: los ojos están en x .031, y 1.657
 void person(int k, vec3 q, vec3 m, vec3 a, vec3 b, bool gloved, inout vec3 col, inout float rough) {
   if (gloved) return;
@@ -287,9 +289,9 @@ void main() {
 
   if (kind == 1) { col *= .6 + .7 * a.g; col = mix(col, hex(0x6e3d1e) * (.6 + .8 * a.g), smoothstep(k.z, k.z + .14, b.r * .65 + a.r * .35)); }
   else if (kind == 2) col *= .72 + .3 * a.g + .28 * b.r; else if (kind == 3) { glow = col * k.z; col = vec3(0.); } else if (rock) { see(vP); stone(col, h, a, b, n.y * .32, vO.y); }
-  if (vM > 95) person(vM, vO, m, a, b, cloth > .5, col, k.x);
+  if (vM > 95 && vM < 100) person(vM, vO, m, a, b, cloth > .5, col, k.x);
   // Sin camisa, el cuello ya no hace sombra en la nuca
-  if (vM > 95) { float w = vW.x * (vM == 96 && (int(uBare.z + .5) & 1) != 0 ? smoothstep(1.5, 1.61, vO.y) : 1.); gOcc = 1.3 * (1. - .7 * w); col *= 1. - .3 * w; }
+  if (vM > 95 && vM < 100) { float w = vW.x * (vM == 96 && (int(uBare.z + .5) & 1) != 0 ? smoothstep(1.5, 1.61, vO.y) : 1.); gOcc = 1.3 * (1. - .7 * w); col *= 1. - .3 * w; }
   if (vM > 30 && vM < 46 || vM == 98 && cloth > .5) {
     // Tierra que sube desde las botas, roce en los bordes y mugre en los rincones
     vec3 q = vO, c = tri(q, m, 5.5); float dust = smoothstep(.62, .02, q.y + (a.r - .5) * .5) * .75, wear = clamp(vW.y, 0., 1.), deep = clamp(-vW.y, 0., 1.), v1 = 1. - max(dot(n, normalize(uCam - vP)), 0.);
@@ -411,12 +413,14 @@ const DARK_F: str = "void main() {}"
 const DARK_CUT_F: str = "in vec3 vP; flat in float vCut; void main() { if (vP.y > vCut) discard; }"
 const DARK_LEAF_F: str = "uniform sampler2DArray uLeaf; in vec2 vUv; flat in int vM; void main() { if (texture(uLeaf, vec3(vUv, vM == 2 || vM == 26 ? 0 : vM == 3 || vM == 27 ? 1 : vM == 9 || vM == 28 ? 2 : 3)).a < .42) discard; }"
 
-// Polvo (0), hojas (1) y astillas (2): dónde y tamaño; qué, cuánto se ve, giro y semilla
+// Polvo (0), hojas (1), astillas (2), gas (3), gotas (4) y tierra (5): dónde y tamaño; qué, cuánto se ve, giro y semilla
 const PUFF_V: str = "layout(location=3) in vec4 aA; layout(location=4) in vec4 aB; out vec2 vUv; out vec3 vP; flat out vec4 vB; void main() { vUv = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2. - 1.; vB = aB; vec2 q = vUv * aA.w; if (aB.x > .5 && aB.x < 2.5) q *= vec2(1., .35 + .65 * abs(cos(aB.z * 1.7 + aB.w * 9.)));
   float c = cos(aB.z), s = sin(aB.z); vec3 v = normalize(uCam - aA.xyz), u = normalize(cross(v, uRight)); vP = aA.xyz + uRight * (c * q.x - s * q.y) + u * (s * q.x + c * q.y); gl_Position = VP * vec4(vP, 1.); }"
 const PUFF_F: str = "in vec2 vUv; in vec3 vP; flat in vec4 vB; void main() {
   vec3 light = (uSky + uSunCol * max(uSun.y, .15) * .75) / PI, col; float a = vB.y;
-  if (vB.x < .5 || vB.x > 2.5) { float r = length(vUv), n = texture(uNoise, vUv * .13 + vB.w).r * .6 + texture(uNoise, vUv * .34 - vB.w).g * .4; a *= smoothstep(1., .15, r + (n - .45) * 1.1); col = hex(vB.x > 2.5 ? 0xa9b84a : 0xa39472) * light; }
+  if (vB.x > 4.5) { if (length(vUv) > .8) discard; col = mix(hex(0x5a3d26), hex(0x3a2616), fract(vB.w * 5.1)) * light * 1.3; }
+  else if (vB.x > 3.5) { float r = length(vUv * vec2(4.5, 1.)); if (r > 1.) discard; a *= 1. - r * r * .6; col = mix(hex(0x6fa6c4), hex(0xd8eef7), smoothstep(.7, 0., r)) * light * 1.2; }
+  else if (vB.x < .5 || vB.x > 2.5) { float r = length(vUv), n = texture(uNoise, vUv * .13 + vB.w).r * .6 + texture(uNoise, vUv * .34 - vB.w).g * .4; a *= smoothstep(1., .15, r + (n - .45) * 1.1); col = hex(vB.x > 2.5 ? 0xa9b84a : 0xa39472) * light; }
   else if (vB.x < 1.5) { if (abs(vUv.y) > (1. - vUv.x * vUv.x) * .6) discard; col = mix(hex(0x5d7a2c), hex(0x9aa548), fract(vB.w * 7.3)) * light * 1.3 * (1. - .35 * smoothstep(.08, 0., abs(vUv.y))); }
   else { if (abs(vUv.y) > .42) discard; col = mix(hex(0xc9a062), hex(0x7a5530), fract(vB.w * 5.1)) * light * 1.3; }
   if (a < .004) discard; outColor = vec4(mist(col, vP), a); }"

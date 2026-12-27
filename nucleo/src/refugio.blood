@@ -1,7 +1,7 @@
-// El refugio: piezas sueltas (piso, pared, ventana, puerta y techo) sobre una grilla de 2 metros.
+// El refugio: piezas sueltas (piso, pared, ventana, puerta, techo y cantero) sobre una grilla de 2 metros.
 // Se guarda aparte de la partida. r[0] es cuántas piezas hay; desde r[1], una por número:
 // clase (4 bits), columna (6), fila (7), giro (2), abierta (1) y vida (4).
-// Piso y techo ocupan un cuadro. Pared, ventana y puerta van sobre una línea: giro par, la línea norte del cuadro (a lo largo de x);
+// Piso, techo y cantero ocupan un cuadro. Pared, ventana y puerta van sobre una línea: giro par, la línea norte del cuadro (a lo largo de x);
 // impar, la línea oeste (a lo largo de z). Con giro de 2 en adelante están dadas vuelta: el lado de afuera mira para el otro lado
 namespace robots.refugio
 
@@ -10,7 +10,9 @@ pub const WALL: u32 = 2
 pub const WINDOW: u32 = 3
 pub const DOOR: u32 = 4
 pub const ROOF: u32 = 5
-pub const KINDS: u32 = 6
+pub const BED: u32 = 6 // un cantero para la huerta; lo que tiene plantado está en huerta.blood
+pub const KINDS: u32 = 7
+pub const MAX_BEDS: u64 = 40
 pub const MAX: u64 = 240
 pub const SIZE: u64 = MAX + 1
 pub const MAX_DOORS: u64 = 16
@@ -59,10 +61,11 @@ pub fn middle(p: u32) -> [f32; 2] {
     if !upright(kind(p)) { [x + 1.0, z + 1.0] } else if along_z(p) { [x, z + 1.0] } else { [x + 1.0, z] }
 }
 fn valid(p: u32) -> bool { kind(p) > 0u32 && kind(p) < KINDS && col(p) > 0 && col(p) < COLS && row(p) > 0 && row(p) < ROWS && (p >> 24u32) == 0u32 }
-// Dos piezas que no pueden estar juntas: el mismo piso, el mismo techo o la misma línea
+// Dos piezas que no pueden estar juntas: el mismo piso (o cantero), el mismo techo o la misma línea
+fn on_ground(kind: u32) -> bool { kind == FLOOR || kind == BED }
 fn same_spot(a: u32, b: u32) -> bool {
     if col(a) != col(b) || row(a) != row(b) { return false }
-    if upright(kind(a)) { upright(kind(b)) && along_z(a) == along_z(b) } else { kind(a) == kind(b) }
+    if upright(kind(a)) { upright(kind(b)) && along_z(a) == along_z(b) } else { kind(a) == kind(b) || (on_ground(kind(a)) && on_ground(kind(b))) }
 }
 pub fn count(r: [u32]) -> u64 { std.num.min(r[0].to_u64(), MAX) }
 // Qué pieza hay en el lugar de esta, o SIZE
@@ -72,7 +75,14 @@ pub fn at(r: [u32], p: u32) -> u64 {
 }
 fn has(r: [u32], what: u32, cx: i32, cz: i32) -> bool {
     if cx < 1 || cz < 1 || cx >= COLS || cz >= ROWS { return false }
-    at(r, piece(what, cx, cz, 0u32)) < SIZE
+    let i = at(r, piece(what, cx, cz, 0u32))
+    i < SIZE && kind(r[i]) == what
+}
+pub fn bedded(r: [u32], cx: i32, cz: i32) -> bool { has(r, BED, cx, cz) }
+pub fn beds(r: [u32]) -> u64 {
+    let n: u64 = 0
+    for i in 1..(count(r) + 1) { if kind(r[i]) == BED { n = n + 1 } }
+    n
 }
 pub fn roofed(r: [u32], cx: i32, cz: i32) -> bool { has(r, ROOF, cx, cz) }
 pub fn floored(r: [u32], cx: i32, cz: i32) -> bool { has(r, FLOOR, cx, cz) }
@@ -191,6 +201,7 @@ pub fn check(r: [u32], solid: [f32], who: [f32], p: u32) -> u32 {
     if old < SIZE && !upright(kind(p)) { return TAKEN }
     if old == SIZE && count(r) >= MAX { return FULL }
     if kind(p) == DOOR && (old == SIZE || kind(r[old]) != DOOR) && doors(r) >= MAX_DOORS { return FULL }
+    if kind(p) == BED && beds(r) >= MAX_BEDS { return FULL }
     if kind(p) == ROOF {
         if !held(r, col(p), row(p)) { return LOOSE }
     } else if old == SIZE && !even(p) { return UNEVEN }
@@ -385,7 +396,7 @@ pub fn read(mut r: [u32], d: [u8]) -> bool {
         q[0] = q[0] + 1u32
         q[i + 1] = p
     }
-    if doors(q) > MAX_DOORS { return false }
+    if doors(q) > MAX_DOORS || beds(q) > MAX_BEDS { return false }
     for i in 0..SIZE { r[i] = q[i] }
     true
 }

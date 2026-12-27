@@ -1,0 +1,229 @@
+// La huerta en pantalla: los canteros y sus plantas, trabajarlos con la tecla o con un clic, y elegir qué se planta.
+// Las reglas están en nucleo/src/huerta.blood; los modelos, en verduras.blood; los textos, en tablero_huerta.blood
+namespace robots.partida
+
+const BEDWAY: u32 = 11 // lo que se señala con el mouse (ver Aim)
+const SOILS: u64 = 232 // lugares de w.spots: la tierra de cada cantero, y después sus plantas
+const SHOOTS: u64 = 272
+const DUG: f32 = 0.8 // segundos que dura el gesto y lo que salta
+
+// El cantero que necesita algo y tiene adelante, o MAX_BEDS
+fn bed_near(w: World) -> u64 {
+    let a = if w.first == 1 { w.look } else { w.s[3] }
+    let x = w.s[0] + a.sin() * 0.6
+    let z = w.s[2] + a.cos() * 0.6
+    let best: f32 = 1.4
+    let who = robots.aventura.MAX_BEDS
+    for i in 0..robots.aventura.MAX_BEDS {
+        if !robots.aventura.bed_is(w.g, i) || robots.aventura.bed_need(w.g, i) == robots.aventura.REST_IT { continue }
+        let dx = robots.aventura.bed_x(w.g, i) - x
+        let dz = robots.aventura.bed_z(w.g, i) - z
+        let d = (dx * dx + dz * dz).sqrt()
+        if d < best {
+            best = d
+            who = i
+        }
+    }
+    who
+}
+// Qué hay para hacer ahí, en un número: lo lee el tablero
+fn bed_task(w: World, i: u64) -> f32 {
+    let need = robots.aventura.bed_need(w.g, i)
+    let k = if need == robots.aventura.TO_PLANT { robots.aventura.seed_for(w.g, w.seed.to_u64()) } else if need == robots.aventura.REST_IT { 0 } else { robots.aventura.crop_kind(robots.aventura.bed_crop(w.g, i)) }
+    need * 100.0 + k.to_f32()
+}
+// Ofrece trabajarlo cuando no hay otra cosa a mano, o apenas un árbol o el campamento
+fn offer_bed(mut w: World) {
+    if w.g[26] == robots.aventura.AT_BED { w.g[26] = robots.aventura.AT_NOTHING }
+    if !home() || !play(w) { return }
+    let at = w.g[26]
+    if at != robots.aventura.AT_NOTHING && at != robots.aventura.AT_CAMP && at != robots.aventura.AT_TREE { return }
+    let i = bed_near(w)
+    if i == robots.aventura.MAX_BEDS || robots.aventura.around(w.g, w.s)[2] > 0.0 { return }
+    w.g[26] = robots.aventura.AT_BED
+    w.g[27] = bed_task(w, i)
+}
+fn work_bed(mut w: World, i: u64) needs { robots.navegador.Page } {
+    if i >= robots.aventura.MAX_BEDS || !robots.aventura.bed_is(w.g, i) { return }
+    let g = w.g
+    let n = w.solid_n.to_u64()
+    let did = robots.aventura.tend(mut g, w.s, w.solid[0..n], i, w.seed.to_u64())
+    w.g = g
+    if did == robots.aventura.REST_IT { return }
+    let x = robots.aventura.bed_x(g, i)
+    let z = robots.aventura.bed_z(g, i)
+    w.dug = [x, z, DUG, did]
+    w.has_goal = 0
+    w.held = 0
+    w.chopping = 0
+    if w.first == 0 && gap(w, x, z) > 0.3 { w.s[3] = (x - w.s[0]).atan2(z - w.s[2]) }
+    if did == robots.aventura.TO_WATER {
+        robots.navegador.Page.noise(CLOTH, 0.5, 0.0, 1.7 * vary(w))
+        robots.navegador.Page.noise(GRASS, 0.3, 0.0, 1.5)
+    } else {
+        robots.navegador.Page.noise(GRASS, 0.6, 0.0, 0.8 * vary(w))
+        robots.navegador.Page.noise(if did == robots.aventura.TO_PICK { TAKE } else { STONE }, 0.4, 0.0, vary(w))
+    }
+    keep(mut w)
+}
+// Antes de sacar el cantero, lo que tenía plantado cae al piso
+fn empty_bed(mut w: World, p: u32) needs { robots.navegador.Page } {
+    let g = w.g
+    let n = w.solid_n.to_u64()
+    robots.aventura.dig_up(mut g, w.s, w.solid[0..n], robots.refugio.col(p), robots.refugio.row(p))
+    w.g = g
+    keep(mut w)
+}
+fn sync_beds(mut w: World) needs { robots.navegador.Page } {
+    let g = w.g
+    if !robots.aventura.match_beds(mut g, w.fort) { return }
+    w.g = g
+    keep(mut w)
+}
+fn pick_seed(mut w: World, k: u64) needs { robots.navegador.Page } {
+    if robots.aventura.crop_of(k) == 0 || robots.aventura.has(w.g, k) < 1.0 { return }
+    w.seed = off(k)
+    robots.navegador.Page.noise(TAKE, 0.25, 0.0, 1.2)
+}
+// Verdadero si la tecla era para cambiar de semilla
+fn seed_key(mut w: World, d: [u8]) -> bool needs { robots.navegador.Page } {
+    if !is(d, "KeyR") || w.panel != NONE || w.g[26] != robots.aventura.AT_BED || w.g[27] >= robots.aventura.TO_WATER * 100.0 { return false }
+    let k = robots.aventura.next_seed(w.g, w.seed.to_u64())
+    pick_seed(mut w, k)
+    true
+}
+fn name_bed(w: World, i: u64) needs { robots.navegador.Page } { robots.tablero.what_bed(w.g, i) }
+// Lo que cambia ese cartel
+fn bed_news(w: World, i: u64) -> f32 { bed_task(w, i) * 1000.0 + (robots.aventura.bed_grown(w.g, i) * 100.0).floor() }
+
+// ---------- Cada cuadro ----------
+fn beds_tick(mut w: World, dt: f32) needs { robots.navegador.Gl } {
+    w.dug[2] = high(0.0, w.dug[2] - dt)
+    if !home() { return }
+    for i in 0..robots.aventura.MAX_BEDS {
+        let at = i * 3
+        if !robots.aventura.bed_is(w.g, i) {
+            w.sown[at] = 0.0
+            continue
+        }
+        let cell = w.g[robots.aventura.BEDS + i * robots.aventura.BED]
+        let new = w.sown[at] != cell
+        if new {
+            w.sown[at] = cell
+            bed_pose(mut w, i)
+        }
+        let crop = robots.aventura.bed_crop(w.g, i)
+        if crop == 0 {
+            w.sown[at + 1] = 0.0
+            continue
+        }
+        let stage = robots.aventura.bed_stage(w.g, i)
+        let now = (crop * 10 + stage).to_f32()
+        // Cambia de forma de a saltos, pero entre salto y salto también crece
+        let part = robots.aventura.bed_grown(w.g, i) * (robots.aventura.STAGES - 1).to_f32() - stage.to_f32()
+        let want: f32 = if stage + 1 == robots.aventura.STAGES { 1.0 } else { 0.88 + 0.3 * part }
+        if w.sown[at + 1] != now {
+            w.sown[at + 2] = if new || w.calm == 1 { want } else if stage == 0 { 0.1 } else { 0.72 }
+            w.sown[at + 1] = now
+            new = true
+        }
+        w.sown[at + 2] = w.sown[at + 2] + (want - w.sown[at + 2]) * low(1.0, dt * 6.0)
+        // De lejos no se nota el viento
+        if new || gap(w, robots.aventura.bed_x(w.g, i), robots.aventura.bed_z(w.g, i)) < 26.0 { shoot_pose(mut w, i, crop) }
+    }
+}
+// Apoyado en las cuatro esquinas del terreno, como los pisos
+fn bed_root(w: World, i: u64) -> robots.malla.Xf {
+    let h = robots.refugio.corners(robots.aventura.bed_col(w.g, i), robots.aventura.bed_row(w.g, i))
+    robots.malla.Xf {
+        x: p(1.0, (robots.refugio.level(h, 1.0, 0.5) - robots.refugio.level(h, 0.0, 0.5)) * 0.5, 0.0),
+        y: p(0.0, 1.0, 0.0),
+        z: p(0.0, (robots.refugio.level(h, 0.5, 1.0) - robots.refugio.level(h, 0.5, 0.0)) * 0.5, 1.0),
+        o: p(robots.aventura.bed_x(w.g, i), robots.refugio.level(h, 0.5, 0.5), robots.aventura.bed_z(w.g, i)),
+    }
+}
+fn bed_pose(mut w: World, i: u64) needs { robots.navegador.Gl } {
+    if w.spots[SOILS + i] == 0 { w.spots[SOILS + i] = robots.navegador.Gl.buffer() }
+    let parts = Vec.new<robots.malla.Xf>()
+    for _k in 0..16 { parts.push(robots.malla.ident()) }
+    upload_pose(w.spots[SOILS + i], bed_root(w, i), parts)
+}
+// Cada planta va suelta: se mece con el viento y se abre cuando alguien pasa
+fn shoot_pose(mut w: World, i: u64, crop: u64) needs { robots.navegador.Gl } {
+    if w.spots[SHOOTS + i] == 0 { w.spots[SHOOTS + i] = robots.navegador.Gl.buffer() }
+    let size = w.sown[i * 3 + 2]
+    let bx = robots.aventura.bed_x(w.g, i)
+    let bz = robots.aventura.bed_z(w.g, i)
+    let parts = Vec.new<robots.malla.Xf>()
+    for k in 0..16 {
+        let c = robots.verduras.place(crop, k)
+        let x = bx + c[0]
+        let z = bz + c[1]
+        let sway = if w.calm == 1 { 0.0 } else { 0.035 * (w.t * 1.7 + x * 0.6 + z * 0.4).sin() + 0.015 * (w.t * 3.9 + x * 2.1).sin() }
+        let dx = x - w.s[0]
+        let dz = z - w.s[2]
+        let d = (dx * dx + dz * dz).sqrt()
+        let push = high(0.0, 0.62 - d) * 1.1 / high(d, 0.12)
+        parts.push(robots.malla.Xf { x: p(size, 0.0, 0.0), y: p((sway + dx * push) * size, size, (sway * 0.6 + dz * push) * size), z: p(0.0, 0.0, size), o: p(c[0], 0.1, c[1]) })
+    }
+    upload_pose(w.spots[SHOOTS + i], bed_root(w, i), parts)
+}
+// El modelo de la huerta que falta armar, o ALL_SET
+fn bed_missing(w: World) -> u64 {
+    if !home() { return ALL_SET }
+    for i in 0..robots.aventura.MAX_BEDS {
+        if !robots.aventura.bed_is(w.g, i) { continue }
+        for wet in [robots.aventura.bed_wet(w.g, i), true] { if w.gear[robots.verduras.of_soil(wet)] == 0 { return robots.verduras.of_soil(wet) } }
+        let c = robots.aventura.bed_crop(w.g, i)
+        if c > 0 {
+            let k = robots.verduras.of_plant(c, robots.aventura.bed_stage(w.g, i))
+            if w.gear[k] == 0 { return k }
+        }
+    }
+    ALL_SET
+}
+fn bed_bodies(mut w: World, m: [f32; 16], pass: u64) needs { robots.navegador.Gl } {
+    if !home() { return }
+    for i in 0..robots.aventura.MAX_BEDS {
+        if !robots.aventura.bed_is(w.g, i) || w.spots[SOILS + i] == 0 { continue }
+        let x = robots.aventura.bed_x(w.g, i)
+        let z = robots.aventura.bed_z(w.g, i)
+        shine(mut w, BEDWAY, i)
+        if pass < 2 { gear(mut w, m, robots.verduras.of_soil(robots.aventura.bed_wet(w.g, i)), SOILS + i, x, z, 1.6) }
+        let c = robots.aventura.bed_crop(w.g, i)
+        if c > 0 && w.spots[SHOOTS + i] != 0 { gear(mut w, m, robots.verduras.of_plant(c, robots.aventura.bed_stage(w.g, i)), SHOOTS + i, x, z, 2.0) }
+        dim(mut w)
+    }
+}
+// Tierra que salta al plantar, hojas al cosechar y gotas al regar
+fn bed_puffs(w: World, mut d: Vec<f32>) {
+    if !home() || w.dug[2] <= 0.0 { return }
+    let t = DUG - w.dug[2]
+    if w.dug[3] == robots.aventura.TO_WATER {
+        for i in 0..robots.aventura.MAX_BEDS {
+            // Los que se mojaron recién
+            if !robots.aventura.bed_is(w.g, i) || w.g[robots.aventura.BEDS + i * robots.aventura.BED + 3] < robots.aventura.WET - 1.2 { continue }
+            for q in 0..34 {
+                let r1 = robots.mundo.hash(q + i * 31, 91)
+                let r2 = robots.mundo.hash(q + i * 31, 92)
+                let r3 = robots.mundo.hash(q + i * 31, 93)
+                let x = robots.aventura.bed_x(w.g, i) + (r1 - 0.5) * 1.8
+                let z = robots.aventura.bed_z(w.g, i) + (r2 - 0.5) * 1.8
+                let fall = t - r3 * 0.35
+                let y = 1.05 - 1.2 * fall - 4.9 * fall * fall
+                if fall > 0.0 && y > 0.12 { puff(mut d, x, robots.mundo.ground(x, z) + y, z, 0.05 + 0.04 * r1, 4.0, 0.7, 0.0, r2) }
+            }
+        }
+        return
+    }
+    for q in 0..14 {
+        let r1 = robots.mundo.hash(q, 94)
+        let r2 = robots.mundo.hash(q, 95)
+        let a = r1 * std.f32.TAU
+        let far = 0.15 + t * (0.6 + r2 * 0.9)
+        let y = 0.15 + t * (1.4 + r2 * 1.4) - 4.9 * t * t
+        let x = w.dug[0] + a.sin() * far
+        let z = w.dug[1] + a.cos() * far
+        if y > 0.05 { puff(mut d, x, robots.mundo.ground(x, z) + y, z, 0.05 + 0.04 * r2, if w.dug[3] == robots.aventura.TO_PICK { 1.0 } else { 5.0 }, 1.0, t * 9.0 * (r1 - 0.5) + r2 * 6.0, r2) }
+    }
+}

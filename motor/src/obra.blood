@@ -2,7 +2,7 @@
 // Las reglas están en nucleo/src/refugio.blood; los modelos, en maderas.blood; los botones, en tablero_obra.blood
 namespace robots.partida
 
-const TAKE_OFF: u32 = 9 // la herramienta de sacar; las piezas son 1 a 5
+const TAKE_OFF: u32 = 9 // la herramienta de sacar; las piezas son 1 a 6
 // Montones de triángulos: lo que siempre se ve entero, las paredes que dan a la cámara (enteras y cortadas), los techos, y la pieza por poner
 const REST: u64 = 0
 const NEAR: u64 = 1
@@ -106,7 +106,7 @@ fn struck_by(w: World, fat: f32) -> u64 {
         if k == robots.refugio.ROOF && !tops { continue }
         let lo: f32 = if k == robots.refugio.ROOF { robots.maderas.TALL } else { 0.0 }
         // Lo que se ve cortado se elige por lo que queda
-        let hi = if !robots.refugio.upright(k) { lo + (if k == robots.refugio.ROOF { 0.24 } else { 0.08 }) } else if w.opened == 1 && faces_us(w.fort, p) { robots.maderas.STUB } else { robots.maderas.TALL + 0.15 }
+        let hi = if !robots.refugio.upright(k) { lo + (if k == robots.refugio.ROOF { 0.24 } else if k == robots.refugio.BED { 0.16 } else { 0.08 }) } else if w.opened == 1 && faces_us(w.fort, p) { robots.maderas.STUB } else { robots.maderas.TALL + 0.15 }
         let t = robots.refugio.struck(p, e, d, lo, hi, fat)
         if t < best {
             best = t
@@ -179,6 +179,7 @@ fn lay(mut w: World) -> bool needs { robots.navegador.Page } {
     if w.making == TAKE_OFF {
         let i = robots.refugio.at(r, w.plan)
         if robots.refugio.take(mut r, i) == 0 { return false }
+        if robots.refugio.kind(w.plan) == robots.refugio.BED { empty_bed(mut w, w.plan) }
         robots.navegador.Page.noise(SCRAP, 0.5, 0.0, 0.9)
         w.plan = 0
     } else {
@@ -234,8 +235,8 @@ fn obra_key(mut w: World, d: [u8]) -> bool needs { robots.navegador.Page } {
     if is(d, "KeyC") && (can_build(w) || w.making > 0) && w.panel == NONE { return obra_button(mut w, std.bytes.of_str("make")) }
     if w.making == 0 { return false }
     if is(d, "Escape") { tool(mut w, 0) } else if is(d, "KeyR") { turn_over(mut w) } else if is(d, "KeyX") { tool(mut w, TAKE_OFF) } else {
-        for i in 0..5 {
-            if is(d, ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5"][i]) {
+        for i in 0..6 {
+            if is(d, ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6"][i]) {
                 tool(mut w, off(i) + 1)
                 return true
             }
@@ -365,7 +366,7 @@ fn fort_tick(mut w: World, dt: f32) needs { robots.navegador.Gl, robots.navegado
     // Parado sobre las tablas
     let cx = robots.refugio.col_of(w.s[0])
     let cz = robots.refugio.row_of(w.s[2])
-    let up = if robots.refugio.floored(w.fort, cx, cz) { robots.refugio.level(robots.refugio.corners(cx, cz), (w.s[0] - robots.refugio.left(cx)) / 2.0, (w.s[2] - robots.refugio.back(cz)) / 2.0) + 0.055 - robots.mundo.ground(w.s[0], w.s[2]) } else { 0.0 }
+    let up = if robots.refugio.floored(w.fort, cx, cz) { robots.refugio.level(robots.refugio.corners(cx, cz), (w.s[0] - robots.refugio.left(cx)) / 2.0, (w.s[2] - robots.refugio.back(cz)) / 2.0) + 0.055 - robots.mundo.ground(w.s[0], w.s[2]) } else if robots.refugio.bedded(w.fort, cx, cz) { 0.06 } else { 0.0 }
     w.lift = w.lift + (up - w.lift) * low(1.0, dt * 14.0)
     w.opened = if hidden(w) && w.first == 0 { 1 } else { 0 }
     if w.making > 0 {
@@ -385,6 +386,7 @@ fn fort_tick(mut w: World, dt: f32) needs { robots.navegador.Gl, robots.navegado
     if w.fort_new == 1 {
         w.fort_new = 0
         raise_fort(mut w)
+        sync_beds(mut w)
     }
     if w.plan != w.plan_drawn {
         w.plan_drawn = w.plan
@@ -460,6 +462,8 @@ fn raise_fort(mut w: World) needs { robots.navegador.Gl } {
     let short = Vec.new<f32>()
     let tops = Vec.new<f32>()
     for k in 1..robots.refugio.KINDS {
+        // Los canteros se dibujan aparte: cambian a cada rato
+        if k == robots.refugio.BED { continue }
         let any = false
         for i in 1..n { if robots.refugio.kind(r[i]) == k { any = true } }
         if !any { continue }
@@ -508,10 +512,10 @@ fn hang(mut w: World, k: u64, p: u32) needs { robots.navegador.Gl } {
     let way: f32 = if w.outward[k] == 1 { -1.72 } else { 1.72 }
     upload_pose(w.hinge[k], robots.malla.moved(robots.malla.rot_y(a + way * q * q * (3.0 - 2.0 * q)), x, y, z), parts)
 }
-// Sin pasto ni matas debajo de los pisos
+// Sin pasto ni matas debajo de los pisos y los canteros
 fn clear_ground(mut w: World) needs { robots.navegador.Gl } {
     let on = [0u8; 4352]
-    for i in 1..(robots.refugio.count(w.fort) + 1) { if robots.refugio.kind(w.fort[i]) == robots.refugio.FLOOR { on[robots.refugio.col(w.fort[i]).to_u64() + robots.refugio.row(w.fort[i]).to_u64() * 64] = 1u8 } }
+    for i in 1..(robots.refugio.count(w.fort) + 1) { if robots.refugio.kind(w.fort[i]) == robots.refugio.FLOOR || robots.refugio.kind(w.fort[i]) == robots.refugio.BED { on[robots.refugio.col(w.fort[i]).to_u64() + robots.refugio.row(w.fort[i]).to_u64() * 64] = 1u8 } }
     sink(mut w, on)
     // Al pasto tapado se le da vuelta el tamaño: crece para abajo y no se ve
     let n = (w.chunk[495] + w.chunk[496]).to_u64() * 6

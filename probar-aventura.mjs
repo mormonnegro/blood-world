@@ -12,9 +12,9 @@ const GOALS = [
   [302, "la estación", SELVA, { 0: 3, 2: 4, 3: 3 }], [304, "el telar", SELVA, { 1: 8, 2: 2, 7: 2 }], [5, "la capucha del cazador", SELVA, { 7: 5, 1: 2 }], [226, "un señuelo", SELVA, { 0: 2, 2: 1, 3: 1 }],
   [105, "el cañón del dron", PUERTO, { 0: 6, 9: 4, 2: 4, 3: 2 }],
 ];
-const KINDS = 31, OWNED = 720, WORN = 848, WHERE = 858, BOOSTS = 868, SLOTS = 976, SACK = 24;
+const KINDS = 36, OWNED = 720, WORN = 848, WHERE = 858, BOOSTS = 868, SLOTS = 976, SACK = 24;
 // Ojo: world_quest usa del 1000 al 1007 para otras cosas, así que los lugares 12 a 15 no se pueden mirar desde acá
-const inBag = (k) => k < 4 ? 8 + k : k === 4 ? 608 : 880 + k, inChest = (k) => k < 4 ? 12 + k : k === 4 ? 609 : 912 + k, every = [...Array(KINDS).keys()];
+const inBag = (k) => k > 30 ? 169 + k : k < 4 ? 8 + k : k === 4 ? 608 : 880 + k, inChest = (k) => k > 30 ? 177 + k : k < 4 ? 12 + k : k === 4 ? 609 : 912 + k, every = [...Array(KINDS).keys()];
 const have = (p, k) => p.g(inBag(k)) + p.g(inChest(k)), done = (p, id) => id >= 303 ? p.g(860 + id - 300) : id >= 300 ? p.g(id - 284) : id >= 200 ? have(p, id - 200) : p.g(OWNED + id);
 const module = {}, chart = {}, woods = {}, steps = new Set(), noises = {}, cards = []; // cards: los capítulos (7) y el final (8) que se fueron mostrando
 let free = ""; // "&libre=1" abre el sandbox en vez de la campaña
@@ -303,7 +303,7 @@ const kept = all().join(); const u = await visit("valle"); assert.equal([8, 9, 1
 if (!half || half === "campania") {
 const PLACES = ["valle", "acropolis", "desierto", "selva", "jardin", "nieve", "volcan", "pantano", "caverna", "puerto", "centro", "castillo", "feria", "oeste", "arrecife", "hongos", "salar", "estacion", "colosos", "fiordo", "andes"];
 const RADIO = [1, 5, 11, 17, 18, 20], DOWN = [3, 7, 12, 14, 15], STATE = 2176, TOWERS = 2352, BOSS = 2206;
-partida = ""; { const v = await visit("valle", false, 1); v.frame(); } const base = partida.split(",").map(Number); assert.equal(base[0], 10);
+partida = ""; { const v = await visit("valle", false, 1); v.frame(); } const base = partida.split(",").map(Number); assert.equal(base[0], 11);
 // Bien equipado: juego de acero y hoja de plasma, todo a +3, y los lugares que se pidan
 const ready = (state = {}) => { const a = [...base]; a[182] = 12; a[192] = 0; for (const [part, id] of [[0, 70], [1, 71], [2, 72], [3, 73], [4, 74], [5, 90]]) { a[15 + part] = id + 1; a[24 + Math.floor(id / 20)] |= 1 << id % 20; a[198 + Math.floor(id / 6)] += 3 * 2 ** (id % 6 * 3); } a[2] = 160; for (const [i, v] of Object.entries(state)) a[189 + Math.floor((i - 1) / 10)] += v * 4 ** ((i - 1) % 10); return a.join(); };
 const beside = (p, x, z, r) => { for (let k = 0; k < 13; k++) { const a = x + Math.sin(k / 2) * r, b = z + Math.cos(k / 2) * r; if (p.free(Math.round(a * 2), Math.round(b * 2)) && route(p, a, b)) return [a, b]; } };
@@ -412,6 +412,18 @@ if (!half || half === "refugio") {
   const was = all(); tap("arena"); v.press("go3"); v = await visit("selva", false, 1); v.frame(); tap("make"); assert.equal(v.fort(1000), 0, "se puede construir en la selva"); v = await visit("valle", false, 1); v.frame(); assert.deepEqual(all(), was, "el refugio cambió");
   // Sacar todo, de a una
   v.go(X, Z); key("KeyC"); key("KeyX"); for (let i = 0; i < 16 && many(); i++) { const n = many(); click(aim(() => true)); assert(many() < n, "no sacó nada"); } assert.equal(many(), 0); key("Escape");
+  // La huerta: poner dos canteros, plantar lo elegido, regar los dos juntos, cosechar al piso, comer, y que siga igual al volver
+  { const bed = (i, q) => v.g(232 + i * 4 + q), flat = (what) => floor(v).filter((o) => o.what === what).reduce((n, o) => n + o.many, 0), use = () => { tap("use"); v.frame(); }, bx = (cx - 32) * 2 + 1, bz = (cz - 35) * 2 + 1;
+    tap("arena"); tap("empty"); for (const k of [31, 34]) tap("give" + k); tap("close"); v.go(bx + 1, bz + 2.6); key("KeyC"); key("Digit6"); for (const x of [0, 1]) click(aim((p, why) => why === 0 && p.kind === 6 && p.x === cx + x && p.z === cz)); assert.equal(many(), 2); assert(bed(0, 0) > 0 && bed(1, 0) > 0, "las reglas no se enteraron del cantero");
+    key("Digit1"); assert(!aim((p, why) => why === 0 && p.x === cx && p.z === cz), "dejó poner piso arriba del cantero"); key("Escape");
+    v.go(bx, bz); assert.deepEqual([v.g(26), v.g(27)], [9, 131], "no ofrece plantar"); key("KeyR"); assert.equal(v.g(27), 134, "la R no cambia la semilla"); use(); assert.deepEqual([bed(0, 1), v.g(inBag(34))], [4, 4], "no plantó maíz"); assert.equal(v.g(27), 234, "no ofrece regar"); use(); assert(bed(0, 3) > 195 && bed(1, 3) > 195, "no regó los dos"); assert.notEqual(v.g(26), 9, "ofrece algo cuando no hay nada que hacer");
+    v.go(bx + 2, bz); tap("seed31"); use(); assert.deepEqual([bed(1, 1), v.g(inBag(31))], [1, 4]); for (let i = 0; i < 600; i++) v.frame(); assert(bed(1, 2) > 0.05 && bed(1, 2) < 0.08 && bed(0, 2) > 0.02, "creció raro: " + [bed(0, 2), bed(1, 2)]);
+    const plot = [0, 1, 2, 4, 5, 6].map((q) => v.g(232 + q)); v.press("bag"); v.press("close"); tap("arena"); tap("heal"); tap("close"); v = await visit("valle", false, 1); v.frame(); [0, 1, 2, 4, 5, 6].forEach((q, i) => assert(Math.abs(v.g(232 + q) - plot[i]) < 0.02, "al volver cambió la huerta")); assert.equal(many(), 2);
+    tap("arena"); tap("ripen"); tap("safe1"); tap("calm1"); tap("clear"); tap("close"); v.go(bx + 2, bz); for (let i = 0; i < 20; i++) v.frame(); assert.equal(v.g(27), 331, "no ofrece cosechar"); use(); assert(flat(31) >= 3, "la cosecha no cayó al piso"); assert.equal(v.g(inBag(31)), 4); assert.equal(bed(1, 1), 0); for (let i = 0; i < 90; i++) v.frame(); use(); assert(v.g(inBag(31)) >= 7, "no levantó las zanahorias"); assert.equal(flat(31), 0);
+    // Con un clic desde lejos: va y cosecha. Al sacar el cantero, lo plantado no se pierde
+    v.go(bx, bz + 5); { let hit = null; for (let y = 60; y < 700 && !hit; y += 10) for (let x = 10; x < 385 && !hit; x += 10) { v.tell(2, x, y, 0); v.frame(); if (v.named && /Maíz/.test(v.what)) hit = [x, y]; } assert(hit, "no se puede señalar el cantero"); click(hit); } for (let i = 0; i < 240; i++) v.frame(); assert(flat(34) >= 3, "el clic no cosechó");
+    v.go(bx + 2, bz); tap("seed31"); if (v.g(26) !== 9) { use(); for (let i = 0; i < 30; i++) v.frame(); } use(); assert.equal(bed(1, 1), 1, "no volvió a plantar"); const left = v.g(inBag(31)); v.go(bx + 1, bz + 2.6); key("KeyC"); key("KeyX"); for (const x of [1, 0]) click(aim((p) => p.kind === 6 && p.x === cx + x)); key("Escape"); assert.equal(many(), 0); assert.equal(bed(0, 0) + bed(1, 0), 0); assert.equal(flat(31), 1, "se perdió lo plantado"); assert.equal(v.g(inBag(31)), left); v.go(X, Z);
+  }
   // Una pared suelta cerca del barranco, con la cámara de lejos y de cerca: se señala entera y se saca
   for (const far of [9, 12, 17, 22, 30]) {
     v.go(31, 45.6); key("KeyC"); key("Digit2"); click(aim((p, why) => why === 0 && p.x === 46 && p.z === 58 && !(p.turn & 1))); assert.equal(many(), 1);

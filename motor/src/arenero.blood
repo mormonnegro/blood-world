@@ -97,6 +97,7 @@ fn lab_world(g: [f32]) -> str {
     for i in 0..4 { out.push(opt("time${i}", ["Mañana", "Mediodía", "Atardecer", "Noche"][i], now == i)) }
     out.push("</div><h3>Cuando te pegan</h3><div class='picks'>${opt("safe0", "Perdés vida", !robots.aventura.safe(g))}${opt("safe1", "No te hacen nada", robots.aventura.safe(g))}</div>")
     out.push("<h3>Vos</h3><div class='picks'>${opt("heal", "Vida y tiros al máximo", false)}</div>")
+    out.push("<h3>Huerta</h3><p>Los canteros se ponen en la base, desde Construir. Las verduras para plantar están en Materiales.</p><div class='picks'>${opt("ripen", "Hacer crecer todo", false)}</div>")
     out
 }
 // Los avisos de acá

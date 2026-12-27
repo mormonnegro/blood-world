@@ -1,0 +1,187 @@
+// La huerta: canteros que se ponen con el refugio, donde se planta, se riega y se cosecha.
+// La misma verdura sirve de semilla: se planta una y salen varias. La cosecha cae al piso, como todo lo que se consigue.
+// g: 232 en adelante, BED floats por cantero: 0 qué cuadro del refugio es, más uno (0: lugar libre) · 1 qué tiene plantado (0 nada, 1 a CROPS) ·
+//   2 cuánto creció, de 0 a 1 · 3 segundos de agua que le quedan. Crece mientras se juega, también estando en otro mapa
+namespace robots.aventura
+
+pub const BEDS: u64 = 232
+pub const BED: u64 = 4
+pub const MAX_BEDS: u64 = robots.refugio.MAX_BEDS
+pub const CROPS: u64 = 6
+pub const STAGES: u64 = 5 // cuántas formas tiene cada planta, de recién plantada a lista
+pub const WET: f32 = 200.0 // segundos que dura regada
+pub const DRY: f32 = 0.25 // seca, a qué parte de la velocidad crece
+const SPLASH: f32 = 2.9 // al regar uno también se mojan los que lo tocan
+const REGROWS: f32 = 0.5 // la mata de bayas no se arranca: vuelve a dar desde acá
+pub const FROM_BED: f32 = 50.0 // más cuál (ver THINGS)
+
+pub const AT_BED: f32 = 9.0 // un cantero (lo anota el motor). 27: qué hay para hacer * 100 + la clase
+pub const REST_IT: f32 = 0.0 // nada: está creciendo y tiene agua
+pub const TO_PLANT: f32 = 1.0
+pub const TO_WATER: f32 = 2.0
+pub const TO_PICK: f32 = 3.0
+
+pub const SAY_PLANTED: f32 = 45.0 // 30: la clase
+pub const SAY_WATERED: f32 = 46.0 // 30: cuántos canteros
+pub const SAY_PICKED: f32 = 47.0 // 30: qué*100 + cuánto
+pub const SAY_NO_SEED: f32 = 48.0
+pub const SAY_RIPENED: f32 = 49.0 // 30: cuántos
+
+// ---- Qué se planta ----
+pub fn crop_kind(c: u64) -> u64 { if c == CROPS { FOOD } else { robots.catalogo.GREENS + c - 1 } }
+pub fn crop_of(kind: u64) -> u64 {
+    for c in 1..(CROPS + 1) { if crop_kind(c) == kind { return c } }
+    0
+}
+// Segundos de recién plantada a lista, con agua todo el tiempo
+pub fn crop_time(c: u64) -> f32 { [1.0f32, 150.0, 180.0, 240.0, 300.0, 360.0, 420.0][c] }
+pub fn crop_gives(c: u64) -> f32 { [0.0f32, 3.0, 4.0, 4.0, 3.0, 2.0, 4.0][c] }
+// La que eligió, si le queda; si no, la primera que tenga. KINDS si no tiene ninguna
+pub fn seed_for(g: [f32], want: u64) -> u64 {
+    if crop_of(want) > 0 && has(g, want) >= 1.0 { return want }
+    for c in 1..(CROPS + 1) { if has(g, crop_kind(c)) >= 1.0 { return crop_kind(c) } }
+    KINDS
+}
+// La que sigue entre las que tiene
+pub fn next_seed(g: [f32], now: u64) -> u64 {
+    let from = crop_of(seed_for(g, now))
+    for i in 1..(CROPS + 1) {
+        let k = crop_kind((from + i - 1) % CROPS + 1)
+        if has(g, k) >= 1.0 { return k }
+    }
+    KINDS
+}
+
+// ---- Un cantero ----
+fn cell_of(p: u32) -> f32 { (robots.refugio.col(p) + robots.refugio.row(p) * 64).to_f32() + 1.0 }
+pub fn bed_is(g: [f32], i: u64) -> bool { g[BEDS + i * BED] > 0.5 }
+pub fn bed_col(g: [f32], i: u64) -> i32 { (g[BEDS + i * BED] - 1.0).to_i32() % 64 }
+pub fn bed_row(g: [f32], i: u64) -> i32 { (g[BEDS + i * BED] - 1.0).to_i32() / 64 }
+pub fn bed_x(g: [f32], i: u64) -> f32 { robots.refugio.left(bed_col(g, i)) + 1.0 }
+pub fn bed_z(g: [f32], i: u64) -> f32 { robots.refugio.back(bed_row(g, i)) + 1.0 }
+pub fn bed_crop(g: [f32], i: u64) -> u64 { g[BEDS + i * BED + 1].to_u64() }
+pub fn bed_grown(g: [f32], i: u64) -> f32 { g[BEDS + i * BED + 2] }
+pub fn bed_wet(g: [f32], i: u64) -> bool { g[BEDS + i * BED + 3] > 0.0 }
+// De 0 a STAGES - 1. La última es solo cuando está lista
+pub fn bed_stage(g: [f32], i: u64) -> u64 { std.num.min((bed_grown(g, i) * (STAGES - 1).to_f32()).to_u64(), STAGES - 1) }
+// El cantero de ese cuadro, o MAX_BEDS
+pub fn bed_at(g: [f32], x: f32, z: f32) -> u64 {
+    let c = (robots.refugio.col_of(x) + robots.refugio.row_of(z) * 64).to_f32() + 1.0
+    for i in 0..MAX_BEDS { if bed_is(g, i) && g[BEDS + i * BED] == c { return i } }
+    MAX_BEDS
+}
+pub fn bed_need(g: [f32], i: u64) -> f32 { if !bed_is(g, i) { REST_IT } else if bed_crop(g, i) == 0 { TO_PLANT } else if bed_grown(g, i) >= 1.0 { TO_PICK } else if !bed_wet(g, i) { TO_WATER } else { REST_IT } }
+// Cuántos segundos le faltan, regada
+pub fn bed_left(g: [f32], i: u64) -> f32 { (1.0 - bed_grown(g, i)) * crop_time(bed_crop(g, i)) }
+// Los canteros que hay son los que dice el refugio: anota los nuevos y olvida los que se sacaron. Verdadero si cambió algo
+pub fn match_beds(mut g: [f32], r: [u32]) -> bool {
+    let change = false
+    for i in 0..MAX_BEDS {
+        if !bed_is(g, i) || robots.refugio.bedded(r, bed_col(g, i), bed_row(g, i)) { continue }
+        for q in 0..BED { g[BEDS + i * BED + q] = 0.0 }
+        change = true
+    }
+    for k in 1..(robots.refugio.count(r) + 1) {
+        if robots.refugio.kind(r[k]) != robots.refugio.BED { continue }
+        let free = MAX_BEDS
+        let known = false
+        for i in 0..MAX_BEDS {
+            if g[BEDS + i * BED] == cell_of(r[k]) { known = true }
+            if free == MAX_BEDS && !bed_is(g, i) { free = i }
+        }
+        if known || free == MAX_BEDS { continue }
+        g[BEDS + free * BED] = cell_of(r[k])
+        change = true
+    }
+    change
+}
+
+// ---- Crecer ----
+fn grow(mut g: [f32], time: f32) {
+    for i in 0..MAX_BEDS {
+        let at = BEDS + i * BED
+        if g[at] < 0.5 { continue }
+        let wet = low(g[at + 3], time)
+        if g[at + 1] > 0.5 { g[at + 2] = low(1.0, g[at + 2] + (wet + (time - wet) * DRY) / crop_time(g[at + 1].to_u64())) }
+        g[at + 3] = g[at + 3] - wet
+    }
+}
+// En el arenero, para no esperar
+pub fn ripen(mut g: [f32]) -> bool {
+    if !sand(g) { return false }
+    let n: f32 = 0.0
+    for i in 0..MAX_BEDS {
+        if !bed_is(g, i) || bed_crop(g, i) == 0 || bed_grown(g, i) >= 1.0 { continue }
+        g[BEDS + i * BED + 2] = 1.0
+        n = n + 1.0
+    }
+    say(mut g, SAY_RIPENED, n)
+    n > 0.0
+}
+
+// ---- Trabajar ----
+// Hace lo que ese cantero necesita: plantar (want: qué), regar o cosechar. Devuelve qué hizo
+pub fn tend(mut g: [f32], s: [f32], solid: [f32], i: u64, want: u64) -> f32 {
+    if g[5] != PLAY || i >= MAX_BEDS { return REST_IT }
+    let need = bed_need(g, i)
+    let at = BEDS + i * BED
+    if need == TO_PLANT {
+        let k = seed_for(g, want)
+        if k == KINDS {
+            say(mut g, SAY_NO_SEED, 0.0)
+            return REST_IT
+        }
+        settle(mut g)
+        g[at_bag(k)] = has(g, k) - 1.0
+        settle(mut g)
+        g[at + 1] = crop_of(k).to_f32()
+        g[at + 2] = 0.0
+        say(mut g, SAY_PLANTED, k.to_f32())
+    } else if need == TO_WATER {
+        let n: f32 = 0.0
+        for q in 0..MAX_BEDS {
+            if !bed_is(g, q) || hyp(bed_x(g, q) - bed_x(g, i), bed_z(g, q) - bed_z(g, i)) > SPLASH { continue }
+            g[BEDS + q * BED + 3] = WET
+            n = n + 1.0
+        }
+        say(mut g, SAY_WATERED, n)
+    } else if need == TO_PICK {
+        let k = crop_kind(bed_crop(g, i))
+        let n = reap(mut g, s, solid, i)
+        say(mut g, SAY_PICKED, k.to_f32() * 100.0 + n)
+    }
+    need
+}
+// Con la hoz sale el doble; con suerte, una más
+fn reap(mut g: [f32], s: [f32], solid: [f32], i: u64) -> f32 {
+    let at = BEDS + i * BED
+    let c = bed_crop(g, i)
+    let n = crop_gives(c) * (if wears(g, robots.catalogo.SICKLE) { 2.0f32 } else { 1.0 }) + (if lucky(g, 300 + i + g[42].to_u64()) { 1.0f32 } else { 0.0 })
+    let k = crop_kind(c)
+    if k == FOOD { g[at + 2] = REGROWS } else {
+        g[at + 1] = 0.0
+        g[at + 2] = 0.0
+    }
+    shower(mut g, s, solid, i, k, n)
+    n
+}
+// Al piso, al lado del mecánico. Lo mismo que ya estaba cerca se junta en una pila
+fn shower(mut g: [f32], s: [f32], solid: [f32], i: u64, k: u64, n: f32) {
+    for q in things_in(g[0])..g[40].to_u64() {
+        let at = THINGS + q * THING
+        if g[at + 4] > 0.5 || g[at + 2] != k.to_f32() || hyp(g[at] - s[0], g[at + 1] - s[2]) > 3.0 { continue }
+        g[at + 3] = g[at + 3] + n
+        g[at + 6] = 0.0
+        g[at + 7] = FROM_BED + i.to_f32()
+        return
+    }
+    toss(mut g, s, solid, k, n, FROM_BED + i.to_f32())
+}
+// Van a sacar el cantero de ese cuadro: si estaba lista se cosecha, y si no se recupera la que se plantó
+pub fn dig_up(mut g: [f32], s: [f32], solid: [f32], cx: i32, cz: i32) {
+    let i = bed_at(g, robots.refugio.left(cx) + 1.0, robots.refugio.back(cz) + 1.0)
+    if i == MAX_BEDS { return }
+    let k = crop_kind(std.num.max(bed_crop(g, i), 1u64))
+    if bed_need(g, i) == TO_PICK { let _n = reap(mut g, s, solid, i) } else if bed_crop(g, i) > 0 { shower(mut g, s, solid, i, k, 1.0) }
+    for q in 0..BED { g[BEDS + i * BED + q] = 0.0 }
+}

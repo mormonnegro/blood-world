@@ -70,6 +70,11 @@ fn quest_button(mut w: World, d: [u8]) needs { robots.navegador.Page } {
         keep(mut w)
         return
     }
+    let seed = after(d, "seed")
+    if seed < robots.catalogo.KINDS {
+        pick_seed(mut w, seed)
+        return
+    }
     if obra_button(mut w, d) { return }
     if robots.aventura.sand(w.g) && arena_button(mut w, d) { return }
     // Salir y volver, solo desde la fogata
@@ -224,6 +229,7 @@ fn arena_button(mut w: World, d: [u8]) -> bool needs { robots.navegador.Page } {
     else if is(d, "crowd") { let _full = robots.aventura.crowd(mut g, w.s) }
     else if is(d, "calm0") || is(d, "calm1") { robots.aventura.set_calm(mut g, is(d, "calm1")) }
     else if is(d, "safe0") || is(d, "safe1") { robots.aventura.set_safe(mut g, is(d, "safe1")) }
+    else if is(d, "ripen") { let _grew = robots.aventura.ripen(mut g) }
     else if is(d, "heal") { let _well = robots.aventura.heal(mut g) }
     else if time < NOPE { let _set = robots.aventura.set_time(mut g, time) }
     else { return false }
@@ -236,7 +242,7 @@ fn arena_button(mut w: World, d: [u8]) -> bool needs { robots.navegador.Page } {
     true
 }
 fn quest_key(mut w: World, d: [u8]) needs { robots.navegador.Page } {
-    if obra_key(mut w, d) { return }
+    if obra_key(mut w, d) || seed_key(mut w, d) { return }
     if is(d, "KeyP") && robots.aventura.sand(w.g) { quest_button(mut w, std.bytes.of_str("arena")) }
     if is(d, "KeyJ") { strike(mut w) }
     if is(d, "KeyK") { fire(mut w) }
