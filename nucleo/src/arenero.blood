@@ -127,7 +127,7 @@ pub fn alive(g: [f32]) -> u64 {
     n
 }
 pub fn valid_call(what: u64) -> bool {
-    if what < 3 { true } else if what >= CALL_BOSS { what > CALL_BOSS && what < CALL_BOSS + robots.catalogo.PLACES } else { what >= CALL_OWN && what < CALL_OWN + robots.catalogo.PLACES && robots.catalogo.has_own(what - CALL_OWN) }
+    if what < 3 { true } else if what >= CALL_BOSS { what > CALL_BOSS && what < CALL_BOSS + robots.catalogo.PLACES } else { what >= CALL_OWN && what < CALL_OWN + robots.catalogo.FOLK + robots.catalogo.KINDS_OF_FOLK && robots.catalogo.has_own(what - CALL_OWN) }
 }
 // Saca a todos los del mapa
 pub fn clear_out(mut g: [f32]) -> bool {
@@ -145,6 +145,7 @@ pub fn clear_out(mut g: [f32]) -> bool {
 fn vacate(mut g: [f32], i: u64) {
     for k in 0..DOG { g[DOGS + i * DOG + k] = 0.0 }
     for k in [KIN, COVERED, SHOT_FAR, COOL, BREED, 48u64, 56] { g[k + i] = 0.0 }
+    for k in 0..3 { g[SHELLS + i * 3 + k] = 0.0 }
     g[TREKS + i * TREK] = 0.0
     g[45] = (g[45].to_u32() & (0xffffffffu32 ^ (257u32 << i.to_u32()))).to_f32()
     if is_boss(g, i) {

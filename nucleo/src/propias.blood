@@ -1,7 +1,8 @@
 // Las máquinas propias de cada lugar: además de los perros, cada mapa tiene una que no está en ningún otro, y cada una pelea a su manera.
 // Qué máquina es y qué números lleva, acá arriba; cómo se mueve, en maquinas.blood; cómo se ve, en motor/src/cuerpos_a.blood
 // g: 2220 a cuáles las cubre el escudo de adelante, 1 cada una · 2228 hasta dónde llegó el último tiro de cada una, en metros · 2236 si ya se explicó cómo pelearla
-// 2392 segundos hasta que cada una pueda volver a usar lo suyo
+// 2392 segundos hasta que cada una pueda volver a usar lo suyo · 3808 la bomba de cada mortero, 3 floats: adónde cae x z y cuánto falta (abajo de cero, hace cuánto cayó)
+// 2220 también: en la mina, si explotó; en el auxilio, cuánto tiene estirado el brazo. 2228 en el auxilio: a quién está reparando, más uno
 namespace robots.catalogo
 
 pub const NO_WAY: u64 = 0
@@ -9,14 +10,31 @@ pub const SPRAY: u64 = 1 // tira gas en abanico: hay que salirse del abanico y p
 pub const RAM: u64 = 2 // embiste derecho: si se la hace chocar queda parada
 pub const GUN: u64 = 3 // tira de lejos: avisa con una línea; las paredes frenan el tiro
 pub const RIOT: u64 = 4 // con escudo: de frente casi no se le hace nada
+pub const LOB: u64 = 5 // tira por arriba de las paredes adonde estás parado: hay que moverse, y de cerca no puede
+pub const MINE: u64 = 6 // rueda hasta vos y explota: también lastima a los otros
+pub const MOW: u64 = 7 // te corre con las cuchillas girando y después se recalienta
+pub const MEND: u64 = 8 // repara a los demás: conviene empezar por ella
+pub const SHAMBLE: u64 = 9 // zombie: camina hasta vos, y si te ve avisa a los que tiene cerca
+// Los zombies van en la misma lista, después de los lugares: no son de ninguno
+pub const FOLK: u64 = 21
+pub const KINDS_OF_FOLK: u64 = 3
+pub const RUNNER: u64 = 22
+pub const TROOPER: u64 = 23
 // file: así se llaman su foto y sus pruebas · tip: cómo se la pelea · life, bite y size: cuántas veces lo de un perro común
 pub struct Own { title: str, she: bool, tip: str, way: u64, life: f32, bite: f32, pace: f32, size: f32 }
 pub fn own(place: u64) -> Own {
     match place {
         3 => Own { title: "Fumigadora", she: true, tip: "Salite del gas y pegale mientras recarga", way: SPRAY, life: 1.5, bite: 0.3, pace: 3.3, size: 1.0 },
+        4 => Own { title: "Podadora", she: true, tip: "Correla en círculos: cuando se recalienta, pegale", way: MOW, life: 1.4, bite: 0.55, pace: 3.4, size: 1.0 },
         9 => Own { title: "Estibadora", she: true, tip: "Hacela chocar: queda parada", way: RAM, life: 2.1, bite: 1.25, pace: 3.4, size: 1.0 },
+        10 => Own { title: "Auxilio", she: false, tip: "Repara a los otros: tumbalo primero", way: MEND, life: 0.9, bite: 0.45, pace: 3.8, size: 1.0 },
+        11 => Own { title: "Mortero", she: false, tip: "Salí del círculo y acercate: de cerca no puede tirar", way: LOB, life: 1.2, bite: 1.2, pace: 2.6, size: 1.0 },
         13 => Own { title: "Tirador", she: false, tip: "Correte de la línea o ponete atrás de algo", way: GUN, life: 0.85, bite: 0.95, pace: 3.2, size: 1.0 },
+        14 => Own { title: "Mina", she: true, tip: "Alejate cuando titila, o rompela antes", way: MINE, life: 0.45, bite: 1.7, pace: 5.0, size: 1.0 },
         17 => Own { title: "Antimotines", she: false, tip: "De frente lo tapa el escudo: rodealo", way: RIOT, life: 1.35, bite: 1.1, pace: 2.7, size: 1.0 },
+        21 => Own { title: "Zombie", she: false, tip: "Es lento, pero llama a los otros: no dejes que te rodeen", way: SHAMBLE, life: 0.75, bite: 0.6, pace: 1.7, size: 1.0 },
+        22 => Own { title: "Zombie corredor", she: false, tip: "Corre, pero cae con poco", way: SHAMBLE, life: 0.4, bite: 0.45, pace: 4.9, size: 1.0 },
+        23 => Own { title: "Zombie soldado", she: false, tip: "Lento, con casco y chaleco: aguanta mucho", way: SHAMBLE, life: 2.0, bite: 0.85, pace: 1.9, size: 1.04 },
         _ => Own { title: "", she: false, tip: "", way: NO_WAY, life: 1.0, bite: 1.0, pace: 4.0, size: 1.0 },
     }
 }

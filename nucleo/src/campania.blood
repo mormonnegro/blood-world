@@ -120,7 +120,15 @@ pub fn radio_on(g: [f32]) -> bool { on_duty(g) && robots.catalogo.task(here(g)).
 // ---- Las razas ----
 // Anotada al revés para que 0 sea el mastín, que es el que hay cuando no hay campaña
 pub fn breed(g: [f32], i: u64) -> u64 { [1u64, 0, 2, 3][g[BREED + i].to_u64()] }
-fn set_breed(mut g: [f32], i: u64, dice: f32) { g[BREED + i] = [1.0f32, 0.0, 2.0, 3.0][breed_for(g, i, dice)] }
+fn set_breed(mut g: [f32], i: u64, dice: f32) {
+    // En el arenero, casi la mitad son zombies: de cada diez, seis comunes, dos o tres que corren y un soldado
+    if sand(g) && !is_boss(g, i) && (i == 0 || i % 3 == 2) {
+        g[BREED + i] = 3.0
+        g[KIN + i] = (if dice < 0.6 { robots.catalogo.FOLK } else if dice < 0.85 { robots.catalogo.RUNNER } else { robots.catalogo.TROOPER }).to_f32() + 1.0
+        return
+    }
+    g[BREED + i] = [1.0f32, 0.0, 2.0, 3.0][breed_for(g, i, dice)]
+}
 fn breed_for(g: [f32], i: u64, dice: f32) -> u64 {
     if !varied(g) { return robots.catalogo.MASTIFF }
     if is_boss(g, i) { return robots.catalogo.task(here(g)).breed }
@@ -152,6 +160,7 @@ fn settle_in(mut g: [f32], same: bool) {
     if !same { for i in [TOWER_BITS, HELD, BOSS_LEFT] { g[i] = 0.0 } }
     for i in [BOSS, BOSS_T, WOKE, WAVE, STRUCK, TOWER_N, BROUGHT, EXPLAINED] { g[i] = 0.0 }
     for i in 0..MAX_DOGS { for k in [COVERED, SHOT_FAR, COOL, KIN] { g[k + i] = 0.0 } }
+    for i in SHELLS..(SHELLS + MAX_DOGS * 3) { g[i] = 0.0 }
     g[HOWLS] = if g[BOSS_LEFT] == 0.0 || g[BOSS_LEFT] > 650.0 { 0.0 } else if g[BOSS_LEFT] > 300.0 { 1.0 } else { 2.0 }
     // El guardián es el último de los perros
     if on_duty(g) && state(g, here(g)) != FREED { g[BOSS] = dogs_in(g).to_f32() }

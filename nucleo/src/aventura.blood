@@ -1106,7 +1106,7 @@ fn bitten(mut g: [f32], s: [f32], i: u64) {
 }
 fn harm(mut g: [f32], i: u64, hit: f32, daze: f32) {
     let d = DOGS + i * DOG
-    let blocked = is_own(g, i) && g[COVERED + i] > 0.5
+    let blocked = shielded(g, i)
     let much = if is_boss(g, i) { wound(mut g, i, hit, daze) } else { through(mut g, i, hit) }
     if much <= 0.0 { return }
     g[d + 6] = g[d + 6] - much
@@ -1124,7 +1124,7 @@ fn harm(mut g: [f32], i: u64, hit: f32, daze: f32) {
     }
     if is_boss(g, i) { return }
     // Aturdido un instante, y después aguanta un rato: no se lo puede dejar clavado a golpes
-    if blocked || g[d + 5] == RUSH { return }
+    if blocked || g[d + 5] == RUSH || g[d + 5] == MOWING { return }
     if g[48 + i] <= 0.0 && daze > 0.0 {
         g[d + 5] = STUNNED
         g[d + 11] = daze
@@ -1341,7 +1341,7 @@ fn dog(mut g: [f32], s: [f32], solid: [f32], i: u64, scout: bool, lamp: bool) {
     } else {
         g[d + 11] = g[d + 11] + DT
         let odd = g[d + 5] == CURIOUS
-        moved = run(mut g, solid, d, g[d + 12], g[d + 13], if odd && slow { LAME_PACE } else if odd { 3.0 } else { 1.7 }, 0.07)
+        moved = run(mut g, solid, d, g[d + 12], g[d + 13], if odd && slow { LAME_PACE } else { stroll(g, i, if odd { 3.0 } else { 1.7 }) }, 0.07)
         let rest = hyp(g[d + 12] - g[d], g[d + 13] - g[d + 1])
         if rest < (if odd { 1.3f32 } else { 0.7f32 }) || g[d + 11] > 8.0 || g[d + 10] > 0.8 {
             g[d + 10] = 0.0
@@ -1505,6 +1505,7 @@ pub fn step(mut g: [f32], mut s: [f32], solid: [f32], trees: [f32], scout: bool,
     let n = g[41].to_u64()
     turn(mut g, s)
     for i in 0..n { dog(mut g, s, solid, i, scout, lamp) }
+    shells(mut g, s)
     apart(mut g, solid, n)
     rummage(mut g, s, solid)
     if g[5] == PLAY && g[0] == BASE && g[2] > 3.0 && g[1] < top_life(g) {
@@ -1805,6 +1806,19 @@ fn frisk(mut g: [f32], s: [f32], solid: [f32], i: u64) {
     let by: f32 = if wears(g, robots.catalogo.SALVAGE) { 2.0 } else { 1.0 }
     let from = FROM_DOG + i.to_f32()
     for k in 0..KINDS { g[GAINS + k] = 0.0 }
+    if undead(g, i) {
+        // Lo que llevaba en los bolsillos: tela, y a veces vendas, algo de comer o flechas
+        let dice = roll(g, 940 + i, 98)
+        let more = if kin(g, i) == robots.catalogo.TROOPER { robots.catalogo.ARROWS } else if dice < 25.0 { 21 } else if dice < 45.0 { 4 } else if dice < 60.0 { 37 } else { KINDS }
+        g[GAINS + 8] = 2.0 * by
+        if more < KINDS { g[GAINS + more] = (if more == 21 { 1.0f32 } else { 4.0 }) * by }
+        toss(mut g, s, solid, 8, g[GAINS + 8], from)
+        if more < KINDS { toss(mut g, s, solid, more, g[GAINS + more], from) }
+        g[DOGS + i * DOG + 15] = 1.0
+        g[45] = with_bit(g[45], i + 8)
+        say(mut g, SAY_SPILL, 0.0)
+        return
+    }
     g[GAINS + robots.catalogo.CORE] = if core_in(g, i) { by } else { 0.0 }
     g[GAINS + 3] = by
     g[GAINS + 2] = by + (if lucky(g, 700 + i) { 1.0f32 } else { 0.0 })

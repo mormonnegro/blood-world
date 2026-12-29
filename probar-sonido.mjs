@@ -16,4 +16,6 @@ for (let kind = 0; kind <= 23; kind++) {
   console.log(`${why.length ? "FALLA" : "bien "} ${String(kind).padStart(2)} | ${(n / sides / 48000).toFixed(2)} s | pico ${peak.toFixed(2)} | fuerza ${rms(d).toFixed(3)} | ${took.toFixed(0)} ms ${why.join(", ")}`);
   if (out) { const b = Buffer.alloc(44 + n * 2); b.write("RIFF"); b.writeUInt32LE(36 + n * 2, 4); b.write("WAVEfmt ", 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(sides, 22); b.writeUInt32LE(48000, 24); b.writeUInt32LE(96000 * sides, 28); b.writeUInt16LE(2 * sides, 32); b.writeUInt16LE(16, 34); b.write("data", 36); b.writeUInt32LE(n * 2, 40); for (let i = 0; i < n; i++) b.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(d[i] * 32767))), 44 + i * 2); writeFileSync(`${out}/${kind}.wav`, b); }
 }
+// Las voces grabadas que nombra puente.js tienen que estar
+for (const [, x] of readFileSync(new URL("./web/puente.js", import.meta.url), "utf8").match(/TAKES = \{.*?\}/s)[0].matchAll(/"([a-z]+-\d)"/g)) { let size = 0; try { size = readFileSync(new URL(`./web/voces/zombie-${x}.mp3`, import.meta.url)).length; } catch {} if (size < 1000) { bad++; console.log("FALLA falta la voz " + x); } }
 if (bad) process.exit(1); console.log("todo bien");

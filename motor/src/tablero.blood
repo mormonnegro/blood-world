@@ -408,6 +408,7 @@ fn say_text(g: [f32], code: f32, x: f32) -> str {
     else if code == robots.aventura.SAY_SEEN { if foe_known(g, id) { seen_by(g, id) } else { "Te vio un perro" } }
     else if code == robots.aventura.SAY_EMPTY { "El dron está recargando los tiros" }
     else if code == robots.aventura.SAY_DOG { if foe_known(g, id) { felled_own(g, id) } else { "Tumbaste un perro. Revisalo" } }
+    else if code == robots.aventura.SAY_BLEW { "Explotó una mina" }
     else if code == robots.aventura.SAY_COVERED { "El escudo lo tapa. Buscale la espalda" }
     else if code == robots.aventura.SAY_ATE { ate(id) }
     else if code == robots.aventura.SAY_FINE { "Tenés la vida llena" }

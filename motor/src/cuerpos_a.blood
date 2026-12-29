@@ -28,7 +28,7 @@ pub const FIRST: u64 = 280 // en modelos.blood: 280 más el lugar
 fn p(x: f32, y: f32, z: f32) -> robots.malla.V { robots.malla.v(x, y, z) }
 pub fn build(mut m: robots.malla.Mesh, place: u64) {
     m.fine = true
-    if place == 3 { sprayer(mut m) } else if place == 9 { loader(mut m) } else if place == 13 { gunner(mut m) } else if place == 17 { riot(mut m) }
+    if place == 3 { sprayer(mut m) } else if place == 4 { mower(mut m) } else if place == 10 { helper(mut m) } else if place == 11 { mortar(mut m) } else if place == 14 { roller(mut m) } else if place == 9 { loader(mut m) } else if place == 13 { gunner(mut m) } else if place == 17 { riot(mut m) }
     m.xf = robots.malla.ident()
     m.smooth(0.8)
 }

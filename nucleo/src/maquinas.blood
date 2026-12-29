@@ -1,5 +1,5 @@
-// Cómo se mueven las máquinas propias de cada lugar. Origen en el piso, frente hacia +z, en las mismas medidas que los perros. Los cuerpos están en motor/src/cuerpos_a.blood
-// Piezas: 0 cuerpo · fumigadora: 1 lanza, 2-4 ejes · estibadora: 1 torre, 2-3 ejes, 4 uñas · tirador: 1 caño, 2-3 muslos, 4-5 canillas · antimotines: 1 cabeza, 2 escudo, 3 bastón, 4-5 muslos, 6-7 canillas
+// Cómo se mueven las máquinas propias de cada lugar. Origen en el piso, frente hacia +z, en las mismas medidas que los perros. Los cuerpos están en motor/src/cuerpos_a.blood y cuerpos_b.blood
+// Piezas: 0 cuerpo · fumigadora: 1 lanza, 2-4 ejes · estibadora: 1 torre, 2-3 ejes, 4 uñas · tirador: 1 caño, 2-3 muslos, 4-5 canillas · podadora: 1 disco, 2-3 ejes · auxilio: 1 brazo, 2 antebrazo, 3-4 ejes · mortero: 1 caño, 2-3 ejes, 4 patas · mina: 1 bola · antimotines: 1 cabeza, 2 escudo, 3 bastón, 4-5 muslos, 6-7 canillas
 namespace robots.maquinas
 
 pub const REST: u64 = 0
@@ -13,11 +13,12 @@ pub const FALLEN: u64 = 6 // k: cuánto lleva cayendo, de 0 a 1
 const DUTY: f32 = 0.56
 pub const WHEEL: f32 = 0.17
 pub const ROLL: f32 = 0.15
+pub const BALL: f32 = 0.4 // de la mina, con cuernos y todo
 @derive(Copy)
 pub struct Legs { hip: f32, hx: f32, l1: f32, l2: f32, foot: f32, stride: f32, lift: f32, back: f32 } // back: 1 si la rodilla dobla para atrás, como la de un pájaro
 pub const BIRD: Legs = Legs { hip: 0.8, hx: 0.21, l1: 0.42, l2: 0.46, foot: 0.05, stride: 0.5, lift: 0.13, back: 1.0 }
 pub const GUARD: Legs = Legs { hip: 0.62, hx: 0.125, l1: 0.31, l2: 0.31, foot: 0.055, stride: 0.42, lift: 0.08, back: -1.0 }
-pub fn travel(place: u64) -> f32 { match place { 3 => ROLL * std.f32.TAU, 9 => WHEEL * std.f32.TAU, 13 => BIRD.stride / DUTY, 17 => GUARD.stride / DUTY, _ => 1.0 } }
+pub fn travel(place: u64) -> f32 { match place { 3 => ROLL * std.f32.TAU, 4 => WHEEL * std.f32.TAU, 9 => WHEEL * std.f32.TAU, 10 => WHEEL * std.f32.TAU, 11 => WHEEL * std.f32.TAU, 14 => BALL * std.f32.TAU, 13 => BIRD.stride / DUTY, 17 => GUARD.stride / DUTY, _ => 1.0 } }
 
 fn low(a: f32, b: f32) -> f32 { std.f32.min(a, b) }
 fn soft(a: f32, b: f32, x: f32) -> f32 {
@@ -50,7 +51,7 @@ fn walk(mut out: Vec<robots.malla.Xf>, q: Legs, body: robots.malla.Xf, phase: f3
 }
 fn axle(mut out: Vec<robots.malla.Xf>, y: f32, z: f32, phase: f32) { out.push(robots.malla.moved(robots.malla.rot_x(phase * std.f32.TAU), 0.0, y, z)) }
 
-// kick: segundos desde que tiró · guard: cuánto tiene el escudo adelante, de 0 a 1
+// kick: segundos desde que tiró · guard: cuánto tiene el escudo adelante, de 0 a 1; en el auxilio, el brazo estirado; en la mina, si explotó
 pub fn pose(mut out: Vec<robots.malla.Xf>, place: u64, t: f32, phase: f32, amt: f32, act: u64, k: f32, kick: f32, guard: f32) {
     let tau = std.f32.TAU
     let look = (t * 0.7).sin() * (t * 0.31).cos() * 0.5
@@ -79,6 +80,53 @@ pub fn pose(mut out: Vec<robots.malla.Xf>, place: u64, t: f32, phase: f32, amt: 
         let rest = 0.22 + 0.03 * (t * 1.3).sin() * (1.0 - amt)
         let down = if act == BITE { soft(0.0, 0.25, k) * (1.0 - soft(0.7, 1.1, k)) } else if act == RUSH { 1.0 } else { std.f32.max(dig, limp) }
         out.push(hung(mast, robots.malla.ident(), 0.0, rest * (1.0 - down) + 0.02 + 0.55 * jab, 0.0))
+        return
+    }
+    if place == 4 {
+        let run = if act == SPRAY { soft(0.0, 0.6, k) } else { 0.0 }
+        let body = robots.malla.moved(robots.malla.compose(robots.malla.rot_x(shiver - 0.03 * run), robots.malla.rot_z((phase * tau).sin() * 0.012 * amt)), 0.0, (t * 36.0).sin() * 0.003 * (1.0 + 1.6 * run), 0.0)
+        out.push(body)
+        // Levantado para andar; baja a cortar
+        let jab = if act == BITE { soft(0.3, 0.45, k) * (1.0 - soft(0.65, 1.1, k)) } else { 0.0 }
+        let turn = if act == SPRAY { k * k * 30.0 * (1.0 - run) + t * 34.0 * run } else if act == BITE { t * 20.0 } else { 0.0 }
+        out.push(hung(body, robots.malla.compose(robots.malla.rot_x(0.1 * limp), robots.malla.rot_y(turn)), 0.0, 0.29 - 0.08 * std.f32.max(run, limp), 0.76 + 0.08 * jab))
+        axle(mut out, WHEEL, 0.32, phase)
+        axle(mut out, WHEEL, -0.36, phase)
+        return
+    }
+    if place == 10 {
+        let body = robots.malla.moved(robots.malla.compose(robots.malla.rot_x(shiver), robots.malla.rot_z((phase * tau).sin() * 0.012 * amt)), 0.0, (t * 33.0).sin() * 0.002, 0.0)
+        out.push(body)
+        let jab = if act == BITE { soft(0.2, 0.45, k) * (1.0 - soft(0.65, 1.1, k)) } else { 0.0 }
+        let reach = std.f32.max(if act == REST { guard } else { 0.0 }, jab) * (1.0 - limp)
+        let a = -0.55 + 1.2 * reach + 0.25 * limp
+        // Cuando suelda, la punta va y viene
+        let b = 2.35 - 1.35 * reach + 0.05 * (t * 9.0).sin() * reach + 0.04 * (t * 1.1).sin() * (1.0 - reach)
+        let arm = hung(body, robots.malla.rot_x(a), 0.04, 0.66, 0.16)
+        out.push(arm)
+        out.push(hung(arm, robots.malla.rot_x(b), 0.0, 0.37, 0.0))
+        axle(mut out, WHEEL, 0.33, phase)
+        axle(mut out, WHEEL, -0.34, phase)
+        return
+    }
+    if place == 11 {
+        let set = if act == AIM { soft(0.0, 0.4, k) } else if kick < 1.0 { 1.0 - soft(0.5, 1.0, kick) } else { 0.0 }
+        let jolt = if kick < 0.5 { (1.0 - kick / 0.5) * (1.0 - kick / 0.5) } else { 0.0 }
+        let body = robots.malla.moved(robots.malla.compose(robots.malla.rot_x(shiver - 0.05 * jolt), robots.malla.rot_z((phase * tau).sin() * 0.012 * amt)), 0.0, (t * 30.0).sin() * 0.002 - 0.03 * jolt, 0.0)
+        out.push(body)
+        let up = 0.7 + 0.38 * set - 0.6 * limp
+        out.push(hung(body, robots.malla.rot_x(-up), 0.0, 0.55 - 0.1 * jolt * up.sin(), -0.08 - 0.1 * jolt * up.cos()))
+        axle(mut out, WHEEL, 0.34, phase)
+        axle(mut out, WHEEL, -0.36, phase)
+        out.push(hung(body, robots.malla.ident(), 0.0, 0.13 * (1.0 - set), 0.0))
+        return
+    }
+    if place == 14 {
+        let broke = if act == FALLEN { guard } else { 0.0 }
+        let shake = if act == AIM { (t * 47.0).sin() * 0.012 * k } else { 0.0 }
+        let sunk = 0.16 * limp * (0.4 + 0.9 * broke)
+        out.push(robots.malla.moved(robots.malla.compose(robots.malla.rot_z(0.5 * limp * (1.0 + broke) + (phase * tau).sin() * 0.03 * amt), robots.malla.rot_x(0.06 * amt + shiver + (0.9 + 0.4 * broke) * limp)), shake, BALL - sunk, 0.0))
+        out.push(robots.malla.moved(robots.malla.rot_x(phase * tau), shake, BALL - sunk, 0.0))
         return
     }
     if place == 13 {
@@ -111,6 +159,7 @@ pub fn pose(mut out: Vec<robots.malla.Xf>, place: u64, t: f32, phase: f32, amt: 
 pub fn drop(place: u64, k: f32) -> robots.malla.Xf {
     let q = std.f32.clamp((k - 0.1) / 0.6, 0.0, 1.0)
     let hop = if k > 0.7 { ((k - 0.7) / 0.3 * std.f32.PI).sin() } else { 0.0 }
-    if place == 3 || place == 9 { return robots.malla.moved(robots.malla.compose(robots.malla.rot_z(0.17 * q * q - 0.03 * hop), robots.malla.rot_x(0.06 * q)), 0.0, 0.0 - 0.05 * q, 0.0) }
+    if place == 14 { return robots.malla.ident() }
+    if place == 3 || place == 4 || place == 9 || place == 10 || place == 11 { return robots.malla.moved(robots.malla.compose(robots.malla.rot_z(0.17 * q * q - 0.03 * hop), robots.malla.rot_x(0.06 * q)), 0.0, 0.0 - 0.05 * q, 0.0) }
     robots.malla.moved(robots.malla.rot_x(-1.5 * q * q + 0.07 * hop), 0.0, 0.2 * q * q, 0.25 * q * q)
 }

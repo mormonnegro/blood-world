@@ -166,7 +166,9 @@ pub struct World {
     panel: u32,
     raising: u32, // construcción recién hecha, más uno
     g: [f32; 3840],
-    ear: [f32; 48], // lo que ya se oyó (ver oido.blood)
+    claws: [f32; 8], // cuánto estira los brazos cada zombie
+    show_luck: f32, // qué ropa lleva el zombie de la vitrina
+    ear: [f32; 56], // lo que ya se oyó (ver oido.blood)
     ping: f32, // cuándo se tocó el piso, y dónde
     ping_x: f32,
     ping_z: f32,

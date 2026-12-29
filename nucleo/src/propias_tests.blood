@@ -159,3 +159,155 @@ test "las piezas de las máquinas no pegan saltos ni se hunden al caminar" {
         } }
     }
 }
+// Otro enemigo cualquiera, parado a esa distancia de la máquina
+fn beside(mut g: [f32], solid: [f32], who: u64, far: f32) -> u64 {
+    let k: u64 = if who == 0 { 1 } else { 0 }
+    let d = foe(who)
+    for a in 0..32 {
+        let x = g[d] + (a.to_f32() * 0.2).sin() * far
+        let z = g[d + 1] + (a.to_f32() * 0.2).cos() * far
+        if !robots.juego.free(solid, x, z, robots.mundo.ground(g[d], g[d + 1]), 0.5) { continue }
+        for j in 0..robots.aventura.DOG { g[foe(k) + j] = 0.0 }
+        g[foe(k)] = x
+        g[foe(k) + 1] = z
+        g[foe(k) + 6] = robots.aventura.life_of(g, k)
+        g[foe(k) + 8] = 99.0
+        g[foe(k) + 11] = -50.0
+        g[robots.aventura.BREED + k] = 0.0
+        return k
+    }
+    assert false
+    k
+}
+test "la bomba del mortero le da al que se queda, no al que sale del círculo, y cae aunque lo tumben" {
+    let solid = robots.noche.obstacles()
+    for mode in 0..3 {
+        let g = own_ahead(solid, 11, 8.0)
+        let s = hero()
+        let who = own_in(g)
+        let q = robots.aventura.SHELLS + who * 3
+        let fell: u64 = 0
+        for _i in 0..150 {
+            let was = g[q + 2]
+            let leaves = mode == 1 && was > 0.0
+            let a = g[foe(who) + 2]
+            tick(mut g, mut s, solid, if leaves { a.cos() } else { 0.0 }, if leaves { -a.sin() } else { 0.0 }, if leaves { 1.0 } else { 0.0 })
+            if mode == 2 && g[q + 2] > 0.0 { g[foe(who) + 5] = robots.aventura.DEAD }
+            if was > 0.0 && g[q + 2] < 0.0 { fell = fell + 1 }
+        }
+        assert fell == 1
+        assert if mode == 1 { g[1] > 99.0 } else { g[1] < 85.0 }
+    }
+}
+test "de cerca el mortero no puede tirar" {
+    let solid = robots.noche.obstacles()
+    let g = own_ahead(solid, 11, 2.0)
+    let s = hero()
+    let d = foe(own_in(g))
+    for _i in 0..300 {
+        // Se le queda encima
+        g[d] = s[0] + 2.0 * (g[d + 2] + std.f32.PI).sin()
+        g[d + 1] = s[2] + 2.0 * (g[d + 2] + std.f32.PI).cos()
+        tick(mut g, mut s, solid, 0.0, 0.0, 0.0)
+        assert g[d + 5] != robots.aventura.AIM
+    }
+    assert g[1] == 100.0
+}
+test "la mina explota una vez, lastima a los otros, y rota antes no explota" {
+    let solid = robots.noche.obstacles()
+    for early in [false, true] {
+        let g = own_ahead(solid, 14, 3.0)
+        let s = hero()
+        let who = own_in(g)
+        let d = foe(who)
+        let i: u64 = 0
+        while g[d + 5] != robots.aventura.AIM && i < 200 {
+            tick(mut g, mut s, solid, 0.0, 0.0, 0.0)
+            i = i + 1
+        }
+        assert g[d + 5] == robots.aventura.AIM
+        let other = beside(mut g, solid, who, 1.6)
+        let full = g[foe(other) + 6]
+        if early {
+            g[d + 6] = 1.0
+            g[4] = 3.0
+            // Que el dron le tire a ella y no al otro
+            g[foe(other) + 5] = robots.aventura.DEAD
+            robots.aventura.shoot(mut g, s)
+            g[foe(other) + 5] = robots.aventura.PATROL
+        }
+        for _k in 0..60 { tick(mut g, mut s, solid, 0.0, 0.0, 0.0) }
+        assert g[d + 5] == robots.aventura.DEAD && g[d + 6] == 0.0
+        assert (g[robots.aventura.COVERED + who] > 0.5) == !early
+        assert if early { g[1] > 99.0 && g[foe(other) + 6] == full } else { g[1] < 80.0 && g[foe(other) + 6] < full - 50.0 }
+    }
+}
+test "la podadora corta al que se queda, y después se recalienta" {
+    let solid = robots.noche.obstacles()
+    let g = own_ahead(solid, 4, 4.0)
+    let s = hero()
+    let d = foe(own_in(g))
+    let cut: u64 = 0
+    let hot: u64 = 0
+    for _i in 0..330 {
+        tick(mut g, mut s, solid, 0.0, 0.0, 0.0)
+        if g[d + 5] == robots.aventura.MOWING { cut = cut + 1 }
+        if g[d + 5] == robots.aventura.STUNNED { hot = hot + 1 }
+    }
+    assert cut > 40 && hot > 100 && g[1] < 85.0
+}
+test "el auxilio repara al lastimado, y tumbado ya no" {
+    let solid = robots.noche.obstacles()
+    for dead in [false, true] {
+        let g = own_ahead(solid, 10, 8.0)
+        let s = hero()
+        let who = own_in(g)
+        let other = beside(mut g, solid, who, 2.0)
+        let full = g[foe(other) + 6]
+        g[foe(other) + 6] = full * 0.3
+        if dead { g[foe(who) + 5] = robots.aventura.DEAD }
+        let seen = false
+        for _i in 0..200 {
+            tick(mut g, mut s, solid, 0.0, 0.0, 0.0)
+            if g[robots.aventura.SHOT_FAR + who] == other.to_f32() + 1.0 { seen = true }
+        }
+        assert seen == !dead && g[foe(other) + 6] <= full
+        assert if dead { g[foe(other) + 6] < full * 0.31 } else { g[foe(other) + 6] > full * 0.5 }
+    }
+}
+test "en el arenero hay zombies sueltos en todos los mapas, y en la campaña ninguno" {
+    let solid = robots.noche.obstacles()
+    for place in 0..robots.catalogo.PLACES {
+        let g = sand_at(solid, if place == 0 { robots.aventura.BASE } else { robots.aventura.OUT }, place)
+        let n: u64 = 0
+        for i in 0..g[41].to_u64() { if robots.aventura.undead(g, i) { n = n + 1 } }
+        assert n > 0 && n < g[41].to_u64()
+        if place > 0 {
+            let h = mission_at(solid, 5, place)
+            for i in 0..h[41].to_u64() { assert !robots.aventura.undead(h, i) }
+        }
+    }
+}
+test "un zombie que te ve trae a los de cerca, muerde, y deja tela" {
+    let solid = robots.noche.obstacles()
+    let g = sand_at(solid, robots.aventura.OUT, 1)
+    let s = hero()
+    let _none = robots.aventura.clear_out(mut g)
+    assert robots.aventura.call(mut g, s, solid, robots.aventura.CALL_OWN + robots.catalogo.FOLK)
+    assert robots.aventura.call(mut g, s, solid, robots.aventura.CALL_OWN + robots.catalogo.FOLK)
+    // El segundo mira para otro lado: solo se entera por el primero
+    let near = false
+    let full = g[1]
+    for _i in 0..1500 {
+        if !near { g[foe(1) + 8] = 99.0 }
+        robots.aventura.step(mut g, mut s, solid, [], false, false)
+        if g[foe(1) + 5] == robots.aventura.CURIOUS || g[foe(1) + 5] == robots.aventura.CHASE { near = true }
+    }
+    assert near && g[1] < full
+    g[1] = 100.0
+    g[5] = robots.aventura.PLAY
+    g[foe(0) + 6] = 0.0
+    g[foe(0) + 5] = robots.aventura.DEAD
+    robots.aventura.frisk(mut g, s, solid, 0)
+    assert g[robots.aventura.GAINS + 8] >= 2.0 && g[robots.aventura.GAINS] == 0.0
+}

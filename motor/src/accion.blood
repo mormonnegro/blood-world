@@ -116,7 +116,12 @@ fn missing(w: World) -> u64 {
         let at = robots.aventura.THINGS + i * robots.aventura.THING
         if w.g[at + 4] < 0.5 && w.g[at + 2] >= robots.aventura.GEAR.to_f32() && w.gear[mesh_of(w.g[at + 2])] == 0 { return mesh_of(w.g[at + 2]) }
     }
-    for i in 0..w.g[41].to_u64() { if robots.aventura.is_own(w.g, i) && w.gear[machine(w.g, i)] == 0 { return machine(w.g, i) } }
+    for i in 0..w.g[41].to_u64() {
+        if robots.aventura.undead(w.g, i) {
+            // El cuerpo es el del mecánico, que ya está: al soldado le falta lo que lleva encima
+            if robots.aventura.kin(w.g, i) == robots.catalogo.TROOPER { for id in TROOPER_KIT { if w.gear[robots.modelos.of_item(id)] == 0 { return robots.modelos.of_item(id) } } }
+        } else if robots.aventura.is_own(w.g, i) && w.gear[machine(w.g, i)] == 0 { return machine(w.g, i) }
+    }
     for part in 0..robots.catalogo.WEARS {
         let id = robots.aventura.worn(w.g, part)
         if id < robots.catalogo.ITEMS && part != robots.catalogo.TOOL && w.gear[robots.modelos.of_item(id)] == 0 { return robots.modelos.of_item(id) }
@@ -1273,6 +1278,10 @@ fn quest_poses(mut w: World) needs { robots.navegador.Gl } {
         let clock = if what == robots.aventura.BITE { robots.aventura.bite_clock(w.g, i) } else { w.g[at + 11] }
         let parts = Vec.new<robots.malla.Xf>()
         let alive = what != robots.aventura.DEAD
+        if robots.aventura.undead(w.g, i) {
+            undead_pose(mut w, i)
+            continue
+        }
         if robots.aventura.is_own(w.g, i) {
             own_pose(mut w, i)
             continue
@@ -1295,6 +1304,50 @@ fn quest_poses(mut w: World) needs { robots.navegador.Gl } {
         upload_pose(w.pose[8 + i], root, parts)
     }
 }
+const TROOPER_KIT: [u64; 2] = [30, 31] // casco y chaleco
+// Las telas de cada zombie: camisa, pantalón y botas (números de sombreado.blood), según cuál le toque
+fn rags(who: u64, seed: u64) -> [f32; 4] {
+    if who == robots.catalogo.TROOPER { return [robots.uniformes.WOODLAND, robots.uniformes.WOODLAND, robots.uniformes.BLACK, 0.0] }
+    let shirt = [60.0f32, 61.0, 50.0, 12.0, 63.0, 59.0, 58.0, 83.0][seed % 8]
+    let legs = [54.0f32, 58.0, 84.0, 86.0, 54.0][seed / 3 % 5]
+    [shirt, legs, if seed % 2 == 0 { 84.0f32 } else { 55.0 }, 0.0]
+}
+fn corpse_seed(g: [f32], i: u64) -> u64 { i * 5 + g[robots.aventura.DOGS + i * robots.aventura.DOG + 14].to_u64() * 3 + robots.aventura.kin(g, i) }
+// Los huesos de un zombie, listos para la malla del mecánico
+fn undead_bones(run: f32, t: f32, phase: f32, amt: f32, seed: u64, want: f32, grab: f32, dazed: f32, fall: f32) -> Vec<robots.malla.Xf> {
+    let bones = Vec.new<robots.malla.Xf>()
+    robots.heroe.pose(mut bones, t, phase, amt, run, 0.0, 0.0)
+    robots.heroe.shamble(mut bones, t, phase, amt, robots.mundo.hash(seed, 111), want, grab, dazed)
+    if fall > 0.0 { robots.heroe.fall(mut bones, fall) }
+    let fit = Vec.new<robots.malla.Xf>()
+    for k in 0..robots.heroe.BONES { fit.push(robots.malla.compose(bones[k], robots.heroe.inverse(robots.heroe.bind(k)))) }
+    fit
+}
+fn undead_pose(mut w: World, i: u64) needs { robots.navegador.Gl } {
+    let g = w.g
+    let at = robots.aventura.DOGS + i * robots.aventura.DOG
+    let what = g[at + 5]
+    let alive = what != robots.aventura.DEAD
+    let grab = if what == robots.aventura.BITE { robots.aventura.bite(robots.aventura.bite_clock(g, i)) } else { 0.0 }
+    let hunts = what == robots.aventura.CHASE || what == robots.aventura.BITE
+    // Los brazos suben y bajan de a poco
+    w.claws[i] = w.claws[i] + ((if hunts { 1.0f32 } else { 0.0 }) - w.claws[i]) * 0.08
+    let dazed = if what == robots.aventura.STUNNED { low(1.0, g[at + 11] * 4.0) } else { 0.0 }
+    let fit = undead_bones(robots.aventura.gait(g, i), if alive { w.t + i.to_f32() * 3.7 } else { i.to_f32() }, g[at + 4], if alive { g[at + 9] } else { 0.0 }, corpse_seed(g, i), w.claws[i], grab, dazed, if alive { 0.0 } else { low(w.down[i], 1.0) })
+    let root = robots.malla.moved(scaled(robots.malla.rot_y(g[at + 2]), robots.aventura.size(g, i)), g[at], robots.mundo.ground(g[at], g[at + 1]), g[at + 1])
+    upload_pose(w.pose[8 + i], root, fit)
+}
+fn undead_body(mut w: World, who: u64, seed: u64, pose: u32, prog: u64) needs { robots.navegador.Gl } {
+    // uBare: sin correas ni mochila; el último, en negativo, es piel de zombie y cuál
+    uniform(mut w, prog, rags(who, seed), [if who == robots.catalogo.TROOPER { 1.0f32 } else { 0.0 }, 1.0, 8.0, -1.0 - robots.mundo.hash(seed, 112)])
+    robots.navegador.Gl.block(1, pose)
+    robots.navegador.Gl.bind_layout(w.hero)
+    robots.navegador.Gl.draw_index(robots.navegador.TRIANGLES, w.hero_n)
+    w.tris = w.tris + w.hero_n / 3
+    w.draws = w.draws + 1
+    uniform(mut w, prog, [0.0f32; 4], [0.0f32; 4])
+    if who == robots.catalogo.TROOPER { for id in TROOPER_KIT { one(mut w, robots.modelos.of_item(id), pose) } }
+}
 // La máquina propia del lugar. Las de ruedas siguen la pendiente
 fn own_pose(mut w: World, i: u64) needs { robots.navegador.Gl } {
     let g = w.g
@@ -1305,12 +1358,12 @@ fn own_pose(mut w: World, i: u64) needs { robots.navegador.Gl } {
     let what = g[at + 5]
     let alive = what != robots.aventura.DEAD
     let how = robots.catalogo.own(place).way
-    let act = if !alive { robots.maquinas.FALLEN } else if what == robots.aventura.AIM { robots.maquinas.AIM } else if what == robots.aventura.RUSH { robots.maquinas.RUSH } else if what == robots.aventura.BITE { robots.maquinas.BITE } else if what == robots.aventura.SPRAYING { robots.maquinas.SPRAY } else if what == robots.aventura.STUNNED { robots.maquinas.STUNNED } else { robots.maquinas.REST }
+    let act = if !alive { robots.maquinas.FALLEN } else if what == robots.aventura.AIM { robots.maquinas.AIM } else if what == robots.aventura.RUSH { robots.maquinas.RUSH } else if what == robots.aventura.BITE { robots.maquinas.BITE } else if what == robots.aventura.SPRAYING || what == robots.aventura.MOWING { robots.maquinas.SPRAY } else if what == robots.aventura.STUNNED { robots.maquinas.STUNNED } else { robots.maquinas.REST }
     let k = if !alive { w.down[i] } else if what == robots.aventura.AIM { g[at + 11] / robots.aventura.own_aim(g, i) } else { g[at + 11] }
     let parts = Vec.new<robots.malla.Xf>()
-    robots.maquinas.pose(mut parts, place, if alive { w.t + i.to_f32() * 3.7 } else { i.to_f32() }, g[at + 4], if alive { g[at + 9] } else { 0.0 }, act, k, since_shot(g, i), g[robots.aventura.COVERED + i])
+    robots.maquinas.pose(mut parts, place, if alive { w.t + i.to_f32() * 3.7 } else { i.to_f32() }, g[at + 4], if alive { g[at + 9] } else { 0.0 }, act, k, if how == robots.catalogo.LOB { since_lob(g, i) } else { since_shot(g, i) }, g[robots.aventura.COVERED + i])
     let turn = robots.malla.rot_y(g[at + 2])
-    if how == robots.catalogo.SPRAY || how == robots.catalogo.RAM {
+    if how == robots.catalogo.SPRAY || how == robots.catalogo.RAM || how == robots.catalogo.LOB || how == robots.catalogo.MOW || how == robots.catalogo.MEND {
         let fx = g[at + 2].sin() * 0.7
         let fz = g[at + 2].cos() * 0.7
         let nose = std.f32.clamp((robots.mundo.ground(x + fx, z + fz) - robots.mundo.ground(x - fx, z - fz)) / 1.4, -0.45, 0.45)
@@ -1323,6 +1376,16 @@ fn own_pose(mut w: World, i: u64) needs { robots.navegador.Gl } {
 }
 // Segundos desde que tiró, o muchos
 fn since_shot(g: [f32], i: u64) -> f32 { if g[robots.aventura.COOL + i] > 0.0 && g[robots.aventura.SHOT_FAR + i] > 0.0 { robots.aventura.GUN_COOL - g[robots.aventura.COOL + i] } else { 9.0 } }
+// Lo mismo para el mortero: mientras la bomba está en el aire
+fn since_lob(g: [f32], i: u64) -> f32 { let left = g[robots.aventura.SHELLS + i * 3 + 2]
+    if left > 0.0 { robots.aventura.LOB_FLIGHT - left } else { 9.0 } }
+// Por dónde va la bomba, k de 0 a 1: sale del caño, sube y cae
+fn lobbed(g: [f32], i: u64, k: f32) -> robots.malla.V {
+    let q = robots.aventura.SHELLS + i * 3
+    let at = robots.aventura.DOGS + i * robots.aventura.DOG
+    let y0 = robots.mundo.ground(g[at], g[at + 1]) + 1.4
+    p(mix(g[at], g[q], k), mix(y0, robots.mundo.ground(g[q], g[q + 1]) + 0.1, k) + 4.0 * k * (1.0 - k) * 6.5, mix(g[at + 1], g[q + 1], k))
+}
 // Un punto de la máquina, en el mundo: cuánto adelante y a qué altura
 fn ahead(g: [f32], i: u64, far: f32, up: f32) -> robots.malla.V {
     let at = robots.aventura.DOGS + i * robots.aventura.DOG
@@ -1393,6 +1456,7 @@ fn exhibit_from(mut w: World, hash: [u8]) {
     w.g = g
     if w.show == 1 { return }
     w.show_id = model.to_u32()
+    w.show_luck = param(hash, "suerte", 0.0)
     // Entra justo, sea del tamaño que sea
     let m = robots.malla.Mesh.new()
     robots.modelos.build(mut m, model.to_u64())
@@ -1426,6 +1490,14 @@ fn exhibit_from(mut w: World, hash: [u8]) {
 fn garment(w: World) -> u64 { if w.show_id >= 100 { w.show_id.to_u64() - 100 } else { robots.catalogo.ITEMS } }
 fn exhibit(mut w: World, prog: u64) needs { robots.navegador.Gl } {
     if w.spots[STAND] == 0 { w.spots[STAND] = robots.navegador.Gl.buffer() }
+    let folk = w.show_id.to_u64() - std.num.min(w.show_id.to_u64(), robots.cuerpos.FIRST)
+    if folk >= robots.catalogo.FOLK && folk < robots.catalogo.FOLK + robots.catalogo.KINDS_OF_FOLK {
+        // #modelo=301&corre=0.3&suerte=2: suerte elige la ropa
+        let seed = w.show_luck.to_u64()
+        upload_pose(w.spots[STAND], robots.malla.at(w.s[0], w.s[1], w.s[2]), undead_bones(if folk == robots.catalogo.RUNNER { 0.65 } else { 0.0 }, 1.0, w.show_at[6], 1.0, seed, 1.0, 0.0, 0.0, 0.0))
+        undead_body(mut w, folk, seed, w.spots[STAND], prog)
+        return
+    }
     let parts = Vec.new<robots.malla.Xf>()
     for i in 0..16 { parts.push(robots.malla.ident()) }
     if w.show_id.to_u64() > robots.cuerpos.FIRST && w.show_id.to_u64() < robots.verduras.FIRST {
@@ -1452,7 +1524,7 @@ fn quest_bodies(mut w: World, m: [f32; 16], pass: u64) needs { robots.navegador.
         if robots.camara.sees(m, g[at], robots.mundo.ground(g[at], g[at + 1]) + 0.8, g[at + 1], 1.6 * robots.aventura.size(g, i)) {
             let kind = robots.aventura.breed(g, i)
             shine(mut w, if g[at + 5] == robots.aventura.DEAD { DOWNED } else { FOE }, i)
-            if robots.aventura.is_own(g, i) { one(mut w, machine(g, i), w.pose[8 + i]) } else if pass > 0 && w.lite == 1 {
+            if robots.aventura.undead(g, i) { undead_body(mut w, robots.aventura.kin(g, i), corpse_seed(g, i), w.pose[8 + i], if pass == 1 { 17 } else if pass == 2 { 20 } else if w.glowing > 0 { 4 } else { 24 }) } else if robots.aventura.is_own(g, i) { one(mut w, machine(g, i), w.pose[8 + i]) } else if pass > 0 && w.lite == 1 {
                 robots.navegador.Gl.block(1, w.pose[8 + i])
                 robots.navegador.Gl.bind_layout(w.shade[kind])
                 let n = w.shade_n[kind]
@@ -1541,6 +1613,7 @@ fn ring(mut d: Vec<f32>, x: f32, z: f32, r: f32, n: u64, k: f32) {
 }
 // Marcas de luz en el piso: hasta dónde ve cada perro, qué se puede juntar y por dónde fue el tiro
 fn quest_marks(w: World, mut d: Vec<f32>) {
+    shell_marks(w, mut d)
     // De noche, hasta dónde protege la fogata
     if home() && play(w) && robots.aventura.dark(w.g) { ring(mut d, w.camp[0], w.camp[1], robots.aventura.GLOW, 44, -0.45) }
     let g = w.g
@@ -1558,7 +1631,7 @@ fn quest_marks(w: World, mut d: Vec<f32>) {
             ring(mut d, x, z, 0.8 * robots.aventura.size(g, i), 12, 0.5)
             continue
         }
-        if robots.aventura.is_boss(g, i) || (robots.aventura.is_own(g, i) && (what == robots.aventura.AIM || what == robots.aventura.RUSH || what == robots.aventura.SPRAYING)) {
+        if robots.aventura.is_boss(g, i) || (robots.aventura.is_own(g, i) && (what == robots.aventura.AIM || what == robots.aventura.RUSH || what == robots.aventura.SPRAYING || what == robots.aventura.MOWING)) {
             warn_mark(w, mut d, i)
             continue
         }
@@ -1660,6 +1733,19 @@ fn quest_marks(w: World, mut d: Vec<f32>) {
         }
     }
 }
+// Un círculo de aviso en el piso: el borde, y otro que se va cerrando o abriendo hasta el golpe
+fn danger(mut d: Vec<f32>, x: f32, z: f32, r: f32, inner: f32, k: f32) {
+    ring(mut d, x, z, r, 44, k)
+    if inner > 0.05 { ring(mut d, x, z, inner, 8 + (inner * 14.0).to_u64(), k) }
+}
+// Adónde caen las bombas que están en el aire
+fn shell_marks(w: World, mut d: Vec<f32>) {
+    for i in 0..robots.aventura.MAX_DOGS {
+        let q = robots.aventura.SHELLS + i * 3
+        let left = w.g[q + 2]
+        if left > 0.0 { danger(mut d, w.g[q], w.g[q + 1], robots.aventura.LOB_REACH, robots.aventura.LOB_REACH * left / robots.aventura.LOB_FLIGHT, -2.4) }
+    }
+}
 // Lo que está por hacer el guardián, marcado en el piso para poder correrse: el carril de la embestida o el alcance del pisotón
 fn warn_mark(w: World, mut d: Vec<f32>, i: u64) {
     let g = w.g
@@ -1687,7 +1773,22 @@ fn warn_mark(w: World, mut d: Vec<f32>, i: u64) {
         }
         return
     }
-    if own && what == robots.aventura.AIM && robots.catalogo.own(robots.aventura.kin(g, i)).way == robots.catalogo.GUN {
+    let how = if own { robots.catalogo.own(robots.aventura.kin(g, i)).way } else { robots.catalogo.NO_WAY }
+    if what == robots.aventura.MOWING {
+        // Hasta dónde cortan las cuchillas
+        danger(mut d, x + g[at + 2].sin() * robots.aventura.MOW_AHEAD, z + g[at + 2].cos() * robots.aventura.MOW_AHEAD, robots.aventura.MOW_REACH, 0.0, if g[at + 11] < robots.aventura.MOW_AT { -1.2f32 } else { -2.4 })
+        return
+    }
+    if what == robots.aventura.AIM && how == robots.catalogo.LOB {
+        danger(mut d, g[at + 12], g[at + 13], robots.aventura.LOB_REACH, 0.0, -0.9 - 0.8 * low(1.0, g[at + 11] / robots.aventura.own_aim(g, i)))
+        return
+    }
+    if what == robots.aventura.AIM && how == robots.catalogo.MINE {
+        let k = low(1.0, g[at + 11] / robots.aventura.own_aim(g, i))
+        danger(mut d, x, z, robots.aventura.BLAST, robots.aventura.BLAST * k, -1.2 - 1.3 * k)
+        return
+    }
+    if own && what == robots.aventura.AIM && how == robots.catalogo.GUN {
         // La línea de tiro: llega hasta donde llegaría la bala, y se afina cuando ya no te sigue
         let k = low(1.0, g[at + 11] / robots.aventura.own_aim(g, i))
         let far = robots.aventura.aimed(g, w.solid[0..(w.solid_n.to_u64() * 3)], i)
@@ -1973,11 +2074,46 @@ fn flying(mut w: World) needs { robots.navegador.Gl } {
     let n = w.bolt_n[i]
     draw(mut w, robots.navegador.TRIANGLES, 0, n, 1)
 }
+// La tierra y el humo de una explosión, k de 0 a 1
+fn burst_puffs(mut d: Vec<f32>, x: f32, z: f32, k: f32, big: f32, many: u64, seed: u64) {
+    if k <= 0.0 || k >= 1.0 { return }
+    let out = 1.0 - (1.0 - k) * (1.0 - k)
+    for j in 0..many {
+        let r1 = robots.mundo.hash(j + seed * 40, 94)
+        let r2 = robots.mundo.hash(j + seed * 40, 95)
+        let a = j.to_f32() * 2.4
+        let far = big * out * (0.25 + r1)
+        puff(mut d, x + a.sin() * far, robots.mundo.ground(x, z) + 0.2 + big * out * r2 * 1.3, z + a.cos() * far, big * (0.25 + 0.45 * out), 0.0, 0.8 * (1.0 - k) * low(1.0, k * 14.0), r1 * 6.0 + k, r2)
+    }
+}
+// El fogonazo, la onda y las esquirlas
+fn burst_light(mut d: Vec<f32>, x: f32, z: f32, k: f32, r: f32, right: robots.malla.V, up: robots.malla.V, eye: robots.malla.V, seed: u64) {
+    if k <= 0.0 || k >= 1.0 { return }
+    let o = p(x, robots.mundo.ground(x, z) + 0.5, z)
+    robots.golpes.hoop(mut d, x, z, r * (0.2 + 0.85 * k.sqrt()), 0.5, 0.12, 56, [1.7f32, 0.75, 0.2], (1.0 - k) * 1.3, 0.4)
+    if k < 0.4 { robots.golpes.glow(mut d, o, right, up, r * (0.5 + k), 1.0, [2.6f32, 1.3, 0.4], 1.5 * (1.0 - k / 0.4), 0.0) }
+    for j in 0..12 {
+        let to = p(robots.mundo.hash(seed + j, 96) - 0.5, robots.mundo.hash(seed + j, 97) * 0.7, robots.mundo.hash(seed + j, 98) - 0.5)
+        robots.golpes.beam(mut d, robots.malla.add(o, robots.malla.mul(to, r * 2.0 * k)), robots.malla.add(o, robots.malla.mul(to, r * (2.0 * k + 0.35))), eye, 0.022, [2.4f32, 1.2, 0.35], 1.7 * (1.0 - k), 0.2, 0.0)
+    }
+}
 // El gas de la fumigadora, y la tierra que levanta la estibadora al embestir
 fn own_puffs(w: World, mut d: Vec<f32>) {
     let g = w.g
     if !robots.aventura.varied(g) { return }
     let many: u64 = if w.lite == 1 { 18 } else { 40 }
+    for i in 0..robots.aventura.MAX_DOGS {
+        let q = robots.aventura.SHELLS + i * 3
+        burst_puffs(mut d, g[q], g[q + 1], g[q + 2] / -robots.aventura.LOB_SMOKE, 1.0, many, i + 9)
+        // La estela de la bomba
+        let k = 1.0 - g[q + 2] / robots.aventura.LOB_FLIGHT
+        if g[q + 2] > 0.0 { for j in 0..9 {
+            let back = k - j.to_f32() * 0.022
+            if back < 0.0 { continue }
+            let o = lobbed(g, i, back)
+            puff(mut d, o.x, o.y, o.z, 0.16 + 0.035 * j.to_f32(), 0.0, 0.5 * (1.0 - j.to_f32() / 9.0), j.to_f32(), 0.5)
+        } }
+    }
     for i in 0..g[41].to_u64() {
         let at = robots.aventura.DOGS + i * robots.aventura.DOG
         if !robots.aventura.is_own(g, i) || gap(w, g[at], g[at + 1]) > 45.0 { continue }
@@ -1997,7 +2133,28 @@ fn own_puffs(w: World, mut d: Vec<f32>) {
                 puff(mut d, x, robots.mundo.ground(x, z) + 0.85 - 0.35 * age + 0.25 * (r1 - 0.5), z, 0.28 + 0.95 * age, 3.0, 0.95 * on * low(1.0, age * 8.0) * (1.0 - age * age), r1 * 6.0 + age, r2)
             }
         }
-        if g[at + 5] == robots.aventura.RUSH || (g[at + 5] == robots.aventura.STUNNED && clock > 2.1) {
+        let how = robots.catalogo.own(robots.aventura.kin(g, i)).way
+        // La mina que acaba de explotar
+        if how == robots.catalogo.MINE && g[at + 5] == robots.aventura.DEAD && g[robots.aventura.COVERED + i] > 0.5 { burst_puffs(mut d, g[at], g[at + 1], clock / 1.4, 1.5, many, i) }
+        // Lo que vuela del disco, y el vapor cuando se recalienta
+        if g[at + 5] == robots.aventura.MOWING && clock > robots.aventura.MOW_AT {
+            for j in 0..14 {
+                let r1 = robots.mundo.hash(j + i * 40, 91)
+                let age = std.f32.rem_euclid(w.t * 2.2 + r1, 1.0)
+                let a = g[at + 2] + 1.2 + 1.9 * robots.mundo.hash(j + i * 40, 92)
+                let o = ahead(g, i, robots.aventura.MOW_AHEAD, 0.25 + 0.7 * age * (1.2 - age))
+                puff(mut d, o.x + a.sin() * (0.5 + 1.6 * age), o.y, o.z + a.cos() * (0.5 + 1.6 * age), 0.16 + 0.4 * age, 0.0, 0.5 * (1.0 - age), r1 * 6.0, r1)
+            }
+        }
+        if how == robots.catalogo.MOW && g[at + 5] == robots.aventura.STUNNED {
+            for j in 0..12 {
+                let r1 = robots.mundo.hash(j + i * 40, 93)
+                let age = std.f32.rem_euclid(w.t * 0.8 + r1, 1.0)
+                let o = ahead(g, i, 0.3, 0.9 + 1.5 * age)
+                puff(mut d, o.x + (r1 - 0.5) * 0.4 + 0.3 * age, o.y, o.z, 0.2 + 0.6 * age, 0.0, 0.5 * (1.0 - age) * low(1.0, age * 6.0), r1 * 6.0, r1)
+            }
+        }
+        if g[at + 5] == robots.aventura.RUSH || (how == robots.catalogo.RAM && g[at + 5] == robots.aventura.STUNNED && clock > 2.1) {
             for j in 0..10 {
                 let r1 = robots.mundo.hash(j + i * 40, 83)
                 let age = std.f32.rem_euclid(w.t * 1.8 + r1, 1.0)
@@ -2160,10 +2317,55 @@ fn glares(mut w: World) needs { robots.navegador.Gl } {
     }
     // Las máquinas del lugar: la luz roja cuando apuntan, el fogonazo y la bala, el bastón eléctrico, las chispas del golpe contra el escudo
     if robots.aventura.varied(g) {
+        for i in 0..robots.aventura.MAX_DOGS {
+            let q = robots.aventura.SHELLS + i * 3
+            burst_light(mut d, g[q], g[q + 1], g[q + 2] / -0.55, robots.aventura.LOB_REACH, right, up, from.o, i * 31)
+            if g[q + 2] > 0.0 {
+                let k = 1.0 - g[q + 2] / robots.aventura.LOB_FLIGHT
+                let o = lobbed(g, i, k)
+                robots.golpes.beam(mut d, o, lobbed(g, i, high(0.0, k - 0.035)), from.o, 0.07, [2.4f32, 1.1, 0.3], 1.8, 0.1, 0.0)
+                robots.golpes.glow(mut d, o, right, up, 0.25, 1.0, [2.4f32, 0.9, 0.25], 1.0, 0.0)
+                if k < 0.09 { robots.golpes.glow(mut d, lobbed(g, i, 0.02), right, up, 0.8, 1.0, [2.6f32, 1.5, 0.5], 1.6 * (1.0 - k / 0.09), 0.0) }
+            }
+        }
         for i in 0..g[41].to_u64() {
             let at = robots.aventura.DOGS + i * robots.aventura.DOG
             if !robots.aventura.is_own(g, i) || gap(w, g[at], g[at + 1]) > 45.0 { continue }
             let how = robots.catalogo.own(robots.aventura.kin(g, i)).way
+            if how == robots.catalogo.MINE {
+                // Titila cada vez más rápido
+                let k = g[at + 11] / robots.aventura.own_aim(g, i)
+                if g[at + 5] == robots.aventura.AIM { robots.golpes.glow(mut d, ahead(g, i, 0.0, 1.35), right, up, 0.5 + 0.4 * k, 1.0, [2.6f32, 0.25, 0.1], 0.3 + 1.2 * high(0.0, (k * k * 32.0).sin()), 0.0) }
+                if g[at + 5] == robots.aventura.DEAD && g[robots.aventura.COVERED + i] > 0.5 { burst_light(mut d, g[at], g[at + 1], g[at + 11] / 0.6, robots.aventura.BLAST, right, up, from.o, i * 31) }
+            }
+            if how == robots.catalogo.MOW && g[at + 5] == robots.aventura.MOWING {
+                for j in 0..4 {
+                    let seed = (w.t * 24.0).to_u64() * 4 + j
+                    let o = ahead(g, i, robots.aventura.MOW_AHEAD, 0.32)
+                    let a = robots.mundo.hash(seed, 99) * std.f32.TAU
+                    let far = 0.6 + robots.mundo.hash(seed, 100) * 0.6
+                    robots.golpes.beam(mut d, robots.malla.add(o, p(a.sin() * 0.5, 0.0, a.cos() * 0.5)), robots.malla.add(o, p((a + 0.5).sin() * far, 0.2, (a + 0.5).cos() * far)), from.o, 0.014, [2.2f32, 1.2, 0.4], 1.4, 0.2, 0.0)
+                }
+            }
+            if how == robots.catalogo.MEND && g[robots.aventura.SHOT_FAR + i] > 0.5 && g[at + 5] != robots.aventura.DEAD && g[at + 5] != robots.aventura.STUNNED {
+                // El arco del soldador, desde el brazo hasta el que está reparando
+                let o2 = robots.aventura.DOGS + (g[robots.aventura.SHOT_FAR + i].to_u64() - 1) * robots.aventura.DOG
+                let a = ahead(g, i, 1.05, 1.3)
+                let b = p(g[o2], robots.mundo.ground(g[o2], g[o2 + 1]) + 0.9, g[o2 + 1])
+                let last = a
+                for j in 1..7 {
+                    let seed = (w.t * 24.0).to_u64() * 8 + j
+                    let k = j.to_f32() / 6.0
+                    let shake: f32 = if j == 6 { 0.0 } else { 0.28 }
+                    let next = p(mix(a.x, b.x, k) + (robots.mundo.hash(seed, 101) - 0.5) * shake, mix(a.y, b.y, k) + (robots.mundo.hash(seed, 102) - 0.5) * shake, mix(a.z, b.z, k) + (robots.mundo.hash(seed, 103) - 0.5) * shake)
+                    robots.golpes.beam(mut d, last, next, from.o, 0.03, [0.35f32, 1.5, 0.7], 1.7, 1.7, 0.0)
+                    last = next
+                }
+                let beat = 0.7 + 0.4 * robots.mundo.hash((w.t * 24.0).to_u64(), 104)
+                robots.golpes.glow(mut d, a, right, up, 0.28, 1.0, [0.6f32, 1.8, 1.1], beat, 0.0)
+                robots.golpes.glow(mut d, b, right, up, 0.6, 1.0, [0.35f32, 1.5, 0.7], beat * 0.7, 0.0)
+                robots.golpes.hoop(mut d, b.x, b.z, 0.95, 0.12, 0.08, 36, [0.35f32, 1.5, 0.7], 0.7, 0.4)
+            }
             if how == robots.catalogo.GUN {
                 let shot = since_shot(g, i)
                 let o = ahead(g, i, 1.35, 1.32)

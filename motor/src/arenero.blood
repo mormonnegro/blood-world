@@ -70,10 +70,14 @@ fn lab_foes(g: [f32]) -> str {
     out.push(card("call0", robot("mastin"), "Mastín", "El más común", false, ""))
     out.push(card("call1", robot("galgo"), "Galgo", "Rápido y flojo", false, ""))
     out.push(card("call2", robot("mula"), "Mula", "Lenta y dura", false, ""))
+    for k in 0..robots.catalogo.KINDS_OF_FOLK {
+        let i = robots.catalogo.FOLK + k
+        out.push(card("call${robots.aventura.CALL_OWN + i}", robot(["zombie", "corredor", "soldado"][k]), robots.catalogo.own(i).title, ["Lento, y llama a los otros", "Corre, y cae con poco", "Lento y duro"][k], false, ""))
+    }
     for i in 0..robots.catalogo.PLACES {
         if !robots.catalogo.has_own(i) { continue }
         let q = robots.catalogo.own(i)
-        out.push(card("call${robots.aventura.CALL_OWN + i}", robot(small(q.title)), q.title, match q.way { 1 => "Tira gas", 2 => "Embiste", 3 => "Dispara de lejos", _ => "Se cubre con el escudo" }, false, ""))
+        out.push(card("call${robots.aventura.CALL_OWN + i}", robot(small(q.title)), q.title, match q.way { 1 => "Tira gas", 2 => "Embiste", 3 => "Dispara de lejos", 5 => "Bombardea por arriba", 6 => "Rueda y explota", 7 => "Te corre con cuchillas", 8 => "Repara a los otros", _ => "Se cubre con el escudo" }, false, ""))
     }
     out.push("</div><h3>Todos</h3><div class='picks'>${opt("clear", "Sacar a todos", false)}${opt("crowd", "Llenar el mapa", false)}</div>")
     out.push("<h3>Al llegar a un mapa</h3><div class='picks'>${opt("calm0", "Con enemigos", !robots.aventura.calm(g))}${opt("calm1", "Vacío", robots.aventura.calm(g))}</div>")

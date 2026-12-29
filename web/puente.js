@@ -187,6 +187,9 @@ function sound(on) {
 }
 // El sonido de la aventura. El navegador no deja sonar nada hasta el primer toque: recién ahí se componen los sonidos, uno tras otro
 let ears, master, wanted = false, hushed = (() => { try { return localStorage.sonido === "no"; } catch { return false; } })(); const heard = [], beds = {};
+// Las voces de los zombies están grabadas (web/voces): los números de motor/src/oido.blood y cuántas tomas hay de cada una
+const TAKES = { 24: ["quejido-1", "quejido-2"], 25: ["golpe-1"], 26: ["quejido-3", "quejido-4"], 27: ["grunido-1", "grunido-2"], 28: ["muerte-1", "muerte-2"], 29: ["mordida-1", "mordida-2"], 30: ["chillido-1"], 31: ["dolor-1"] }, takes = {};
+const record = async (k, i) => { try { const r = await fetch(`./voces/zombie-${TAKES[k][i]}.mp3`); if (r.ok) (takes[k] ??= []).push(await ears.decodeAudioData(await r.arrayBuffer())); } catch {} };
 function wake() {
   if (!wanted || hushed) return;
   if (ears) return void (document.hidden || ears.state === "running" || ears.resume());
@@ -199,10 +202,11 @@ function wake() {
     for (let c = 0; c < sides; c++) { const d = b.getChannelData(c); for (let i = 0; i < d.length; i++) d[i] = data[i * sides + c]; }
     heard[k] = b; next();
   };
-  next(); ears.resume();
+  next(); ears.resume(); for (const k in TAKES) TAKES[k].forEach((_, i) => record(k, i));
 }
 const voice = (k, side) => { const s = ears.createBufferSource(), g = ears.createGain(), p = ears.createStereoPanner(); s.buffer = heard[k]; p.pan.value = side; s.connect(g).connect(p).connect(master); return { s, g, p }; };
 function noise(k, loud, side, rate) {
+  if (takes[k]) heard[k] = takes[k][Math.floor(Math.random() * takes[k].length)];
   if (hushed || !heard[k] || ears.state !== "running") return;
   const { s, g } = voice(k, side); g.gain.value = loud; s.playbackRate.value = rate; s.start();
 }

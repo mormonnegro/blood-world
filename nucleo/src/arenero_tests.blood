@@ -49,11 +49,11 @@ test "en el arenero aparece cada enemigo que se pide, en cualquier mapa" {
         if what >= robots.aventura.CALL_OWN { assert robots.aventura.kin(g, 0) == what % 100 }
         // Vive y pelea un rato sin romper nada
         for _i in 0..240 { robots.aventura.step(mut g, mut s, solid, [], false, false) }
-        assert g[d] == g[d] && robots.aventura.alive(g) == 1
+        assert g[d] == g[d] && robots.aventura.alive(g) == (if what == robots.aventura.CALL_OWN + 14 && g[d + 5] == robots.aventura.DEAD { 0u64 } else { 1 })
         g[1] = 100.0
         g[5] = robots.aventura.PLAY
     }
-    assert asked == 27.0
+    assert asked == 34.0
 }
 test "en el arenero hay un guardián a la vez, entran ocho, y cada cosa se puede apagar" {
     let solid = robots.noche.obstacles()

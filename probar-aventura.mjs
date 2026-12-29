@@ -363,7 +363,7 @@ if (!half || half === "sandbox") {
   for (let id = 75; id < 111; id++) { tap("put" + id); assert([5, 6, 7, 8].some((p) => v.g(WORN + p) === id + 1), "no se puso " + id); }
   tap("lvl5"); assert.equal(v.g(2240), 5); tap("lvl0"); assert.equal(v.g(2240), 0);
   for (let k = 0; k < KINDS; k++) { tap("empty"); tap("give" + k); assert(v.g(inBag(k)) >= 5, "no dio " + k); }
-  tap("safe1"); const foes = [0, 1, 2, 103, 109, 113, 117, ...Array.from({ length: 20 }, (_, i) => 201 + i)];
+  tap("safe1"); const foes = [0, 1, 2, 103, 104, 109, 110, 111, 113, 114, 117, 121, 122, 123, ...Array.from({ length: 20 }, (_, i) => 201 + i)];
   for (const f of foes) { tap("clear"); assert.equal(alive(), 0); v.press("call" + f); assert.equal(alive(), 1, "no apareció " + f); tap("close"); for (let i = 0; i < 90; i++) v.frame(); assert.equal(v.g(5), 0); tap("arena"); }
   tap("clear"); tap("crowd"); assert.equal(alive(), 2); tap("calm1"); tap("time3"); assert(v.s(22) > 0.7, "no se hizo de noche");
   assert.deepEqual(cards.filter((k) => k !== 9), [], "contó algo de la campaña");

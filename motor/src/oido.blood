@@ -21,6 +21,16 @@ const BUILD: u32 = 18
 const CLOTH: u32 = 19
 const NO: u32 = 20
 const FIRE: u32 = 21
+const GROAN: u32 = 24
+const FLESH: u32 = 25
+const MOAN: u32 = 26
+const SNARL: u32 = 27
+const GASP: u32 = 28
+const CHOMP: u32 = 29
+const SCREECH: u32 = 30
+const HURT: u32 = 31
+// Con qué te amenaza: el corredor chilla, los demás gruñen
+fn threat(g: [f32], i: u64) -> u32 { if robots.aventura.kin(g, i) == robots.catalogo.RUNNER { SCREECH } else { SNARL } }
 const BY_DAY: u32 = 22
 const BY_NIGHT: u32 = 23
 const TROT: u32 = 1
@@ -43,7 +53,7 @@ fn noise(w: World, k: u32, x: f32, z: f32, loud: f32, rate: f32) needs { robots.
 }
 // Un poco distinto cada vez, para que no canse
 fn vary(w: World) -> f32 { 0.92 + 0.16 * robots.mundo.hash((w.t * 97.0).to_u64(), 7) }
-// Cómo estaba: 0 paso, 1 golpe, 2 tiro, 3 vida, 4 aviso, 5 su tiempo, 6 su dato, 7 cajas, 8 si ya escuchó una vez, 9 volumen del trote, 10-17 vida de cada perro, 18-25 su reloj, 26-45 el de cada árbol, 46 festejo de la misión
+// Cómo estaba: 0 paso, 1 golpe, 2 tiro, 3 vida, 4 aviso, 5 su tiempo, 6 su dato, 7 cajas, 8 si ya escuchó una vez, 9 volumen del trote, 10-17 vida de cada perro, 18-25 su reloj, 26-45 el de cada árbol, 46 festejo de la misión, 47-54 la bomba de cada mortero
 fn listen(mut w: World) {
     let g = w.g
     let e = w.ear
@@ -58,14 +68,20 @@ fn listen(mut w: World) {
     e[8] = 1.0
     e[46] = g[robots.aventura.PRAISE]
     for i in 0..robots.aventura.MAX_DOGS {
+        e[47 + i] = g[robots.aventura.SHELLS + i * 3 + 2]
         e[10 + i] = g[robots.aventura.DOGS + i * robots.aventura.DOG + 6]
         let q = robots.aventura.DOGS + i * robots.aventura.DOG
-        e[18 + i] = if robots.aventura.is_own(g, i) && g[q + 5] == robots.aventura.AIM { 100.0 + g[q + 11] } else if robots.aventura.is_own(g, i) && g[q + 5] == robots.aventura.SPRAYING { 200.0 + g[q + 11] } else if robots.aventura.is_own(g, i) && g[q + 5] == robots.aventura.RUSH { 300.0 + g[q + 11] } else if g[robots.aventura.DOGS + i * robots.aventura.DOG + 5] == robots.aventura.BITE { robots.aventura.bite_clock(g, i) } else if g[robots.aventura.DOGS + i * robots.aventura.DOG + 5] == robots.aventura.STOMP { g[robots.aventura.DOGS + i * robots.aventura.DOG + 11] } else { 9.0 }
+        e[18 + i] = if robots.aventura.is_own(g, i) && g[q + 5] == robots.aventura.AIM { 100.0 + g[q + 11] } else if robots.aventura.is_own(g, i) && g[q + 5] == robots.aventura.SPRAYING { 200.0 + g[q + 11] } else if robots.aventura.is_own(g, i) && g[q + 5] == robots.aventura.RUSH { 300.0 + g[q + 11] } else if robots.aventura.is_own(g, i) && g[q + 5] == robots.aventura.MOWING { 400.0 + g[q + 11] } else if g[robots.aventura.DOGS + i * robots.aventura.DOG + 5] == robots.aventura.BITE { robots.aventura.bite_clock(g, i) } else if g[robots.aventura.DOGS + i * robots.aventura.DOG + 5] == robots.aventura.STOMP { g[robots.aventura.DOGS + i * robots.aventura.DOG + 11] } else { 9.0 }
     }
     for k in 0..robots.aventura.MAX_CUTS { e[26 + k] = if g[robots.aventura.CUTS + k * robots.aventura.CUT] < 0.5 { 999.0 } else { g[robots.aventura.CUTS + k * robots.aventura.CUT + 2] } }
     w.ear = e
 }
-// Lo de las máquinas propias del lugar. Su reloj se anota de a cien: 100 apunta, 200 larga gas, 300 embiste
+fn boom(w: World, x: f32, z: f32, loud: f32) needs { robots.navegador.Page } {
+    noise(w, TIMBER, x, z, 1.7 * loud, 0.65)
+    noise(w, AXE, x, z, 1.4 * loud, 0.45)
+    noise(w, SCRAP, x, z, 0.9 * loud, 0.6)
+}
+// Lo de las máquinas propias del lugar. Su reloj se anota de a cien: 100 apunta, 200 larga gas, 300 embiste, 400 corta
 fn own_noise(w: World, i: u64, was: f32) needs { robots.navegador.Page } {
     let g = w.g
     let at = robots.aventura.DOGS + i * robots.aventura.DOG
@@ -73,15 +89,26 @@ fn own_noise(w: World, i: u64, was: f32) needs { robots.navegador.Page } {
     let k = g[at + 11]
     let how = robots.catalogo.own(robots.aventura.kin(g, i)).way
     let any = vary(w)
-    if now == robots.aventura.AIM && was < 100.0 { noise(w, if how == robots.catalogo.GUN { LID } else { BARK }, g[at], g[at + 1], 0.9, if how == robots.catalogo.GUN { 1.5 } else { 0.7 }) }
+    if now == robots.aventura.AIM && was < 100.0 { noise(w, if how == robots.catalogo.GUN || how == robots.catalogo.LOB { LID } else { BARK }, g[at], g[at + 1], 0.9, if how == robots.catalogo.GUN { 1.5 } else { 0.7 }) }
     if was >= 100.0 && was < 200.0 && now == robots.aventura.CHASE && how == robots.catalogo.GUN && since_shot(g, i) < 0.2 {
         noise(w, AXE, g[at], g[at + 1], 1.5, 0.75 * any)
         noise(w, ZAP, g[at], g[at + 1], 0.7, 0.55)
     }
-    if was >= 300.0 && now == robots.aventura.STUNNED && k > 2.0 {
+    if was >= 300.0 && was < 400.0 && now == robots.aventura.STUNNED && k > 2.0 {
         noise(w, SCRAP, g[at], g[at + 1], 1.3, 0.75)
         noise(w, TIMBER, g[at], g[at + 1], 1.0, 1.5)
     }
+    // La mina: pitidos cada vez más seguidos, y la explosión
+    if how == robots.catalogo.MINE {
+        let beep = if now == robots.aventura.AIM && was >= 100.0 && was < 200.0 { (k * k * 7.0).floor() != ((was - 100.0) * (was - 100.0) * 7.0).floor() } else { false }
+        if beep { noise(w, ZAP, g[at], g[at + 1], 0.6, 2.2) }
+        if now == robots.aventura.DEAD && g[robots.aventura.COVERED + i] > 0.5 && k < 0.3 && was != 9.0 { boom(w, g[at], g[at + 1], 1.0) }
+    }
+    // Las cuchillas zumban mientras giran, y chirrían al pararse
+    if now == robots.aventura.MOWING && (was < 400.0 || (k * 7.0).floor() != ((was - 400.0) * 7.0).floor()) { noise(w, SWING, g[at], g[at + 1], 0.8, 0.9 + 0.7 * std.f32.min(1.0, k)) }
+    if was >= 400.0 && now == robots.aventura.STUNNED { noise(w, SCRAP, g[at], g[at + 1], 0.8, 0.6) }
+    // El chisporroteo del soldador
+    if how == robots.catalogo.MEND && g[robots.aventura.SHOT_FAR + i] > 0.5 && now != robots.aventura.DEAD && (w.t * 5.0).floor() != ((w.t - 0.0167) * 5.0).floor() { noise(w, ZAP, g[at], g[at + 1], 0.22, 1.5 * any) }
     // El soplido, bocanada por bocanada
     if now == robots.aventura.SPRAYING && ((k * 4.5).floor() != ((was - 200.0) * 4.5).floor() || was < 200.0) { noise(w, CLOTH, g[at], g[at + 1], if k < robots.aventura.GAS_AT { 0.45 } else { 1.1 }, if k < robots.aventura.GAS_AT { 1.9 } else { 0.6 }) }
     if g[28] == robots.aventura.SAY_COVERED && g[30] == i.to_f32() && g[29] > w.ear[5] { noise(w, CLANG, g[at], g[at + 1], 1.0, 1.5) }
@@ -104,8 +131,34 @@ fn hear(mut w: World, dt: f32) needs { robots.navegador.Page } {
         if g[3] > was[1] + 0.05 { robots.navegador.Page.noise(SWING, if bows(w) { 0.3f32 } else { 0.4 }, 0.0, (if bows(w) { 1.7f32 } else { 1.0 }) * any) }
         if g[31] > was[2] + 0.02 && g[robots.aventura.SHOT_BY] < 0.5 { noise(w, ZAP, g[32], g[34], 0.6, any) }
         if g[1] < was[3] - 2.0 { robots.navegador.Page.noise(OUCH, 0.8, 0.0, any) }
+        for i in 0..robots.aventura.MAX_DOGS {
+            let q = robots.aventura.SHELLS + i * 3
+            let at = robots.aventura.DOGS + i * robots.aventura.DOG
+            if g[q + 2] > 0.0 && was[47 + i] <= 0.0 { noise(w, TIMBER, g[at], g[at + 1], 1.2, 1.7) }
+            if g[q + 2] < 0.0 && was[47 + i] > 0.0 { boom(w, g[q], g[q + 1], 0.85) }
+        }
         for i in 0..g[41].to_u64() {
             let at = robots.aventura.DOGS + i * robots.aventura.DOG
+            if robots.aventura.undead(g, i) {
+                // Un quejido cada tanto, cada uno con su voz; más seguido si te busca
+                let deep = 0.86 + 0.28 * robots.mundo.hash(i + g[at + 14].to_u64() * 9, 113)
+                if was[10 + i] > 0.0 && g[at + 6] <= 0.0 {
+                    noise(w, FLESH, g[at], g[at + 1], 1.0, 0.75)
+                    noise(w, GASP, g[at], g[at + 1], 0.9, deep)
+                } else if g[at + 6] < was[10 + i] - 0.5 {
+                    noise(w, FLESH, g[at], g[at + 1], 1.0, any)
+                    noise(w, HURT, g[at], g[at + 1], 0.7, deep * any)
+                }
+                let every: f32 = if g[at + 5] == robots.aventura.CHASE { 3.7 } else { 7.3 }
+                let beat = w.t / every + i.to_f32() * 0.37
+                // Persiguiendo, uno de cada tres es un gruñido; el resto, un quejido u otro
+                let pick = robots.mundo.hash(i + beat.floor().to_u64() * 5, 114)
+                let voice = if every < 4.0 && pick < 0.34 { threat(g, i) } else if pick < 0.67 { GROAN } else { MOAN }
+                if g[at + 5] != robots.aventura.DEAD && beat.floor() != (beat - dt / every).floor() { noise(w, voice, g[at], g[at + 1], if every < 4.0 { 0.75 } else { 0.5 }, deep * any) }
+                if g[at + 5] == robots.aventura.BITE && was[18 + i] > robots.aventura.bite_clock(g, i) { noise(w, threat(g, i), g[at], g[at + 1], 0.8, deep * any) }
+                if g[at + 5] == robots.aventura.BITE && robots.aventura.bite_clock(g, i) >= robots.aventura.WARN - 0.1 && was[18 + i] < robots.aventura.WARN - 0.1 { noise(w, CHOMP, g[at], g[at + 1], 0.9, any) }
+                continue
+            }
             if was[10 + i] > 0.0 && g[at + 6] <= 0.0 { noise(w, SCRAP, g[at], g[at + 1], 0.9, any) } else if g[at + 6] < was[10 + i] - 0.5 { noise(w, CLANG, g[at], g[at + 1], 0.75, any) }
             // Las mandíbulas se cierran agarren o no
             if g[at + 5] == robots.aventura.BITE && robots.aventura.bite_clock(g, i) >= robots.aventura.WARN - 0.1 && was[18 + i] < robots.aventura.WARN - 0.1 { noise(w, JAWS, g[at], g[at + 1], 0.8, if robots.aventura.is_boss(g, i) { 0.7 * any } else { any }) }
@@ -126,7 +179,7 @@ fn hear(mut w: World, dt: f32) needs { robots.navegador.Page } {
         if g[29] > 0.0 && (said != was[4] || g[29] > was[5] || g[30] != was[6]) {
             if said == robots.aventura.SAY_SEEN {
                 let i = foe(w, x, z, 40.0)
-                if i != 99 { noise(w, BARK, g[robots.aventura.DOGS + i * robots.aventura.DOG], g[robots.aventura.DOGS + i * robots.aventura.DOG + 1], 1.2, any) }
+                if i != 99 { noise(w, if robots.aventura.undead(g, i) { threat(g, i) } else { BARK }, g[robots.aventura.DOGS + i * robots.aventura.DOG], g[robots.aventura.DOGS + i * robots.aventura.DOG + 1], 1.2, any) }
             }
             // El guardián se oye desde cualquier lado, más grave que los otros
             if said == robots.aventura.SAY_WOKE || said == robots.aventura.SAY_HOWL { robots.navegador.Page.noise(BARK, 0.9, 0.0, 0.55) }
@@ -144,7 +197,7 @@ fn hear(mut w: World, dt: f32) needs { robots.navegador.Page } {
     let pan: f32 = 0.0
     for i in 0..g[41].to_u64() {
         let at = robots.aventura.DOGS + i * robots.aventura.DOG
-        if g[at + 5] == robots.aventura.DEAD || g[at + 5] == robots.aventura.STUNNED { continue }
+        if g[at + 5] == robots.aventura.DEAD || g[at + 5] == robots.aventura.STUNNED || robots.aventura.undead(g, i) { continue }
         let v = faint(w, g[at], g[at + 1], 24.0) * std.f32.clamp(g[at + 3] / 4.0, 0.0, 1.2) * 0.75
         if v > trot {
             trot = v
