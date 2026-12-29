@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blood: diez carteles de misión</title>
+<link rel="stylesheet" href="letras.css">
+<link rel="stylesheet" href="carteles.css">
+<style>
+/* ---- La página ---- */
+:root { --ink: #efe6d2; --soft: #b9b09a; --ground: #14170f; --accent: #e8a33d; --face: 'Avenir Next Condensed', 'Roboto Condensed', 'Arial Narrow', sans-serif; color-scheme: dark; }
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--ground); color: var(--ink); font: 500 19px/1.4 var(--face); }
+header, main, #todas { max-width: 1640px; margin: 0 auto; padding: 0 28px; }
+header { padding-top: 26px; }
+h1 { margin: 0; font-size: 40px; line-height: 1.1; font-weight: 700; }
+h2 { margin: 0; font-size: 32px; line-height: 1.1; font-weight: 700; }
+h2 b { display: inline-block; min-width: 1.5ch; margin-right: 10px; color: var(--accent); font-variant-numeric: tabular-nums; }
+header p, .idea { margin: 4px 0 0; color: var(--soft); max-width: 130ch; }
+button { font: inherit; font-weight: 600; min-height: 42px; padding: 0 16px; border: 0; border-radius: 0; background: #2a2f25; color: var(--ink); cursor: pointer; }
+button:hover { background: #3a4133; } button[aria-pressed=true] { background: var(--ink); color: #17190f; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.tools { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 14px 0; } .tools > div { display: flex; flex-wrap: wrap; gap: 2px; }
+#grilla { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 18px 14px; }
+@media (max-width: 1250px) { #grilla { grid-template-columns: repeat(3, 1fr); } } @media (max-width: 760px) { #grilla { grid-template-columns: 1fr 1fr; } header, main, #todas { padding-left: 14px; padding-right: 14px; } }
+#grilla a { display: block; color: inherit; text-decoration: none; } #grilla strong { display: block; margin-top: 5px; font-weight: 600; line-height: 1.2; } #grilla strong b { color: var(--accent); margin-right: 6px; } #grilla a:hover strong { text-decoration: underline; } #grilla a:hover .stage { outline: 3px solid var(--accent); }
+section.alt { padding: 74px 0 0; }
+.alt .grande { width: min(100%, calc((100vh - 200px) * 1.9277)); min-width: min(100%, 860px); }
+.momentos { list-style: none; margin: 14px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; } .momentos button { display: block; width: 100%; padding: 0; background: none; text-align: left; } .momentos button:hover .stage { outline: 3px solid var(--accent); } .momentos button > span { display: block; padding-top: 5px; color: var(--soft); }
+.volver { color: var(--soft); align-self: center; } footer { height: 80px; }
+/* ---- La escena: siempre 1600 x 830, achicada entera ---- */
+.stage { position: relative; width: 100%; aspect-ratio: 1600 / 830; overflow: hidden; background: #0c0e09; }
+.stage:fullscreen { aspect-ratio: auto; }
+.scene { position: absolute; left: 50%; top: 50%; width: 1600px; height: 830px; margin: -415px 0 0 -800px; scale: var(--s, .2); overflow: hidden; font: 500 17px/1.4 var(--face); color: var(--ink); }
+.fondo { position: absolute; inset: 0; width: 100%; height: 100%; } .scene .fondo + .fondo { opacity: 0; transition: opacity .5s; } .scene.noche .fondo + .fondo { opacity: 1; }
+/* El resto de la pantalla del juego, con sus medidas */
+.hud { position: absolute; inset: 0; } .hud::before { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 170px; background: linear-gradient(#0b0d0a00, #0b0d0a8c); }
+.hud .vida { position: absolute; left: 22px; bottom: 20px; width: 210px; } .vida p { margin: 0 0 12px; font-size: 16px; line-height: 1; color: #e6dcc6; text-shadow: 0 1px 3px #000c; } .noche .vida p { color: #a9c6ff; } .vida em { font: 600 34px/.95 var(--face); text-shadow: 0 1px 3px #000c; } .vida em::before { content: '+'; margin-right: 8px; } .vida i { display: block; height: 9px; margin-top: 5px; background: linear-gradient(90deg, #0000 calc(25% - 1px), #0b0d0a99 0 calc(25% + 1px), #0000 0 calc(50% - 1px), #0b0d0a99 0 calc(50% + 1px), #0000 0 calc(75% - 1px), #0b0d0a99 0 calc(75% + 1px), #0000 0), #a9c07a; }
+.hud .usar { position: absolute; left: 50%; bottom: 102px; translate: -50% 0; display: flex; align-items: center; gap: 11px; height: 42px; padding: 0 16px 0 10px; background: #181b17eb; box-shadow: inset 0 0 0 1px #ffffff1f; font-size: 19px; font-weight: 600; } .usar kbd { font: 600 13px/1 var(--face); padding: 4px 7px; border-radius: 2px; background: #e6e1d3; color: #1a1d18; }
+.hud .cosas { position: absolute; left: 50%; bottom: 18px; translate: -50% 0; display: flex; gap: 4px; } .cosas > * { position: relative; width: 66px; height: 66px; background: #2b302bdb; box-shadow: inset 0 0 0 1px #ffffff1f; } .cosas .nada { background: #2b302b73; } .cosas .corte { margin-left: 10px; } .cosas img { position: absolute; left: 9px; top: 9px; width: 48px; height: 48px; object-fit: contain; filter: brightness(1.3) drop-shadow(0 2px 2px #0008); } .cosas u, .fila u { position: absolute; left: 6px; top: 6px; font: 600 13px/1 var(--face); text-decoration: none; color: #d9d3c3; } .cosas .nada u { opacity: .5; } .cosas b { position: absolute; right: 6px; bottom: 4px; font-size: 16px; line-height: 1; font-weight: 600; text-shadow: 0 1px 2px #000; }
+.hud .fila { position: absolute; right: 18px; bottom: 18px; display: flex; gap: 4px; } .hud .menu { position: absolute; right: 18px; top: 18px; } .fila > *, .hud .menu { position: relative; display: grid; place-items: center; width: 50px; height: 50px; background: #181b17e0; box-shadow: inset 0 0 0 1px #ffffff1f; } .hud .menu { position: absolute; z-index: 1; } .hud svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .scene .fondo + .fondo { transition: none; } }
+</style>
+</head>
+<body>
+<header>
+<h1>Diez carteles de misión</h1>
+<p>Todos dicen lo mismo, para poder comparar. Tocá uno para verlo andando en el juego.</p>
+</header>
+<div id="todas">
+<div class="tools"><div id="t-momento"><button data-v="big">Aparece</button><button data-v="set" aria-pressed="true">Juntando</button><button data-v="done">Se cumple</button></div><div id="t-lejos"><button data-v="cerca" aria-pressed="true">De cerca</button><button data-v="lejos">Toda la pantalla</button></div><div id="t-luz"><button data-v="dia" aria-pressed="true">De día</button><button data-v="noche">De noche</button></div></div>
+<ol id="grilla"></ol>
+</div>
+<main id="lista"></main>
+<footer></footer>
+<script src="carteles.js"></script>
+<script>
+const HUD = `<div class="hud"><div class="vida"><p></p><em>100</em><i></i></div><div class="usar"><kbd>Espacio</kbd>Campamento</div>
+<div class="cosas"><span><img src="img/barreta.webp" alt=""><u>J</u></span><span><img src="img/dron.webp" alt=""><u>K</u></span><span class="nada corte"><u>1</u></span><span class="nada"><u>2</u></span><span class="nada"><u>3</u></span><span class="nada"><u>4</u></span><span class="corte"><img src="img/mochila.webp" alt=""><u>I</u><b>3/8</b></span></div>
+<div class="fila"><span><svg viewBox="0 0 24 24"><path d="M2 12.5S5.6 6 12 6s10 6.5 10 6.5S18.4 19 12 19 2 12.5 2 12.5z"/><circle cx="12" cy="12.5" r="3"/></svg><u>V</u></span><span><svg viewBox="0 0 24 24"><circle cx="5.5" cy="7" r="3"/><circle cx="18.5" cy="7" r="3"/><circle cx="5.5" cy="18" r="3"/><circle cx="18.5" cy="18" r="3"/><path d="M7.7 9 10 11M16.3 9 14 11M7.7 16 10 14M16.3 16 14 14M10 10.5h4v4h-4z"/></svg><u>Q</u></span><span style="color:#e8a33d"><svg viewBox="0 0 24 24"><path d="M8 10h8l-1.5 3.5V21h-5v-7.5zM12 16v1.5M12 6V3M7.5 7 5.5 5M16.5 7l2-2"/></svg><u>F</u></span></div>
+<div class="menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12.5h16M4 18h16"/></svg></div></div>`;
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+// Achica la escena hasta que entra. "cerca" recorta alrededor del cartel, cerca de la mitad de su tamaño real
+function frame(t) {
+  const q = t.firstElementChild, w = t.clientWidth, h = t.clientHeight, whole = Math.min(w / 1600, h / 830);
+  q.style.translate = ""; q.style.setProperty("--s", whole); if (!t.classList.contains("cerca") || !w) return;
+  // Dónde está el cartel, en puntos de la escena
+  const o = q.getBoundingClientRect(); let l = 1e9, u = 1e9, r = -1e9, b = -1e9;
+  for (const e of q.lastElementChild.querySelectorAll("*")) { const c = e.getBoundingClientRect(); if ((e.childElementCount && e.tagName !== "SPAN") || c.width < .5 || c.height < .5 || e.closest(".fold") || e.closest(".broche")) continue; l = Math.min(l, c.left); u = Math.min(u, c.top); r = Math.max(r, c.right); b = Math.max(b, c.bottom); }
+  l = (l - o.left) / whole; r = (r - o.left) / whole; u = Math.max(0, (u - o.top) / whole); b = (b - o.top) / whole;
+  const wide = r - l > 1200, s = Math.max(whole, wide ? .5 : Math.min(.56, w / (r - l + 50), h / (b - u + 26)));
+  // Si ocupa todo el ancho, se ve desde el principio
+  const go = (mid, view, full) => Math.max(view / 2 - full * s / 2, Math.min(full * s / 2 - view / 2, (full / 2 - mid) * s));
+  q.style.setProperty("--s", s); q.style.translate = `${go(wide ? 0 : (l + r) / 2, w, 1600)}px ${go((u + b) / 2, h, 830)}px`;
+}
+const fit = new ResizeObserver((all) => { for (const e of all) frame(e.target); });
+function scene(n, still) {
+  const stage = document.createElement("div"); stage.className = "stage";
+  stage.innerHTML = `<div class="scene${still ? " still" : ""}"><img class="fondo" src="img/dia.webp" alt=""><img class="fondo" src="img/noche.webp" alt="">${HUD}<div class="goal g${n}"></div></div>`;
+  fit.observe(stage);
+  const box = stage.firstElementChild, card = new Card(box.lastElementChild, n);
+  const light = (v) => { box.classList.toggle("noche", v === "noche"); box.querySelector(".vida p").textContent = v === "noche" ? "Día 1, de noche" : "Día 1, al mediodía"; };
+  light("dia");
+  return { stage, card, light };
+}
+// Una foto fija de cada momento
+function pose(card, v) { card.mission(M6, 1); if (v === "big") card.phase("big"); if (v === "set") { card.phase("set"); card.wood(2); } if (v === "done") { card.wood(4); card.phase("done"); } }
+const mark = (box, v) => { for (const b of box.querySelectorAll("button[data-v]")) b.setAttribute("aria-pressed", b.dataset.v === v); };
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const small = ALTS.map(([name], i) => {
+  const s = scene(i + 1, true), li = document.createElement("li"), a = document.createElement("a");
+  a.href = `#alternativa-${i + 1}`; a.append(s.stage); a.insertAdjacentHTML("beforeend", `<strong><b>${i + 1}</b>${name}</strong>`); li.append(a); document.querySelector("#grilla").append(li); s.stage.classList.add("cerca"); pose(s.card, "set"); return s;
+});
+const refit = () => small.forEach((s) => frame(s.stage));
+document.fonts.ready.then(refit);
+document.querySelector("#t-lejos").onclick = (e) => { const v = e.target.dataset.v; if (v) { mark(e.currentTarget, v); small.forEach((s) => s.stage.classList.toggle("cerca", v === "cerca")); refit(); } };
+document.querySelector("#t-momento").onclick = (e) => { const v = e.target.dataset.v; if (v) { mark(e.currentTarget, v); small.forEach((s) => pose(s.card, v)); refit(); } };
+document.querySelector("#t-luz").onclick = (e) => { const v = e.target.dataset.v; if (v) { mark(e.currentTarget, v); small.forEach((s) => s.light(v)); } };
+
+ALTS.forEach(([name, idea], i) => {
+  const n = i + 1, box = document.createElement("section"); box.className = "alt"; box.id = `alternativa-${n}`;
+  box.innerHTML = `<h2><b>${n}</b>${name}</h2><p class="idea">${idea}</p>
+  <div class="tools"><div class="cual"><button data-v="big">Aparece</button><button data-v="set">Junta madera</button><button data-v="done">Se cumple</button></div><div class="todo"><button>Ver todo seguido</button></div><div class="luz"><button data-v="dia" aria-pressed="true">De día</button><button data-v="noche">De noche</button></div><div class="lleno"><button>Pantalla entera</button></div><a class="volver" href="#">Volver a las diez</a></div>
+  <div class="grande"></div><ol class="momentos"></ol>`;
+  document.querySelector("#lista").append(box);
+  const s = scene(n), q = (c) => box.querySelector(c); q(".grande").append(s.stage);
+  // Cada orden nueva corta la anterior
+  let turn = 0;
+  const steps = {
+    async big(ok) { mark(q(".cual"), "big"); s.card.mission(M6, 1, true); await wait(3000); if (!ok()) return; s.card.phase("set"); await wait(2000); },
+    async set(ok, alone) { mark(q(".cual"), "set"); if (alone) { s.card.mission(M6, 1); s.card.phase("set"); await wait(700); } for (const w of [2, 3, 4]) { if (!ok()) return; s.card.wood(w); await wait(1000); } await wait(1400); },
+    async done(ok, alone) { if (alone) { s.card.mission(M6, 4); s.card.phase("set"); await wait(700); if (!ok()) return; } mark(q(".cual"), "done"); s.card.phase("done"); await wait(2700); if (!ok()) return; mark(q(".cual"), "big"); s.card.mission(M7, 0, true); await wait(3000); if (!ok()) return; s.card.phase("set"); await wait(2400); },
+  };
+  async function play(list, loop) { const me = ++turn, ok = () => me === turn; do { for (const k of list) { if (!ok()) return; await steps[k](ok, list.length === 1); } } while (loop && ok()); if (ok()) mark(q(".cual"), ""); }
+  const all = () => play(["big", "set", "done"], !calm.matches);
+  q(".cual").onclick = (e) => { if (e.target.dataset.v) play([e.target.dataset.v]); };
+  q(".todo").onclick = all;
+  const light = (v) => { mark(q(".luz"), v); s.light(v); };
+  q(".luz").onclick = (e) => { if (e.target.dataset.v) light(e.target.dataset.v); };
+  q(".lleno").onclick = () => s.stage.requestFullscreen?.();
+  for (const [v, t] of [["big", "Aparece"], ["set", "Junta madera"], ["done", "Se cumple"]]) {
+    const f = scene(n, true), li = document.createElement("li"), b = document.createElement("button"); f.light("noche"); pose(f.card, v);
+    b.append(f.stage); b.insertAdjacentHTML("beforeend", `<span>${t}, de noche</span>`); b.onclick = () => { light("noche"); play([v]); q(".tools").scrollIntoView({ block: "start" }); }; li.append(b); q(".momentos").append(li);
+  }
+  pose(s.card, "set"); s.card.wood(1);
+  // Anda solo mientras se ve, y para cuando no
+  let seen = false;
+  new IntersectionObserver(([e]) => { if (e.isIntersecting === seen) return; seen = e.isIntersecting; s.stage.classList.toggle("quieta", !seen); if (!seen) turn++; else if (!calm.matches) all(); }, { threshold: 0.45 }).observe(s.stage);
+});
+document.addEventListener("click", (e) => { if (e.target.matches(".volver")) { e.preventDefault(); scrollTo(0, 0); } });
+if (location.hash) document.querySelector(location.hash)?.scrollIntoView();
+</script>
+</body>
+</html>
